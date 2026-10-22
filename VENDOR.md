@@ -1,6 +1,6 @@
 # Vendored pstack
 
-Copied as is. Not loaded by Claude Code: nothing here is linked into ~/.claude/skills, and no hook is installed.
+Copied as is, with the local changes listed below. Every skill in skills/ is symlinked into ~/.claude/skills, so Claude Code and opt-chat load them. No hook is installed (hooks/ is unused).
 
 - Source: https://github.com/michael-denyer/pstack-claude (Claude Code port), plugins/pstack, commit d56fdb0, version 0.9.96
 - Port tracks upstream https://github.com/cursor/plugins pstack at 7b353f78f6ec193bdbe48ed8059444eb09b6878e (see the port's tools/upstream.json)
@@ -8,3 +8,16 @@ Copied as is. Not loaded by Claude Code: nothing here is linked into ~/.claude/s
 - Vendored 2026-10-21. License MIT, see LICENSE and NOTICE.md.
 
 To update: re-clone, copy over, and read the git diff here before using it.
+
+## Local changes
+
+Everything else matches the port at d56fdb0. `git diff 1263327 HEAD` shows these exactly.
+
+- `OPT-CHAT.md` (new): how these skills run under opt-chat. No Agent tool: spawn subagents on sonnet high (medium if usage runs high); only Opt runs opus. One worker commits to master; several work in Rift snapshots (`rift-ws new <branch>`) and open PRs to master. Deploys go through the deploy gate. ~/.opt-chat/AGENTS.md overrides it.
+- `skills/poteto-mode/SKILL.md`: one line under Platform Adaptation that sends opt-chat to OPT-CHAT.md first.
+
+When updating from upstream, carry both over and read the diff first.
+
+## Backup
+
+Pushed to the private repo jsongalvez/pstack-vendor. The setup repo jsongalvez/opt-setup restores it and relinks the skills.
