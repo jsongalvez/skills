@@ -1,6 +1,6 @@
 # Vendored pstack
 
-Copied as is, with the local changes listed below. Every skill in skills/ is symlinked into ~/.claude/skills, so Claude Code and opt-chat load them. No hook is installed (hooks/ is unused).
+Copied as is, with the local changes listed below. Every skill in skills/ is symlinked into ~/.claude/skills, so Claude Code and opt-chat load them. OpenCode reads the same links through its Claude Code compatibility, so it gets them too. No hook is installed (hooks/ is unused).
 
 - Source: https://github.com/michael-denyer/pstack-claude (Claude Code port), plugins/pstack, commit d56fdb0, version 0.9.96
 - Port tracks upstream https://github.com/cursor/plugins pstack at 7b353f78f6ec193bdbe48ed8059444eb09b6878e (see the port's tools/upstream.json)
