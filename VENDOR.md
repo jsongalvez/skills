@@ -13,10 +13,11 @@ To update: re-clone, copy over, and read the git diff here before using it.
 
 Everything else matches the port at 36885ea. LICENSE, NOTICE*.md and upstream-docs/ sit outside plugins/pstack, so keep them when copying.
 
-- `OPT-CHAT.md` (new): how these skills run under opt-chat. No Agent tool: spawn subagents on sonnet high (medium if usage runs high); only Opt runs opus. One worker commits to master; several work in Rift snapshots (`rift-ws new <branch>`) and open PRs to master. Deploys go through the deploy gate. ~/.opt-chat/AGENTS.md overrides it.
+- `OPT-CHAT.md` (new): how these skills run under opt-chat. No Agent tool: spawn subagents on Opus medium, never Sonnet. One worker commits to master; several work in Rift snapshots (`rift-ws new <branch>`) and open PRs to master. Deploys go through the deploy gate. ~/.opt-chat/AGENTS.md overrides it.
 - `skills/poteto-mode/SKILL.md`: one line under Platform Adaptation that sends opt-chat to OPT-CHAT.md first.
+- `skills/perf-playbook/` (new, ours): index of perf techniques with evidence from company_app and opt-chat, plus an ideas inbox. Not upstream; keep it when updating.
 
-When updating from upstream, carry both over and read the diff first.
+When updating from upstream, carry all three over and read the diff first.
 
 ## Backup
 
