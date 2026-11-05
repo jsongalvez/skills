@@ -2,8 +2,8 @@
 
 Copied as is, with the local changes listed below. Every skill in skills/ is symlinked into ~/.claude/skills, so Claude Code and opt-chat load them. OpenCode reads the same links through its Claude Code compatibility, so it gets them too. No hook is installed (hooks/ is unused).
 
-- Source: https://github.com/michael-denyer/pstack-claude (Claude Code port), plugins/pstack, commit 36885ea, version 0.9.103 (updated 2026-10-27; was 903e738, 0.9.101)
-- Port tracks upstream https://github.com/cursor/plugins pstack at e73df471cd4bd918367e99f3dd9c51bd53ddf5f0 (v0.15.32) (see the port's tools/upstream.json)
+- Source: https://github.com/michael-denyer/pstack-claude (Claude Code port), plugins/pstack, commit 2f789d9, version 0.9.129 (updated 2026-11-05; was 36885ea, 0.9.103)
+- Port tracks upstream https://github.com/cursor/plugins pstack at c742dd61706fbacc1b95f1a20b7b988cf096ce6c (see the port's tools/upstream.json)
 - upstream-docs/ is the upstream guide and README from cursor/plugins at 190d287
 - Vendored 2026-10-21. License MIT, see LICENSE and NOTICE.md.
 
