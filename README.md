@@ -11,6 +11,7 @@ Every Claude Code skill I use, in one private repo, installable on any machine.
 ## Install
 
 ```sh
+gh auth setup-git    # once per machine, so install.sh can pull
 gh repo clone jsongalvez/skills ~/skills && ~/skills/install.sh
 ```
 
