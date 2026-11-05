@@ -1,0 +1,4 @@
+*.rej
+*.orig
+*.pyc
+__pycache__/

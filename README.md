@@ -1,0 +1,45 @@
+# skills
+
+Every Claude Code skill I use, in one private repo, installable on any machine.
+
+| Path | What | Upstream |
+| --- | --- | --- |
+| `own/` | My skills | none |
+| `vendor/pstack/` | pstack, Claude Code port | `UPSTREAM` in the dir, local edits in its `VENDOR.md` |
+| `vendor/mattpocock/` | Matt Pocock's skills | `UPSTREAM` in the dir, local edits in its `VENDOR.md` |
+
+## Install
+
+```sh
+gh repo clone jsongalvez/skills ~/skills && ~/skills/install.sh
+```
+
+`install.sh` pulls, then links each skill into `~/.claude/skills` under the
+`name:` in its SKILL.md. Rerun it after any pull. It replaces only its own
+links or entries with identical files, reports any other entry with the same
+name as a collision (exit 3), and removes its links to skills that left the
+repo. `CLAUDE_SKILLS_DIR` picks another destination.
+
+## Add or change a skill
+
+- Mine: add `own/<name>/SKILL.md`, commit, push, rerun `install.sh`.
+- A vendored one: edit it in place; the edit is kept on update. Note it under
+  "Local changes" in that vendor's `VENDOR.md`.
+
+## Update a vendor
+
+```sh
+tools/vendor-update.sh pstack            # or mattpocock; optional ref
+git diff -- vendor/pstack                # read before committing
+tools/vendor-update.sh pstack --edits    # our edits as a diff against the pin
+```
+
+The script rebuilds the pinned upstream, takes our edits as a patch, lays the
+new upstream down (paths in `KEEP` stay), reapplies the patch and bumps `SHA`.
+A hunk that no longer applies is left as a `.rej` file. It never commits.
+
+## Add a vendor
+
+Create `vendor/<name>/UPSTREAM` with `REPO`, `SUBDIR`, `SHA`, `PATHS`, `KEEP`
+and `SKILLS` (see the existing two), run `tools/vendor-update.sh <name> <sha>`
+to fill it, keep its license, and commit.

@@ -4,7 +4,7 @@ Read this before following any pstack skill in opt-chat.
 
 - Subagents: there is no Agent/Task tool. Spawn with `spawn(name, task, model="opus", effort="medium")`.
   Never Sonnet, Grok or other vendors.
-- `subagent_type: "pstack:<agent>"`: paste ~/vendor/pstack/agents/<agent>.md at the top of the spawned task.
+- `subagent_type: "pstack:<agent>"`: paste ~/skills/vendor/pstack/agents/<agent>.md at the top of the spawned task.
 - "Diverse-model" reviews: use one or two Opus reviewers with different briefs instead.
 - PRs: with one worker, commit to master. With several workers on one repo, each works in its own
   Rift snapshot on its own branch and opens a PR to master; Opt reviews and merges.
