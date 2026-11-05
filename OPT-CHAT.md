@@ -11,5 +11,9 @@ Read this before following any pstack skill in opt-chat.
   company_app: `P=$(rift-ws new <branch>)` gives a copy-on-write copy of master with warm
   node_modules and Gradle build in under a second; work and push from `$P`; `rift-ws rm <branch>`
   after the PR merges. Don't use `git worktree` (slow, cold caches).
+- Second checkouts: any extra copy of company_app (a "before" baseline, a bisect, a side branch), even with
+  one worker, is a Rift snapshot: `P=$(rift-ws new <name>)`, then `git -C "$P" checkout <sha>` for an old
+  commit. Never `git worktree add` for company_app, whatever a pstack skill says. Small repos without a
+  rift seed (opt-chat) may use `git worktree`; remove it when done.
 - Deploys: company_app deploys through its deploy gate after CI is green. Not a PR step.
 - The user's standing rules in ~/.opt-chat/AGENTS.md override anything here.
