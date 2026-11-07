@@ -37,3 +37,7 @@ The user's prompts (Nov 7), asked of each unit before writing code, answers logg
 2. What would a principal architect rewrite before starting?
 3. Design the single test that breaks this design on day one.
 4. What higher-level abstraction makes the copies disappear?
+
+## opt-chat (Go), Nov 8 2026 — OptPerf, measured
+- One `put` helper owns "create map if missing" for every Agent map: 12 hand-written nil-check blocks and 27 map literals gone (e2434ad). Guard: `TestZeroAgentMaps` walks the map fields by reflection; panicked before, passes after, and caught 2 maps the codemod missed (`skillsSet`, `pluginsSet`). Lesson: a reflection guard beats trusting the codemod; check the diff, regex mangled `map[string]chan struct{}{}`.
+- Cache lifetime read from what Claude Code reports per write instead of a `-cache-ttl` flag (c3f8c00): a guessed constant replaced by the source of truth.
