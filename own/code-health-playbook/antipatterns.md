@@ -59,6 +59,12 @@ Nothing ever gets deleted: fallbacks "just in case", old APIs beside new ones, f
 - **Cure:** subtract before you add; migrate callers and delete the old path in the same change; caps that can only shrink (file size, comment count) so the ratchet only turns one way.
 - **Cases:** fallbacks and compatibility layers, giant files, stale comment labels, big-bang refactors (the opposite failure: changing everything at once instead of one verifiable step at a time).
 
+### 8. A concept with no name
+The code passes the parts of a thing instead of the thing: a date range as two strings, a branch day as branch id plus date, a caller as id + roles + branch. Each call site re-checks the parts its own way.
+- Test: "Which values always travel together, and what would I call the group?"
+- Cure: name the type; parse into it once at the boundary.
+- Catch it: the `LongParameterList` suppression count only shrinks (company_app: 30 suppressions, the largest class); a lint on ad-hoc date parsing (18 parse sites).
+
 ### Concurrency: name the invariant
 Not its own root, but it hides inside 2 and 4: when two actors race, the bug is almost always that nobody wrote down what must stay true. Write the invariant, then lock or order for exactly that; never wait on time.
 - **Cases:** over-strict isolation (SERIALIZABLE race), tests that act before the app settles, mismatched timeouts.
@@ -228,3 +234,18 @@ The specific smells we hit, grouped by where they showed up. Each points back to
 - Seen: Coolify API tokens pasted into chat had to be revoked.
 - Instead: secrets only in the secret store; rotate anything that leaked.
 - Catch it: gitleaks in CI.
+
+## More cases (company_app SmellAudit, Nov 8 2026, measured at dec34026)
+
+- The client re-derives the server's decisions from raw status strings (155 comparisons; session rules written twice). Roots 1, 5. Instead: the server sends affordances (can_edit, can_void), or generate the client copy from the server code.
+- A route's contract written twice (handler + API-doc annotations, 27% of route-file lines). Root 1. Instead: derive one from the other.
+- Two vocabularies for one error. Root 1. Instead: one error enum, mapped once.
+- N booleans for one dialog. Root 2. Instead: one "which dialog is open" value per page.
+- Global singletons as the architecture (270 objects, 15 mutable). Root 4. Instead: pass dependencies; mutable state gets one owner.
+- Storage keys with many owners (server data kept in 6 places in the web). Roots 1, 4. Instead: one store module owns every key.
+- Test setup copied per file (one app-builder helper in 49 files). Root 1. Instead: one fixture; a copy-paste ratchet (`dupes.py` baseline).
+- Code kept for wiped data ("legacy" rows after a prod reset). Root 7. Instead: delete it with the data.
+- A pattern marked Done that still happens (hand-computed 04:00 day boundary). Root 6. Instead: a Done row needs a check that fails if it recurs.
+- A test that pins a known gap. Root 6. Instead: fine short-term, but queue the fix and flip the test.
+- Magic sentinels ("outsider" = 999). Root 3. Instead: a named variant.
+- Comments pointing at deleted code. Root 7. Instead: a comment-reference check.

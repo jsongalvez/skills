@@ -5,7 +5,7 @@ description: "Index of code-cleanup techniques that worked before (roles table, 
 
 # Code-health playbook
 
-This skill is an index, the sibling of **perf-playbook**. The loop itself is the **Refactoring** playbook in `../poteto-mode/playbooks/refactoring.md`; for a wide change, `/figure-it-out`. Real results with their commits are in [evidence.md](evidence.md). Untried ideas are in [ideas.md](ideas.md). Smells to avoid are in [antipatterns.md](antipatterns.md): it opens with the **seven root problems** (a fact with no owner, an unwritten state machine, types wider than the domain, hidden inputs, data shaped for storage, rules nothing executes, only adding is cheap), each with a one-question test; read it before a cleanup sweep, a code review, or the first commit of a new project.
+This skill is an index, the sibling of **perf-playbook**. The loop itself is the **Refactoring** playbook in `../poteto-mode/playbooks/refactoring.md`; for a wide change, `/figure-it-out`. Real results with their commits are in [evidence.md](evidence.md). Untried ideas are in [ideas.md](ideas.md). Smells to avoid are in [antipatterns.md](antipatterns.md): it opens with the **eight root problems** (a fact with no owner, an unwritten state machine, types wider than the domain, hidden inputs, data shaped for storage, rules nothing executes, only adding is cheap), each with a one-question test; read it before a cleanup sweep, a code review, or the first commit of a new project.
 
 ## The loop
 

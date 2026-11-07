@@ -27,3 +27,12 @@ Untried cleanup ideas, newest first. When one is tried, update its status; a win
 - Claim: each correction becomes structure, a type, or a lint whose error names the fix.
 - Check here: the lint fails on the past commit that made the mistake.
 - Status: untried
+
+### Generate every client copy of a server rule (untried)
+Like `access.gen.ts`: session status rules, field limits, day boundary generated from Kotlin into the web. From SmellAudit, Nov 8 2026.
+
+### Copy-paste ratchet (untried)
+`dupes.py` baseline in CI: duplicated blocks may only shrink. From SmellAudit, Nov 8 2026.
+
+### Server sends affordances, not state (untried)
+Responses carry what the viewer may do next, so the client never re-decides rules from status strings. From SmellAudit, Nov 8 2026.
