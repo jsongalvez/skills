@@ -1,0 +1,39 @@
+# Evidence
+
+Results from company_app (Kotlin server + Svelte web), Nov 2026. Commits are on company_app master. Marked `from memory` where taken from chat notes rather than rechecked.
+
+## roles
+- Arch2 (3d1ee781): web permission codes derive from the server's Act table (`Access.kt` -> `web/src/lib/access.gen.ts`). Proof: one permission name changed on purpose, server test then screen check failed; restored, both passed. from memory
+- Arch2b (step 2b): all 47 screen permission checks follow the server's list; guard test fails on a screen check the server lacks. Fixed bug: Practitioners saw Restock/Fix count. from memory
+- Rebuild2 (ae72799d): ratchets `tools/quality/role-names.py` (+ `role-names.baseline.json`) and RouteGateTest, red on target, green on baseline. Policy table (Policy.kt, roles as data) drafted; wiring in progress. from memory
+
+## route-gates
+- Arch3 (6f299410): every route declares its access check where it is declared; `route-access.txt` pins them; same status codes per role per route. from memory
+
+## tokens
+- 557fcf39: app.css -51 raw colour vars, tokens.css +84 tokens (light/dark), design-lint in unit tests. Kept after the layout revert; user liked it. from memory
+
+## cache-table
+- Arch1 (76274f12): one table for which caches each write refreshes. from memory
+
+## comments
+- SickoMode #33 (c4f2e37f) and CommentRules #46 (dee0df02): rule-stating comments 263 -> 218 -> 169; tools `comments.py --constraints`, `drop-enforced-comments.py`, `comment-refs.py`. from memory
+
+## unknown
+- NoUnknown #38 (ef684a43): `sessionType UNKNOWN` removed; bad values rejected at the boundary. from memory
+
+## file-size
+- 703a9831: `tools/quality/check-file-size.sh`, 1000-line cap, `file-size-allow.txt` for 7 old Kotlin tests; wired into push check and quality.yml. from memory
+
+## prepush
+- #37 (77410735): detekt in the pre-push check. from memory
+
+## fixtures
+- Rebuild3: `grants-to-facts.py` moved 249 grant calls, deleted 51; backend failures 76 -> 28 of 2006, not pushed (too big in one unit; see Traps). from memory
+
+## rebuild-prompts
+The user's prompts (Nov 7), asked of each unit before writing code, answers logged in the plan:
+1. Reduce to irreducible constraints, rebuild from zero.
+2. What would a principal architect rewrite before starting?
+3. Design the single test that breaks this design on day one.
+4. What higher-level abstraction makes the copies disappear?
