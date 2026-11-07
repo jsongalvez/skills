@@ -1,0 +1,174 @@
+# Anti-patterns to avoid
+
+Smells we actually hit, mostly in company_app (Kotlin server + Svelte web, Oct-Nov 2026). Each one says how it showed up, what to do instead, and the check that catches it. Use it two ways: as a review list on an existing codebase, and as rules to follow from the first commit of a new project. Sources are from chat notes (`from memory`) unless a commit is named.
+
+Format for new entries:
+
+```
+### <name>
+- Seen: <where, what broke>
+- Instead: <the shape to use>
+- Catch it: <lint / test / script that fails on it>
+```
+
+## One fact, many copies
+
+### Role checks scattered as `if role == X`
+- Seen: server handlers and screens each decided who may do what. Screens drifted from the server: Practitioners saw Restock/Fix count buttons the server refused. Every new role meant a hunt through ~80 files.
+- Instead: one permissions table (role -> rights, as data). Server enforces it; screens get the rights list from the server or a generated file. Role names appear only in the table.
+- Catch it: role-names lint (role names outside the table fail); per-role x per-route status test; test that fails on a screen check the server lacks.
+
+### Tests that hand-write the access rules
+- Seen: ~300 test calls inserted raw access rows across 86 files, a second copy of the rules. Changing the roles model broke 76 tests that tested shapes the model couldn't represent.
+- Instead: tests set up users through the same policy API the app uses (fixture builders), never by writing the tables underneath.
+- Catch it: lint banning direct inserts into access tables from tests; a codemod (`grants-to-facts.py`) to move old ones.
+
+### Raw colours and sizes in components
+- Seen: dozens of raw hex colours and px sizes; links blue on one page, plain on another; grey text unreadable in places.
+- Instead: design tokens (colour, space, type, radius) with light/dark values; components use only tokens.
+- Catch it: design lint fails on a raw colour or px value outside the tokens file; contrast check on token pairs.
+
+### Each route guards itself its own way
+- Seen: access checks written inside handler bodies, each a bit different; some routes had none.
+- Instead: the gate is declared with the route; one place lists every route's gate.
+- Catch it: pinned `route-access.txt`; build fails on a route without a gate or when the pin changes unreviewed.
+
+### Each write refreshes its own list of caches
+- Seen: saves forgot to refresh some lists, so screens showed stale data; a fix in one save never reached the others.
+- Instead: one table mapping write -> caches/views it invalidates.
+- Catch it: a test over the table (every write has an entry).
+
+### Hand-kept registries that miss new things
+- Seen: `visit_booking` was audited but missing from `AuditLogTableRegistry`, so it never showed in the Audit Log; `pg_dump` skipped the new `telemetry_event` table, so restores lacked it.
+- Instead: derive the list (from the schema, annotations, or migrations) instead of typing it.
+- Catch it: test that compares the registry/backup list with the real table list.
+
+### "Keep in sync with X" comments
+- Seen: `format.ts` "Keep in sync with CONTEXT.md": 21 of 45 words had drifted.
+- Instead: generate one from the other, or a test that diffs them.
+- Catch it: the diff test; grep for "keep in sync" in review.
+
+### Per-page copies of a global rule
+- Seen: the "you have no branch" notice was on 5 pages only, so a branchless newcomer was confused elsewhere (fe4959a7).
+- Instead: global states render in the shell/layout once.
+- Catch it: a test that visits every route as that user.
+
+## Values and types
+
+### Catch-all enum values (`UNKNOWN`, `OTHER`)
+- Seen: `sessionType UNKNOWN` let bad input be stored and spread; later code had to handle a state that should never exist.
+- Instead: parse at the boundary and reject; make illegal states unrepresentable.
+- Catch it: test that the value can't be stored; exhaustive `when`/switch with no `else`.
+
+### Implicit state machines
+- Seen: flags + status strings + timers tracking a phase (clock-in, refresh, update notice, outbox). Gave blank redraws (#/today blank 8/8 after a cache `forget()`), an update notice that showed only after a reload (725f6d39), "Loading..." over saved data.
+- Instead: one explicit state type per flow (e.g. saved / updating / fresh / couldn't update); model it (TLA+/statechart) when it's concurrent.
+- Catch it: find-state-machines sweep; exhaustive switch; film/screenshot test for blank frames.
+
+### Hardcoded environment facts
+- Seen: timezone hardcoded to `Asia/Manila` in an opt-chat PR; tests assuming stock is exactly 50.
+- Instead: read the real value (config, the data itself).
+- Catch it: run tests in another timezone; tests read state instead of assuming it.
+
+### DB constraints the UI doesn't know about
+- Seen: `CHECK amount > 0` vs a 0.00 session line made remittance add-line return 400 (afe55e18).
+- Instead: one validation rule shared by UI, API and DB, or the UI derives limits from the API's schema.
+- Catch it: test the edge values (0, empty, max) through the API.
+
+### Mismatched limits across layers
+- Seen: age 0-120 on server vs 150 in ClientForm; DB pool waits 30s while the phone gives up at 6-20s; proxy idle timeout 3600s while phone connections died at 135-180s (sign-out stalls).
+- Instead: each limit defined once, others derived; timeouts ordered client < proxy < server deliberately.
+- Catch it: a test or config check that compares the layers.
+
+## Data flow and performance
+
+### Request waterfalls and chatty screens
+- Seen: sign-in + Today took 15 API calls; sequential awaits in RemittanceDetail, capabilities, data.ts; Finance 8 calls.
+- Instead: one request per screen/action where possible (save returns the updated Today); independent calls in parallel.
+- Catch it: e2e that counts requests per flow; statement count per request on the server (24 -> 15 on SaveSession).
+
+### Waiting on the server before showing a tap
+- Seen: clock-in "way too sluggish", saves that appeared only after the round trip.
+- Instead: optimistic update with a visible pending/failed state.
+- Catch it: e2e with the server held 2s asserts the UI changes at once.
+
+### Caching to hide slow data shapes
+- Seen: user: "caching is cope". Copies of rows through reactive proxies cost ~725ms on a 300-session day.
+- Instead: fix the data shape and the query first (indexes, fewer statements, plain data); cache last.
+- Catch it: load test on a scaled copy (x10/x100/x1000) with before/after tables.
+
+### Fetching what the user may not see
+- Seen: branchless users fetched the client directory and got 403s on every page.
+- Instead: the client knows the user's rights and skips calls it can't make.
+- Catch it: e2e that fails on any 4xx during normal use per role.
+
+### Over-strict transaction isolation for convenience
+- Seen: SERIALIZABLE on remittance caused a ~1/7 race failure; READ COMMITTED with the right row lock fixed it.
+- Instead: name the invariant and lock for it.
+- Catch it: concurrent test that runs the race many times.
+
+## Errors, logs, observability
+
+### Errors that lie about what happened
+- Seen: a normal sign-out (401) was reported as "Script error" and paged the user.
+- Instead: expected states (expired session, offline) are not errors; labels say what happened.
+- Catch it: test that sign-out/expiry sends no alert.
+
+### Global mutable auth state in background jobs
+- Seen: a telemetry batch rejected with 401 was resent under the next user's token.
+- Instead: each queued item carries its own owner; drop or re-attribute explicitly.
+- Catch it: test: user A's batch never goes out as user B.
+
+### PII flowing into logs and reports unredacted
+- Seen: telemetry and feedback text could carry names/phones into agent reports.
+- Instead: redact at ingestion; treat user text as data, fenced, never instructions.
+- Catch it: test with planted names/phones that must not appear in output.
+
+## Comments and code shape
+
+### Comments that state rules the code doesn't enforce
+- Seen: 263 comments like "must never X" or "Audit H1" labels; some were false, most unchecked.
+- Instead: turn each into a test/lint/type, or delete it when a test already covers it. Comments explain why, not rules.
+- Catch it: `tools/quality/comments.py --constraints` with a shrinking baseline.
+
+### Giant files
+- Seen: 9 files over 1000 lines; agents read them partly and missed things.
+- Instead: split by responsibility; deep modules with small interfaces.
+- Catch it: `check-file-size.sh` (1000-line cap, allow list that may only shrink).
+
+### Fallbacks and compatibility layers nobody needs
+- Seen: user: "We dont need the fallback"; old APIs kept alive beside new ones.
+- Instead: migrate callers and delete the old path in the same wave.
+- Catch it: dead-code check in CI.
+
+### Special-case exemptions
+- Seen: a product-sales exemption to the clock-in rule (reverted 0a7c1ca7); helper roles leaking into normal branches.
+- Instead: express the rule in the table with a named right, not an `if` at one call site.
+- Catch it: same as role checks: no role/feature names outside the table.
+
+### Explainer text instead of clear UI
+- Seen: subtitles and hints piling up on screens.
+- Instead: cut it; fix the label or layout.
+- Catch it: cut-explainers lint.
+
+## Tests and process
+
+### Tests that act before the app has settled
+- Seen: concerns e2e tapped while the dialog's save was in flight: 1/5 flaky (fixed d1042164 by waiting for the row).
+- Instead: wait on user-visible results, never on time.
+- Catch it: rerun new e2e 5x; run with the server delayed.
+
+### Big-bang refactors
+- Seen: roles table + 249 fixture moves in one unit broke ~118 tests and exhausted a subagent's context; a full layout redo shipped and was reverted (dec34026).
+- Instead: one refactor at a time, each green and live before the next; visible change shown before/after first.
+- Catch it: push.sh gate per unit; before/after shots.
+
+### Checks that live only in CI
+- Seen: detekt and lint failures found minutes after push.
+- Instead: the same checks in the pre-push script.
+- Catch it: push.sh runs them.
+
+### Secrets in chat, config or code
+- Seen: Coolify API tokens pasted into chat had to be revoked.
+- Instead: secrets only in the secret store; rotate anything that leaked.
+- Catch it: gitleaks in CI.

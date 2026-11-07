@@ -1,11 +1,11 @@
 ---
 name: code-health-playbook
-description: "Index of code-cleanup techniques that worked before (roles table, colour tokens, route gates, comment-to-check, file-size cap), each with when to use it, the check that keeps it fixed, and a real result. Start here for any cleanup of spaghetti code: 'make this codebase clean', 'smells', 'refactor', 'what did we do last time', or applying past cleanup lessons to a new project. Also holds the inbox of untried cleanup ideas: 'add this idea to the code-health playbook'."
+description: "Index of code-cleanup techniques that worked before (roles table, colour tokens, route gates, comment-to-check, file-size cap), each with when to use it, the check that keeps it fixed, and a real result. Start here for any cleanup of spaghetti code: 'make this codebase clean', 'smells', 'refactor', 'what did we do last time', or applying past cleanup lessons to a new project. Also holds the anti-patterns list (smells we hit, what to do instead, the check that catches each) for reviewing code or starting a new project, and the inbox of untried cleanup ideas: 'add this idea to the code-health playbook'."
 ---
 
 # Code-health playbook
 
-This skill is an index, the sibling of **perf-playbook**. The loop itself is the **Refactoring** playbook in `../poteto-mode/playbooks/refactoring.md`; for a wide change, `/figure-it-out`. Real results with their commits are in [evidence.md](evidence.md). Untried ideas are in [ideas.md](ideas.md).
+This skill is an index, the sibling of **perf-playbook**. The loop itself is the **Refactoring** playbook in `../poteto-mode/playbooks/refactoring.md`; for a wide change, `/figure-it-out`. Real results with their commits are in [evidence.md](evidence.md). Untried ideas are in [ideas.md](ideas.md). Smells to avoid, with the check that catches each, are in [antipatterns.md](antipatterns.md): read it before a cleanup sweep, a code review, or the first commit of a new project.
 
 ## The loop
 
@@ -41,6 +41,7 @@ This skill is an index, the sibling of **perf-playbook**. The loop itself is the
 
 ## Adding to this skill
 
+- **A new smell** (a bug whose root cause was code shape) goes in [antipatterns.md](antipatterns.md): where it showed up, what to do instead, the check that catches it.
 - **A new idea** (a tweet, a post, a smell you noticed) goes in [ideas.md](ideas.md): source, the claim, the check that would prove it here. Status `untried`.
 - **A tried idea** moves into the Techniques table when it won, with its result in evidence.md. A loser stays in ideas.md as `tried, lost` with why.
 - **A new result** goes in evidence.md under its technique: before, after, the guard, commit, and `measured` or `from memory`.
