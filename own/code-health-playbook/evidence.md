@@ -41,3 +41,9 @@ The user's prompts (Nov 7), asked of each unit before writing code, answers logg
 ## opt-chat (Go), Nov 8 2026 — OptPerf, measured
 - One `put` helper owns "create map if missing" for every Agent map: 12 hand-written nil-check blocks and 27 map literals gone (e2434ad). Guard: `TestZeroAgentMaps` walks the map fields by reflection; panicked before, passes after, and caught 2 maps the codemod missed (`skillsSet`, `pluginsSet`). Lesson: a reflection guard beats trusting the codemod; check the diff, regex mangled `map[string]chan struct{}{}`.
 - Cache lifetime read from what Claude Code reports per write instead of a `-cache-ttl` flag (c3f8c00): a guessed constant replaced by the source of truth.
+
+## company_app tests ask for a right, Nov 8 2026 — Garden1 + Garden2, checked
+- Tests used to write grant rows (`UserCapabilityTable.insert`) themselves; 30 of 290 test classes failed once the role rules changed. Now one `AccessFixtures.allow(user, act, place)` reads the rule table and makes the person who passes it. Shipped 2289370d + 2d8589bf: 16 tests for personas that cannot exist deleted, 8 rewritten; full backend suite 1988 tests, 0 failed (was 30/290 classes failing in Garden1's baseline, 0/274 after).
+- Guard: `TestSupportOwnershipTest` fails when any test source writes `UserCapabilityTable`. Proved with a planted file (FAILED), removed (passes).
+- Trap: deleting the tests left 5 members of main code with no caller (an unwired policy interpreter, `DIRECT_GRANT`, a wrapper). CI's dead-code gate went red, and it is CI-only locally. Fix: delete them (still in `.audit/rebuild/policy-wip.patch`), and `DEADCODE=1 tools/push.sh` now runs the gate before a push that deletes tests or callers. Rule: a slice that deletes tests also asks what only they called.
+- Tool: `tools/quality/check-file-size.sh --fix` lowers shrunk counts on the allow list (a slice that shrinks 5 big test files failed the gate 5 times by hand).
