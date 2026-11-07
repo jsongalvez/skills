@@ -13,6 +13,60 @@ Format for new entries:
 - Catch it: <lint / test / script that fails on it>
 ```
 
+## The root problems
+
+Every case below is one of seven deeper mistakes. Find the root and the case-by-case fixes follow. Each root has a one-question test you can ask of any code, in any language.
+
+### 1. A fact with no single owner
+Something true about the world (who may do what, a colour, a limit, which caches a write touches, which tables exist) is written in several places, and the copies drift. Most spaghetti is this.
+- **Ask:** "If this fact changed tomorrow, how many files would I edit?" More than one means it has no owner.
+- **Cure:** give it one home, preferably data (a table, tokens, a schema). Everything else is derived from it, by generation or by asking it at runtime. A test diffs any copy that can't be derived.
+- **Cases:** role checks, tests hand-writing access rules, raw colours, per-route guards, per-write cache refreshes, hand-kept registries, "keep in sync" comments, per-page copies of a global rule, special-case exemptions, DB constraints the UI doesn't know, mismatched limits across layers.
+
+### 2. A state machine nobody wrote down
+A process moves through phases (signing in, saving, refreshing, updating, clocked in), but the phase lives in a scatter of booleans, status strings, timers and cache drops. Combinations that should be impossible happen, and nobody can list the possible states.
+- **Ask:** "Can I list every state this thing can be in, and every move between them?" If not, it is implicit.
+- **Cure:** one explicit state type per flow, an exhaustive switch with no default, and a model (statechart or TLA+) when two actors touch it.
+- **Cases:** implicit state machines (blank redraws, update notice only after reload, "Loading..." over saved data), waiting on the server before showing a tap, errors that lie (an expired session is a state, not a crash).
+
+### 3. Types wider than the domain
+The type allows values the real world never has (`UNKNOWN`, a nullable that's "never null", a 0 the database forbids, any age up to 150). Since bad values can exist, every layer re-checks them its own way, or not at all.
+- **Ask:** "Can I build a value of this type that is wrong?" If yes, someone will.
+- **Cure:** parse once at the boundary into a type that only holds legal values; inside, trust the type. Make illegal states unrepresentable.
+- **Cases:** catch-all enum values, DB constraints the UI doesn't know, mismatched limits, branchless users treated ad hoc.
+
+### 4. Hidden inputs
+Code depends on something it doesn't take as an argument: the current user's token, the server's timezone, the stock being 50, the page being visible. It works until that ambient thing changes under it.
+- **Ask:** "What does this read that isn't in its signature?"
+- **Cure:** pass it in, or attach it to the data it belongs to (a queued item carries its owner; a test reads the stock it asserts on).
+- **Cases:** global auth state in background jobs, hardcoded environment facts, tests that assume data, fetching what the user may not see.
+
+### 5. Data shaped for storage, read as if shaped for the screen
+The API mirrors the tables, so each screen stitches its view from many calls, and the gap is papered over with caches, spinners and skeletons.
+- **Ask:** "How many round trips and statements does one user action cost?" The answer should be about one.
+- **Cure:** shape data for its reader: one request per action that returns what the next screen shows; fix the query and the data layout before adding a cache. Caching is the last resort, not the first.
+- **Cases:** request waterfalls, caching to hide slow shapes, reactive-proxy copies on big days, whole rows loaded to read two fields.
+
+### 6. A rule nothing executes
+The rule exists only as prose: a comment ("must never X"), a doc, a "keep in sync" note, a reviewer's memory, a check that runs only in CI after the push. Prose drifts silently; code fails loudly.
+- **Ask:** "If someone broke this rule today, what would turn red?" Nothing means it is a wish, not a rule.
+- **Cure:** encode it, in this order: architecture that makes the mistake impossible, then a type, then a lint whose error names the fix, then a test. Delete the prose once something enforces it. Run every check before the push, not only in CI.
+- **Cases:** comments stating rules, "keep in sync" comments, explainer text in the UI, checks that live only in CI, secrets kept safe only by care.
+
+### 7. Only adding is cheap
+Nothing ever gets deleted: fallbacks "just in case", old APIs beside new ones, files that grow past what anyone (or any agent) reads in one go, labels from finished audits. The codebase grows by accretion, and every reader pays.
+- **Ask:** "What would break if I deleted this?" If you can't answer, find out; if the answer is nothing, delete it.
+- **Cure:** subtract before you add; migrate callers and delete the old path in the same change; caps that can only shrink (file size, comment count) so the ratchet only turns one way.
+- **Cases:** fallbacks and compatibility layers, giant files, stale comment labels, big-bang refactors (the opposite failure: changing everything at once instead of one verifiable step at a time).
+
+### Concurrency: name the invariant
+Not its own root, but it hides inside 2 and 4: when two actors race, the bug is almost always that nobody wrote down what must stay true. Write the invariant, then lock or order for exactly that; never wait on time.
+- **Cases:** over-strict isolation (SERIALIZABLE race), tests that act before the app settles, mismatched timeouts.
+
+## Cases
+
+The specific smells we hit, grouped by where they showed up. Each points back to its root above.
+
 ## One fact, many copies
 
 ### Role checks scattered as `if role == X`

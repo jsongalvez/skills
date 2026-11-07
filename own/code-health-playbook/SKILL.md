@@ -5,7 +5,7 @@ description: "Index of code-cleanup techniques that worked before (roles table, 
 
 # Code-health playbook
 
-This skill is an index, the sibling of **perf-playbook**. The loop itself is the **Refactoring** playbook in `../poteto-mode/playbooks/refactoring.md`; for a wide change, `/figure-it-out`. Real results with their commits are in [evidence.md](evidence.md). Untried ideas are in [ideas.md](ideas.md). Smells to avoid, with the check that catches each, are in [antipatterns.md](antipatterns.md): read it before a cleanup sweep, a code review, or the first commit of a new project.
+This skill is an index, the sibling of **perf-playbook**. The loop itself is the **Refactoring** playbook in `../poteto-mode/playbooks/refactoring.md`; for a wide change, `/figure-it-out`. Real results with their commits are in [evidence.md](evidence.md). Untried ideas are in [ideas.md](ideas.md). Smells to avoid are in [antipatterns.md](antipatterns.md): it opens with the **seven root problems** (a fact with no owner, an unwritten state machine, types wider than the domain, hidden inputs, data shaped for storage, rules nothing executes, only adding is cheap), each with a one-question test; read it before a cleanup sweep, a code review, or the first commit of a new project.
 
 ## The loop
 
@@ -61,7 +61,7 @@ Run a cleanup unit under `/poteto-mode` ("refactor X"); it picks the **Refactori
 
 ## Adding to this skill
 
-- **A new smell** (a bug whose root cause was code shape) goes in [antipatterns.md](antipatterns.md): where it showed up, what to do instead, the check that catches it.
+- **A new smell** (a bug whose root cause was code shape) goes in [antipatterns.md](antipatterns.md): where it showed up, what to do instead, the check that catches it, and which root problem it is. If it fits none of the seven, that is a new root: add it.
 - **A new idea** (a tweet, a post, a smell you noticed) goes in [ideas.md](ideas.md): source, the claim, the check that would prove it here. Status `untried`.
 - **A tried idea** moves into the Techniques table when it won, with its result in evidence.md. A loser stays in ideas.md as `tried, lost` with why.
 - **A new result** goes in evidence.md under its technique: before, after, the guard, commit, and `measured` or `from memory`.
