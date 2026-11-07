@@ -2,6 +2,8 @@
 
 Smells we actually hit, mostly in company_app (Kotlin server + Svelte web, Oct-Nov 2026). Each one says how it showed up, what to do instead, and the check that catches it. Use it two ways: as a review list on an existing codebase, and as rules to follow from the first commit of a new project. Sources are from chat notes (`from memory`) unless a commit is named.
 
+To grow this list on any repo, run pstack `/correct`: it finds mistakes that happened twice (commits, reverts, review comments) and fixes each at the highest level. Add each class it finds here.
+
 Format for new entries:
 
 ```

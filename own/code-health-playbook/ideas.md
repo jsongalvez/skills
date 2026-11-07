@@ -23,7 +23,7 @@ Untried cleanup ideas, newest first. When one is tried, update its status; a win
 - Status: untried
 
 ## Make the agent's repeated mistakes impossible
-- Source: pstack `/correct`.
+- Source: pstack `/correct` (now linked from SKILL.md and antipatterns.md as the way to find new smells).
 - Claim: each correction becomes structure, a type, or a lint whose error names the fix.
 - Check here: the lint fails on the past commit that made the mistake.
 - Status: untried

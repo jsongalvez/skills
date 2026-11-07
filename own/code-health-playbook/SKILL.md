@@ -16,6 +16,26 @@ This skill is an index, the sibling of **perf-playbook**. The loop itself is the
 5. **One refactor at a time, small pushes.** Each unit ends green on CI and live before the next. Behaviour stays the same unless the user asked for change; prove it with a per-role x per-route status test.
 6. **Log it** in evidence.md: before, after, the check that guards it, commit.
 
+## pstack skills for each step
+
+Run a cleanup unit under `/poteto-mode` ("refactor X"); it picks the **Refactoring** playbook (pin behaviour, name the missing structure, subtract first, small steps, prove unchanged, keep only if reader load drops). Pull these in where they fit:
+
+| Need | pstack skill or principle |
+| --- | --- |
+| Learn what the code does before moving it (step 1) | `/how`; `/why` when odd code may be a fix |
+| Find spots where one fact lives in many files | `/correct` (mistake classes from commits, reverts, reviews; fix by architecture, then types, then a lint that names the fix, then a test, docs last) |
+| Flags/status strings that are really a state machine | `find-state-machines`; `/statechart` or `/create-formal-verification-skill` when concurrent |
+| Choose the owner/shape (step 2) | principle-model-the-domain, principle-foundational-thinking, principle-redesign-from-first-principles; `/architect` when it crosses a module boundary; `codebase-design` for deep modules |
+| Order the work | principle-subtract-before-you-add, principle-sequence-verifiable-units, principle-laziness-protocol |
+| Move callers (step 4) | principle-build-the-lever (codemod), principle-migrate-callers-then-delete-legacy-apis |
+| Turn a repeated correction into a check | principle-encode-lessons-in-structure, `/correct` |
+| Types that make bad states unwritable | principle-type-system-discipline, principle-boundary-discipline |
+| Comments that state rules | `/no-comments` (comment-sicko reviewer) |
+| Prove it is safe and unchanged | `/blast-radius`, principle-prove-it-works, principle-test-behavior-not-implementation |
+| Review the result | `/thermo-nuclear-code-quality-review` (abstractions, giant files, condition sprawl), `/interrogate` |
+| Wide, multi-day cleanup | `/figure-it-out`, `/show-me-your-work` decision log |
+| After a unit, capture what it taught | `/reflect`, then add the smell to [antipatterns.md](antipatterns.md) and the result to evidence.md |
+
 ## Techniques
 
 | Technique | Use when | The check that keeps it | Result |
