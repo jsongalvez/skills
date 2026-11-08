@@ -64,3 +64,4 @@ Note, Nov 8: the Garden2 and Garden3 runs above (Sonnet) were reverted on the us
 - New check: `tools/quality/check-raw-sql.sh` fails on `exec(`, `prepareStatement(` and friends in server code, apart from three listed files. A planted `TransactionManager.exec` failed it; with the plant removed, OK.
 - Traps: (1) Exposed left-joined columns are typed non-null, so read them with `row.getOrNull`. (2) A self-test that writes repo-looking paths trips `check-references.sh`, so build them from variables. (3) `user_capability.valid_range` refuses an ended grant at insert, so write it, then move both ends back.
 - Lesson: when tests write the old storage shape, move the rules first and leave the storage. The Revisions 5 approach of changing rules, storage and fixtures in one unit failed twice.
+- V13 (5afc5cc0): drop the view and `role_capability` once nothing reads them; prod dump first; applied on prod in 66 ms, both gone, /health UP (checked).
