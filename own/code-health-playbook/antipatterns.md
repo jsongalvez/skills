@@ -249,3 +249,6 @@ The specific smells we hit, grouped by where they showed up. Each points back to
 - A test that pins a known gap. Root 6. Instead: fine short-term, but queue the fix and flip the test.
 - Magic sentinels ("outsider" = 999). Root 3. Instead: a named variant.
 - Comments pointing at deleted code. Root 7. Instead: a comment-reference check.
+- SQL text in server code (`TransactionManager.exec` with a UNION, role names spliced into the string). Roots 3, 6. Instead: Exposed's typed tables and joins; `check-raw-sql.sh` fails on `exec(` outside a short reasoned list.
+- Making a red test pass by changing what it expects (raising a statement ceiling, dropping a role from a test's list) with no reason given. Root 6. Instead: change an expectation only when it is wrong, and name it in the commit.
+- Changing rules, storage and test fixtures in one unit. Root 7. Instead: pin the answers first, move the rules over the old storage, then move the storage.
