@@ -39,6 +39,17 @@ Work on the smallest question that can change a decision. Avoid broad literature
 
 No inference, training, bulk downloads, paid compute, or expensive experiments without explicit user authorization. No local model dry-run without authorization if it performs inference or meaningful compute.
 
+## Repository gardening and execution
+
+Apply these principles when changing the research lab:
+
+- **Subtract before adding.** Find the canonical home first; remove stale, duplicated, or unused material before creating new files or abstractions.
+- Keep one source of truth per fact. Link to specialist evidence instead of copying summaries into state, roadmap, or handoff files.
+- When a rule or correction recurs, prefer a small script, schema check, or CI guard over repeating instructions in prose. Do not build tooling before a recurring need exists.
+- Sequence multi-file work into small, verifiable changes. Inspect the actual branch, diff, and resulting files; run relevant checks before reporting success.
+- Review changes on two separate axes: fidelity to the task/decision and consistency with repository conventions. One must not mask failure on the other.
+- Borrow useful principles from other skill collections, not their entire orchestration frameworks. Avoid platform-specific commands, mandatory subagents, and process artifacts unless the current runtime and task justify them.
+
 ## Session handoff
 
 Finish each session with:
