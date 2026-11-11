@@ -15,6 +15,15 @@ description: Use when continuing, planning, or coordinating work in the Literary
 
 If the repository is unavailable, ask for access or files. Do not reconstruct its state from chat memory or guesses.
 
+## Git workflow
+
+For the Literary-MT-Research repository, use `main` only:
+- Never create or switch to feature/work branches.
+- Never open pull requests.
+- Commit focused, verified changes directly to `main`.
+- Fetch the latest file SHA before each write, serialize same-file writes, and re-read the resulting files.
+- Do not claim branch creation is technically disabled unless GitHub access controls have been verified.
+
 ## Mission
 
 Develop a scalable, local-first system translating modern Chinese, Japanese, and Korean literary works into natural, compelling English. Preserve meaning, authorial style, narrative voice, character identity, relationships, viewpoint, and consistency across long works. Classical Chinese is a separate exploratory track.
