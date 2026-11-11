@@ -1,12 +1,23 @@
 # skills
 
-Every Claude Code skill I use, in one private repo, installable on any machine.
+Every personal and vendored agent skill I use, in one private repo, installable on any machine.
 
 | Path | What | Upstream |
 | --- | --- | --- |
-| `own/` | My skills | none |
+| `own/` | My skills, including Literary MT research workflows | none |
 | `vendor/pstack/` | pstack, Claude Code port | `UPSTREAM` in the dir, local edits in its `VENDOR.md` |
 | `vendor/mattpocock/` | Matt Pocock's skills | `UPSTREAM` in the dir, local edits in its `VENDOR.md` |
+
+## Literary MT research skills
+
+These four skills were adapted from the focused ARS-Codex fork and are stored as personal skills under `own/`:
+
+- `own/literary-mt-research/` — project-aware research routing and session handoff.
+- `own/literary-mt-source-verification/` — primary-source, dataset, model, and claim verification.
+- `own/literary-mt-evidence-synthesis/` — evidence synthesis, contradictions, and decision implications.
+- `own/literary-mt-experiment-design/` — reader-centered, falsifiable experiment design and authorization boundaries.
+
+The Literary-MT-Research repository remains the source of truth for project state, claims, evidence, decisions, and experiment records. These skills provide reusable procedures; they do not duplicate project records.
 
 ## Install
 
@@ -20,6 +31,10 @@ gh repo clone jsongalvez/skills ~/skills && ~/skills/install.sh
 links or entries with identical files, reports any other entry with the same
 name as a collision (exit 3), and removes its links to skills that left the
 repo. `CLAUDE_SKILLS_DIR` picks another destination.
+
+The Literary MT skill files use the portable Codex `SKILL.md` format. The
+current installer targets Claude Code only; add a Codex destination separately
+if you want this repository to install them into Codex automatically.
 
 ## Add or change a skill
 
