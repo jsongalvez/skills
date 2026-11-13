@@ -4,6 +4,7 @@ Every personal and vendored agent skill I use, in one private repo, installable 
 
 | Path | What | Upstream |
 | --- | --- | --- |
+| `AGENTS.md` | Session router: start here, name the target repo | none |
 | `own/` | My skills, including Literary MT research workflows | none |
 | `vendor/pstack/` | pstack, Claude Code port | `UPSTREAM` in the dir, local edits in its `VENDOR.md` |
 | `vendor/mattpocock/` | Matt Pocock's skills | `UPSTREAM` in the dir, local edits in its `VENDOR.md` |
