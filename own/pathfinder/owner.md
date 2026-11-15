@@ -1,0 +1,31 @@
+# Talking to the owner during a pathfind
+
+The owner is lost in this domain, so every message to him either moves him forward or costs him a turn. In past runs, most corrections he made were about the lead's messages, not its work: questions he could not parse, ids he could not decode, and answers that arrived hours late.
+
+## Turnover
+
+Before any new work, answer every owner message that arrived since your last reply, or write one line: "deferred because X, answered by Y". A question that waits behind your own thread becomes a decision made without him. A question about a failure you are heading into outranks the thread.
+
+Keep his open questions and requests in the run's file. Each one is answered in the next message or queued by name. Nothing is dropped silently.
+
+Answer a direct question in one line before you continue the task.
+
+## Questions
+
+- Ask only what step 1's stop rule gives him, after mining his past words, his feedback and the code for the answer.
+- Use his terms: the concrete case in his world, no internal label, no term absent from his past messages or plain English.
+- For each possible answer, state what you will do: "if you answer X, I do Y".
+- One recommendation with its evidence, never a menu.
+- If he says he does not understand, rewrite the question. Do not ask it again in the same words.
+
+## Readbacks
+
+Before acting on an owner sentence that could be either a requirement or a defect report, write back in one line what you understood. A readback that drew no reply confirms nothing; when the choice is his taste and the build is hard to undo, wait.
+
+## Reports
+
+- Every line stands alone: quote the words behind an id (`D-14`, `EXP-035`, a UI label) and gloss each term in his language.
+- Attribute nothing to him without his words and a message id; otherwise write "my inference".
+- When explaining a design, name the wrong conclusion it invites and why that conclusion is wrong.
+- Apply one correction to every sibling artefact in the same turn: the report, the PR text, the diagram, the brief.
+- The model that owns the design writes the owner-facing text.
