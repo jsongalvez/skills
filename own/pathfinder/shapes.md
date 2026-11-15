@@ -1,0 +1,59 @@
+# Shapes and the fields that solved them
+
+A starter catalogue for step 3 of `pathfinder`. Each shape lists fields that faced it and the mechanism each used. It is a seed: add analogies from your own knowledge, and verify a mechanism against a primary source before a design depends on it.
+
+## Can't see what happened, after the fact
+
+- **Games (Doom, StarCraft, fighting-game netcode):** record only the inputs that can differ between runs; replay deterministically; a desync (first divergence) points at the change that caused it.
+- **Aviation (flight data and cockpit voice recorders):** record a fixed set of signals continuously into a store that survives the crash; investigate from the record, not from memory.
+- **Databases (write-ahead log, event sourcing):** every change is an append-only event; any past state can be rebuilt by replaying the log.
+- **Distributed systems (tracing, OpenTelemetry spans):** one ID follows a request across every component, so the whole path can be reassembled.
+- **Medicine (patient chart):** every observation, decision and its reason is written down with time and author.
+
+## Can't tell whether a change made things better
+
+- **Online experiments (A/B tests, Kohavi):** randomised split, metric fixed in advance, sample size computed before the run.
+- **Clinical trials:** pre-registration of hypothesis and analysis; blinding; a control arm.
+- **Software (regression test suites, golden files):** freeze known answers; any change must still produce them.
+- **Statistical process control (Shewhart):** control limits from the process's own variation separate signal from noise.
+
+## A process makes judgement calls nobody checks
+
+- **Manufacturing (jidoka, andon):** the machine stops itself on an abnormality and signals; a human fixes the cause, not the part.
+- **Poka-yoke:** design the step so the wrong action is impossible, removing the check.
+- **Auditing (sampling, four-eyes):** check a random sample with known error bounds instead of everything.
+- **Science (inter-rater agreement, calibration):** measure how often two judges agree and against known answers before trusting either.
+
+## Too slow, too costly, or the cost can't be explained
+
+- **Lean (value-stream mapping, seven wastes):** map every step with its time and cost; mark which steps add value; remove waiting, rework and overprocessing.
+- **Theory of constraints (Goldratt):** throughput is set by one bottleneck; improving anything else does nothing.
+- **Performance engineering (profilers, roofline):** measure where time goes; find the limiting resource before optimising.
+- **Triage (emergency medicine, risk-based inspection):** spend effort in proportion to expected harm.
+
+## Failures keep coming back in new forms
+
+- **Root-cause analysis (5 Whys, Ishikawa):** ask why until you reach a cause you can remove.
+- **Orthogonal defect classification:** classify each defect by type and trigger, then attack the most common class.
+- **Aviation safety (ASRS, checklists):** every incident reported and generalised into a rule for the whole fleet.
+- **Compilers and type systems:** make a whole class of error unrepresentable instead of testing each case.
+
+## Work drifts from its goal as it scales
+
+- **Goodhart's law, metrics gaming:** a measure that becomes a target stops measuring; keep held-out checks the optimiser never sees.
+- **Military (commander's intent, mission command):** pass down the purpose, not only the orders, so units adapt correctly.
+- **Software (architecture decision records):** write each decision with its context and reason so later changes can see what they break.
+
+## Too much information to keep track of
+
+- **Libraries (cataloguing, controlled vocabulary):** one record per item, fixed fields, an index.
+- **Science (systematic reviews, PRISMA):** log every source found, read, included and excluded, with the reason.
+- **Intelligence analysis (analysis of competing hypotheses):** list every hypothesis against every piece of evidence; look for evidence that discriminates.
+- **Writers (story bibles, continuity editors):** one living record of every character, fact and timeline, checked against each new chapter.
+
+## Lost: don't know where to start
+
+- **Military (reconnaissance, fog of war):** scout cheaply on several fronts before committing the main force.
+- **Exploration vs exploitation (multi-armed bandits):** spend a little on every option, then shift effort to what pays.
+- **Medicine (differential diagnosis):** list every condition that fits the symptoms; order tests that split the list fastest.
+- **Search (iterative deepening):** go shallow across everything first, then deeper only where the shallow pass showed promise.
