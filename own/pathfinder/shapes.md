@@ -1,6 +1,6 @@
 # Shapes and the fields that solved them
 
-A starter catalogue for step 3 of `pathfinder`. Each shape lists fields that faced it and the mechanism each used. It is a seed: add analogies from your own knowledge, and verify a mechanism against a primary source before a design depends on it.
+A starter catalogue for step 4 of `pathfinder`. Each shape lists fields that faced it and the mechanism each used. It is a seed: add analogies from your own knowledge, and verify a mechanism against a primary source before a design depends on it.
 
 ## Can't see what happened, after the fact
 
