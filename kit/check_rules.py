@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Audit the kit's rule register: every rule has one author, one home, one executor.
 
-Usage: python3 kit/check_rules.py --audit [--root <tree>]
+Usage: python3 kit/check_rules.py --audit [--root <tree>] [--project NAME=ROOT ...]
 
 Fails (design-v2 §4.4, C2):
   (a) a rule id in kit text that no entry resolves (directly or as an alias);
   (b) a `home` that does not resolve — a kit file that is not there, a block id no
-      file carries, a `project:` name that is not a name;
+      file carries, a project file or block that is not there when that project is
+      given on the command line, or a project name that is not a name;
   (c) an `enforcement` that names no check in `ci.py`'s run list (the phantom-executor
       case, DV-008: a rule that says CI enforces it when no job does);
   (d) a generated block that does not re-render (`render_rules.py --check`), or an
@@ -14,16 +15,21 @@ Fails (design-v2 §4.4, C2):
   (e) a `reading-only` entry with no evidence line: the record the rule rests on;
   (f) a check in the run list that does not compile (BS1-008: a check that crashes on
       import must not reach a commit as a traceback).
+  (g) a clause whose `for` names a home the entry does not have, a home that gets no
+      clause, a clause with no text, or a rule with several homes still holding one
+      string `text` — the union mechanism stage 2c removes (inflation/out.md §3 O4,
+      IN-005). An `enforcement` object's `for` is held to the same homes.
 
 What it cannot see, stated once: the audit tests entries, not prose. A sentence that
 overclaims without naming a check is invisible here (§11); `check_claims.py` covers the
-"Enforced by …" shape only.
+"Enforced by …" shape only. A project's tree is not searched for rule ids: its records
+quote project ids (`D-18`, `EXP-035`) that are deliberately not rule ids (§4.14).
 
-Homes: `kit/rules.json` means the JSON is the only author (no kit copy yet);
-`project:<name>` means the instance lives in a project (stage 2b writes those files, and
-stage 3's derived registry gives the membership test, DV-006 — until then the name's
-shape is checked and the audit prints the names it saw); a bare path is a file whose
-prose holds the rule and has no block yet; `path#block` is rendered.
+Homes: `kit/rules.json` means the JSON is the only author (no copy yet); a bare kit
+path is a file whose prose holds the rule and has no block yet; `path#block` is
+rendered; `<project>:path` and `<project>:path#block` are a project's files, resolved
+under ROOT when `--project NAME=ROOT` is given and shape-checked otherwise (stage 3's
+derived registry gives the membership test, DV-006).
 
 Stdlib only, no network. Prints the number of ids resolved (entries + aliases).
 """
@@ -35,6 +41,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import render_rules  # split_home, rules_path: one parser for home, not two
+
 KIT = Path(__file__).resolve().parent.parent
 PLACEMENTS = {"KIT-C", "KIT-S", "KIT-R", "PROJECT", "ARCH", "DEL"}
 FAMILIES = ("DG", "R", "D", "G", "Q", "K", "E", "V", "B")
@@ -44,12 +53,12 @@ WIDTH = {"DG": 3, "R": 3, "D": 3, "G": 3, "Q": 3, "K": 2, "E": 2, "V": 2, "B": 2
 # prose may quote them without a phantom entry (design-v2 §4.14's two vocabularies).
 WIDTHS = "|".join(r"\d{%d}" % w for w in sorted({WIDTH[f] for f in FAMILIES}))
 ID_IN_TEXT = re.compile(r"\b(" + "|".join(FAMILIES) + r")-(" + WIDTHS + r")\b")
-PROJECT = re.compile(r"^project:([a-z][a-z0-9._-]*)$")
+PROJECT = re.compile(r"^[a-z][a-z0-9._-]*$")
 
 
 def run_list(root):
     """ci.py's CHECKS as [(name, script, modes, subject)], read without importing it."""
-    source = (Path(root) / "kit" / "ci.py").read_text(encoding="utf-8")
+    source = render_rules.rules_path(root).parent.joinpath("ci.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
     for node in tree.body:
         if isinstance(node, ast.Assign) and any(
@@ -69,7 +78,7 @@ def checks_of(root):
 
 
 def load(root):
-    path = Path(root) / "kit" / "rules.json"
+    path = render_rules.rules_path(root)
     data = json.loads(path.read_text(encoding="utf-8"))
     entries = data.get("rules", []) if isinstance(data, dict) else data
     if not isinstance(entries, list) or not entries:
@@ -95,7 +104,66 @@ def block_ids(root):
     return found
 
 
-def audit(root):
+def blocks_in_file(path):
+    text = path.read_text(encoding="utf-8", errors="replace")
+    return set(re.findall(r"<!-- kit:rules:begin id=([A-Za-z0-9._-]+) -->", text))
+
+
+def clause_problems(rule_id, entry):
+    """The site-scoping marks (stage 2c, O4): every `for` a rendered home, every home a clause.
+
+    A clause tagged for a home the entry does not have renders to nobody and is caught
+    here; a home with no clause is a rule withheld from a reader without a record. Only a
+    block home renders (a prose home is text in that file, not generated), so the marks
+    read block homes. The residual they cannot see is a clause tagged for the wrong home
+    of its entry — the audit bounds that to one clause, not the whole rule (IN-020).
+    """
+    problems = []
+    homes = [h for h in render_rules.home_strings(entry) if h and h != "kit/rules.json"]
+    rendered = [h for h in homes if render_rules.split_one(h)[3]]
+    clauses = render_rules.clauses_of(entry)
+    if not clauses or not any(str(text).strip() for text, _ in clauses):
+        return [f"{rule_id}: no text"]
+    if "clauses" not in entry:
+        if len(rendered) > 1:
+            problems.append(f"{rule_id}: one text rendered at {len(rendered)} homes (the union "
+                            "mechanism; split it into {\"t\", \"for\"} clauses)")
+        return problems
+    joined = "\n".join(str(text) for text, _ in clauses)
+    if joined != str(entry.get("text", "")):
+        problems.append(f"{rule_id}: text is not its clauses' join (author each sentence in one "
+                        "clause; `text` is checked, never typed)")
+    covered = set()
+    for number, (text, for_) in enumerate(clauses, 1):
+        if not str(text).strip():
+            problems.append(f"{rule_id}: clause {number} has no text")
+        if for_ is None:
+            problems.append(f"{rule_id}: clause {number} has no \"for\"")
+            continue
+        if not for_:
+            problems.append(f"{rule_id}: clause {number} names no home")
+        for home in for_:
+            if home not in rendered:
+                problems.append(f"{rule_id}: clause {number} is for {home!r}, which is no rendered "
+                                f"home of this rule ({', '.join(rendered) or 'none'})")
+            else:
+                covered.add(home)
+    for home in rendered:
+        if home not in covered:
+            problems.append(f"{rule_id}: home {home} gets no clause")
+    value = entry.get("enforcement")
+    if isinstance(value, dict):
+        if not str(value.get("name", "")).strip():
+            problems.append(f"{rule_id}: enforcement names no check")
+        for_ = value.get("for", [])
+        for home in ([for_] if isinstance(for_, str) else for_ or []):
+            if home not in rendered:
+                problems.append(f"{rule_id}: enforcement is for {home!r}, which is no rendered "
+                                "home of this rule")
+    return problems
+
+
+def audit(root, projects):
     root = Path(root)
     entries = load(root)
     problems = []
@@ -115,8 +183,8 @@ def audit(root):
                 problems.append(f"{alias}: alias collides with an id already registered")
             ids[alias] = entry
 
-    rendered_count = bare_count = author_only = project = archive = 0
-    projects, author_ids = set(), []
+    rendered_count = bare_count = author_only = project_rendered = project_bare = archive = 0
+    project_names, author_ids = set(), []
     for entry in entries:
         rule_id = str(entry.get("id", "")).strip()
         placement = str(entry.get("placement", "")).strip()
@@ -125,31 +193,53 @@ def audit(root):
                             f"{' | '.join(sorted(PLACEMENTS))} (or a '+' combination)")
         if not str(entry.get("text", "")).strip():
             problems.append(f"{rule_id}: no text")
-        home = str(entry.get("home", "")).strip()
-        if not home:
+        for problem in clause_problems(rule_id, entry):
+            if not problem.endswith(": no text"):
+                problems.append(problem)
+        homes = render_rules.homes_of(entry)
+        if not homes or homes == [("none", "", "", "")]:
             problems.append(f"{rule_id}: no home")
-        elif home == "kit/rules.json":
-            author_only += 1
-            author_ids.append(rule_id)
-        elif PROJECT.match(home):
-            project += 1
-            projects.add(home.split(":", 1)[1])
-        elif home in ("probe", "project"):
-            problems.append(f"{rule_id}: home {home!r} names no file")
-        else:
-            path, _, block = home.partition("#")
-            target = root / path
-            if not target.is_file():
-                problems.append(f"{rule_id}: home {path} does not resolve under {root}")
-            elif block and (path, block) not in blocks:
-                problems.append(f"{rule_id}: home {path}#{block} names no block in that file")
-            elif block:
-                rendered_count += 1
+        for scope, project, path, block in homes:
+            if scope == "none":
+                problems.append(f"{rule_id}: no home")
+            elif scope == "author":
+                author_only += 1
+                if rule_id not in author_ids:
+                    author_ids.append(rule_id)
+            elif scope == "project":
+                if not PROJECT.match(project):
+                    problems.append(f"{rule_id}: home {entry['home']!r} names no project")
+                    continue
+                if path.startswith("..") or path.startswith("/"):
+                    problems.append(f"{rule_id}: home {entry['home']!r} leaves the project root")
+                    continue
+                project_names.add(project)
+                if block:
+                    project_rendered += 1
+                else:
+                    project_bare += 1
+                if project in projects:
+                    target = Path(projects[project]) / path
+                    if not target.is_file():
+                        problems.append(f"{rule_id}: home {path} does not resolve under "
+                                        f"{projects[project]}")
+                    elif block and block not in blocks_in_file(target):
+                        problems.append(f"{rule_id}: home {path}#{block} names no block "
+                                        "in that project file")
             else:
-                bare_count += 1
-            if path.startswith("archive/"):
-                archive += 1
-        enforcement = str(entry.get("enforcement", "")).strip()
+                target = root / path
+                if not target.is_file():
+                    problems.append(f"{rule_id}: home {path} does not resolve under {root}")
+                elif block and (path, block) not in blocks:
+                    problems.append(f"{rule_id}: home {path}#{block} names no block in "
+                                    "that file")
+                elif block:
+                    rendered_count += 1
+                else:
+                    bare_count += 1
+                if path.startswith("archive/"):
+                    archive += 1
+        enforcement = render_rules.enforcement_name(entry)
         if enforcement == "reading-only":
             evidence = str(entry.get("evidence", "")).strip()
             if not evidence:
@@ -180,9 +270,11 @@ def audit(root):
         problems.append(f"{item} (no entry)")
 
     # (d) every block re-renders
-    proc = subprocess.run([sys.executable, str(root / "kit" / "render_rules.py"),
-                           "--check", "--root", str(root)],
-                          capture_output=True, text=True, timeout=120)
+    cmd = [sys.executable, str(root / "kit" / "render_rules.py"),
+           "--check", "--root", str(root)]
+    for name, project_root in sorted(projects.items()):
+        cmd += ["--project", f"{name}={project_root}"]
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
     if proc.returncode:
         for line in (proc.stdout + proc.stderr).rstrip().splitlines():
             problems.append(f"render: {line}")
@@ -206,9 +298,10 @@ def audit(root):
     resolved = len(ids)
     print(f"{resolved} ids resolved ({len(entries)} entries + {resolved - len(entries)} "
           f"aliases)")
-    print(f"  rendered in blocks: {rendered_count}; prose home, no block yet: {bare_count}; "
+    print(f"  rendered in kit blocks: {rendered_count}; prose home, no block yet: {bare_count}; "
           f"author-only (kit/rules.json): {author_only}; "
-          f"project: {project} ({', '.join(sorted(projects)) or 'none'}); archive: {archive}")
+          f"project:<name> rendered: {project_rendered}; project prose, no block: {project_bare} "
+          f"({', '.join(sorted(project_names)) or 'none'}); archive: {archive}")
     if author_only:
         print("  author-only, no kit copy yet: " + " ".join(sorted(author_ids)))
     for problem in problems:
@@ -218,14 +311,25 @@ def audit(root):
     return 0 if not problems else 1
 
 
+def project_arg(text):
+    if "=" not in text:
+        raise argparse.ArgumentTypeError("expected NAME=ROOT")
+    name, root = text.split("=", 1)
+    if not PROJECT.match(name) or not root:
+        raise argparse.ArgumentTypeError("expected NAME=ROOT with a plain project name")
+    return name, root
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="audit kit/rules.json and the blocks")
     parser.add_argument("--audit", action="store_true", required=True,
                         help="run every rule-register mark")
     parser.add_argument("--root", default=str(KIT), help="the tree to audit (default: the kit)")
+    parser.add_argument("--project", action="append", type=project_arg, default=[],
+                        metavar="NAME=ROOT", help="also resolve this project's homes under ROOT")
     args = parser.parse_args(argv)
     try:
-        return audit(args.root)
+        return audit(args.root, dict(args.project))
     except (OSError, ValueError, SyntaxError, json.JSONDecodeError) as exc:
         print(f"FAIL: cannot audit the rule register: {exc}")
         return 1
