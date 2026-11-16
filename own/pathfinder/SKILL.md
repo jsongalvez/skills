@@ -108,10 +108,16 @@ Done when: the file holds the verbatim complaint, the classified solution words,
 ### 4. Find the fields that already have this shape
 
 <!-- kit:rules:begin id=fields -->
-- **K-14** For each shape, name the fields that already faced it. Open [`shapes.md`](shapes.md) for a starter catalogue, then go beyond it. Take fields from different families (software, manufacturing, games, medicine, aviation, finance, law, biology, logistics, science practice), since a far field often holds the mechanism a near one lacks. An analogy is research, not recall. Write every candidate as a row of the `## 4 Analogies` table in `<workdir>/pathfinder.md`: Columns: `shape | family | field | mechanism | condition | breaks here | source | verdict`.
+- **K-14** For each shape, name the fields that already faced it. Open [`shapes.md`](shapes.md) for a starter catalogue, then go beyond it. Take fields from different families (software, manufacturing, games, medicine, aviation, finance, law, biology, logistics, science practice), since a far field often holds the mechanism a near one lacks.
+
+  An analogy is research, not recall. Write every candidate as a row of the `## 4 Analogies` table in `<workdir>/pathfinder.md`:
+
+  Columns: `shape | family | field | mechanism | condition | breaks here | source | verdict`.
   - `source` is the URL you read, or `my inference`; a row without a source cannot be the best fit.
   - `verdict` is `best fit`, `fit-with-change` or `dead`, with its reason; keep the dead rows.
-  - When the owner will use the artefact, one small outside scout (a few searches or one short subagent) tests the candidates against his constraints (step 1's inventory and his past words) and returns one best fit with the places it breaks and the field that covers each break. The owner sees one line of it with the step-3 confirmation: the closest field, what it does, where it breaks here. A layout or content choice is his taste; the tested analogy is what lets him say "that" or "not that". His words asking for it — "what would this look like", "has anyone solved this better", "surely there's an analogy" — are this step being requested: run it and answer with its artefact, and log the ask as a catch.
+  - When the owner will use the artefact, one small outside scout (a few searches or one short subagent) tests the candidates against his constraints (step 1's inventory and his past words) and returns one best fit with the places it breaks and the field that covers each break.
+
+  The owner sees one line of it with the step-3 confirmation: the closest field, what it does, where it breaks here. A layout or content choice is his taste; the tested analogy is what lets him say "that" or "not that". His words asking for it — "what would this look like", "has anyone solved this better", "surely there's an analogy" — are this step being requested: run it and answer with its artefact, and log the ask as a catch.
 <!-- kit:rules:end -->
 
 Done when: `check_pathfind.py <workdir>/pathfinder.md` (in this skill's directory) exits 0 — every shape has at least five rows from at least three families, every row carries a source or `my inference`, and each shape has one best fit with its breaks and a URL — and, for an artefact he will use, the owner has the one-line best fit beside the step-3 question.

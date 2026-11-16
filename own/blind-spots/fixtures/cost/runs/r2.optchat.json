@@ -1,0 +1,11 @@
+{
+ "id": "r2",
+ "task": "fixture run two",
+ "title": "census cost fixture (frozen input)",
+ "model": "fixture",
+ "started": 1794851498000,
+ "ended": 1794852398000,
+ "state": "completed",
+ "report": "the fixture run finished; nothing here is judged for correctness",
+ "sessionFile": ""
+}

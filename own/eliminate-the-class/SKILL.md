@@ -47,7 +47,11 @@ Done when: switch found with location, or absence stated with what was searched.
 - **E-05** Take the highest rung that holds:
   1. **Eliminate**: the owning layer enforces the guarantee, so the failure cannot be expressed (a sequential mode, a type, a declared dependency, a generated file, a constraint).
   2. **Narrow**: make the class impossible on the common path and loud on the rest (a check that blocks, never one that warns).
-  3. **Patch**: fix this case only, labelled a stopgap in the record, with the rung-1 or rung-2 fix queued by name. An instruction to the actor ("remember to…", "be careful to…", a line in a prompt or a checklist) is a rung-3 patch, however it is worded. A fallback path that hides the failure is a defect, not a rung. Say what the fix keeps: the eliminate move should cost only the cases that were actually exposed (serialise only batches with a write; reads stay parallel).
+  3. **Patch**: fix this case only, labelled a stopgap in the record, with the rung-1 or rung-2 fix queued by name.
+
+  An instruction to the actor ("remember to…", "be careful to…", a line in a prompt or a checklist) is a rung-3 patch, however it is worded. A fallback path that hides the failure is a defect, not a rung.
+
+  Say what the fix keeps: the eliminate move should cost only the cases that were actually exposed (serialise only batches with a write; reads stay parallel).
 <!-- kit:rules:end -->
 
 Done when: a rung is chosen and the cost of the fix is stated.

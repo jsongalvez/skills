@@ -47,6 +47,12 @@ Kit text states no machine fact (a path that exists only here, a version). It na
 entry (unknown), an entry no text names (orphan), an empty answer, an unresolvable path
 in the command, or a command that exits non-zero. Zero keys derived is a failure too.
 
+The kit root a project's CI hands `records.py validate --kit` (and `catches.py
+--unbacked`, `derive_next.py`) is the `lookup:kit-root` key: the directory holding
+`kit/rules.json`, found from wherever the command runs, or `absent` when the runner has
+no kit clone. The project never bakes the path; a catch's `mechanism` may name a rule id
+or a check in the kit's run list only when that root was passed.
+
 ## Rules
 
 The kit's own rules, generated from `kit/rules.json` (edit that file, never the block):

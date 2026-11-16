@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Print each check's consecutive-pass streak from the kit's run log (design-v2 C6, RV-036).
 
-Usage: python3 kit/streaks.py [--at YYYY-MM-DD] [LOG]      (LOG defaults to .kit/runs.jsonl)
+Usage: python3 kit/streaks.py [--at YYYY-MM-DD] [--threshold N] [--propose] [LOG]
+                             (LOG defaults to .kit/runs.jsonl; N defaults to 30)
 Exit 0 always: this is a report for settle, not a gate.
 
 Why this exists: a check that has passed N times is evidence for sharpening or retiring
@@ -95,22 +96,32 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="consecutive-pass streaks from .kit/runs.jsonl")
     parser.add_argument("--at", default="", metavar="YYYY-MM-DD",
                         help="drop rows dated after this day before counting")
+    parser.add_argument("--threshold", type=int, default=30,
+                        help="passes that make a check a proposal (default 30)")
+    parser.add_argument("--propose", action="store_true",
+                        help="also print the sharpen-or-retire proposals")
     parser.add_argument("log", nargs="?", default=str(DEFAULT_LOG),
                         help="the run log (default: .kit/runs.jsonl)")
     args = parser.parse_args(argv)
     rows, problem = records(args.log)
+    if problem and not rows:
+        print(f"no runs: {problem}")
+        return 0
     if problem:
         print(problem)
-        if not rows:
-            return 0
     rows = until(rows, args.at)
     table = streaks(rows)
     if not table:
-        print(f"no check recorded in {args.log}")
+        print(f"no runs: no check recorded in {args.log}")
         return 0
     for name in sorted(table):
         n, untouched, dirty = table[name]
         print(f"{name}: {n} pass streak (untouched subjects: {untouched} run(s), dirty: {dirty})")
+    if args.propose:
+        for name in sorted(table):
+            n = table[name][0]
+            if n >= args.threshold:
+                print(f"propose: {name} ({n} passes) sharpen-or-retire")
     return 0
 
 

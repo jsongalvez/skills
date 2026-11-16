@@ -5,7 +5,7 @@
     python3 selftest.py --fixtures      # the four-disposition fixture only
     python3 selftest.py --seed PATH     # 20/20 on stalled-seed.md
     python3 selftest.py --key PATH      # loose-ends/census.md answer key, --at replay
-    python3 selftest.py --cost          # cold census <= 3 s
+    python3 selftest.py --cost          # a frozen fixture's cold census <= 3 s (live printed)
     python3 selftest.py --path-identity # stage 1c: a citation names the file's real path
     python3 selftest.py --replay-paths   # stage 1d: --at judges repo paths by git history
     python3 selftest.py --replay-plan-docs # stage 1e: a plan doc after T is not a plan doc at T
@@ -43,7 +43,7 @@ import census  # noqa: E402
 
 
 def run_census(config, project="", at="", manifests="", extra=()):
-    cmd = [sys.executable, CENSUS, "--json", "--no-write"]
+    cmd = [sys.executable, CENSUS, "--json", "--stats", "--no-write"]
     if manifests:
         cmd += ["--manifests", manifests]
     else:
@@ -61,6 +61,10 @@ def run_census(config, project="", at="", manifests="", extra=()):
     if proc.returncode != 0:
         raise SystemExit(f"census failed ({proc.returncode}): {proc.stderr.strip()}")
     lines = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+    stats = {}
+    if lines and isinstance(lines[-1], dict) and lines[-1].get("stats"):
+        stats = lines.pop()
+    run_census.last_stats = stats
     return lines, elapsed
 
 
@@ -921,22 +925,58 @@ def test_key(path, config, project, instant):
 
 # --------------------------------------------------------------------------- cost
 
+def fixture_config():
+    """The committed cost fixture, its relative paths resolved: a kit copy carries it."""
+    fixture = os.path.join(HERE, "fixtures", "cost")
+    try:
+        with open(os.path.join(fixture, "cfg.json"), encoding="utf-8") as fh:
+            cfg = json.load(fh)
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"cost fixture unreadable: {exc}")
+
+    def resolve(value):
+        return value if os.path.isabs(value) else os.path.join(fixture, value)
+    for project in cfg.get("projects") or []:
+        for key in ("manifests", "queue", "records"):
+            if project.get(key):
+                project[key] = resolve(project[key])
+        project["workdirs"] = [resolve(one) for one in project.get("workdirs") or []]
+    path = os.path.join(tempfile.mkdtemp(prefix="cost-fixture-"), "cfg.json")
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(cfg, fh)
+    return fixture, path
+
+
 def test_cost(config, project, runs=3):
-    """Cold census cost: a fresh process each time.
+    """A frozen fixture's cold census cost; the live census is printed, never gated.
 
     The bar is on CPU (user+sys) because this box also runs other agents and wall time
-    drifts with its load; the walls are printed so the latency is visible too.
+    drifts with its load; the walls are printed so the latency is visible too. The gated
+    input is `own/blind-spots/fixtures/cost/`, committed beside this test and addressed
+    relative to the kit, so live growth (more runs, more sessions, a clone under an
+    inquiry) cannot fail it (stage4-prep/decisions.md 9a). The live line is the growth
+    signal: it is measured and printed, and no threshold is applied to it.
     """
-    walls, cpus, lines = [], [], []
+    fixture, cfg = fixture_config()
+    walls, cpus, lines, walked = [], [], [], []
     for _ in range(runs):
-        lines, elapsed = run_census(config, project)
+        rows, elapsed = run_census(cfg, "cost")
         walls.append(elapsed)
         cpus.append(run_census.last_cpu)
+        lines.append(len(rows))
+        walked.append(run_census.last_stats.get("files_walked", 0))
+    live_lines, _live_elapsed = run_census(config, project)
+    live_cpu = run_census.last_cpu
+    live_walked = run_census.last_stats.get("files_walked", 0)
     best, best_cpu = min(walls), min(cpus)
-    print(f"cost: {len(lines)} lines, walls {', '.join(f'{w:.2f}s' for w in walls)}; "
+    print(f"cost: {lines[-1]} lines, {walked[-1]} files walked, "
+          f"walls {', '.join(f'{w:.2f}s' for w in walls)}; "
           f"CPU {', '.join(f'{c:.2f}s' for c in cpus)}; min wall {best:.2f}s, "
-          f"min CPU {best_cpu:.2f}s (bar <= 3 s cold)")
+          f"min CPU {best_cpu:.2f}s (bar <= 3 s cold, fixture {fixture})")
+    print(f"live: {len(live_lines)} lines, {live_walked} files walked, CPU {live_cpu:.2f}s")
     problems = []
+    if len(set(walked)) != 1:
+        problems.append(f"the fixture's walk is not deterministic: {sorted(set(walked))}")
     if best_cpu > 3.0:
         problems.append(f"census used {best_cpu:.2f}s CPU > 3.0s (min of {runs})")
     return problems

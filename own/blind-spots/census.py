@@ -2523,6 +2523,34 @@ def build_context(args):
 
 # ----------------------------------------------------------------------------- derivation
 
+def walk_inquiry(directory):
+    """Every file under an inquiry directory, skipping a nested git working tree.
+
+    A clone under an inquiry directory is not inquiry content (stage 4, decisions.md
+    9b): the kit's own stage builds left three full clones under the inquiries this
+    census reads, so a `**` glob there multiplied the walk by the size of the kit and
+    could link a queue hold through a file that only exists in a copy. The inquiry
+    directory's own `.git` is not skipped -- the inquiry may be the repository itself.
+    """
+    for base, dirs, names in os.walk(directory):
+        if base != directory and (".git" in dirs or ".git" in names):
+            dirs[:] = []
+            continue
+        if base == directory and ".git" in dirs:
+            dirs.remove(".git")
+        for name in names:
+            yield os.path.join(base, name)
+
+
+def inquiry_files(directory):
+    """(the file basenames a hold may link through, how many files the walk visited)."""
+    names, count = set(), 0
+    for path in walk_inquiry(directory):
+        count += 1
+        names.add(os.path.basename(path))
+    return names, count
+
+
 def derive(ctx):
     hold_lines = derive_holds(ctx)
     ctx["run_holds"], ctx["run_owed"] = {}, {}
@@ -2557,9 +2585,11 @@ def derive(ctx):
     run_lines = derive_runs(ctx)
     ctx["live_run_ids"] = {l["id"] for l in run_lines if l["disposition"] in ("RUNNING",)}
     ctx["landed_run_ids"] = {l["id"] for l in run_lines if l["disposition"] == "LANDED"}
-    # inquiry name -> its strongest hold line
+    # inquiry name -> its strongest hold line; its files are walked once, here
     ctx["inquiry_holds"] = {}
+    ctx["inquiry_names"] = {}
     inquiry_tokens = {}
+    walked = 0
     for directory in ctx["inquiry_dirs"]:
         name = os.path.basename(directory.rstrip("/")).lower()
         tokens = {name}
@@ -2569,6 +2599,10 @@ def derive(ctx):
                 tokens |= {t.lower() for t in
                            re.findall(r"\b[A-Za-z][\w.-]{3,}\b", text)[:4000]}
         inquiry_tokens[name] = tokens
+        names, count = inquiry_files(directory)
+        ctx["inquiry_names"][directory] = names
+        walked += count
+    ctx["files_walked"] = walked
     for hold in hold_lines:
         label = (hold["label"] + " " + " ".join(hold.get("ids", []))).lower()
         for directory in ctx["inquiry_dirs"]:
@@ -2577,9 +2611,7 @@ def derive(ctx):
             if not linked:
                 for token in path_tokens(hold.get("label") or ""):
                     base = token.rstrip("/").rsplit("/", 1)[-1]
-                    if base and any(os.path.basename(p) == base
-                                    for p in glob.glob(os.path.join(directory, "**", base),
-                                                       recursive=True)):
+                    if base and base in ctx["inquiry_names"].get(directory, ()):
                         linked = True
                         break
             if linked:
@@ -2781,6 +2813,8 @@ def main(argv=None):
     parser.add_argument("--since", default="")
     parser.add_argument("--window-hours", type=float, default=None)
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--stats", action="store_true",
+                        help="with --json: a last object counting the inquiry walk")
     parser.add_argument("--summary", action="store_true")
     parser.add_argument("--no-write", action="store_true")
     parser.add_argument("--out", default="")
@@ -2804,11 +2838,17 @@ def main(argv=None):
     if args.json:
         for line in lines:
             print(json.dumps(line, ensure_ascii=False, sort_keys=True))
+        if args.stats:
+            print(json.dumps({"stats": True, "lines": len(lines),
+                              "files_walked": ctx.get("files_walked", 0),
+                              "inquiry_dirs": len(ctx.get("inquiry_dirs") or []),
+                              "runs": len(ctx.get("runs") or {})}))
         return 0
     if args.summary:
         counts = Counter(l["disposition"] for l in lines)
         for disp in DISPOSITIONS:
             print(f"{disp:22s} {counts.get(disp, 0)}")
+        print(f"{'files walked':22s} {ctx.get('files_walked', 0)}")
         print(f"{'lines':22s} {len(lines)}  ({elapsed:.2f}s)")
         return 0
     md = render_md(lines, ctx, meta)

@@ -34,6 +34,10 @@ What it follows (design-v2 §4.2):
   never dirties a tree.
 - A dirty kit is **unverifiable** (non-zero), not merely labelled — except when the
   kit is the repository being committed, where the staged index is the subject.
+- The run list also carries `streaks`, whose subject is `kit-log`: it reads this kit's own
+  `.kit/runs.jsonl` (a `kit-index` subject would read a materialised index that never
+  holds the gitignored log), so every run prints the streak table and its proposals
+  (stage 4, decisions.md 15).
 - A check that crashes is reported as `FAIL <check>` with rc 1, never as a traceback
   in the runner (BS1-008): every check runs in a subprocess, and a check that cannot
   even be asked its question (the ledger detector) is a failed check, not an import
@@ -67,6 +71,7 @@ CHECKS = [
     ("rules-claims", "check_claims.py", [], "kit-index"),
     ("paths", "check_paths.py", [], "kit-index"),
     ("lookups", "check_lookups.py", [], "kit-index"),
+    ("streaks", "streaks.py", ["--propose"], "kit-log"),
 ]
 DESIGNS = ("design.md", "pathfinder.md")
 # The empty tree: the base of a branch that has never been pushed (a zero remote sha).
@@ -310,6 +315,14 @@ def main(argv=None):
                             bad.append(rel)
                             failed = True
                             report(name, script, rel, out)
+                elif subject == "kit-log":
+                    files = [".kit/runs.jsonl"]
+                    code, out = run_check(script, modes, [str(KIT / ".kit" / "runs.jsonl")])
+                    print(out.rstrip())
+                    if code:
+                        bad.append(".kit/runs.jsonl")
+                        failed = True
+                        report(name, script, ".kit/runs.jsonl", out)
                 elif subject == "kit-index":
                     files = ["kit index"]
                     if index is None:
@@ -323,7 +336,7 @@ def main(argv=None):
                             failed = True
                             report(name, script, "kit index", out)
                 else:
-                    print(f"FAIL {name} subject {subject!r} is not designs|kit-index")
+                    print(f"FAIL {name} subject {subject!r} is not designs|kit-index|kit-log")
                     failed = True
                 results.append({"check": name, "files": files, "failed": bad})
                 print(f"{name}: {len(files)} subject(s), {len(bad)} failed")

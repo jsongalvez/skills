@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Derived bans for project names, ids and paths — never a hand list (design-v2 C5).
 
-Usage: python3 kit/check_paths.py [--root DIR] [DIR]
+Usage: python3 kit/check_paths.py [--root DIR] [--json] [DIR]
 Exit: 0 no hit; 1 hits; 2 the configuration is missing, empty or malformed.
 
 `DIR` (or `--root DIR`) is the tree to scan; the registry is the nearest
@@ -47,6 +47,10 @@ or a `~/` token must resolve from the file's own directory, so a link to a moved
 a hit rather than a dead end a reader finds.
 
 Output: one `<relpath>:<line>: <token>` per hit, then `OK: 0 hit(s)` or `<n> hit(s)`.
+`--json` prints one object per hit, `{"file": <relpath>, "line": <int>, "token": <str>,
+"kind": "path"|"alias"|"id"|"name"|"link"}`, then a last object `{"summary": true,
+"hits": <int>}`; the text form is unchanged, so a reader that needs the hits as data
+(prune.py's hits column, decision 16) imports `hits()` instead of parsing either form.
 Stdlib only, no network.
 """
 import argparse
@@ -143,7 +147,7 @@ def word(name):
 
 
 def registry(root, config):
-    """(literal ban strings, regexes: names as words, ids as their own patterns)."""
+    """(literal ban strings, [(regex, kind)]) for the tokens a line may not carry."""
     literals, patterns = [], []
     for alias in config.get("aliases", []):
         literals.append(alias)
@@ -171,7 +175,8 @@ def registry(root, config):
                     raise ConfigError(f"{config_path}: 'ids' is not a list")
                 check_ids(config_path, ids)
                 literals += [str(child), f"{entry.rstrip('/')}/{child.name}"]
-                patterns += [word(name)] + [re.compile(pattern) for pattern in ids]
+                patterns += [(word(name), "name")] + [(re.compile(pattern), "id")
+                                                      for pattern in ids]
         retired = base / "retired.jsonl"
         if retired.is_file():
             try:
@@ -192,7 +197,8 @@ def registry(root, config):
                 if not isinstance(name, str) or not name.strip() or not isinstance(ids, list):
                     raise ConfigError(f"{retired}:{number}: needs a 'name' string and an 'ids' list")
                 check_ids(retired, ids)
-                patterns += [word(name)] + [re.compile(pattern) for pattern in ids]
+                patterns += [(word(name), "name")] + [(re.compile(pattern), "id")
+                                                      for pattern in ids]
     return literals, patterns
 
 
@@ -243,23 +249,17 @@ def allowed(token, root, entries):
     return under(resolved, root)
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description="derived noun bans and path tokens for kit text")
-    parser.add_argument("directory", nargs="?", default=None,
-                        help="the tree to scan (same as --root)")
-    parser.add_argument("--root", default=None,
-                        help="the tree to scan; the nearest kit/config.json above it is the registry")
-    args = parser.parse_args(argv)
-    root = Path(args.directory or args.root or KIT).expanduser()
-    try:
-        root = root.resolve()
-        if not root.is_dir():
-            raise ConfigError(f"{root}: not a directory")
-        config = kit_config(root)
-        literals, patterns = registry(root, config)
-    except ConfigError as exc:
-        print(f"check_paths: {exc}")
-        return 2
+def hits(root):
+    """Every hit in the tree under `root`: [(relpath, line, token, kind)], config first.
+
+    One instrument for the text form, `--json` and prune.py's hits column (decision 16).
+    Raises ConfigError (the caller's exit 2) when the registry cannot be read.
+    """
+    root = Path(root).expanduser().resolve()
+    if not root.is_dir():
+        raise ConfigError(f"{root}: not a directory")
+    config = kit_config(root)
+    literals, patterns = registry(root, config)
     entries = config.get("paths", [])
     out = []
     for path in text_files(root):
@@ -270,18 +270,18 @@ def main(argv=None):
             for literal in literals:
                 if literal and literal in line and literal not in seen:
                     seen.add(literal)
-                    out.append((rel, number, literal))
-            for pattern in patterns:
+                    out.append((rel, number, literal, "alias"))
+            for pattern, kind in patterns:
                 for match in pattern.finditer(line):
                     token = match.group(0)
                     if token and token not in seen:
                         seen.add(token)
-                        out.append((rel, number, token))
+                        out.append((rel, number, token, kind))
             for token in path_tokens(line):
                 if token in seen or allowed(token, root, entries):
                     continue
                 seen.add(token)
-                out.append((rel, number, token))
+                out.append((rel, number, token, "path"))
             if path.suffix == ".md":
                 for target in link_targets(line):
                     if not target or target in seen:
@@ -289,11 +289,33 @@ def main(argv=None):
                     if (path.parent / target).exists():
                         continue
                     seen.add(target)
-                    out.append((rel, number, target))
-    for rel, number, token in out:
+                    out.append((rel, number, target, "link"))
+    return out
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="derived noun bans and path tokens for kit text")
+    parser.add_argument("directory", nargs="?", default=None,
+                        help="the tree to scan (same as --root)")
+    parser.add_argument("--root", default=None,
+                        help="the tree to scan; the nearest kit/config.json above it is the registry")
+    parser.add_argument("--json", action="store_true",
+                        help="one JSON object per hit, then a summary object")
+    args = parser.parse_args(argv)
+    try:
+        found = hits(Path(args.directory or args.root or KIT))
+    except ConfigError as exc:
+        print(f"check_paths: {exc}")
+        return 2
+    if args.json:
+        for rel, number, token, kind in found:
+            print(json.dumps({"file": rel, "line": number, "token": token, "kind": kind}))
+        print(json.dumps({"summary": True, "hits": len(found)}))
+        return 1 if found else 0
+    for rel, number, token, _kind in found:
         print(f"{rel}:{number}: {token}")
-    print(f"{len(out)} hit(s)" if out else "OK: 0 hit(s)")
-    return 1 if out else 0
+    print(f"{len(found)} hit(s)" if found else "OK: 0 hit(s)")
+    return 1 if found else 0
 
 
 if __name__ == "__main__":

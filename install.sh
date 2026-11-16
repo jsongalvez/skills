@@ -4,7 +4,10 @@
 # Fresh machine:
 #   gh repo clone jsongalvez/skills ~/skills && ~/skills/install.sh
 # Later:
-#   ~/skills/install.sh          pulls, then relinks
+#   ~/skills/install.sh              pulls, then relinks
+#   ~/skills/install.sh --relink-only relinks only (sets SKILLS_NO_PULL=1; the flag is the
+#                                    one spell of the same switch, so a caller that prunes a
+#                                    skill can relink without reaching the network)
 #
 # Each skill is linked under the `name:` in its SKILL.md. An entry already in
 # the destination is replaced only when it is our link or holds the same files
@@ -15,6 +18,14 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 DEST="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"
+
+for arg in "$@"; do
+  case "$arg" in
+    --relink-only) SKILLS_NO_PULL=1 ;;
+    *) echo "unknown argument: $arg (usage: install.sh [--relink-only])" >&2; exit 2 ;;
+  esac
+done
+export SKILLS_NO_PULL="${SKILLS_NO_PULL:-}"
 
 if [ -z "${SKILLS_NO_PULL:-}" ] && git -C "$ROOT" remote get-url origin >/dev/null 2>&1; then
   git -C "$ROOT" pull -q --ff-only || echo "note: $ROOT did not fast-forward; using it as is" >&2

@@ -188,17 +188,24 @@ def line_for(entry, home=""):
 
     The statement keeps the source's own line breaks (a paragraph stays a paragraph, a
     list inside a rule stays a list): continuation lines are indented two spaces so
-    markdown keeps them inside the bullet. Rendering moves text; it never reflows it.
+    markdown keeps them inside the bullet, and a blank line in the source breaks the
+    paragraph inside the bullet instead of collapsing into the previous line (register
+    granularity, stage 4: an entry's `text` can hold one paragraph per unit). Rendering
+    moves text; it never reflows it.
     The executor is appended only where `enforcement.for` names this home (IN-009).
     """
     lines = [line.rstrip() for line in text_for(entry, home).strip().splitlines()]
-    lines = [line for line in lines if line.strip()]
-    first = lines[0].strip() if lines else ""
+    first = next((line.strip() for line in lines if line.strip()), "")
     if first.startswith("- "):
         first = first[2:].strip()
     line = f"- **{entry['id']}** {first}"
+    blank = False
     for cont in lines[1:]:
-        line += "\n  " + cont.strip()
+        if not cont.strip():
+            blank = True
+            continue
+        line += ("\n\n  " if blank else "\n  ") + cont.strip()
+        blank = False
     enforcement = enforcement_name(entry)
     if enforcement and enforcement != "reading-only" and home in enforcement_homes(entry):
         line += f" — Enforced by `{enforcement}`."

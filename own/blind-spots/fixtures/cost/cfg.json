@@ -1,0 +1,13 @@
+{
+ "projects": [
+  {
+   "name": "cost",
+   "title": "blind-spots census cost fixture: a frozen input, addressed relative to the kit",
+   "manifests": "runs",
+   "workdirs": [
+    "inquiries/*"
+   ],
+   "queue": "queue.md"
+  }
+ ]
+}
