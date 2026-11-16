@@ -48,7 +48,7 @@ A star that fails any check is **provisional**, even if he wrote it. Fixing it i
 
 **Stop rule**: who approves the design, as two lists.
 
-- **Owner decides**: (1) money, accounts, identity; (2) irreversible acts: deleting data, changing remotes, publishing; (3) changes to his standard: the north star, stop conditions or pass marks he approved, standing decisions, any result that contradicts them, and any failed star audit; (4) facts only he has: taste, risk appetite, his hardware or schedule. Mine his past words for (4) before asking.
+- **Owner decides**: (1) money, accounts, identity; (2) irreversible acts: deleting data, changing remotes, publishing; (3) changes to his standard: the north star, stop conditions or pass marks he approved, standing decisions, any result that contradicts them, and any failed star audit. Run the ends-or-means test on each clause first: a tool, check or method written inside an approved condition ("passes the numeral check", "two judges") is a means, and it is yours to change on evidence unless he could judge it himself. Only the end it serves (the bar, the measure) is his. Being in a document he approved does not make a clause his; (4) facts only he has: taste, risk appetite, his hardware or schedule. Mine his past words for (4) before asking.
 - **You decide**: everything else that is free and inside the north star. You self-approve once step 8's gates pass, and leave him a short FYI.
 
 Use the repo's own rules where it states them; these lists are the default.
@@ -97,7 +97,7 @@ Done when: `pathfinder.md` holds a table of shape → analogy → mechanism → 
 
 ### 6. Scout before you travel
 
-List the candidate directions the first principle opens (usually two to five). Before scouting, write each one's **kill signs**. Every direction carries one in common: the problem no longer happens today, checked against the current state, not the complaint. An input that can act on the system (text reaching agents, user uploads) adds kill signs for injection, cost and data loss. Then scout each cheaply: a few searches, or one short subagent each, for prior art, a known failure, or a fatal cost. A claim that something does not exist states the exact query and scope and that the search was uncapped; a capped search supports only "not in the first N".
+List the candidate directions the first principle opens (usually two to five). Before scouting, write each one's **kill signs**. Every direction carries one in common: the problem no longer happens today, checked against the current state, not the complaint. An input that can act on the system (text reaching agents, user uploads) adds kill signs for injection, cost and data loss. Then scout each cheaply: a few searches, or one short subagent each, for prior art, a known failure, or a fatal cost. Prior art means how other people solved this problem, found by searching outside sources (docs, papers, other tools' designs). Reading only the local system or your own knowledge does not count. Each scout brief names at least one outside search, and its report cites URLs. A direction with no outside prior-art check cannot be marked GO. A claim that something does not exist states the exact query and scope and that the search was uncapped; a capped search supports only "not in the first N".
 
 Drop directions whose kill sign appeared and record each as a dead end with its evidence. If every direction dies, go back to step 3 with untried shapes; if those die too, stop and write the dead-end map as the result.
 
