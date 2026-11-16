@@ -22,13 +22,13 @@ Most questions are not. Pathfind only if both hold, each written as one line:
 
 Otherwise look it up, or measure it, and answer, in that order. "What is D-14?" is a lookup; "does cache warming save usage?" is a measurement.
 
-Signals that open the gate check (a 30-second check written in the file, not a pathfind): the owner says he does not know or asks what to do; he proposes a solution or asks for the best way; you are about to ask him a design question; he repeats a correction or re-asks for something; a failure class needs its second patch; a report, scout output or design you are relaying names a risk, kill sign or open problem with no design for it. Never relay such a risk to the owner as "to watch": run the gate check on it first, and relay the check's outcome. Log each signal with its outcome. A signal that fires falsely twice gets sharpened or retired.
+Signals that open the gate check (a 30-second check written in the file, not a pathfind): the owner says he does not know or asks what to do; he proposes a solution or asks for the best way; he asks what it will look like, for an example or a mock, or whether anyone has solved it; you are about to ask him a design question; he repeats a correction or re-asks for something; a failure class needs its second patch; a report, scout output or design you are relaying names a risk, kill sign or open problem with no design for it. Never relay such a risk to the owner as "to watch": run the gate check on it first, and relay the check's outcome. Log each signal with its outcome. A signal that fires falsely twice gets sharpened or retired.
 
-**No fix before prior art.** Until step 6's outside prior-art scout has reported, a reply to the owner names the reading and what is being researched, never a "likely fix" or a "fix direction", not even as a hedge. A fix offered early anchors him, the scouts and you.
+**No fix before prior art.** Until step 6's outside prior-art scout has reported, a reply to the owner names the reading and what is being researched, never a "likely fix" or a "fix direction", not even as a hedge. A fix offered early anchors him, the scouts and you. An analogy is the shape's reference, not a fix: it names a field that faced the shape, never the direction to build.
 
-**Owner catch** is a signal of its own, and the strongest: the owner notices something you or a subagent missed (an unused capability, a dropped item, a lying status, a misread word, a fix that never ran). Never wait for him to say "first principle", "class" or "pathfind"; his wording is not the trigger, the catch is. On every catch, in the same turn: append it to the project's omission log (what was missed, where the answer already was, which fix closes it), then compare it with the earlier catches. A catch that shares its cause with an earlier one is a second patch of the same class: pathfind it through step 5 and name the first principle yourself. Fixing only the caught case is the patch this skill exists to prevent.
+**Owner catch** is a signal of its own, and the strongest: the owner notices something you or a subagent missed (an unused capability, a dropped item, a lying status, a misread word, a fix that never ran, an analogy or a field that already solved the shape). Never wait for him to say "first principle", "class" or "pathfind"; his wording is not the trigger, the catch is. On every catch, in the same turn: append it to the project's omission log (what was missed, where the answer already was, which fix closes it), then compare it with the earlier catches. A catch that shares its cause with an earlier one is a second patch of the same class: pathfind it through step 5 and name the first principle yourself. Fixing only the caught case is the patch this skill exists to prevent. An analogy or a field he names is a step-4 miss: run step 4 before the next owner message.
 
-When the gate passes, the cost of being wrong sets the rigour: a turn you can undo gets steps 1–3 and a cheap probe; one you cannot undo gets the whole skill. Cost of being wrong is not only money: a scout briefed on the wrong reading anchors every later step, and the owner pays in attention when he has to correct it. So when his words carry doubt ("idk", "maybe", a clarification that moves your reading), the reading is unconfirmed whatever the price: steps 2–3 run in full, second-agent check included, before any scout. Re-check the gate at step 6, before committing any travel.
+When the gate passes, the cost of being wrong sets the rigour: a turn you can undo gets steps 1–3 and a cheap probe; one you cannot undo gets the whole skill. Cost of being wrong is not only money: a scout briefed on the wrong reading anchors every later step, and the owner pays in attention when he has to correct it. So when his words carry doubt ("idk", "maybe", a clarification that moves your reading), the reading is unconfirmed whatever the price: steps 2–3 run in full, second-agent check included, before any direction scout. Re-check the gate at step 6, before committing any travel.
 
 Done when: the file holds (a), (b) and the rigour, or a direct answer went out instead.
 
@@ -69,7 +69,7 @@ Vouch the two or three numbers or facts the complaint rests on, and every number
 
 Write the problem's history from the project's own records, not from memory: every earlier fix for this class, and for each one, check in the running system that it is actually in effect (installed, enabled, on the path production takes). A fix that exists but does not run is the first suspect, ahead of any new direction.
 
-Derive a fresh environment snapshot for the layers this problem touches, with [`environment-inventory`](../environment-inventory/SKILL.md). Steps 5 and 6 read their "condition holds?" and their directions from it: a capability the environment already exposes is prior art, and a capability a direction assumes must appear there as present.
+Derive a fresh environment snapshot for the layers this problem touches, with [`environment-inventory`](../environment-inventory/SKILL.md). Steps 4–6 read their "condition holds?", their analogies and their directions from it: a capability the environment already exposes is prior art, and a capability a direction assumes must appear there as present.
 
 Done when: the file holds the verbatim complaint, the classified solution words, the vouched facts, the history with each prior fix marked live or not live, and the inventory's unused-and-relevant and assumed-but-absent lists. Nothing in it proposes a solution of yours.
 
@@ -77,21 +77,31 @@ Done when: the file holds the verbatim complaint, the classified solution words,
 
 Strip the domain nouns and state the problem as an abstract **shape**: who suffers, what they cannot do, and when. Write two or three rival shapes, since the first reading of a feeling is often wrong. Rival shapes are rival readings of the problem (what is wrong, for whom), not rival fixes for one reading: if every shape you wrote implies the same kind of artefact, you have one shape, so write more; give an ambiguous word in the complaint ("tiny", "slow", "bloated") the same treatment. Example: "I'm blind to the process" → (a) "a long automated process runs unattended and I cannot see afterwards what happened or why"; (b) "the process makes judgement calls nobody checks"; (c) "I cannot tell whether a change made things better".
 
-Each shape also names what would come out of solving it: the artefact (app, page, script, document), where it runs, and the user's actions in order. If he approved a similar artefact before, its recorded rules are the spec.
+Each shape also names what would come out of solving it: the artefact (app, page, script, document), where it runs, the user's actions in order, and one concrete instance (a mock, a sample screen, a worked example). If he approved a similar artefact before, its recorded rules are the spec. When the artefact is his to use, derive its candidate content from his own past questions and complaints, each block naming the message it answers; a mapping probe may do this while the reading is open, as evidence, not travel.
 
-Send the owner the chosen shape in one line, per [`owner.md`](owner.md). Silence confirms nothing; where the choice is his taste and the build is hard to undo, wait for an answer.
+Send the owner the chosen shape with its instance in one line, per [`owner.md`](owner.md). He recognises a scene faster than he judges a definition. Silence confirms nothing; where the choice is his taste and the build is hard to undo, wait for an answer.
 
-Done when: each shape is one sentence with no domain word, each says what the owner would see if it were true, and a second agent, given only the verbatim complaint and your shape sentences, has named the shape the complaint best supports and the words that point elsewhere.
+Done when: each shape is one sentence with no domain word, each says what the owner would see if it were true, each has its instance, and a second agent, given only the verbatim complaint and your shape sentences, has named the shape the complaint best supports and the words that point elsewhere.
 
-### 4. Bring analogies
+### 4. Find the fields that already have this shape
 
-For each shape, find the fields that already solved it. Open [`shapes.md`](shapes.md) for a starter catalogue, then go beyond it from your own knowledge. Take fields from different families (software, manufacturing, games, medicine, aviation, finance, law, biology, logistics, science practice), since a far field often holds the mechanism a near one lacks.
+For each shape, name the fields that already faced it. Open [`shapes.md`](shapes.md) for a starter catalogue, then go beyond it. Take fields from different families (software, manufacturing, games, medicine, aviation, finance, law, biology, logistics, science practice), since a far field often holds the mechanism a near one lacks.
 
-Done when: each shape has at least five analogies from at least three families.
+An analogy is research, not recall. Write every candidate as a row of the `## 4 Analogies` table in `<workdir>/pathfinder.md`:
+
+Columns: `shape | family | field | mechanism | condition | breaks here | source | verdict`.
+
+- `source` is the URL you read, or `my inference`; a row without a source cannot be the best fit.
+- `verdict` is `best fit`, `fit-with-change` or `dead`, with its reason; keep the dead rows.
+- When the owner will use the artefact, one small outside scout (a few searches or one short subagent) tests the candidates against his constraints (step 1's inventory and his past words) and returns one best fit with the places it breaks and the field that covers each break.
+
+The owner sees one line of it with the step-3 confirmation: the closest field, what it does, where it breaks here. A layout or content choice is his taste; the tested analogy is what lets him say "that" or "not that". His words asking for it — "what would this look like", "has anyone solved this better", "surely there's an analogy" — are this step being requested: run it and answer with its artefact, and log the ask as a catch.
+
+Done when: `check_pathfind.py <workdir>/pathfinder.md` (in this skill's directory) exits 0 — every shape has at least five rows from at least three families, every row carries a source or `my inference`, and each shape has one best fit with its breaks and a URL — and, for an artefact he will use, the owner has the one-line best fit beside the step-3 question.
 
 ### 5. Extract mechanisms and dig to the first principle
 
-For each analogy, write the **mechanism** that makes it work and the condition it depends on ("Doom replays a match from the recorded inputs alone, because the engine is deterministic"). Keep the mechanism, drop the story. Mark whether the condition holds here; a mechanism whose condition fails is a dead end, and you record it as one.
+The `## 4 Analogies` table already carries each mechanism, its condition and where it breaks here; add a `holds here?` column with the reason. Keep the mechanism, drop the story. A mechanism whose condition fails is a dead end, and you record it as one.
 
 Then dig: take the strongest mechanisms and ask "why does that matter?" until you reach the goal behind the complaint. That goal is the **first principle**. Test it before you trust it:
 
@@ -99,11 +109,11 @@ Then dig: take the strongest mechanisms and ask "why does that matter?" until yo
 - **Falsifier.** Name the observation that would prove the principle wrong.
 - **North star.** A principle that serves a different goal is a detour, however sound.
 
-Done when: `pathfinder.md` holds a table of shape → analogy → mechanism → condition holds?, the first principle in one sentence, and its three test results.
+Done when: `pathfinder.md` holds the analogy table with `holds here?` answered for every row the design uses, the first principle in one sentence, and its three test results.
 
 ### 6. Scout before you travel
 
-List the candidate directions the first principle opens (usually two to five). Before scouting, write each one's **kill signs**. Every direction carries one in common: the problem no longer happens today, checked against the current state, not the complaint. An input that can act on the system (text reaching agents, user uploads) adds kill signs for injection, cost and data loss. A scout briefed on a shape the step-3 check has not confirmed is travel, not scouting: while the reading is open, the only scout allowed is a mapping probe that sorts the existing evidence by reading and shows which one the data supports. Then scout each cheaply: a few searches, or one short subagent each, for prior art, a known failure, or a fatal cost. Prior art means how other people solved this problem, found by searching outside sources (docs, papers, other tools' designs). Reading only the local system or your own knowledge does not count. Each scout brief names at least one outside search, and its report cites URLs. A direction with no outside prior-art check cannot be marked GO. A claim that something does not exist states the exact query and scope and that the search was uncapped; a capped search supports only "not in the first N".
+List the candidate directions the first principle opens (usually two to five). Before scouting, write each one's **kill signs**. Every direction carries one in common: the problem no longer happens today, checked against the current state, not the complaint. An input that can act on the system (text reaching agents, user uploads) adds kill signs for injection, cost and data loss. A scout briefed on a shape the step-3 check has not confirmed is travel, not scouting: while the reading is open, the only scout allowed is a mapping probe that sorts the existing evidence by reading and shows which one the data supports; a step-4 analogy or mock scout is such a probe. Then scout each cheaply: a few searches, or one short subagent each, for prior art, a known failure, or a fatal cost. Prior art here means how other people solved this problem, found by searching outside sources (docs, papers, other tools' designs). Reading only the local system or your own knowledge does not count. It answers a different question from step 4: step 4 asks which field already has this shape and what it built; step 6 asks whether this direction has been tried, what it cost and where it failed. One scout cannot answer both. Each scout brief names at least one outside search, and its report cites URLs. A direction with no outside prior-art check cannot be marked GO. A claim that something does not exist states the exact query and scope and that the search was uncapped; a capped search supports only "not in the first N".
 
 Drop directions whose kill sign appeared and record each as a dead end with its evidence. If every direction dies, go back to step 3 with untried shapes; if those die too, stop and write the dead-end map as the result.
 
@@ -127,14 +137,15 @@ Done when: every subagent has reported, and every finding is in the register or 
 Write the design document in this order:
 
 1. The felt problem, verbatim, and your reading of it: the chosen shape and why the rivals lost.
-2. The first principle, with its watcher test, falsifier and north-star check.
-3. The design, grouped by the class of failure each part removes. Each component names its mechanism and the findings that earned it, and passes the watcher test itself. A per-case fix is labelled a stopgap with its class-level fix named.
-4. Dead ends: directions and mechanisms rejected, with evidence.
-5. Unknowns, and each decision sorted by the stop rule into the owner's or yours.
-6. Cost: what the plan spends (tokens, money, owner time) and the cheaper alternative you rejected.
-7. Build stages. Each ends with something the owner can use, not an activity. Each stage's check reads the live system back (the running version, the setting in force, the live page), covers the flows the change can slow or break, and puts any rule where a process reads it.
+2. The reference: the field that already has this shape, the mechanism the design copies, where it breaks here and what covers each break, citing the step-4 rows.
+3. The first principle, with its watcher test, falsifier and north-star check.
+4. The design, grouped by the class of failure each part removes. Each component names its mechanism and the findings that earned it, and passes the watcher test itself. A per-case fix is labelled a stopgap with its class-level fix named.
+5. Dead ends: directions and mechanisms rejected, with evidence.
+6. Unknowns, and each decision sorted by the stop rule into the owner's or yours.
+7. Cost: what the plan spends (tokens, money, owner time) and the cheaper alternative you rejected.
+8. Build stages. Each ends with something the owner can use, not an activity. Each stage's check reads the live system back (the running version, the setting in force, the live page), covers the flows the change can slow or break, and puts any rule where a process reads it.
 
-Account for every finding: cited in the design or listed under "Read, not used" with a reason. Run the repo's completeness check if it has one (`findings.py check --doc`).
+Account for every finding and every step-4 analogy row: cited in the design or listed under "Read, not used" with a reason. Run the repo's completeness check if it has one (`findings.py check --doc`).
 
 Then stop and apply the stop rule:
 
@@ -145,6 +156,6 @@ Done when: the completeness check passes (or, without one, you have walked every
 
 ### 9. Review the run
 
-A different agent from the one that ran the pathfind compares, for steps 3, 5, 6 and 8: what the step was meant to do, what it did, why they differ, and every point where the owner corrected the run. Its output is a diff to a sentence of this skill (or of [`owner.md`](owner.md) or [`shapes.md`](shapes.md)), shipped in the same commit as the review. A case that changes no sentence is evidence, not a lesson; a class seen twice must change a sentence.
+A different agent from the one that ran the pathfind compares, for steps 3, 4, 5, 6 and 8: what the step was meant to do, what it did, why they differ, and every point where the owner corrected the run. It checks first that each reviewed step left its section in `pathfinder.md` and that the design cites it. Its output is a diff to a sentence of this skill (or of [`owner.md`](owner.md) or [`shapes.md`](shapes.md)), shipped in the same commit as the review. A case that changes no sentence is evidence, not a lesson; a class seen twice must change a sentence.
 
 Done when: the review's diff is committed, or the review states that no sentence needed to change and why.

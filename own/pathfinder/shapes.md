@@ -51,6 +51,18 @@ A starter catalogue for step 4 of `pathfinder`. Each shape lists fields that fac
 - **Intelligence analysis (analysis of competing hypotheses):** list every hypothesis against every piece of evidence; look for evidence that discriminates.
 - **Writers (story bibles, continuity editors):** one living record of every character, fact and timeline, checked against each new chapter.
 
+## One non-expert must see a whole running operation
+
+- **Hospital command centre (Humber River):** a wall of single-topic tiles derived from the record system already in use, each tile with a pre-set threshold and an escalation; the watcher does not do the work. New generations added tiles, never a redesign. Condition: a record system already collecting the data; thresholds exist or must be manufactured. Breaks: its staff are a real role, clinical thresholds pre-exist, patients have no intent, and it shows flow, not learning.
+- **Mission control (Apollo, Artemis):** one console per system, a front wall with the phase and next manoeuvre, a flight director integrating console recommendations; only CAPCOM speaks to the crew. Condition: a team of subsystem experts with back rooms.
+- **Alarm management (EEMUA 191, ISA-18.2):** a rationalised alarm list with rate ceilings, flood/stale/bad-actor rules and an 80/15/5 priority split. Condition: a measurable signal with one defined response per alarm; an alert nobody answers is worse than none.
+- **Flight deck "dark cockpit" (Airbus):** the panel is dark when normal; any light must be understood; ECAM gives the cause, actions and limits. Condition: a known normal state and one response per light.
+- **Kitchen expediter screen:** one ticket per job, every component's status and station, a live timer, hold-and-fire, oldest on the left; the tail (p90), not the median, is what the customer feels. Condition: work decomposes into jobs with stations.
+- **Film daily production report:** planned vs actual, the scenes **not** shot, delays with minutes and causes, cost by department; tomorrow is rebuilt from the not-shot list. Condition: a daily wrap and a schedule.
+- **ED tracking board:** one row per patient, sorted by acuity then wait, elapsed-time columns, automatic state changes. Condition: a state machine with timestamps.
+- **Public status page:** overall status is the worst component, never hand-set green, with an incident timeline. Condition: each component has a check.
+- **Watermelon reporting (hand-entered RAG by the person judged):** DEAD as a source; 60% of project reports are biased and twice optimistic. Use it as the warning, not the model.
+
 ## Lost: don't know where to start
 
 - **Military (reconnaissance, fog of war):** scout cheaply on several fronts before committing the main force.

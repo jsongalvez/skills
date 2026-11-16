@@ -16,7 +16,11 @@ Answer a direct question in one line before you continue the task.
 - Use his terms: the concrete case in his world, no internal label, no term absent from his past messages or plain English.
 - For each possible answer, state what you will do: "if you answer X, I do Y".
 - One recommendation with its evidence, never a menu.
-- If he says he does not understand, rewrite the question. Do not ask it again in the same words.
+- If he says he does not understand, change the instrument: send a scene, not another reworded list. Do not ask it again in the same words.
+
+## Scenes
+
+When the choice is what he will see or use, the next message carries one concrete instance first: a mock, a sample screen, one worked example, with the one field that already solved the same shape and where it breaks here. He recognises a scene in one read; a list of readings asks him to do the abstraction, and a re-ask in new words is the same question. If he asks what it will look like, for an example, or whether anyone has done this better, the next message is a scene.
 
 ## Readbacks
 
