@@ -8,20 +8,28 @@ Usage:
 A check that nothing runs is a template (F-NO-CALLER, local-minimum §3). `CHECKS`
 below is the run list: the versioned hooks `kit/hooks/pre-commit` and
 `kit/hooks/pre-push` call this script, and a check that is not in the list is an
-audit failure (C2). Stage 1's list holds the one check that proved it had no caller;
-at stage 1 both profiles run the same list, because every check in it is fast.
+audit failure (C2). Stage 1's list held the one check that proved it had no caller;
+stage 2 adds the rule register (render, audit, claims). Both profiles still run every
+check, because every check in the list is fast.
 
 What it follows (design-v2 §4.2):
 - The subject is the **staged index**, not the working tree: a dirty tree never
-  blocks an unrelated commit (DV-004). Each file is read from the index
-  (`git show :path`), so a partially staged file is judged by what will be
-  committed.
+  blocks an unrelated commit (DV-004). A `designs` check reads each staged design
+  file from the index (`git show :path`), so a partially staged file is judged by
+  what will be committed. A `kit-index` check reads a materialised copy of the kit's
+  whole index (`git checkout-index -a --prefix=<tmp>`), so a rule block edited and
+  staged is caught before the commit — and a rule block edited in the worktree only
+  is not (the index is the subject).
 - It prints the kit sha and appends one JSON line
   `{ts, kit_sha, kit_dirty, checks[]}` to `<root>/.kit/runs.jsonl`, so a run
   records the revision it read (C3). The log is ignored by `.gitignore`, so a run
   never dirties a tree.
 - A dirty kit is **unverifiable** (non-zero), not merely labelled — except when the
   kit is the repository being committed, where the staged index is the subject.
+- A check that crashes is reported as `FAIL <check>` with rc 1, never as a traceback
+  in the runner (BS1-008): every check runs in a subprocess, and a check that cannot
+  even be asked its question (the ledger detector) is a failed check, not an import
+  error that takes the whole commit down.
 - Stdlib only, no network (design-v2 §4.1, constraint 13).
 
 Exit codes: 0 every check passed; 1 a check failed; 3 the kit is dirty, so the run
@@ -39,17 +47,19 @@ from pathlib import Path
 
 KIT = Path(__file__).resolve().parent.parent
 PROFILES = ("commit", "push")
-# The run list (design-v2 §4.2): (check name, script under kit/, its mode argument).
-# Every later stage adds its check here and nowhere else; a check that is not here
-# is an audit failure (C2).
+# The run list (design-v2 §4.2): (check name, script under kit/, mode arguments, subject).
+# `designs` = each staged design.md/pathfinder.md of the repository being committed;
+# `kit-index` = the kit's own index, materialised. Every later stage adds its check
+# here and nowhere else; a check that is not here is an audit failure (C2).
 CHECKS = [
-    ("design-ledger", "check_design.py", "--constraints"),
-    ("design-tags", "check_design.py", ""),
+    ("design-ledger", "check_design.py", ["--constraints"], "designs"),
+    ("design-tags", "check_design.py", [], "designs"),
+    ("rules-render", "render_rules.py", ["--check"], "kit-index"),
+    ("rules-audit", "check_rules.py", ["--audit"], "kit-index"),
+    ("rules-claims", "check_claims.py", [], "kit-index"),
 ]
 DESIGNS = ("design.md", "pathfinder.md")
-
-sys.path.insert(0, str(KIT / "kit"))
-import check_design  # noqa: E402 — one detector for "this file keeps a ledger"
+TRACEBACK = "Traceback (most recent call last)"
 
 
 def git(*args, root):
@@ -95,12 +105,26 @@ def materialise(root, rels, tmp):
     return pairs
 
 
-def run_check(script, mode, path):
-    """Run one check from the run list against one file; (return code, output)."""
-    cmd = [sys.executable, str(KIT / "kit" / script)]
-    if mode:
-        cmd.append(mode)
-    cmd.append(str(path))
+def kit_index(tmp):
+    """A materialised copy of the kit's index, or None when git refuses."""
+    dest = Path(tmp, "kit-index")
+    dest.mkdir(parents=True, exist_ok=True)
+    proc = git("checkout-index", "-a", f"--prefix={dest}/", root=KIT)
+    if proc.returncode:
+        return None
+    return dest
+
+
+def unreadable(out):
+    """True when a check died with a traceback rather than reporting a verdict."""
+    return TRACEBACK in out
+
+
+def run_check(script, modes, extra, path=None):
+    """Run one check from the run list; (return code, output)."""
+    cmd = [sys.executable, str(KIT / "kit" / script), *modes, *extra]
+    if path is not None:
+        cmd.append(str(path))
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     except subprocess.TimeoutExpired:
@@ -108,11 +132,34 @@ def run_check(script, mode, path):
     return proc.returncode, proc.stdout + proc.stderr
 
 
+def has_constraints(script, path):
+    """True when the file keeps a ledger; asked from a subprocess (BS1-008)."""
+    code, out = run_check(script, ["--has-constraints"], [], path)
+    answer = out.strip().splitlines()[-1] if out.strip() else ""
+    if code or answer not in ("yes", "no"):
+        return None, out.strip()
+    return answer == "yes", ""
+
+
 def append_run(root, record):
     log = Path(root) / ".kit" / "runs.jsonl"
     log.parent.mkdir(parents=True, exist_ok=True)
     with log.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def report(name, script, rel, out):
+    """Print one failed check, keeping a crashed check to one line (BS1-008)."""
+    print(f"FAIL {name} {rel}")
+    lines = out.replace(str(KIT) + os.sep, "").rstrip().splitlines()
+    if unreadable(out):
+        print(f"  (the check crashed; run it directly: python3 kit/{script})")
+        print("  " + (lines[-1][:200] if lines else "no output"))
+        return
+    for line in lines[:20]:
+        print(f"  {line}")
+    if len(lines) > 20:
+        print(f"  … ({len(lines) - 20} more line(s); run the check directly)")
 
 
 def main(argv=None):
@@ -146,29 +193,56 @@ def main(argv=None):
         else:
             designs = [p for p in staged_paths(root) if Path(p).name in DESIGNS]
             pairs = materialise(root, designs, tmp)
-            for name, script, mode in CHECKS:
+            index = kit_index(tmp)
+            for name, script, modes, subject in CHECKS:
                 if not (KIT / "kit" / script).is_file():
                     print(f"FAIL {name} kit/{script} (named in the run list, missing)")
                     results.append({"check": name, "files": [], "failed": [f"kit/{script}"]})
                     failed = True
                     continue
-                targets = pairs
-                if mode == "--constraints":
-                    targets = [(rel, path) for rel, path in pairs
-                               if path.name == "design.md"
-                               and check_design.has_constraints_table(path.read_text(encoding="utf-8"))]
                 files, bad = [], []
-                for rel, path in targets:
-                    code, out = run_check(script, mode, path)
-                    files.append(rel)
-                    if code:
-                        bad.append(rel)
+                if subject == "designs":
+                    targets = pairs
+                    if "--constraints" in modes:
+                        kept = []
+                        for rel, path in targets:
+                            if path.name != "design.md":
+                                continue
+                            ledger, detail = has_constraints(script, path)
+                            if ledger is None:
+                                print(f"FAIL {name} {rel} (the ledger detector crashed)")
+                                for line in detail.splitlines()[-1:]:
+                                    print(f"  {line[:200]}")
+                                bad.append(rel)
+                                failed = True
+                                continue
+                            if ledger:
+                                kept.append((rel, path))
+                        targets = kept
+                    for rel, path in targets:
+                        code, out = run_check(script, modes, [], path)
+                        files.append(rel)
+                        if code:
+                            bad.append(rel)
+                            failed = True
+                            report(name, script, rel, out)
+                elif subject == "kit-index":
+                    files = ["kit index"]
+                    if index is None:
+                        print(f"FAIL {name} (git could not materialise the kit index)")
+                        bad.append("kit index")
                         failed = True
-                        print(f"FAIL {name} {rel}")
-                        for line in out.replace(str(tmp) + os.sep, "").rstrip().splitlines():
-                            print(f"  {line}")
+                    else:
+                        code, out = run_check(script, modes, ["--root", str(index)])
+                        if code:
+                            bad.append("kit index")
+                            failed = True
+                            report(name, script, "kit index", out)
+                else:
+                    print(f"FAIL {name} subject {subject!r} is not designs|kit-index")
+                    failed = True
                 results.append({"check": name, "files": files, "failed": bad})
-                print(f"{name}: {len(files)} file(s), {len(bad)} failed")
+                print(f"{name}: {len(files)} subject(s), {len(bad)} failed")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

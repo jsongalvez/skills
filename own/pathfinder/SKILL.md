@@ -15,20 +15,23 @@ Everything you say to the owner during the run follows [`owner.md`](owner.md): h
 
 ### 0. Gate: is this a pathfind?
 
-Most questions are not. Pathfind only if both hold, each written as one line:
+Most questions are not.
 
-- (a) the problem cannot yet be written as a question that a lookup or a run could settle;
-- (b) you can write two rival readings and the **different** next action each implies.
+<!-- kit:rules:begin id=gate -->
+- **K-01** Pathfind only if both hold, each written as one line:
+  - (a) the problem cannot yet be written as a question that a lookup or a run could settle;
+  - (b) you can write two rival readings and the **different** next action each implies.
+<!-- kit:rules:end -->
 
 Otherwise look it up, or measure it, and answer, in that order. "What is D-14?" is a lookup; "does cache warming save usage?" is a measurement.
 
 Signals that open the gate check (a 30-second check written in the file, not a pathfind): the owner says he does not know or asks what to do; he proposes a solution or asks for the best way; he asks what it will look like, for an example or a mock, or whether anyone has solved it; you are about to ask him a design question; he repeats a correction or re-asks for something; a failure class needs its second patch; a report, scout output or design you are relaying names a risk, kill sign or open problem with no design for it. Never relay such a risk to the owner as "to watch": run the gate check on it first, and relay the check's outcome. Log each signal with its outcome. A signal that fires falsely twice gets sharpened or retired.
 
-**No fix before prior art.** Until step 6's outside prior-art scout has reported, a reply to the owner names the reading and what is being researched, never a "likely fix" or a "fix direction", not even as a hedge. A fix offered early anchors him, the scouts and you. An analogy is the shape's reference, not a fix: it names a field that faced the shape, never the direction to build.
-
-**Owner catch** is a signal of its own, and the strongest: the owner notices something you or a subagent missed (an unused capability, a dropped item, a lying status, a misread word, a fix that never ran, an analogy or a field that already solved the shape). Never wait for him to say "first principle", "class" or "pathfind"; his wording is not the trigger, the catch is. On every catch, in the same turn: append it to the project's omission log (what was missed, where the answer already was, which fix closes it), then compare it with the earlier catches. A catch that shares its cause with an earlier one is a second patch of the same class: pathfind it through step 5 and name the first principle yourself. Fixing only the caught case is the patch this skill exists to prevent. An analogy or a field he names is a step-4 miss: run step 4 before the next owner message.
-
-**Lead correction** is the same signal from the other side: a subagent output you had to correct before it could be used. Log it like an owner catch (what was wrong, which brief line should have failed it). The second correction of one cause with no construction fix is the class: pathfind it, starting from the briefs, not the model.
+<!-- kit:rules:begin id=conduct -->
+- **K-02** **No fix before prior art.** Until step 6's outside prior-art scout has reported, a reply to the owner names the reading and what is being researched, never a "likely fix" or a "fix direction", not even as a hedge. A fix offered early anchors him, the scouts and you. An analogy is the shape's reference, not a fix: it names a field that faced the shape, never the direction to build.
+- **K-03** **Owner catch** is a signal of its own, and the strongest: the owner notices something you or a subagent missed (an unused capability, a dropped item, a lying status, a misread word, a fix that never ran, an analogy or a field that already solved the shape). Never wait for him to say "first principle", "class" or "pathfind"; his wording is not the trigger, the catch is. On every catch, in the same turn: append it to the project's omission log (what was missed, where the answer already was, which fix closes it), then compare it with the earlier catches. A catch that shares its cause with an earlier one is a second patch of the same class: pathfind it through step 5 and name the first principle yourself. Fixing only the caught case is the patch this skill exists to prevent. An analogy or a field he names is a step-4 miss: run step 4 before the next owner message.
+- **K-04** **Lead correction** is the same signal from the other side: a subagent output you had to correct before it could be used. Log it like an owner catch (what was wrong, which brief line should have failed it). The second correction of one cause with no construction fix is the class: pathfind it, starting from the briefs, not the model.
+<!-- kit:rules:end -->
 
 When the gate passes, the cost of being wrong sets the rigour: a turn you can undo gets steps 1–3 and a cheap probe; one you cannot undo gets the whole skill. Cost of being wrong is not only money: a scout briefed on the wrong reading anchors every later step, and the owner pays in attention when he has to correct it. So when his words carry doubt ("idk", "maybe", a clarification that moves your reading), the reading is unconfirmed whatever the price: steps 2–3 run in full, second-agent check included, before any direction scout. Re-check the gate at step 6, before committing any travel.
 
@@ -132,7 +135,9 @@ Send one subagent per surviving direction to primary sources. Each brief:
 - says the files are the deliverable and the report to the lead only gives paths and counts;
 - asks for dead ends with reasons, contradictions, and open questions.
 
-Findings are never capped: no word limits, no top-N, no "pick the best". If the target repo has a findings register or brief gate (for example `brief_check.py --research`, `findings.py`), run the gate on every brief before spawning and load the findings afterwards.
+<!-- kit:rules:begin id=findings -->
+- **K-18** Findings are never capped: no word limits, no top-N, no "pick the best". If the target repo has a findings register or brief gate (for example `brief_check.py --research`, `findings.py`), run the gate on every brief before spawning and load the findings afterwards.
+<!-- kit:rules:end -->
 
 Done when: every subagent has reported, and every finding is in the register or a findings file.
 
@@ -149,7 +154,9 @@ Write the design document in this order:
 7. Cost: what the plan spends (tokens, money, owner time) and the cheaper alternative you rejected.
 8. Build stages. Each ends with something the owner can use, not an activity. Each stage's check reads the live system back (the running version, the setting in force, the live page), covers the flows the change can slow or break, and puts any rule where a process reads it.
 
-Account for every finding and every step-4 analogy row: cited in the design or listed under "Read, not used" with a reason. Run the repo's completeness check if it has one (`findings.py check --doc`).
+<!-- kit:rules:begin id=accounting -->
+- **K-20** Account for every finding and every step-4 analogy row: cited in the design or listed under "Read, not used" with a reason. Run the repo's completeness check if it has one (`findings.py check --doc`).
+<!-- kit:rules:end -->
 
 Then stop and apply the stop rule:
 
@@ -160,6 +167,8 @@ Done when: the completeness check passes (or, without one, you have walked every
 
 ### 9. Review the run
 
-A different agent from the one that ran the pathfind compares, for steps 3, 4, 5, 6 and 8: what the step was meant to do, what it did, why they differ, and every point where the owner corrected the run. It checks first that each reviewed step left its section in `pathfinder.md` and that the design cites it. For every live option, it prints the file that would not exist under it; a row nobody can state that for is a rejected row. For every constraint disposed `keep`, it pastes its removal test's output; a test nobody ran is an unexamined constraint. Its output is a diff to a sentence of this skill (or of [`owner.md`](owner.md) or [`shapes.md`](shapes.md)), shipped in the same commit as the review. A case that changes no sentence is evidence, not a lesson; a class seen twice must change a sentence.
+<!-- kit:rules:begin id=review -->
+- **K-21** A different agent from the one that ran the pathfind compares, for steps 3, 4, 5, 6 and 8: what the step was meant to do, what it did, why they differ, and every point where the owner corrected the run. It checks first that each reviewed step left its section in `pathfinder.md` and that the design cites it. For every live option, it prints the file that would not exist under it; a row nobody can state that for is a rejected row. For every constraint disposed `keep`, it pastes its removal test's output; a test nobody ran is an unexamined constraint. Its output is a diff to a sentence of this skill (or of [`owner.md`](owner.md) or [`shapes.md`](shapes.md)), shipped in the same commit as the review. A case that changes no sentence is evidence, not a lesson; a class seen twice must change a sentence.
+<!-- kit:rules:end -->
 
 Done when: the review's diff is committed, or the review states that no sentence needed to change and why.

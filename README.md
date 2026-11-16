@@ -30,7 +30,22 @@ repo. `CLAUDE_SKILLS_DIR` picks another destination.
 
 ## Checks
 
-`git config core.hooksPath kit/hooks` once per clone; every commit then runs `kit/ci.py --profile commit`, which checks the staged `design.md`/`pathfinder.md` files (and the `Constraints` ledger of a staged `design.md`), prints the kit sha and appends one line to `.kit/runs.jsonl`, and `git push` runs `kit/ci.py --profile push`.
+`git config core.hooksPath kit/hooks` once per clone; every commit then runs
+`kit/ci.py --profile commit` on the staged index, and `git push` runs
+`kit/ci.py --profile push`. `kit/ci.py`'s `CHECKS` is the run list; a check that is not in
+it, or a rule whose sentence names a check that is not in it, fails an audit. Every run
+prints the kit sha and appends one line to `.kit/runs.jsonl`.
+
+## Rules
+
+The kit's own rules, generated from `kit/rules.json` (edit that file, never the block):
+`python3 kit/render_rules.py --check` fails when a block and the JSON differ.
+
+<!-- kit:rules:begin id=kit -->
+- **R-124** A rule with no check is a repeat waiting to happen. Each row pairs the rule with what fails when an agent skips it, and the past mistake it exists for. Fix the highest level first; docs are last. — Enforced by `check_rules.py`.
+- **R-144** Prefer consolidating existing files over adding documents. Each document needs a distinct purpose and canonical home. Do not duplicate evidence across state, claims, bibliography, decisions, and handoff.
+- **R-146** Validate links, IDs, manifest shape, and changed paths before committing.
+<!-- kit:rules:end -->
 
 ## Add or change a skill
 

@@ -374,6 +374,20 @@ def check_ledger(path):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["--has-constraints"]:
+        # ci.py asks this before it runs --constraints, from a subprocess so that a
+        # crash in this file is a failed check, not an import error in the runner
+        # (BS1-008). One detector, two callers: the answer is "yes"/"no", never a code.
+        if len(argv) != 2:
+            sys.exit("usage: python3 check_design.py --has-constraints <workdir>/design.md")
+        try:
+            with open(argv[1], encoding="utf-8") as fh:
+                text = fh.read()
+        except (OSError, UnicodeDecodeError) as exc:
+            print(f"cannot read {argv[1]}: {exc}")
+            return 1
+        print("yes" if has_constraints_table(text) else "no")
+        return 0
     if argv[:1] == ["--constraints"]:
         if len(argv) != 2:
             sys.exit("usage: python3 check_design.py --constraints <workdir>/design.md")
