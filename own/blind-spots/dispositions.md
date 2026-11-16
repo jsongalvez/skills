@@ -1,8 +1,8 @@
 # The closed disposition set
 
-Every census line gets exactly one of these twelve values. The set is closed so that a
-line can never sit in "not sure": a value that cannot be derived is `UNKNOWN` and prints
-why. The lead's words, a report's own "done" and the queue's prose are never evidence.
+<!-- kit:rules:begin id=dispositions -->
+- **B-01** Every census line gets exactly one of these twelve values. The set is closed so that a line can never sit in "not sure": a value that cannot be derived is `UNKNOWN` and prints why. The lead's words, a report's own "done" and the queue's prose are never evidence.
+<!-- kit:rules:end -->
 
 | disposition | derived from (an artefact, read now) | closed by |
 |---|---|---|

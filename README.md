@@ -18,8 +18,11 @@ Every personal and vendored agent skill I use, in one private repo, installable 
 
 ```sh
 gh auth setup-git    # once per machine, so install.sh can pull
-gh repo clone jsongalvez/skills ~/skills && ~/skills/install.sh
+gh repo clone jsongalvez/skills "$HOME/skills" && "$HOME/skills/install.sh"
 ```
+
+`$HOME/skills` is the clone directory in this example; put it anywhere and run that
+copy's `install.sh`.
 
 `install.sh` pulls, then links each skill into `~/.claude/skills` under the
 `name:` in its SKILL.md. Rerun it after any pull. It replaces only its own
@@ -35,6 +38,14 @@ repo. `CLAUDE_SKILLS_DIR` picks another destination.
 `kit/ci.py --profile push`. `kit/ci.py`'s `CHECKS` is the run list; a check that is not in
 it, or a rule whose sentence names a check that is not in it, fails an audit. Every run
 prints the kit sha and appends one line to `.kit/runs.jsonl`.
+
+## Lookups
+
+Kit text states no machine fact (a path that exists only here, a version). It names
+`lookup:<key>`, and `kit/lookups.json` holds the one command that answers that key.
+`python3 kit/check_lookups.py` runs every key the text names and fails on a key with no
+entry (unknown), an entry no text names (orphan), an empty answer, an unresolvable path
+in the command, or a command that exits non-zero. Zero keys derived is a failure too.
 
 ## Rules
 

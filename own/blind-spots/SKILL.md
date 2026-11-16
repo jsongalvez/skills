@@ -6,7 +6,7 @@ description: Loose ends and blind spots - every agent run, report, promise, hold
 
 Use this when work has a state nobody knows: runs since some time, a promise made in a
 report, a hold, a "did anything come out of it?", or a turn ending with reports nobody
-read. A single lookup ("what is D-18?") is not this skill.
+read. A single lookup ("what is that id?") is not this skill.
 
 The census is read-only and costs $0. It never edits a project, never calls a model, and
 never takes the lead's or a report's word for a status: every line carries the artefact
@@ -16,17 +16,19 @@ that produced it. One script, one file; the page, the settle gate and you are re
    stalled investigation, a "where did that land". If the answer is one lookup, answer it;
    don't census.
 
-1. **Scope.** Read the project's config (`~/.pi/agent/blind-spots.json`, or pass
-   `--config`): manifests dir, repos, queue, records, workdirs, pages, item lists, checks.
+1. **Scope.** Read the project's config (the `lookup:blind-spots-config` key: run the
+   command `kit/lookups.json` gives for it; or pass `--config`): manifests dir, repos,
+   queue, records, workdirs, pages, item lists, checks.
    Name the window in the report (`--at`/`--since` to replay). Derive state; never count
    events or spawns.
 
 2. **Derive.** Run the census:
 
    ```
-   python3 ~/Work/skills/own/blind-spots/census.py --project <name>          # census.md
-   python3 ~/Work/skills/own/blind-spots/census.py --project <name> --json   # one line per item
-   python3 ~/Work/skills/own/blind-spots/census.py --manifests <dir>         # bare run history
+   # from the kit root, where this skill lives at own/blind-spots/
+   python3 own/blind-spots/census.py --project <name>          # census.md
+   python3 own/blind-spots/census.py --project <name> --json   # one line per item
+   python3 own/blind-spots/census.py --manifests <dir>         # bare run history
    ```
 
    Every line has a disposition from the closed set in `dispositions.md`, a basis

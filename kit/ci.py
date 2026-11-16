@@ -13,13 +13,21 @@ stage 2 adds the rule register (render, audit, claims). Both profiles still run 
 check, because every check in the list is fast.
 
 What it follows (design-v2 §4.2):
-- The subject is the **staged index**, not the working tree: a dirty tree never
+- The commit subject is the **staged index**, not the working tree: a dirty tree never
   blocks an unrelated commit (DV-004). A `designs` check reads each staged design
   file from the index (`git show :path`), so a partially staged file is judged by
   what will be committed. A `kit-index` check reads a materialised copy of the kit's
   whole index (`git checkout-index -a --prefix=<tmp>`), so a rule block edited and
   staged is caught before the commit — and a rule block edited in the worktree only
   is not (the index is the subject).
+- The push subject is the **pushed ref range**, not the staged index (BS1-002): the
+  pre-push hook hands this script git's `<local ref> <local sha> <remote ref> <remote
+  sha>` lines on stdin, and each one's `designs` subjects are the design files its
+  range changes, read at the local sha being pushed. A remote sha of zeros is a new
+  branch, so its base is the empty tree and the whole branch is the subject; a local
+  sha of zeros deletes the ref and carries no file. A manual `--profile push` with no
+  stdin uses the upstream range, or the whole branch when the branch has no upstream.
+  Reading only the staged index let a `--no-verify` commit reach a remote unseen.
 - It prints the kit sha and appends one JSON line
   `{ts, kit_sha, kit_dirty, checks[]}` to `<root>/.kit/runs.jsonl`, so a run
   records the revision it read (C3). The log is ignored by `.gitignore`, so a run
@@ -57,8 +65,12 @@ CHECKS = [
     ("rules-render", "render_rules.py", ["--check"], "kit-index"),
     ("rules-audit", "check_rules.py", ["--audit"], "kit-index"),
     ("rules-claims", "check_claims.py", [], "kit-index"),
+    ("paths", "check_paths.py", [], "kit-index"),
+    ("lookups", "check_lookups.py", [], "kit-index"),
 ]
 DESIGNS = ("design.md", "pathfinder.md")
+# The empty tree: the base of a branch that has never been pushed (a zero remote sha).
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 TRACEBACK = "Traceback (most recent call last)"
 
 
@@ -103,6 +115,66 @@ def materialise(root, rels, tmp):
         dest.write_text(staged_text(root, rel), encoding="utf-8")
         pairs.append((rel, dest))
     return pairs
+
+
+def pushed_specs(root):
+    """[(ref, local sha, base sha)] for the refs git is pushing (the pre-push hook's stdin).
+
+    Git writes one `<local ref> <local sha> <remote ref> <remote sha>` line per ref. A
+    zero remote sha is a new branch: the base is the empty tree, so the whole branch is
+    the subject. A zero local sha deletes the ref: there is no file to judge. With no
+    lines (a manual run) the subject is the upstream range, or the whole branch when the
+    branch has no upstream. Nothing here falls back to the staged index.
+    """
+    lines = []
+    if not sys.stdin.isatty():
+        lines = [line.split() for line in sys.stdin.read().splitlines() if line.strip()]
+    specs = []
+    for parts in lines:
+        if len(parts) < 4:
+            continue
+        local_ref, local_sha, _remote_ref, remote_sha = parts[:4]
+        if set(local_sha) == {"0"}:
+            continue
+        specs.append((local_ref, local_sha,
+                      EMPTY_TREE if set(remote_sha) == {"0"} else remote_sha))
+    if specs:
+        return specs
+    head = git("rev-parse", "HEAD", root=root)
+    if head.returncode or not head.stdout.strip():
+        return []
+    local = head.stdout.strip()
+    upstream = git("rev-parse", "--verify", "--quiet", "@{upstream}", root=root)
+    base = EMPTY_TREE
+    if upstream.returncode == 0 and upstream.stdout.strip():
+        merge = git("merge-base", upstream.stdout.strip(), local, root=root)
+        base = merge.stdout.strip() or EMPTY_TREE
+    return [("HEAD", local, base)]
+
+
+def range_paths(root, base, head):
+    """(return code, paths) a pushed range changes, deletions excluded."""
+    out = git("diff", "--name-only", "--diff-filter=d", "-z", f"{base}..{head}", root=root)
+    return out.returncode, [path for path in out.stdout.split("\0") if path]
+
+
+def range_pairs(root, specs, tmp):
+    """([(rel, path)], ["<ref>: why the range could not be read"]) at the pushed shas."""
+    pairs, failed, seen = [], [], set()
+    for ref, local, base in specs:
+        code, paths = range_paths(root, base, local)
+        if code:
+            failed.append(f"{ref}: git could not read the range {base[:7]}..{local[:7]}")
+            continue
+        for rel in paths:
+            if Path(rel).name not in DESIGNS or rel in seen:
+                continue
+            seen.add(rel)
+            dest = Path(tmp, "range", ref.replace("/", "_"), rel)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(git("show", f"{local}:{rel}", root=root).stdout, encoding="utf-8")
+            pairs.append((rel, dest))
+    return pairs, failed
 
 
 def kit_index(tmp):
@@ -191,8 +263,20 @@ def main(argv=None):
                   f"pinned to a revision. Commit or stash them in {KIT}.")
             unverifiable = True
         else:
-            designs = [p for p in staged_paths(root) if Path(p).name in DESIGNS]
-            pairs = materialise(root, designs, tmp)
+            if args.profile == "push":
+                specs = pushed_specs(root)
+                pairs, range_failures = range_pairs(root, specs, tmp)
+                for ref, local, base in specs:
+                    print(f"range {ref}: {base[:7]}..{local[:7]}")
+                if not specs:
+                    print(f"FAIL no pushed ref range could be read for {root}")
+                    range_failures.append("no pushed ref range")
+                for problem in range_failures:
+                    print(f"FAIL {problem}")
+                failed = failed or bool(range_failures)
+            else:
+                designs = [p for p in staged_paths(root) if Path(p).name in DESIGNS]
+                pairs = materialise(root, designs, tmp)
             index = kit_index(tmp)
             for name, script, modes, subject in CHECKS:
                 if not (KIT / "kit" / script).is_file():

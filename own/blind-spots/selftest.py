@@ -32,8 +32,11 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 CENSUS = os.path.join(HERE, "census.py")
 FIXTURES = os.path.join(HERE, "fixtures")
-SEED = os.path.expanduser("~/Work/tries/pathfind-1116/parallel/stalled-seed.md")
-KEY = os.path.expanduser("~/Work/tries/loose-ends/census.md")
+# The seed corpus and the answer key are the caller's files: a path baked in here would be
+# a machine fact that is false on the next machine (kit/check_paths.py, C5). Pass --seed
+# PATH / --key PATH, or set these two variables; with neither, the test says it was skipped.
+SEED = os.environ.get("BLIND_SPOTS_SEED", "")
+KEY = os.environ.get("BLIND_SPOTS_KEY", "")
 
 sys.path.insert(0, HERE)
 import census  # noqa: E402
@@ -944,8 +947,10 @@ def test_cost(config, project, runs=3):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="blind-spots census self-tests")
     parser.add_argument("--fixtures", action="store_true")
-    parser.add_argument("--seed", nargs="?", const=SEED, default=None)
-    parser.add_argument("--key", nargs="?", const=KEY, default=None)
+    parser.add_argument("--seed", nargs="?", const=SEED, default=None,
+                        help="the stalled-seed corpus (bare flag: BLIND_SPOTS_SEED)")
+    parser.add_argument("--key", nargs="?", const=KEY, default=None,
+                        help="the answer-key corpus (bare flag: BLIND_SPOTS_KEY)")
     parser.add_argument("--cost", action="store_true")
     parser.add_argument("--index-role", action="store_true")
     parser.add_argument("--path-identity", action="store_true")
@@ -962,13 +967,23 @@ def main(argv=None):
                       args.index_role or args.path_identity or args.replay_paths or
                       args.replay_plan_docs or args.replay_workdir or args.replay_sources)
     problems = []
+    seed = args.seed or SEED
+    key = args.key or KEY
     if everything or args.fixtures:
         problems += test_fixtures()
-    if everything or args.seed:
+    if (everything or args.seed) and seed:
         instants = [s for s in args.seed_at.split(",") if s]
-        problems += test_seed(args.seed or SEED, args.config, args.project, instants)
-    if everything or args.key:
-        problems += test_key(args.key or KEY, args.config, args.project, args.key_at)
+        problems += test_seed(seed, args.config, args.project, instants)
+    elif args.seed:
+        problems.append("--seed needs a path (or BLIND_SPOTS_SEED); no corpus is baked in")
+    elif everything:
+        print("SKIPPED test_seed: no corpus (--seed PATH or BLIND_SPOTS_SEED)")
+    if (everything or args.key) and key:
+        problems += test_key(key, args.config, args.project, args.key_at)
+    elif args.key:
+        problems.append("--key needs a path (or BLIND_SPOTS_KEY); no corpus is baked in")
+    elif everything:
+        print("SKIPPED test_key: no corpus (--key PATH or BLIND_SPOTS_KEY)")
     if everything or args.cost:
         problems += test_cost(args.config, args.project)
     if everything or args.index_role:

@@ -1848,7 +1848,7 @@ def subject_ids(text):
 def hold_focus_ids(text, block_head=""):
     """The run ids a hold is about, never its prerequisites.
 
-    A hold word focuses on the run id nearest before it ("EXP-041 c63e90f2 told HOLD"), so a
+    A hold word focuses on the run id nearest before it ("that run told HOLD"), so a
     long owner note cannot hold every run it mentions. A `requires:` line has no subject of
     its own; its block heading carries it. "wait for 9b13bbb1", "requires: e4785ef9" name
     other runs' work and never attach.

@@ -22,8 +22,9 @@ Fails (design-v2 §4.4, C2):
 
 What it cannot see, stated once: the audit tests entries, not prose. A sentence that
 overclaims without naming a check is invisible here (§11); `check_claims.py` covers the
-"Enforced by …" shape only. A project's tree is not searched for rule ids: its records
-quote project ids (`D-18`, `EXP-035`) that are deliberately not rule ids (§4.14).
+"Enforced by …" shape only. A project's tree is not searched for rule ids: a project's
+records quote its own two- and three-digit decision and experiment numbers, which are
+deliberately not rule ids (§4.14).
 
 Homes: `kit/rules.json` means the JSON is the only author (no copy yet); a bare kit
 path is a file whose prose holds the rule and has no block yet; `path#block` is
@@ -49,8 +50,9 @@ PLACEMENTS = {"KIT-C", "KIT-S", "KIT-R", "PROJECT", "ARCH", "DEL"}
 FAMILIES = ("DG", "R", "D", "G", "Q", "K", "E", "V", "B")
 WIDTH = {"DG": 3, "R": 3, "D": 3, "G": 3, "Q": 3, "K": 2, "E": 2, "V": 2, "B": 2}
 # A rule id resolves only in its family's registered zero-padded width (D-###, K-##):
-# the project's own ids (D-14, D-18, EXP-035) are deliberately not rule ids, so kit
-# prose may quote them without a phantom entry (design-v2 §4.14's two vocabularies).
+# a project's own decision and experiment numbers use their own widths and are
+# deliberately not rule ids, so kit prose may quote them without a phantom entry
+# (design-v2 §4.14's two vocabularies).
 WIDTHS = "|".join(r"\d{%d}" % w for w in sorted({WIDTH[f] for f in FAMILIES}))
 ID_IN_TEXT = re.compile(r"\b(" + "|".join(FAMILIES) + r")-(" + WIDTHS + r")\b")
 PROJECT = re.compile(r"^[a-z][a-z0-9._-]*$")
@@ -302,6 +304,11 @@ def audit(root, projects):
           f"author-only (kit/rules.json): {author_only}; "
           f"project:<name> rendered: {project_rendered}; project prose, no block: {project_bare} "
           f"({', '.join(sorted(project_names)) or 'none'}); archive: {archive}")
+    register = render_rules.rules_path(root)
+    body = register.read_text(encoding="utf-8")
+    print(f"  register {register.name}: {len(body):,} characters, "
+          f"{body.count(chr(10))} line(s), {len(entries)} entries — no cap, and no reader per "
+          "turn: a session reads it only when it edits a rule")
     if author_only:
         print("  author-only, no kit copy yet: " + " ".join(sorted(author_ids)))
     for problem in problems:

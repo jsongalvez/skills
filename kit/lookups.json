@@ -1,0 +1,3 @@
+{
+ "blind-spots-config": "ls \"$HOME/.pi/agent/blind-spots.json\" 2>/dev/null || echo 'absent: no census config on this machine'"
+}

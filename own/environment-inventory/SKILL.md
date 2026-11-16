@@ -24,13 +24,14 @@ Done when: a fresh snapshot exists for those layers, and every new capability an
 
 ### 2. Re-walk a layer when its kinds may have changed
 
-Do this when the layer has no lookups yet, when its recorded version differs from the live one, or when a new capability appeared in step 1. Walk its sources: installed code, docs and type definitions, config, `--help`, and the upstream project's docs on the web (cite URLs).
-
-- **Harness:** tools, hooks and events (turn, settle, compaction, session), extension API, settings, skills loading, models and providers, memory, subagent limits, cache behaviour.
-- **Host:** OS and architecture, disk per mount, CPU, GPU and RAM, CLIs and libraries. Include every library the code imports optionally or guards, and test whether it imports.
-- **Services and accounts:** keys, free tiers, quotas, rate limits, spend caps, expiry, per-call cost, and what each provider does with the data sent to it.
-- **Data:** stores, run logs, records, caches, backups, and where each lives.
-- **Automation:** CI, deploy, scheduled jobs, approval and notification channels.
+<!-- kit:rules:begin id=rewalk -->
+- **V-03** Do this when the layer has no lookups yet, when its recorded version differs from the live one, or when a new capability appeared in step 1. Walk its sources: installed code, docs and type definitions, config, `--help`, and the upstream project's docs on the web (cite URLs).
+  - **Harness:** tools, hooks and events (turn, settle, compaction, session), extension API, settings, skills loading, models and providers, memory, subagent limits, cache behaviour.
+  - **Host:** OS and architecture, disk per mount, CPU, GPU and RAM, CLIs and libraries. Include every library the code imports optionally or guards, and test whether it imports.
+  - **Services and accounts:** keys, free tiers, quotas, rate limits, spend caps, expiry, per-call cost, and what each provider does with the data sent to it.
+  - **Data:** stores, run logs, records, caches, backups, and where each lives.
+  - **Automation:** CI, deploy, scheduled jobs, approval and notification channels.
+<!-- kit:rules:end -->
 
 Turn each kind of thing found into a lookup; write a note only for what the lookup cannot say.
 

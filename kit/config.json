@@ -1,0 +1,15 @@
+{
+ "roots": [
+  "~/Work"
+ ],
+ "aliases": [
+  "~/Work/skills",
+  "skills/own"
+ ],
+ "paths": [
+  "~/.claude/skills",
+  "~/.pi/agent/blind-spots.json",
+  "~/.cache/blind-spots",
+  "~/.optchat/profiles"
+ ]
+}

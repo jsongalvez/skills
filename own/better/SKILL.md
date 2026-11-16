@@ -4,4 +4,7 @@ description: Push the current task, or a prompt the user gives, to a deeper vers
 disable-model-invocation: true
 ---
 
-Read [`../pathfinder/references/better.md`](../pathfinder/references/better.md) and follow it. Its cases are pathfinder's "Deepen" branch (`../pathfinder/SKILL.md`, step 0).
+<!-- kit:rules:begin id=better -->
+- **R-401** Read [`../pathfinder/references/better.md`](../pathfinder/references/better.md) and follow it. Its cases are pathfinder's "Deepen" branch (`../pathfinder/SKILL.md`, step 0).
+<!-- kit:rules:end -->
+
