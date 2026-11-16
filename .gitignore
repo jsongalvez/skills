@@ -2,3 +2,6 @@
 *.orig
 *.pyc
 __pycache__/
+
+# kit/ci.py run log (C3, design-v2 §4.2): written by every run, never committed
+.kit/runs.jsonl

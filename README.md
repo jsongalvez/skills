@@ -28,6 +28,10 @@ name as a collision (exit 3), and removes its links to skills that left the
 repo. `CLAUDE_SKILLS_DIR` picks another destination.
 
 
+## Checks
+
+`git config core.hooksPath kit/hooks` once per clone; every commit then runs `kit/ci.py --profile commit`, which checks the staged `design.md`/`pathfinder.md` files (and the `Constraints` ledger of a staged `design.md`), prints the kit sha and appends one line to `.kit/runs.jsonl`, and `git push` runs `kit/ci.py --profile push`.
+
 ## Add or change a skill
 
 - Mine: add `own/<name>/SKILL.md`, commit, push, rerun `install.sh`.
