@@ -22,7 +22,7 @@ Most questions are not. Pathfind only if both hold, each written as one line:
 
 Otherwise look it up, or measure it, and answer, in that order. "What is D-14?" is a lookup; "does cache warming save usage?" is a measurement.
 
-Signals that open the gate check (a 30-second check written in the file, not a pathfind): the owner says he does not know or asks what to do; he proposes a solution or asks for the best way; you are about to ask him a design question; he repeats a correction or re-asks for something; a failure class needs its second patch. Log each signal with its outcome. A signal that fires falsely twice gets sharpened or retired.
+Signals that open the gate check (a 30-second check written in the file, not a pathfind): the owner says he does not know or asks what to do; he proposes a solution or asks for the best way; you are about to ask him a design question; he repeats a correction or re-asks for something; a failure class needs its second patch; a report, scout output or design you are relaying names a risk, kill sign or open problem with no design for it. Never relay such a risk to the owner as "to watch": run the gate check on it first, and relay the check's outcome. Log each signal with its outcome. A signal that fires falsely twice gets sharpened or retired.
 
 When the gate passes, the cost of being wrong sets the rigour: a turn you can undo gets steps 1–3 and a cheap probe; one you cannot undo gets the whole skill. Re-check the gate at step 6, before committing any travel.
 
