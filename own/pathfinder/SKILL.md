@@ -65,7 +65,7 @@ Vouch the two or three numbers or facts the complaint rests on, and every number
 
 Write the problem's history from the project's own records, not from memory: every earlier fix for this class, and for each one, check in the running system that it is actually in effect (installed, enabled, on the path production takes). A fix that exists but does not run is the first suspect, ahead of any new direction.
 
-Bring the environment inventory current for the layers this problem touches, with [`environment-inventory`](../environment-inventory/SKILL.md). Steps 5 and 6 read their "condition holds?" and their directions from it: a capability the environment already exposes is prior art, and a capability a direction assumes must appear there as present.
+Derive a fresh environment snapshot for the layers this problem touches, with [`environment-inventory`](../environment-inventory/SKILL.md). Steps 5 and 6 read their "condition holds?" and their directions from it: a capability the environment already exposes is prior art, and a capability a direction assumes must appear there as present.
 
 Done when: the file holds the verbatim complaint, the classified solution words, the vouched facts, the history with each prior fix marked live or not live, and the inventory's unused-and-relevant and assumed-but-absent lists. Nothing in it proposes a solution of yours.
 

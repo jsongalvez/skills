@@ -5,43 +5,38 @@ description: Take inventory of what the environment exposes to the agent (harnes
 
 An **inventory** is the agent's map of its own environment: every capability the harness, the machine, the accounts and the data stores expose, how to invoke each, and whether the work uses it today. Designs built without one rebuild what already exists, or assume something that is missing. Two examples from the project this skill came from: a settle hook sat unused while the lead was designing a waker, and a numeral checker silently ran on a fallback for weeks because the analysers it imported were never installed.
 
-An inventory is a **cache** of lookups, and caches go stale. So every entry carries the command or source that re-verifies it and the date it was last checked. Treat the environment as the truth and the entry as a copy of it.
+A file of facts about the environment goes **stale** the day something is installed, upgraded or expires. So the inventory stores no facts that a lookup can produce. It is **derived**, the way a build is:
+
+- **Lookups:** the stored part. For each layer, the commands and sources that enumerate it (`pip list`, `df -h`, the harness's event list from its type definitions, the keys page, CI config). These change only when the environment gains a new kind of thing.
+- **Notes:** also stored. These are what no lookup can return: why a capability is or isn't used, a gotcha, the past problem it served. Each note is keyed to the lookup output it explains.
+- **Snapshot:** never stored as truth. Run the lookups at use time; the snapshot is as old as the task, never older.
+
+Staleness is caught by construction. A capability in the snapshot with no note is **new**: something changed, so read it. A note whose key the snapshot no longer returns is **orphaned**: the capability left, so the note goes. A harness or tool version that differs from the one recorded beside the lookups means re-walk that layer's sources for new kinds of thing.
 
 ## Steps
 
-### 1. Find the inventory and check it is fresh
+### 1. Derive the snapshot
 
-Use the inventory file the project's instructions name. If none is named, create `ENVIRONMENT.md` at the project's notes root and add one line naming it to the project's instructions. For each entry in the layers this task touches, re-run its lookup. If the result differs, update the entry. If the lookup can't run, mark the entry stale.
+Use the inventory directory the project's instructions name. If none is named, create `environment/` at the project's notes root, holding `lookups` (one runnable command per entry, grouped by layer, with the source version each layer was enumerated at) and `notes.md`. Add one line naming the directory to the project's instructions. Run the lookups for the layers this task touches.
 
-Done when: every entry the task relies on was re-verified today or is marked stale.
+Done when: a fresh snapshot exists for those layers, and every new capability and orphaned note is listed.
 
-### 2. Enumerate every layer
+### 2. Re-walk a layer when its kinds may have changed
 
-Walk each layer from its sources: installed code, docs and type definitions, config files, `--help`, the upstream project's docs on the web (cite URLs), and the absence checks too.
+Do this when the layer has no lookups yet, when its recorded version differs from the live one, or when a new capability appeared in step 1. Walk its sources: installed code, docs and type definitions, config, `--help`, and the upstream project's docs on the web (cite URLs).
 
-- **Harness:** built-in and plugin tools, hooks and events (before and after turn, settle, compaction, session start), the extension API, settings, skills and how they load, models and providers, memory and compaction, subagent limits, cache behaviour.
-- **Host:** OS and architecture, disk per mount, CPU, GPU and RAM, installed CLIs and language libraries. Also list every library the code imports optionally or guards, and whether it is actually installed.
-- **Services and accounts:** API keys, free tiers, quotas, rate limits, spend caps, expiry, the per-call cost, and what each provider does with the data sent to it.
+- **Harness:** tools, hooks and events (turn, settle, compaction, session), extension API, settings, skills loading, models and providers, memory, subagent limits, cache behaviour.
+- **Host:** OS and architecture, disk per mount, CPU, GPU and RAM, CLIs and libraries. Include every library the code imports optionally or guards, and test whether it imports.
+- **Services and accounts:** keys, free tiers, quotas, rate limits, spend caps, expiry, per-call cost, and what each provider does with the data sent to it.
 - **Data:** stores, run logs, records, caches, backups, and where each lives.
-- **Automation:** CI, deploy, scheduled jobs, approval channels, notification paths.
+- **Automation:** CI, deploy, scheduled jobs, approval and notification channels.
 
-Done when: each layer has entries, or a "none found" line giving the exact query and its scope.
+Turn each kind of thing found into a lookup; write a note only for what the lookup cannot say.
 
-### 3. Write each entry
+Done when: each re-walked layer's lookups return every capability its sources name, or a "none found" line giving the exact query and scope; the layer's version is updated.
 
-For each capability, write one line or row:
+### 3. Hold the snapshot against the task
 
-- what it does;
-- how to invoke it (`file:line`, a command, or a URL);
-- its limits and cost;
-- whether the work uses it today, with the place it is used;
-- the lookup that re-verifies it;
-- the date it was checked.
+List each unused capability that bears on the current problem or a past one, naming the problem. List each capability the code or the design assumes that the snapshot shows absent, disabled or off the path production takes; it is the first suspect, ahead of any new design.
 
-Done when: no entry lacks a lookup or a date.
-
-### 4. Hold the inventory against the task
-
-List each unused capability that bears on the current problem or a past one, naming the problem. List each capability the code or the design assumes that the inventory shows absent, disabled or off the path production takes; it is the first suspect, ahead of any new design.
-
-Done when: the task's notes carry both lists, each item citing its inventory entry.
+Done when: the task's notes carry both lists, each item citing the lookup that produced it.
