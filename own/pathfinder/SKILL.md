@@ -63,7 +63,9 @@ Classify every solution, tool, metaphor or product name in it: **taste** (how he
 
 Vouch the two or three numbers or facts the complaint rests on, and every number you will repeat later: rebuild each from its stated parts, check that compared things share edition, denominator and population, and write when it was checked. A fact that fails cannot feed step 3.
 
-Done when: the file holds the verbatim complaint, the classified solution words, and the vouched facts, and nothing in it proposes a solution of yours.
+Write the problem's history from the project's own records, not from memory: every earlier fix for this class, and for each one, check in the running system that it is actually in effect (installed, enabled, on the path production takes). A fix that exists but does not run is the first suspect, ahead of any new direction.
+
+Done when: the file holds the verbatim complaint, the classified solution words, the vouched facts and the history with each prior fix marked live or not live, and nothing in it proposes a solution of yours.
 
 ### 3. Name the shape
 
