@@ -37,7 +37,7 @@
       "out": "~/.cache/blind-spots/litmt/census.jsonl",
       "window_hours": 72,
       "route_files": [
-        "~/Projects/litmt-review/serve.py"
+        "~/Projects/litmt-review/app/serve.py"
       ],
       "index_roots": [
         "~/Work/Literary-MT-Research",

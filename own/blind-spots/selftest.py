@@ -8,6 +8,9 @@
     python3 selftest.py --cost          # cold census <= 3 s
     python3 selftest.py --path-identity # stage 1c: a citation names the file's real path
     python3 selftest.py --replay-paths   # stage 1d: --at judges repo paths by git history
+    python3 selftest.py --replay-plan-docs # stage 1e: a plan doc after T is not a plan doc at T
+    python3 selftest.py --replay-workdir  # stage 1e: step and pathfinder.md read as of T
+    python3 selftest.py --replay-sources  # stage 1e: checks and pages read as of T
     python3 selftest.py --project litmt # use ~/.pi/agent/blind-spots.json for seed/key/cost
 
 Exit 0 only when every requested test passes. A miss prints the item, the predicate and
@@ -360,9 +363,12 @@ def test_replay_paths():
         commit("docs/after-commit.md", at + datetime.timedelta(minutes=15))
         untracked("docs/old-untracked.md", at - datetime.timedelta(minutes=30))
         untracked("docs/after-untracked.md", at + datetime.timedelta(minutes=10))
-        with open(os.path.join(work, "design.md"), "w", encoding="utf-8") as fh:
-            fh.write("# design\n\nWrites `docs/before.md`, `docs/after-commit.md`, "
-                     "`docs/old-untracked.md` and `docs/after-untracked.md`.\n")
+        # the plan doc itself must have existed at T: a doc written after T is not read then
+        # (stage 1e), so its mtime is fixed 20 min before the instant instead of "now".
+        _write(work, "design.md",
+               "# design\n\nWrites `docs/before.md`, `docs/after-commit.md`, "
+               "`docs/old-untracked.md` and `docs/after-untracked.md`.\n",
+               at - datetime.timedelta(minutes=20))
         with open(os.path.join(manifests, "quiet.optchat.json"), "w", encoding="utf-8") as fh:
             json.dump({"id": "cccc0001", "title": "fixture run", "task": "probe",
                        "cwd": work, "state": "completed",
@@ -412,6 +418,258 @@ def test_replay_paths():
     return failures
 
 
+# --------------------------------------------------------- replay: inputs at T (stage 1e)
+
+def _git_init(root):
+    os.makedirs(root, exist_ok=True)
+    for cmd in (["git", "init", "-q"], ["git", "config", "user.email", "t@example.com"],
+                ["git", "config", "user.name", "test"]):
+        subprocess.run(cmd, cwd=root, check=True, capture_output=True)
+
+
+def _commit(root, rel, text, when, utc="%Y-%m-%dT%H:%M:%SZ"):
+    """Write `rel` and commit it with a fixed author/committer date."""
+    path = os.path.join(root, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    stamp = when.strftime(utc)
+    env = dict(os.environ, GIT_AUTHOR_DATE=stamp, GIT_COMMITTER_DATE=stamp,
+               TZ="UTC")
+    subprocess.run(["git", "add", rel], cwd=root, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-qm", rel], cwd=root, check=True,
+                   capture_output=True, env=env)
+
+
+def _write(root, rel, text, when):
+    """Write an untracked file whose mtime is exactly `when`."""
+    path = os.path.join(root, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    stamp = when.timestamp()
+    os.utime(path, (stamp, stamp))
+
+
+def _manifest(manifests, run_id, cwd, started, ended, utc="%Y-%m-%dT%H:%M:%SZ"):
+    os.makedirs(manifests, exist_ok=True)
+    with open(os.path.join(manifests, f"{run_id}.optchat.json"), "w", encoding="utf-8") as fh:
+        json.dump({"id": run_id, "title": "fixture run", "task": "probe", "cwd": cwd,
+                   "state": "completed", "started": started.strftime(utc),
+                   "ended": ended.strftime(utc), "report": "Nothing written."}, fh)
+
+
+def _render(config_path, project, at=""):
+    """The rendered census.md for a replay: what a reader is actually shown."""
+    cmd = [sys.executable, CENSUS, "--config", config_path, "--project", project, "--no-write"]
+    if at:
+        cmd += ["--at", at]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise SystemExit(f"census failed ({proc.returncode}): {proc.stderr.strip()}")
+    return proc.stdout
+
+
+def test_replay_plan_docs():
+    """Stage 1e: a plan doc written after T is not a plan doc at T.
+
+    One workdir, three plan docs, one absent directory each:
+        pathfinder.md  written T-10 min  -> `nowhere/absent.md`  (read at T and now)
+        design.md      written T-5 days  -> `old/absent.md`      (read at T; outside the
+                                                                  72 h window, so not at now)
+        BRIEF.md       written T+30 min  -> `later/absent.md`    (must not be read at T)
+    The answer key is written here, not taken from the script's behaviour. Fails on 1d,
+    which sorted the present files and read BRIEF.md at T.
+    """
+    import datetime
+    root = tempfile.mkdtemp(prefix="blind-spots-plandocs-")
+    failures = []
+    try:
+        work = os.path.join(root, "work")
+        manifests = os.path.join(root, "manifests")
+        now = datetime.datetime.now(datetime.timezone.utc)
+        at = now - datetime.timedelta(hours=1)
+        utc = "%Y-%m-%dT%H:%M:%SZ"
+        _write(root, "work/pathfinder.md", "# inquiry\n\nWrites `nowhere/absent.md`.\n",
+               at - datetime.timedelta(minutes=10))
+        _write(root, "work/design.md", "# design\n\nWrites `old/absent.md`.\n",
+               at - datetime.timedelta(days=5))
+        _write(root, "work/BRIEF.md", "# brief\n\nWrites `later/absent.md`.\n",
+               at + datetime.timedelta(minutes=30))
+        _manifest(manifests, "aaaa1e1e", work, at - datetime.timedelta(minutes=40),
+                  at - datetime.timedelta(minutes=30))
+        config = {"projects": [{"name": "plandocs", "manifests": manifests,
+                                "workdirs": [work], "scan_dirs": [work],
+                                "index_roots": [work], "window_hours": 72}]}
+        config_path = os.path.join(root, "config.json")
+        with open(config_path, "w", encoding="utf-8") as fh:
+            json.dump(config, fh)
+
+        def ids(at_arg):
+            lines, _ = run_census(config_path, "plandocs", at=at_arg)
+            return {line["id"]: line for line in lines if line["kind"] == "path"}
+
+        at_lines = ids(at.strftime(utc))
+        now_lines = ids("")
+        if "path:later" in at_lines:
+            failures.append("plan docs: a brief written after T was read at T (path:later)")
+        if "path:nowhere" not in at_lines:
+            failures.append("plan docs: a doc written before T is not read at T (path:nowhere)")
+        if "path:old" not in at_lines:
+            failures.append("plan docs: at T the window floor hides an older plan doc "
+                            "(path:old must be read at T)")
+        if "path:later" not in now_lines:
+            failures.append("plan docs: the brief written after T is not read at now")
+        if "path:old" in now_lines:
+            failures.append("plan docs: the 5-day-old doc is outside the window at now "
+                            "(path:old must not be read live)")
+        print(f"replay plan docs: 5 assertions, {'PASS' if not failures else 'FAIL'}")
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    return failures
+
+
+def test_replay_workdir():
+    """Stage 1e: a workdir's step and its pathfinder.md are read as they were at T.
+
+    A line of inquiry committed inside a temp repo:
+        pathfinder.md  committed T-10 min, says "Step 4-8 pending"; rewritten T+40 min
+                       without the "pending" sentence (working copy only)
+        design.md      committed T-10 min  (step 8 artefact)
+        review.md      committed T+30 min  (step 9 artefact; not at T)
+    At T the line is at step 8 and must report the doc disagreement in the T version; at
+    now it is at step 9 with no disagreement. Fails on 1d, which saw review.md and the
+    rewritten pathfinder.md at T.
+    """
+    import datetime
+    root = tempfile.mkdtemp(prefix="blind-spots-workdir-")
+    failures = []
+    try:
+        repo = os.path.join(root, "repo")
+        _git_init(repo)
+        manifests = os.path.join(root, "manifests")
+        now = datetime.datetime.now(datetime.timezone.utc)
+        at = now - datetime.timedelta(hours=1)
+        utc = "%Y-%m-%dT%H:%M:%SZ"
+        _commit(repo, "pack/pathfinder.md", "# pack\n\nStep 4-8 pending (design not started).\n",
+                at - datetime.timedelta(minutes=10))
+        _commit(repo, "pack/design.md", "# design\n\nDone.\n", at - datetime.timedelta(minutes=10))
+        _commit(repo, "pack/review.md", "# review\n\nDone.\n", at + datetime.timedelta(minutes=30))
+        _write(repo, "pack/pathfinder.md", "# pack\n\nStep 8 done; review next.\n",
+               at + datetime.timedelta(minutes=40))
+        _manifest(manifests, "bbbb1e1e", os.path.join(repo, "pack"),
+                  at - datetime.timedelta(minutes=40), at - datetime.timedelta(minutes=30))
+        config = {"projects": [{"name": "workdir", "manifests": manifests,
+                                "repos": [repo], "workdirs": [os.path.join(repo, "pack")],
+                                "index_roots": [repo], "window_hours": 72}]}
+        config_path = os.path.join(root, "config.json")
+        with open(config_path, "w", encoding="utf-8") as fh:
+            json.dump(config, fh)
+
+        def inquiry(at_arg):
+            lines, _ = run_census(config_path, "workdir", at=at_arg)
+            return next((line for line in lines
+                         if line["kind"] == "inquiry" and line["id"] == "pack"), None)
+
+        at_line, now_line = inquiry(at.strftime(utc)), inquiry("")
+        if at_line is None or now_line is None:
+            failures.append("workdir: no inquiry line for the pack directory")
+        else:
+            if at_line["state"] != "step 8":
+                failures.append(f"workdir: at T the step is {at_line['state']!r}, want 'step 8' "
+                                f"(review.md was written after T)")
+            if not any("pending" in str(n) for n in at_line["needs_read"]):
+                failures.append("workdir: the T version of pathfinder.md is not read at T "
+                                f"(no pending sentence) -- {at_line['needs_read']}")
+            if now_line["state"] != "step 9":
+                failures.append(f"workdir: at now the step is {now_line['state']!r}, want 'step 9'")
+            if any("pending" in str(n) for n in now_line["needs_read"]):
+                failures.append("workdir: at now the rewritten doc still reports 'pending'")
+        print(f"replay workdir: 4 assertions, {'PASS' if not failures else 'FAIL'}")
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    return failures
+
+
+def test_replay_sources():
+    """Stage 1e: a check and a page are read as of T.
+
+    Inside a temp repo:
+        state/index.html   committed T-3 h, rewritten and committed T+45 min
+                           -> stale at T (older than the T-30 min newest evidence), fresh now
+        docs/plan.md       committed T-1 h holding "not ready", working copy "OK" at T+1 h
+                           -> the check fails at T on the committed content, passes now
+        docs/later.md      untracked, written T+2 h holding "not ready"
+                           -> unknown at T: the check is not run and the census says so
+        other/docs/plan.md committed T-1 h holding "OK" (same basename, different content)
+                           -> passes at T; a materialised target must not share a file name
+    Fails on 1d, which ran both checks on present content and judged the page by its
+    present mtime.
+    """
+    import datetime
+    root = tempfile.mkdtemp(prefix="blind-spots-sources-")
+    failures = []
+    try:
+        repo = os.path.join(root, "repo")
+        _git_init(repo)
+        manifests = os.path.join(root, "manifests")
+        now = datetime.datetime.now(datetime.timezone.utc)
+        at = now - datetime.timedelta(hours=1)
+        utc = "%Y-%m-%dT%H:%M:%SZ"
+        _commit(repo, "state/index.html", "<p>old page</p>\n", at - datetime.timedelta(hours=3))
+        _commit(repo, "state/index.html", "<p>new page</p>\n", at + datetime.timedelta(minutes=45))
+        _commit(repo, "docs/plan.md", "not ready\n", at - datetime.timedelta(hours=1))
+        _write(repo, "docs/plan.md", "OK\n", at + datetime.timedelta(hours=1))
+        _commit(repo, "other/docs/plan.md", "OK\n", at - datetime.timedelta(hours=1))
+        _write(repo, "other/docs/plan.md", "OK\n", at + datetime.timedelta(hours=1))
+        _write(repo, "docs/later.md", "not ready\n", at + datetime.timedelta(hours=2))
+        _manifest(manifests, "cccc1e1e", os.path.join(repo, "docs"),
+                  at - datetime.timedelta(minutes=40), at - datetime.timedelta(minutes=30))
+        config = {"projects": [{"name": "sources", "manifests": manifests, "repos": [repo],
+                                "pages": [os.path.join(repo, "state/*.html")],
+                                "page_roots": [repo],
+                                "checks": [{"name": "ok", "cmd": "grep -q OK {target}",
+                                            "targets": os.path.join(repo, "**/docs/*.md"),
+                                            "timeout": 10, "cwd": repo}],
+                                "index_roots": [repo], "window_hours": 72}]}
+        config_path = os.path.join(root, "config.json")
+        with open(config_path, "w", encoding="utf-8") as fh:
+            json.dump(config, fh)
+
+        def ids(at_arg):
+            lines, _ = run_census(config_path, "sources", at=at_arg)
+            return {line["id"]: line for line in lines
+                    if line["kind"] in ("check", "page")}
+
+        at_lines, now_lines = ids(at.strftime(utc)), ids("")
+        plan = f"check:ok:{os.path.join(repo, 'docs', 'plan.md')}"
+        twin = f"check:ok:{os.path.join(repo, 'other', 'docs', 'plan.md')}"
+        later = f"check:ok:{os.path.join(repo, 'docs', 'later.md')}"
+        page = "page:index.html"
+        if plan not in at_lines or twin in at_lines:
+            failures.append("sources: the two same-basename targets were not read separately at "
+                            "T (docs/plan.md holds 'not ready' and fails at T, other/docs/plan.md "
+                            "holds 'OK' and passes; a shared materialised file name flips one)")
+        if later in at_lines:
+            failures.append("sources: the check ran on an untracked file written after T")
+        if plan in now_lines:
+            failures.append("sources: at now the working copy holds OK, so the check passes")
+        if later not in now_lines:
+            failures.append("sources: at now docs/later.md exists and the check must fail")
+        if page not in at_lines:
+            failures.append("sources: the page was not judged stale at T (committed copy was "
+                            "older than the newest evidence)")
+        if page in now_lines:
+            failures.append("sources: at now the page is newer than the newest evidence")
+        md = _render(config_path, "sources", at.strftime(utc))
+        if "docs/later.md" not in md or "written after T" not in md:
+            failures.append("sources: the unread file is not named in the rendered census")
+        print(f"replay sources: 8 assertions, {'PASS' if not failures else 'FAIL'}")
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    return failures
+
+
 # --------------------------------------------------------------------------- seed
 
 def read_seed(path):
@@ -424,8 +682,48 @@ def read_seed(path):
     return items
 
 
+SEED_OPEN = tuple(census.OPEN_STATES) + ("RUNNING",)
+
+
+def open_line(kind, ident, lines):
+    """A line of `kind`/`ident` in an open state (the item is surfaced, nobody closed it)."""
+    for line in lines:
+        if line["kind"] == kind and str(line["id"]) == ident and \
+                line["disposition"] in SEED_OPEN:
+            return line
+    return None
+
+
+def inquiry_surfaced(name, lines):
+    """Is the line of inquiry `name` surfaced at this instant?
+
+    Stage 1e: a predicate may only use state that existed at the instant. It asks whether
+    the sweep shows the work open -- its inquiry line in an open state, or a run working in
+    that directory in a live/open state -- never a step (step 9, say) that only a later
+    artefact produces. The earlier form (`state == "step 9"`) could only be true after the
+    review was written; at 05:30Z the review did not exist yet.
+    """
+    line = next((l for l in lines
+                 if l["kind"] == "inquiry" and str(l["id"]) == name), None)
+    if line is not None and line["disposition"] in SEED_OPEN:
+        return line
+    for line in lines:
+        if line["kind"] != "run" or line["disposition"] not in SEED_OPEN:
+            continue
+        cwd = str(line.get("cwd") or "").rstrip("/")
+        if cwd.endswith("/" + name):
+            return line
+    return None
+
+
 def seed_predicate(item, lines):
-    """The answer key: one predicate per fixture item, written before the script ran."""
+    """The answer key: one predicate per fixture item, written before the script ran.
+
+    Every predicate is a claim about state at the replay instant (stage 1e): it may not
+    require an artefact written after the instant, so an item whose evidence appeared later
+    legitimately misses at an earlier instant (F11 at 05:30Z: the owner's note and the
+    design that names `own/blind-spots` are both from after 06:00Z).
+    """
     def find(kind=None, ident=None, pred=None):
         for line in lines:
             if kind and line["kind"] != kind:
@@ -448,11 +746,14 @@ def seed_predicate(item, lines):
         return line if line and (line["needs_closure"] or
                                  line["disposition"] == "RELEASED-NOT-STARTED") else None
     if item == "L3":
-        line = inquiry("overview")
-        return line if line and (line["disposition"] == "RUNNING" or "step 9" in line["state"]) else None
+        # at 05:30Z the overview's review.md did not exist (written 05:49:35Z): the at-T
+        # surface is the inquiry line (held) and the review run 8a7085c1 (live 05:17:40Z).
+        return inquiry_surfaced("overview", lines)
     if item == "L4":
-        line = inquiry("pathfinder-pack")
-        return line if line and (line["disposition"] == "RUNNING" or line["state"] == "step 8") else None
+        # at 05:30Z the pack dir held no plan doc (DESIGN-BRIEF.md 05:33:40Z) and the design
+        # run a085517f had not started (05:33:48Z); the at-T surface is the inventory run,
+        # still open. Later instants surface the inquiry line itself.
+        return inquiry_surfaced("pathfinder-pack", lines) or open_line("run", "d9f9dd25", lines)
     if item == "L5":
         line = find("hold", "queue:331") or inquiry("source-reading")
         return line if line else None
@@ -466,8 +767,9 @@ def seed_predicate(item, lines):
         line = inquiry("staleness")
         return line if line and (line["needs_closure"] or "step 7" in line["state"]) else None
     if item == "L9":
-        line = inquiry("parallel")
-        return line if line and line["disposition"] in ("RUNNING", "OPEN-FOLLOWUP") else None
+        # at 05:30Z the parallel dir held no plan doc (pathfinder.md 05:35:58Z); the probe run
+        # 4ef855ed (05:19:32Z -> 05:33:57Z) was live there, which is the at-T surface.
+        return inquiry_surfaced("parallel", lines)
     if item == "F1":
         for task in ("TASK-009", "TASK-010"):
             line = find("task", task)
@@ -648,13 +950,17 @@ def main(argv=None):
     parser.add_argument("--index-role", action="store_true")
     parser.add_argument("--path-identity", action="store_true")
     parser.add_argument("--replay-paths", action="store_true")
+    parser.add_argument("--replay-plan-docs", action="store_true")
+    parser.add_argument("--replay-workdir", action="store_true")
+    parser.add_argument("--replay-sources", action="store_true")
     parser.add_argument("--project", default="litmt")
     parser.add_argument("--config", default=os.path.expanduser("~/.pi/agent/blind-spots.json"))
     parser.add_argument("--key-at", default="2026-11-16T05:30Z")
     parser.add_argument("--seed-at", default="2026-11-16T06:00Z,2026-11-16T05:30Z")
     args = parser.parse_args(argv)
     everything = not (args.fixtures or args.seed or args.key or args.cost or
-                      args.index_role or args.path_identity or args.replay_paths)
+                      args.index_role or args.path_identity or args.replay_paths or
+                      args.replay_plan_docs or args.replay_workdir or args.replay_sources)
     problems = []
     if everything or args.fixtures:
         problems += test_fixtures()
@@ -671,6 +977,12 @@ def main(argv=None):
         problems += test_path_identity()
     if everything or args.replay_paths:
         problems += test_replay_paths()
+    if everything or args.replay_plan_docs:
+        problems += test_replay_plan_docs()
+    if everything or args.replay_workdir:
+        problems += test_replay_workdir()
+    if everything or args.replay_sources:
+        problems += test_replay_sources()
     print()
     if problems:
         print("FAIL")

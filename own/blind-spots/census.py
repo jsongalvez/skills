@@ -26,8 +26,10 @@ import glob
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -225,7 +227,8 @@ class Repo:
         self.shas = set()
         self.by_path = defaultdict(list)   # path -> [(epoch_s, sha)]
         self.subjects = []         # [(epoch_s, sha, subject)]
-        self._trees = {}           # at_s -> {"files", "dirs"} | None (see tree_at)
+        self._trees = {}           # at_s -> {"files", "dirs", "sha"} | None (see tree_at)
+        self._contents = {}        # (sha, path) -> text | None (see content_at)
         if not self.ok:
             return
         try:
@@ -261,7 +264,7 @@ class Repo:
         return None
 
     def tree_at(self, at_ms):
-        """{"files", "dirs"} for the commit tree as it stood at `at_ms`, or None.
+        """{"files", "dirs", "sha"} for the commit tree at `at_ms`, or None.
 
         Class F-HELD (stage 1d): a replay must not see a file committed after the instant.
         git rev-list picks the last commit whose committer time is at or before `at` (+60 s
@@ -290,11 +293,44 @@ class Repo:
                     parts = path.split("/")[:-1]
                     for i in range(1, len(parts) + 1):
                         dirs.add("/".join(parts[:i]))
-                tree = {"files": files, "dirs": dirs}
+                tree = {"files": files, "dirs": dirs, "sha": sha}
             except (OSError, subprocess.SubprocessError):
                 tree = None
         cache[at_s] = tree
         return tree
+
+    def content_at(self, path, at_ms):
+        """A tracked file's content as it stood at `at_ms`, or None.
+
+        Stage 1e: a replay must read the version committed at or before T, not the working
+        copy (which may be newer than T). One `git show <sha>:<path>`; cached per (sha, path).
+        """
+        tree = self.tree_at(at_ms)
+        sha = (tree or {}).get("sha") or ""
+        if not sha or not path:
+            return None
+        key = (sha, path)
+        cache = self._contents
+        if key in cache:
+            return cache[key]
+        text = None
+        try:
+            proc = subprocess.run(["git", "-C", self.root, "show", f"{sha}:{path}"],
+                                  capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=10)
+            if proc.returncode == 0:
+                text = proc.stdout
+        except (OSError, subprocess.SubprocessError):
+            text = None
+        cache[key] = text
+        return text
+
+    def commit_ms_at(self, path, at_ms):
+        """The last commit at or before `at_ms` that touched `path`, in epoch ms, or None."""
+        for epoch, _sha in self.by_path.get(path, ()):
+            if epoch * 1000 <= at_ms + 60_000:
+                return epoch * 1000
+        return None
 
     def touched_after(self, path, after_s):
         for epoch, sha in self.by_path.get(path, ()):
@@ -1015,31 +1051,128 @@ def repo_relative(path, ctx):
     return None, None
 
 
-def path_exists_at(path, ctx):
-    """Does this path exist at ctx["at"]? A repo path is judged by the repo's history.
+def path_state_at(path, ctx):
+    """One existence/content-at-T decision point: what this path was at ctx["at"].
 
-    Class F-HELD (stage 1d): `--at T` used to accept any path inside a configured repo
-    because it exists now, so a file committed (or copied in) after T closed a loose end
-    that was open at T. Under `--at` a repo path exists only when it was in the tree
-    committed at or before T; an untracked copy counts only when its mtime <= T. Outside a
-    repo the mtime rule is unchanged, and without `--at` (no replay) a repo path keeps the
-    stage-1c rule -- it exists if it exists now.
+    Class F-HELD, stages 1d-1e. `--at T` used to judge repo paths by today's tree (1d) and
+    to read content, mtimes and plan docs as they are now (1e). Returns
+
+        {"exists": bool,    # did it exist at T?  (1d rule, unchanged)
+         "mtime": int|None, # last write at or before T, when that is known
+         "present": bool,   # does it exist on disk now?
+         "known": bool,     # is its state at T knowable at all?
+         "why": str}        # when not known: why, in words fit for the report
+
+    exists=True under `--at` means the repo's history at T carries it (a file or a
+    directory prefix) or its mtime <= T; outside a repo the mtime rule is unchanged, and
+    without `--at` a repo path exists if it exists now. `known` is False only for a file
+    that is on disk today, was written after T, and sits outside every readable repo
+    history: then its content at T is unknown, so no reader may use it as present and the
+    unknown is reported (note_unknown_at).
     """
-    repo, rel = repo_relative(path, ctx)
-    if repo is not None:
-        if not ctx.get("replay"):
-            return os.path.exists(path)
-        tree = repo.tree_at(ctx["at"])
+    cache = ctx.setdefault("_state_at", {})
+    key = os.path.abspath(path)
+    if key in cache:
+        return cache[key]
+    at = ctx["at"]
+    replay = bool(ctx.get("replay"))
+    try:
+        disk = int(os.path.getmtime(path) * 1000)
+        present = True
+    except OSError:
+        disk, present = None, False
+    repo, rel = repo_relative(path, ctx) if replay else (None, None)
+    fresh_after = present and disk is not None and disk > at + 60_000
+    if replay and repo is not None:
+        tree = repo.tree_at(at)
         if tree is None:
             note_replay_error(ctx, repo)
-        elif rel in ("", "."):
-            return True
-        elif rel in tree["files"] or rel in tree["dirs"]:
-            return True
-    try:
-        return os.path.getmtime(path) * 1000 <= ctx["at"] + 60_000
-    except OSError:
-        return False
+            disk_le = present and disk is not None and disk <= at + 60_000
+            state = {"exists": bool(disk_le), "mtime": disk if disk_le else None,
+                     "present": present, "known": True, "why": ""}
+        elif rel in ("", ".") or rel in tree["dirs"]:
+            state = {"exists": True, "mtime": disk, "present": present,
+                     "known": True, "why": ""}
+        elif rel in tree["files"]:
+            if present and disk is not None and disk <= at + 60_000:
+                state = {"exists": True, "mtime": disk, "present": True,
+                         "known": True, "why": ""}
+            else:
+                committed = repo.commit_ms_at(rel, at)
+                state = {"exists": True, "mtime": committed if committed is not None else at,
+                         "present": present, "known": True, "why": ""}
+        elif present and disk is not None and disk <= at + 60_000:
+            state = {"exists": True, "mtime": disk, "present": True,
+                     "known": True, "why": ""}
+        else:
+            state = {"exists": False, "mtime": None, "present": present,
+                     "known": not fresh_after,
+                     "why": (f"written {iso(disk)}, after T; an untracked file has no history "
+                             f"to say what it was at T" if fresh_after else "")}
+    elif not present:
+        state = {"exists": False, "mtime": None, "present": False, "known": True, "why": ""}
+    elif not replay or disk <= at + 60_000:
+        state = {"exists": True, "mtime": disk, "present": True, "known": True, "why": ""}
+    else:
+        state = {"exists": False, "mtime": None, "present": True, "known": False,
+                 "why": f"written {iso(disk)}, after T; outside any repo history, so what it "
+                        f"held at T is unknown"}
+    cache[key] = state
+    return state
+
+
+def path_exists_at(path, ctx):
+    """Does this path exist at ctx["at"]? (existence half of path_state_at)"""
+    return path_state_at(path, ctx)["exists"]
+
+
+def note_unknown_at(ctx, path, state):
+    """One visible record per path the replay could not judge: never a silent present."""
+    unknown = ctx.setdefault("replay_unknown", {})
+    key = os.path.abspath(path)
+    if key in unknown:
+        return
+    unknown[key] = state.get("why") or "state at T unknown"
+
+
+def read_text_at(path, ctx):
+    """The file's content as of ctx["at"], or None. Never content written after T.
+
+    Outside a repo a file whose mtime is after T is not read at all and is reported as
+    unknown (note_unknown_at); inside a repo the version committed at or before T is read
+    from git, so a working copy edited after T cannot leak into a replay. Without `--at`
+    this is an ordinary read.
+    """
+    cache = ctx.setdefault("_text_at", {})
+    key = os.path.abspath(path)
+    if key in cache:
+        return cache[key]
+    state = path_state_at(path, ctx)
+    text = None
+    if not state["known"]:
+        note_unknown_at(ctx, path, state)
+    elif state["exists"]:
+        repo, rel = repo_relative(path, ctx) if ctx.get("replay") else (None, None)
+        if repo is not None and rel not in ("", ".") and state["present"]:
+            try:
+                disk = int(os.path.getmtime(path) * 1000)
+            except OSError:
+                disk = None
+            if disk is not None and disk > ctx["at"] + 60_000:
+                text = repo.content_at(rel, ctx["at"])
+                if text is None:
+                    ctx.setdefault("errors", []).append(
+                        f"replay: {path} is in history at T but its committed content could not "
+                        f"be read; treated as unknown")
+                cache[key] = text
+                return text
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+        except OSError:
+            text = None
+    cache[key] = text
+    return text
 
 
 def note_replay_error(ctx, repo):
@@ -1082,15 +1215,12 @@ def resolve_path(token, run, ctx):
                         rel = os.path.relpath(cand, repo.root)
                         break
                 return (cand, rel or token)
-    # a page route is implemented when the page app's source names it
+    # a page route is implemented when the page app's source names it (at T, stage 1e)
     if token.startswith("/") and ctx.get("route_files"):
         for route_file in ctx["route_files"]:
-            try:
-                with open(route_file, "r", encoding="utf-8", errors="replace") as fh:
-                    if token.strip("/") in fh.read():
-                        return (route_file, None)
-            except OSError:
-                continue
+            text = read_text_at(route_file, ctx)
+            if text and token.strip("/") in text:
+                return (route_file, None)
     cands = []
     if token.startswith("~"):
         cands.append(expand(token))
@@ -1518,10 +1648,8 @@ def run_promise(run, ctx):
             if not (os.path.basename(doc) in ("AGENTS.md", "settings.json")
                     or doc.endswith((".json", ".toml", ".yaml", ".yml"))):
                 continue
-            try:
-                with open(doc, "r", encoding="utf-8", errors="replace") as fh:
-                    text = fh.read()
-            except OSError:
+            text = read_text_at(doc, ctx)      # stage 1e: the T version, never a later edit
+            if not text:
                 continue
             for token in content:
                 if token in text:
@@ -1579,17 +1707,22 @@ NEXT_ACTION = {2: "readings (step 2)", 3: "shapes check (step 3)", 4: "analogy t
                8: "design (step 8)", 9: "review (step 9)"}
 
 
-def workdir_step(directory):
-    """Highest pathfinder step with an artefact present -> (step, artefact)."""
+def workdir_step(directory, ctx):
+    """Highest pathfinder step with an artefact that existed at ctx["at"] -> (step, name).
+
+    Stage 1e: the artefacts are judged at T like every other input, so an `*-out.md` written
+    after T cannot advance an inquiry's step in a replay of T.
+    """
     hits = []
     for step, names in STEP_ARTEFACTS:
         for name in names:
             path = os.path.join(directory, name)
-            if os.path.exists(path):
+            if path_exists_at(path, ctx):
                 hits.append((step, name))
     for pattern, step in (("*-findings.jsonl", 7), ("findings.jsonl", 7),
                           ("*-out.md", 6), ("*out.md", 6)):
-        found = sorted(glob.glob(os.path.join(directory, pattern)))
+        found = sorted(p for p in glob.glob(os.path.join(directory, pattern))
+                       if path_exists_at(p, ctx))
         if found:
             hits.append((step, os.path.basename(found[0])))
     if not hits:
@@ -1597,20 +1730,17 @@ def workdir_step(directory):
     return max(hits, key=lambda h: h[0])
 
 
-def doc_disagreement(directory, step):
+def doc_disagreement(directory, step, ctx):
     """A pathfinder.md that claims a step range as pending/future the artefacts contradict."""
     path = os.path.join(directory, "pathfinder.md")
-    if not os.path.exists(path):
+    text = read_text_at(path, ctx)
+    if not text:
         return None
-    try:
-        with open(path, encoding="utf-8") as fh:
-            for i, line in enumerate(fh, 1):
-                low = line.lower()
-                if re.search(r"\bpending\b|\bnot started\b|\bnever started\b", low) and \
-                        re.search(r"\bstep|\d\s*[–-]\s*\d", low):
-                    return f"pathfinder.md:{i} says {line.strip()[:100]!r}; artefacts say step {step} done"
-    except OSError:
-        return None
+    for i, line in enumerate(text.splitlines(), 1):
+        low = line.lower()
+        if re.search(r"\bpending\b|\bnot started\b|\bnever started\b", low) and \
+                re.search(r"\bstep|\d\s*[–-]\s*\d", low):
+            return f"pathfinder.md:{i} says {line.strip()[:100]!r}; artefacts say step {step} done"
     return None
 
 
@@ -1640,7 +1770,7 @@ def derive_inquiries(ctx):
     lines = []
     for directory in ctx["inquiry_dirs"]:
         name = os.path.basename(directory.rstrip("/"))
-        step, artefact = workdir_step(directory)
+        step, artefact = workdir_step(directory, ctx)
         docs = glob.glob(os.path.join(directory, "*.md"))
         runs = [r for r in ctx["runs"].values()
                 if r.get("cwd") and os.path.normpath(r["cwd"]) == os.path.normpath(directory)]
@@ -1651,7 +1781,7 @@ def derive_inquiries(ctx):
         if runs:
             evidence.append({"kind": "manifest", "ref": directory,
                              "why": f"{len(runs)} run(s) here; landed {len(landed)}, live {len(live)}"})
-        disagreement = doc_disagreement(directory, step)
+        disagreement = doc_disagreement(directory, step, ctx)
         next_step = step + 1 if step < 9 else None
         followups, needs_read = [], []
         if disagreement:
@@ -1670,7 +1800,7 @@ def derive_inquiries(ctx):
         elif next_step and step < 9:
             disposition = "OPEN-FOLLOWUP"
             followups.append(f"next: {NEXT_ACTION.get(next_step, next_step)}")
-            if not os.path.exists(os.path.join(directory, "pathfinder.md")):
+            if not path_exists_at(os.path.join(directory, "pathfinder.md"), ctx):
                 needs_read.append("no pathfinder.md: step is inferred from the output files")
         else:
             disposition = "CONSUMED"
@@ -1929,18 +2059,27 @@ def derive_absent_paths(ctx):
     PLAN_DOCS = ("design.md", "DESIGN.md", "DESIGN-BRIEF.md", "BUILD-STAGE1-BRIEF.md",
                  "BRIEF.md", "pathfinder.md", "review.md", "REVIEW-BRIEF.md")
     groups = {}
+    replay = bool(ctx.get("replay"))
     for label, directory in ctx["scan_dirs"]:
-        files = [p for p in glob.glob(os.path.join(directory, "*.md"))
-                 if os.path.basename(p) in PLAN_DOCS]
-        files.sort(key=lambda p: os.path.getmtime(p), reverse=True)
-        for path in files[:2]:
-            try:
-                mtime = int(os.path.getmtime(path) * 1000)
-                if mtime < ctx["since"]:
+        files = []
+        for name in glob.glob(os.path.join(directory, "*.md")):
+            if os.path.basename(name) not in PLAN_DOCS:
+                continue
+            state = path_state_at(name, ctx)
+            if not state["exists"] or state["mtime"] is None:
+                continue           # a plan doc written after T is not a plan doc at T
+            mtime = state["mtime"]
+            if replay:
+                # stage 1e: selection is "written at or before T", not "inside the window"
+                if mtime > ctx["at"] + 60_000:
                     continue
-                with open(path, encoding="utf-8", errors="replace") as fh:
-                    text = fh.read()
-            except OSError:
+            elif mtime < ctx["since"]:
+                continue
+            files.append((mtime, name))
+        files.sort(reverse=True)
+        for mtime, path in files[:2]:
+            text = read_text_at(path, ctx)
+            if text is None:
                 continue
             for token in path_tokens(text):
                 if token.startswith("http") or "://" in token or token.endswith("/"):
@@ -1954,7 +2093,11 @@ def derive_absent_paths(ctx):
                     continue
                 if resolve_path(token, {"cwd": directory}, ctx):
                     continue
-                key = token.rsplit("/", 1)[0] if "/" in token else token
+                # a page route is one thing, not a directory of files: key it by the route
+                if token.startswith("/"):
+                    key = token.rstrip("/") or "/"
+                else:
+                    key = token.rsplit("/", 1)[0] if "/" in token else token
                 entry = groups.get(key)
                 if entry is None:
                     groups[key] = {"tokens": [token], "doc": path, "mtime": mtime}
@@ -1985,9 +2128,15 @@ def derive_pages(ctx):
         return lines
     for pattern in ctx["pages"]:
         for path in glob.glob(expand(pattern)):
-            try:
-                mtime = int(os.path.getmtime(path) * 1000)
-            except OSError:
+            state = path_state_at(path, ctx)
+            if not state["known"]:
+                note_unknown_at(ctx, path, state)
+                ctx.setdefault("errors", []).append(
+                    f"replay: page {os.path.basename(path)} was written after T; its state at T "
+                    f"is unknown, so it is not judged")
+                continue
+            mtime = state["mtime"]
+            if not state["exists"] or mtime is None:
                 continue
             if mtime >= ctx["newest_evidence_ms"]:
                 continue
@@ -2012,10 +2161,23 @@ def derive_item_lists(ctx):
     lines = []
     for path in ctx["item_lists"]:
         path = expand(path)
+        state = path_state_at(path, ctx)
+        if not state["known"]:
+            note_unknown_at(ctx, path, state)
+            lines.append({"kind": "items", "id": f"items:{os.path.basename(path)}",
+                          "label": os.path.basename(path), "started": None, "state": "unknown",
+                          "disposition": "UNKNOWN", "basis": "read",
+                          "evidence": [{"kind": "file", "ref": path,
+                                        "why": "written after T; its content at T is unknown"}],
+                          "live": {}, "followups": [], "needs_read": [], "needs_closure": False,
+                          "as_of": iso(ctx["at"]), "_sort": 0})
+            continue
+        if not state["exists"]:
+            continue
+        text = read_text_at(path, ctx)
         try:
-            with open(path, encoding="utf-8") as fh:
-                items = [json.loads(line) for line in fh if line.strip()]
-        except (OSError, ValueError) as exc:
+            items = [json.loads(line) for line in (text or "").splitlines() if line.strip()]
+        except ValueError as exc:
             lines.append({"kind": "items", "id": f"items:{os.path.basename(path)}",
                           "label": os.path.basename(path), "started": None, "state": "unreadable",
                           "disposition": "UNKNOWN", "basis": "read",
@@ -2025,7 +2187,7 @@ def derive_item_lists(ctx):
             continue
         with_status = [i for i in items if isinstance(i, dict) and i.get("status")]
         classes = Counter(str(i.get("class")) for i in items if isinstance(i, dict))
-        mtime = int(os.path.getmtime(path) * 1000)
+        mtime = state["mtime"] or 0
         lines.append({
             "kind": "items", "id": f"items:{os.path.basename(path)}",
             "label": f"{os.path.basename(path)}: {len(items)} items",
@@ -2054,27 +2216,72 @@ def _run_check(cmd, timeout, cwd):
         return 99, f"check could not run: {exc}"
 
 
+def check_target_at(target, ctx, tmpdir):
+    """What a check may read for `target` at ctx["at"]: (path to run on, skip reason).
+
+    Stage 1e, same class as the rest: a check's answer depends on its target's content. At T
+    the check reads the content committed at or before T (materialised for a tracked file
+    whose working copy is newer, into a temp file that is deleted with `tmpdir`); an
+    untracked target written after T is not run and says so; a target that did not exist at
+    T is not checked at all. None means "no check at T".
+    """
+    if not ctx.get("replay"):
+        return target, None
+    state = path_state_at(target, ctx)
+    if not state["known"]:
+        note_unknown_at(ctx, target, state)
+        return None, ("written after T; its content at T is unknown, so the check is not run "
+                      "on present content")
+    if not state["exists"]:
+        return None, None
+    repo, rel = repo_relative(target, ctx)
+    if repo is not None and rel not in ("", "."):
+        try:
+            disk = int(os.path.getmtime(target) * 1000)
+        except OSError:
+            disk = None
+        if disk is None or disk > ctx["at"] + 60_000:
+            text = repo.content_at(rel, ctx["at"])
+            if text is None:
+                return None, "its committed content at T could not be read"
+            if tmpdir[0] is None:
+                tmpdir[0] = tempfile.mkdtemp(prefix="blind-spots-check-")
+            # unique per repo path: two targets with the same basename must not share a file
+            path = os.path.join(tmpdir[0], rel.replace("/", "_") or "target")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(text)
+            return path, None
+    return target, None
+
+
 def derive_checks(ctx):
     lines = []
-    jobs = []
-    for check in ctx["checks"]:
-        if check.get("targets"):
-            targets = sorted(glob.glob(expand(check["targets"]), recursive=True))
-        else:
-            targets = [""]
-        for target in targets:
-            jobs.append((check, target, check["cmd"].replace("{target}", target),
-                         int(check.get("timeout", 25)), expand(check.get("cwd", "~"))))
-    results = {}
-    if jobs:                      # independent subprocesses: run them together
-        with ThreadPoolExecutor(max_workers=min(8, len(jobs))) as pool:
-            futures = [pool.submit(_run_check, cmd, timeout, cwd)
-                       for _check, _target, cmd, timeout, cwd in jobs]
-            for future in futures:
-                results[len(results)] = future.result()
-    for i, (check, target, _cmd, _timeout, _cwd) in enumerate(jobs):
-        code, out = results[i]
-        if True:
+    jobs, skipped = [], []
+    tmpdir = [None]
+    try:
+        for check in ctx["checks"]:
+            if check.get("targets"):
+                targets = sorted(glob.glob(expand(check["targets"]), recursive=True))
+            else:
+                targets = [""]
+            for target in targets:
+                read_target, reason = check_target_at(target, ctx, tmpdir)
+                if read_target is None:
+                    if reason:
+                        skipped.append(f"replay: check {check['name']} not run on {target}: {reason}")
+                    continue
+                jobs.append((check, target, check["cmd"].replace("{target}", read_target),
+                             int(check.get("timeout", 25)), expand(check.get("cwd", "~"))))
+        ctx.setdefault("errors", []).extend(skipped)
+        results = {}
+        if jobs:                  # independent subprocesses: run them together
+            with ThreadPoolExecutor(max_workers=min(8, len(jobs))) as pool:
+                futures = [pool.submit(_run_check, cmd, timeout, cwd)
+                           for _check, _target, cmd, timeout, cwd in jobs]
+                for future in futures:
+                    results[len(results)] = future.result()
+        for i, (check, target, _cmd, _timeout, _cwd) in enumerate(jobs):
+            code, out = results[i]
             if code == 0:
                 continue
             lines.append({
@@ -2088,6 +2295,9 @@ def derive_checks(ctx):
                 "needs_read": [], "needs_closure": False, "as_of": iso(ctx["at"]),
                 "_sort": ctx["at"],
             })
+    finally:
+        if tmpdir[0]:
+            shutil.rmtree(tmpdir[0], ignore_errors=True)
     return lines
 
 
@@ -2286,13 +2496,14 @@ def build_context(args):
         dirs.extend(d for d in glob.glob(expand(pattern)) if os.path.isdir(d))
     inquiry = []
     for directory in sorted(set(dirs)):
-        if os.path.exists(os.path.join(directory, "pathfinder.md")) or \
-                os.path.exists(os.path.join(directory, "DESIGN-BRIEF.md")):
+        # stage 1e: which workdirs were lines of inquiry at T, not which are now
+        if path_exists_at(os.path.join(directory, "pathfinder.md"), ctx) or \
+                path_exists_at(os.path.join(directory, "DESIGN-BRIEF.md"), ctx):
             inquiry.append(directory)
             continue
         parent = os.path.dirname(directory.rstrip("/"))
-        if os.path.exists(os.path.join(parent, "pathfinder.md")) and \
-                os.path.exists(os.path.join(directory, "BRIEF.md")):
+        if path_exists_at(os.path.join(parent, "pathfinder.md"), ctx) and \
+                path_exists_at(os.path.join(directory, "BRIEF.md"), ctx):
             inquiry.append(directory)
     ctx["inquiry_dirs"] = inquiry
     ctx["scan_dirs"] = [(os.path.basename(d.rstrip("/")), d) for d in inquiry]
@@ -2353,11 +2564,10 @@ def derive(ctx):
         name = os.path.basename(directory.rstrip("/")).lower()
         tokens = {name}
         for path in glob.glob(os.path.join(directory, "*.md")):
-            try:
-                with open(path, "r", encoding="utf-8", errors="replace") as fh:
-                    tokens |= {t.lower() for t in re.findall(r"\b[A-Za-z][\w.-]{3,}\b", fh.read())[:4000]}
-            except OSError:
-                continue
+            text = read_text_at(path, ctx)
+            if text:
+                tokens |= {t.lower() for t in
+                           re.findall(r"\b[A-Za-z][\w.-]{3,}\b", text)[:4000]}
         inquiry_tokens[name] = tokens
     for hold in hold_lines:
         label = (hold["label"] + " " + " ".join(hold.get("ids", []))).lower()
@@ -2384,11 +2594,10 @@ def derive(ctx):
     for directory in ctx["inquiry_dirs"]:
         name = os.path.basename(directory.rstrip("/"))
         for path in glob.glob(os.path.join(directory, "*.md")):
-            try:
-                with open(path, encoding="utf-8", errors="replace") as fh:
-                    text = fh.read().lower()
-            except OSError:
+            text = read_text_at(path, ctx)
+            if not text:
                 continue
+            text = text.lower()
             if re.search(r"absorbed (?:by|into)|folded into|superseded by", text):
                 ctx["paths_absorbed"][name] = path
                 break
@@ -2531,6 +2740,17 @@ def render_md(lines, ctx, meta):
         out.append("")
         for err in ctx["errors"][:12]:
             out.append(f"- {err}")
+        out.append("")
+    unknown_now = ctx.get("replay_unknown") or {}
+    if unknown_now:
+        out.append("## Replay: files written after the instant (not read)")
+        out.append("")
+        out.append(f"{len(unknown_now)} file(s) exist now but were written after the replay "
+                   f"instant and sit outside any repo history, so what they held at T is "
+                   f"unknown. They were not read, and no line treats them as present at T.")
+        out.append("")
+        for path in sorted(unknown_now):
+            out.append(f"- {path} — {unknown_now[path]}")
         out.append("")
     out.append("")
     out.append("Every line carries basis derived|decided|read; a stored status is printed as a "

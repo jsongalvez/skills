@@ -33,10 +33,13 @@ that produced it. One script, one file; the page, the settle gate and you are re
    (`derived` / `decided` / `read`), the evidence that produced it, and the file's `as_of`.
    A stored status that disagrees with the artefact is printed as a disagreement.
 
-   With `--at T` a path inside a configured repo counts only if the repo's history at T
-   carries it (committed at or before T; an untracked copy only if its mtime <= T), so a
-   file added after T cannot close a line that was open then. Outside repos the mtime
-   rule applies; without `--at` a repo path is simply "exists now".
+   With `--at T` every input is read as it was at T, not as it is now. A path inside a
+   configured repo counts only if the repo's history at T carries it (committed at or
+   before T; an untracked copy only if its mtime <= T); plan docs, workdir artefacts,
+   checks, route files and pages are read at that same instant, a tracked file's content
+   from the commit at or before T; and a file written after T outside any repo history is
+   reported as unknown at T and never read as present. Outside repos the mtime rule
+   applies; without `--at` nothing is replayed.
 
 3. **Close.** For every `OPEN-FOLLOWUP` and `RELEASED-NOT-STARTED`: either do it now if it
    is free and yours, or write the closure that makes it a decision - `ABSORBED` into a
