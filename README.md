@@ -5,20 +5,14 @@ Every personal and vendored agent skill I use, in one private repo, installable 
 | Path | What | Upstream |
 | --- | --- | --- |
 | `AGENTS.md` | Session router: start here, name the target repo | none |
-| `own/` | My skills, including Literary MT research workflows | none |
+| `own/` | My skills in use | none |
+| `archive/` | Retired skills, not linked | none |
 | `vendor/pstack/` | pstack, Claude Code port | `UPSTREAM` in the dir, local edits in its `VENDOR.md` |
 | `vendor/mattpocock/` | Matt Pocock's skills | `UPSTREAM` in the dir, local edits in its `VENDOR.md` |
 
-## Literary MT research skills
+## Archive
 
-These four skills were adapted from the focused ARS-Codex fork and are stored as personal skills under `own/`:
-
-- `own/literary-mt-research/` — project-aware research routing and session handoff.
-- `own/literary-mt-source-verification/` — primary-source, dataset, model, and claim verification.
-- `own/literary-mt-evidence-synthesis/` — evidence synthesis, contradictions, and decision implications.
-- `own/literary-mt-experiment-design/` — reader-centered, falsifiable experiment design and authorization boundaries.
-
-The Literary-MT-Research repository remains the source of truth for project state, claims, evidence, decisions, and experiment records. These skills provide reusable procedures; they do not duplicate project records.
+`archive/` holds retired skills (no use in the run and session logs; moved 2026-11-16, history kept by `git log --follow`). They are not linked or loaded. To restore one: `git mv archive/<name> own/<name> && ./install.sh`. The four Literary MT research skills that once lived in `own/` are there; the Literary-MT-Research repo holds that project's state.
 
 ## Install
 
@@ -33,9 +27,6 @@ links or entries with identical files, reports any other entry with the same
 name as a collision (exit 3), and removes its links to skills that left the
 repo. `CLAUDE_SKILLS_DIR` picks another destination.
 
-The Literary MT skill files use the portable Codex `SKILL.md` format. The
-current installer targets Claude Code only; add a Codex destination separately
-if you want this repository to install them into Codex automatically.
 
 ## Add or change a skill
 

@@ -16,7 +16,7 @@ Done when: you can state the target's branch, build/test command, and any rule t
 
 ## 3. Load the matching skill
 
-Skills hold the procedures for work I repeat. Load the matching `SKILL.md` with the `skill` tool when it is advertised; otherwise read it from `own/` or `vendor/` by matching its `description:`. Load `writing-for-agents` before writing a skill or agent instructions, and `opencode` before answering OpenCode questions.
+Skills hold the procedures for work I repeat. Load the matching `SKILL.md` with the `skill` tool when it is advertised; otherwise read it from `own/` or `vendor/` by matching its `description:` (`archive/` holds retired skills; do not load them). Load `writing-for-agents` before writing a skill or agent instructions, and `opencode` before answering OpenCode questions.
 
 Done when: the matching skill is read, or you have established that none applies.
 

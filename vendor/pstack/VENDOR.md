@@ -16,7 +16,7 @@ Everything else matches the port at 36885ea. LICENSE, NOTICE*.md and upstream-do
 - `OPT-CHAT.md` (new): how these skills run under opt-chat. No Agent tool: spawn subagents on Opus medium, never Sonnet. One worker commits to master; several work in Rift snapshots (`rift-ws new <branch>`) and open PRs to master. Deploys go through the deploy gate. ~/.opt-chat/AGENTS.md overrides it.
 - `skills/poteto-mode/SKILL.md`: one line under Platform Adaptation that sends opt-chat to OPT-CHAT.md first.
 
-The update script carries both over; read the diff first. perf-playbook, ours, moved to own/perf-playbook.
+The update script carries both over; read the diff first. perf-playbook, ours, moved to archive/perf-playbook (retired 2026-11-16).
 
 ## Backup
 
