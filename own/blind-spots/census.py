@@ -1,0 +1,2613 @@
+#!/usr/bin/env python3
+"""Blind-spots census: derive a closed disposition for every run, line of inquiry and open item.
+
+Read-only. Every disposition comes from an artefact that can be re-read now: run
+manifests, session files, git history, files on disk, the work queue and the record
+store. The lead's words and a report's own "done" are never evidence; a status
+stored in a file is a copy and is printed as a disagreement when the artefact
+says otherwise.
+
+    python3 census.py --project litmt                 # census.md on stdout, writes census.jsonl
+    python3 census.py --project litmt --json          # every line as JSONL on stdout
+    python3 census.py --project litmt --summary       # counts by disposition
+    python3 census.py --manifests ~/.optchat/profiles/x/runs   # a bare run history
+    python3 census.py --project litmt --at 2026-11-16T05:30Z   # replay a past instant
+
+Exit codes: 0 census written; 2 the config or the manifests are unreadable.
+Every line carries: disposition (the closed set in dispositions.md), basis
+(derived | decided | read), the evidence that produced it, and as_of.
+UNKNOWN is printed with its reason; it is never silent.
+"""
+from __future__ import annotations
+
+import argparse
+import bisect
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+
+DISPOSITIONS = ("RUNNING", "DIED", "FAILED", "LANDED", "CONSUMED", "OPEN-FOLLOWUP",
+                "HELD", "AWAITING-OWNER", "RELEASED-NOT-STARTED", "ABSORBED",
+                "DROPPED", "UNKNOWN")
+# A record status that ends the thing it describes.
+TERMINAL = {"done", "killed", "dropped", "eliminated", "replaced", "contradicted",
+            "answered", "cleared", "absorbed", "superseded"}
+RUN_ID = re.compile(r"\b[0-9a-f]{8}\b")
+TS_RE = re.compile(r'"timestamp":\s*"?([0-9T:.\-]+Z?)"?')
+TS_BYTES = re.compile(rb'"timestamp":\s*"?([0-9T:.\-]+Z?)"?')
+REC_ID = re.compile(r"\b(?:EXP-\d{3}|CL-\d{3}|D-\d{2}|FC-\d{3}|Q-\d{3}|GAP-\d{3}|"
+                    r"IDEA-\d{3}|OW-\d{3}|TASK-\d{3}|STOP-\d{3}|FND-\d{4}|CATCH-\d{3}|"
+                    r"PF-\d{3}|RV-\d{2}|A#\d+|OM-\d{3}|CW-\d{2})\b")
+# Any 7-12 hex token is a candidate; resolve_commit against real history decides.
+# (A shape filter requiring digit+letter dropped ~4% of real SHAs: all-digit prefixes.)
+COMMIT = re.compile(r"\b[0-9a-f]{7,12}\b")
+PATH_TOKEN = re.compile(r"(?:~|\.{0,2})?/?[\w.@+-]+(?:/[\w.@+-]+){1,6}")
+EXT = ("py", "md", "ts", "tsx", "json", "jsonl", "html", "sh", "txt", "csv", "diff",
+       "toml", "yaml", "yml", "ipynb", "sqlite", "db", "log")
+FILE_TOKEN = re.compile(r"\b[\w.@+-]+\.(?:" + "|".join(EXT) + r")\b")
+BACKTICK = re.compile(r"`([^`\n]{2,120})`")
+PROMISE = re.compile(r"\b(next:|remains|needs?|pending|rerun|not done|not installed|open:|todo|"
+                     r"waiting on|requires|owed|still|follow-?up|install line|belongs|"
+                     r"not in|open for the lead|no implementation|worth wiring|"
+                     r"unmeasured|never implemented|not carried)\b", re.I)
+HOLD_WORD = re.compile(r"\b(HELD|HOLD|BLOCKED|WAITING|QUEUED|PENDING)\b")
+PREREQ = re.compile(r"\b(waits?(?: on| for)?|waiting on|depends on|requires|needs|blocked on|"
+                    r"after|until)\b", re.I)
+OWNER_APPROVAL = re.compile(r"\b(OWNER APPROVAL|OWNER: OK|OWNER OK|OWNER: YES)\b")
+STOPWORDS = set("""the a an and or of to in on for with from by at as is are was were be been
+been this that these those it its not no yes all any each every new old now then than when
+where which who what how why can could should would will must may might do does did done
+make makes made use used using see seen say said only more most less least one two three
+also into over under after before while both same other such very just still even
+""".split())
+
+
+# ----------------------------------------------------------------------------- time
+
+def now_ms():
+    return int(time.time() * 1000)
+
+
+def parse_time(value):
+    """ISO string or epoch ms (int/str) -> epoch ms, or None."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, (int, float)):
+        return int(value)
+    text = str(value).strip()
+    if re.fullmatch(r"\d{10,13}", text):
+        n = int(text)
+        return n if n > 10**11 else n * 1000
+    text = text.replace("Z", "+00:00")
+    try:
+        stamp = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=timezone.utc)
+    return int(stamp.timestamp() * 1000)
+
+
+def iso(ms):
+    if ms is None:
+        return None
+    return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def local(ms):
+    return datetime.fromtimestamp(ms / 1000).strftime("%Y-%m-%d %H:%M")
+
+
+def age(ms, at):
+    if ms is None:
+        return "-"
+    secs = max(0, (at - ms) // 1000)
+    if secs < 120:
+        return f"{secs}s"
+    if secs < 7200:
+        return f"{secs // 60}m"
+    if secs < 172800:
+        return f"{secs // 3600}h{(secs % 3600) // 60:02d}m"
+    return f"{secs // 86400}d{(secs % 86400) // 3600:02d}h"
+
+
+def expand(path, base=None):
+    path = os.path.expanduser(os.path.expandvars(str(path)))
+    if base and not os.path.isabs(path):
+        path = os.path.join(base, path)
+    return os.path.normpath(path)
+
+
+# ----------------------------------------------------------------------------- text
+
+def sentence_spans(text):
+    """Yield sentences with their offsets: split on paragraph and '. ' boundaries."""
+    start = 0
+    for match in re.finditer(r"(?:[.!?](?=\s+[A-Z0-9`~/(])|\n{2,})", text):
+        end = match.start() + (1 if match.group(0)[0] in ".!?" else 0)
+        chunk = text[start:end]
+        if chunk.strip():
+            yield start, start + len(chunk), chunk.strip()
+        start = match.end()
+    tail = text[start:]
+    if tail.strip():
+        yield start, len(text), tail.strip()
+
+
+def backticked(text):
+    return [m.group(1).strip() for m in BACKTICK.finditer(text)]
+
+
+def looks_like_path(token):
+    token = token.strip("`'\"()[] ")
+    token = token.rstrip(".,;:")
+    if len(token) < 4 or token.startswith("http") or "://" in token or " " in token:
+        return False
+    if token.startswith("/"):
+        if token.startswith(("/state/", "/read/", "/runs", "/api/")):
+            return True
+        return "." in token.rsplit("/", 1)[-1]
+    base = token.rstrip("/").rsplit("/", 1)[-1]
+    return "." in base and base.rsplit(".", 1)[-1].lower() in EXT
+
+
+def path_tokens(text):
+    """File-like tokens worth resolving: they carry an extension (or a page route)."""
+    out = []
+    for token in backticked(text):
+        if looks_like_path(token):
+            out.append(token)
+    for match in PATH_TOKEN.finditer(text):
+        token = match.group(0)
+        if looks_like_path(token):
+            out.append(token)
+    for match in FILE_TOKEN.finditer(text):
+        token = match.group(0)
+        if looks_like_path(token):
+            out.append(token)
+    seen, uniq = set(), []
+    for token in out:
+        token = token.strip("`'\"()[] ").rstrip(".,;:")
+        if token in seen:
+            continue
+        seen.add(token)
+        uniq.append(token)
+    return uniq
+
+
+def content_tokens(text):
+    words = re.findall(r"[A-Za-z][A-Za-z0-9-]{3,}", text)
+    return {w.lower() for w in words if w.lower() not in STOPWORDS}
+
+
+def overlap(a, b):
+    return len(a & b)
+
+
+# ----------------------------------------------------------------------------- config
+
+DEFAULT_CONFIG = "~/.pi/agent/blind-spots.json"
+
+
+def load_config(path, project):
+    path = expand(path)
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    projects = data.get("projects") if isinstance(data, dict) else None
+    if not isinstance(projects, list) or not projects:
+        raise ValueError(f"{path}: no projects list")
+    if project:
+        for block in projects:
+            if str(block.get("name")) == project:
+                return block
+        raise ValueError(f"{path}: no project named {project!r}")
+    if len(projects) == 1:
+        return projects[0]
+    raise ValueError(f"{path}: {len(projects)} projects, name one with --project")
+
+
+# ----------------------------------------------------------------------------- git
+
+class Repo:
+    def __init__(self, root):
+        self.root = expand(root)
+        self.ok = os.path.isdir(os.path.join(self.root, ".git"))
+        self.head = ""
+        self.branch = ""
+        self.commits = []          # [(sha, epoch_s, subject, [files])]
+        self.shas = set()
+        self.by_path = defaultdict(list)   # path -> [(epoch_s, sha)]
+        self.subjects = []         # [(epoch_s, sha, subject)]
+        self._trees = {}           # at_s -> {"files", "dirs"} | None (see tree_at)
+        if not self.ok:
+            return
+        try:
+            self.head = subprocess.run(
+                ["git", "-C", self.root, "rev-parse", "HEAD"], capture_output=True,
+                text=True, timeout=5).stdout.strip()
+            self.branch = subprocess.run(
+                ["git", "-C", self.root, "rev-parse", "--abbrev-ref", "HEAD"],
+                capture_output=True, text=True, timeout=5).stdout.strip()
+            log = subprocess.run(
+                ["git", "-C", self.root, "log", "--format=%H%x1f%ct%x1f%s", "--name-only",
+                 "-n", "4000"], capture_output=True, text=True, timeout=20).stdout
+        except (OSError, subprocess.SubprocessError):
+            self.ok = False
+            return
+        current = None
+        for line in log.splitlines():
+            if "\x1f" in line:
+                sha, ct, subject = line.split("\x1f", 2)
+                current = [sha, int(ct), subject, []]
+                self.commits.append(current)
+                self.shas.add(sha)
+                self.subjects.append((int(ct), sha, subject))
+            elif line.strip() and current is not None:
+                path = line.strip()
+                current[3].append(path)
+                self.by_path[path].append((current[1], current[0]))
+
+    def resolve_commit(self, prefix):
+        for sha in self.shas:
+            if sha.startswith(prefix):
+                return sha
+        return None
+
+    def tree_at(self, at_ms):
+        """{"files", "dirs"} for the commit tree as it stood at `at_ms`, or None.
+
+        Class F-HELD (stage 1d): a replay must not see a file committed after the instant.
+        git rev-list picks the last commit whose committer time is at or before `at` (+60 s
+        of slack, the same tolerance the mtime rule uses), and ls-tree lists that tree. An
+        untracked file never appears here; the caller falls back to its mtime. None means
+        the history could not be read (not a git repo, git missing), never "empty tree".
+        """
+        at_s = int(at_ms // 1000) + 60
+        cache = self._trees
+        if at_s in cache:
+            return cache[at_s]
+        tree = None
+        if self.ok:
+            try:
+                sha = subprocess.run(
+                    ["git", "-C", self.root, "rev-list", "-1", f"--before=@{at_s}", "HEAD"],
+                    capture_output=True, text=True, timeout=10).stdout.strip()
+                listing = ""
+                if sha:
+                    listing = subprocess.run(
+                        ["git", "-C", self.root, "ls-tree", "-r", "--name-only", sha],
+                        capture_output=True, text=True, timeout=20).stdout
+                files = {line.strip() for line in listing.splitlines() if line.strip()}
+                dirs = set()
+                for path in files:
+                    parts = path.split("/")[:-1]
+                    for i in range(1, len(parts) + 1):
+                        dirs.add("/".join(parts[:i]))
+                tree = {"files": files, "dirs": dirs}
+            except (OSError, subprocess.SubprocessError):
+                tree = None
+        cache[at_s] = tree
+        return tree
+
+    def touched_after(self, path, after_s):
+        for epoch, sha in self.by_path.get(path, ()):
+            if epoch > after_s:
+                return f"{sha[:7]} {iso(epoch * 1000)}"
+        return None
+
+    def subject_mentions(self, pattern, after_s, before_s=None):
+        hits = []
+        for epoch, sha, subject in self.subjects:
+            if epoch <= after_s or (before_s and epoch > before_s):
+                continue
+            if pattern.search(subject):
+                hits.append((sha[:7], epoch, subject))
+        return hits
+
+
+# ----------------------------------------------------------------------------- records
+
+def load_records(directory):
+    records, errors = {}, []
+    if not directory:
+        return records, errors
+    directory = expand(directory)
+    if not os.path.isdir(directory):
+        return records, [f"records dir missing: {directory}"]
+    for name in sorted(os.listdir(directory)):
+        if not name.endswith(".json"):
+            continue
+        path = os.path.join(directory, name)
+        try:
+            with open(path, encoding="utf-8") as fh:
+                rec = json.load(fh)
+        except (OSError, ValueError) as exc:
+            errors.append(f"{name}: {exc}")
+            continue
+        if isinstance(rec, dict) and rec.get("id"):
+            rec["_path"] = path
+            records[str(rec["id"])] = rec
+    return records, errors
+
+
+def record_done(rec):
+    return str(rec.get("status") or "").lower() in TERMINAL
+
+
+# ----------------------------------------------------------------------------- conditions
+
+def eval_condition(obj, ctx):
+    """(met, why) for a structured release/requires/evidence condition. Unknown => not met."""
+    if not isinstance(obj, dict):
+        return False, "no condition"
+    kind = obj.get("kind")
+    if kind == "session-after":
+        at = parse_time(obj.get("at"))
+        if at is None:
+            return False, "session-after needs at"
+        return ctx["at"] > at, f"now {iso(ctx['at'])} vs hold at {iso(at)}"
+    if kind == "agent-report":
+        run = ctx["runs"].get(str(obj.get("agent")))
+        if not run:
+            return False, f"run {obj.get('agent')} not found"
+        done = run["state_at"] in ("completed", "interrupted") and bool(run.get("report"))
+        return done, f"run {run['id']} is {run['state_at']}"
+    if kind == "approval":
+        item = ctx["approvals"].get(str(obj.get("id")))
+        ok = bool(item) and str(item.get("status") or "").lower() not in ("", "open", "none")
+        return ok, f"approval {obj.get('id')} is {item.get('status') if item else 'missing'}"
+    if kind == "record-status":
+        rec = ctx["records"].get(str(obj.get("record")))
+        if not rec:
+            return False, f"record {obj.get('record')} not found"
+        wanted = obj.get("status") or []
+        wanted = [wanted] if isinstance(wanted, str) else list(wanted)
+        return rec.get("status") in wanted, f"{rec['id']} is {rec.get('status')}"
+    if kind == "date":
+        after = parse_time(obj.get("after"))
+        if after is None:
+            return False, "date needs after"
+        return ctx["at"] >= after, f"now {iso(ctx['at'])} vs {iso(after)}"
+    if kind == "head":
+        repo = ctx["repos"][0] if ctx["repos"] else None
+        head = repo.head if repo else ""
+        wanted = str(obj.get("sha") or "")
+        return bool(head) and head != wanted, "HEAD moved"
+    return False, f"unknown condition kind {kind!r}"
+
+
+# ----------------------------------------------------------------------------- queue
+
+QUEUE_ID = re.compile(r"(EXP-F?\d{0,3}|CL-\d{3}|D-\d{2}|FC-\d{3}|Q-\d{3}|GAP-\d{3}|"
+                      r"IDEA-\d{3}|OW-\d{3}|TASK-\d{3}|STOP-\d{3})")
+
+
+def load_queue(path):
+    if not path:
+        return [], []
+    path = expand(path)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return [], [f"queue missing: {path}"]
+    return [(i + 1, line) for i, line in enumerate(lines)], []
+
+
+def split_requires(text):
+    """[(before, condition)] split on each `requires:` / `requires ` phrase."""
+    parts = re.split(r"\brequires:\s*", text, flags=re.I)
+    if len(parts) == 1:
+        return [("", "", "")]
+    out = []
+    for i, part in enumerate(parts[1:]):
+        cond = part.split(" -> ")[0]
+        cond = re.split(r"\.\s+(?=[A-Z-])", cond)[0]
+        action = ""
+        if " -> " in part:
+            action = part.split(" -> ", 1)[1]
+            action = re.split(r"\.\s+(?=[A-Z-])", action)[0]
+        out.append((parts[0] if i == 0 else "", cond.strip(), action.strip()))
+    return out
+
+
+def date_from_line(text):
+    m = re.search(r"(20\d{2}-\d{2}-\d{2})(?:T(\d{2}:\d{2}(?::\d{2})?Z?))?", text)
+    if not m:
+        return None
+    day, clock = m.group(1), m.group(2)
+    if clock:
+        clock = clock.rstrip("Z")
+        try:
+            return parse_time(f"{day}T{clock}+00:00")
+        except ValueError:
+            return parse_time(day)
+    return parse_time(day + "T23:59:59+00:00")
+
+
+def eval_condition_text(text, ctx, line_date=None, lineno=None):
+    """(met, why, facts) for a prose release condition. Unknown => not met."""
+    facts = {"runs": [], "records": [], "dates": [], "owner": False, "paths": []}
+    text = text.strip()
+    if not text:
+        return False, "no machine-readable condition", facts
+    low = text.lower()
+    reasons = []
+    met = True
+    if re.search(r"\bnothing external\b|\bnone\b|\bstop\b", low):
+        return True, "no external condition", facts
+    # run ids
+    for rid in re.findall(r"\b[0-9a-f]{8}\b", text):
+        if rid not in ctx["runs_by_manifest_id"]:
+            continue
+        run = ctx["runs"][rid]
+        facts["runs"].append(rid)
+        state = run["state_at"]
+        ok = state in ("completed", "interrupted") and bool(run.get("report"))
+        reasons.append(f"{rid} {state}")
+        met = met and ok
+    # record ids
+    for mid in QUEUE_ID.findall(text):
+        if mid.startswith("EXP-F") or mid not in ctx["records"]:
+            continue
+        rec = ctx["records"][mid]
+        facts["records"].append(mid)
+        ok = record_done(rec)
+        reasons.append(f"{mid} {rec.get('status')}")
+        met = met and ok
+    # dates / clocks
+    clock = re.search(r"(\d{2}):(\d{2})\s*UTC", text)
+    if clock:
+        base = line_date
+        if base is None:
+            base = date_from_line(text)
+        if base:
+            day = datetime.fromtimestamp(base / 1000, tz=timezone.utc).date()
+            cand = int(datetime(day.year, day.month, day.day, int(clock.group(1)),
+                                int(clock.group(2)), tzinfo=timezone.utc).timestamp() * 1000)
+            if cand <= base:
+                cand += 86400 * 1000
+            facts["dates"].append(cand)
+            ok = ctx["at"] >= cand
+            reasons.append(f"reset {iso(cand)}")
+            met = met and ok
+    day = re.search(r"(20\d{2}-\d{2}-\d{2})", text)
+    if day and not clock:
+        cand = parse_time(day.group(1) + "T00:00:00Z")
+        facts["dates"].append(cand)
+        ok = ctx["at"] >= cand
+        reasons.append(f"date {day.group(1)}")
+        met = met and ok
+    # owner conditions
+    if re.search(r"\bowner\b|\baccount ui\b|\bapproval\b", low):
+        facts["owner"] = True
+        answered = False
+        keys = content_tokens(text) - {"owner", "readback", "answer", "reply", "correction",
+                                       "confirmed", "reading", "account"}
+        if lineno:
+            for later_no, later in ctx["queue"]:
+                if later_no <= lineno:
+                    continue
+                l_low = later.lower()
+                if "owner" not in l_low:
+                    continue
+                if not re.search(r"\byes\b|\bconfirmed\b|\b100%\b|\bowner: ok\b|\bsure\b|"
+                                 r"\bapproved\b", l_low):
+                    continue
+                if keys and not any(k in l_low for k in keys):
+                    continue
+                answered = True
+                facts["owner_line"] = later_no
+                break
+        for ow in ctx["owner_waits"]:
+            if ow.get("status") == "cleared":
+                answered = True
+                break
+        reasons.append("owner/account condition" +
+                       (f" answered at queue.md:{facts.get('owner_line')}" if facts.get("owner_line") else ""))
+        if not answered and not facts["runs"] and not facts["records"]:
+            met = False
+    for tok in path_tokens(text):
+        facts["paths"].append(tok)
+    if not reasons:
+        return False, "prose condition with no checkable fact", facts
+    return met, "; ".join(reasons), facts
+
+
+# ----------------------------------------------------------------------------- sessions
+
+def read_session(path, at=None, tail_bytes=65536):
+    """(last_ts_ms, last_tool, events_read). Tail read unless --at needs a full scan."""
+    out = {"last_ts": None, "last_tool": None, "events": 0, "error": None}
+    if not path or not os.path.exists(path):
+        out["error"] = "no session file"
+        return out
+    try:
+        size = os.path.getsize(path)
+        # a tail is enough when the file holds no event after the replay instant
+        tail_only = at is None or os.path.getmtime(path) * 1000 <= at + 60_000
+        with open(path, "rb") as fh:
+            if tail_only and size > tail_bytes:
+                fh.seek(size - tail_bytes)
+                fh.readline()
+            data = fh.read()
+    except OSError as exc:
+        out["error"] = f"unreadable session: {exc}"
+        return out
+    for data in _session_slices(path, data, at, tail_bytes, tail_only):
+        lines = data.splitlines()
+        out["events"] = len(TS_BYTES.findall(data))
+        for raw in reversed(lines):
+            match = TS_BYTES.search(raw)
+            if not match:
+                continue
+            ts = parse_time(match.group(1).decode("ascii", "replace"))
+            if ts is None or (at is not None and ts > at):
+                continue
+            out["last_ts"] = ts
+            try:                       # only the newest record is parsed as JSON
+                rec = json.loads(raw)
+            except ValueError:
+                break
+            msg = rec.get("message") or {}
+            if isinstance(msg, dict) and msg.get("role") == "assistant":
+                for block in msg.get("content") or []:
+                    if isinstance(block, dict) and block.get("type") in ("toolCall", "tool_call"):
+                        target = block.get("arguments") or block.get("args") or ""
+                        if isinstance(target, dict):
+                            target = target.get("command") or next(iter(target.values()), "")
+                        out["last_tool"] = f"{block.get('name')}: {str(target)[:70]}"
+            return out
+    return out
+
+
+def _session_slices(path, data, at, tail_bytes, tail_only):
+    """The tail first; the whole file only when the tail holds no event before `at`."""
+    yield data
+    if at is not None and tail_only and len(data) >= tail_bytes:
+        try:
+            with open(path, "rb") as fh:
+                yield fh.read()
+        except OSError:
+            return
+
+
+GAP_TAIL_BYTES = 96_000
+
+
+def gap_stats(session_paths):
+    """p99 and max silence between consecutive session events, in ms."""
+    gaps = []
+    for path in session_paths:
+        prev = None
+        try:
+            size = os.path.getsize(path)
+            with open(path, "r", encoding="utf-8", errors="replace") as fh:
+                if size > GAP_TAIL_BYTES:
+                    fh.seek(size - GAP_TAIL_BYTES)
+                    fh.readline()
+                for line in fh:
+                    match = TS_RE.search(line)
+                    if not match:
+                        continue
+                    ts = parse_time(match.group(1))
+                    if prev is not None and ts > prev:
+                        gaps.append(ts - prev)
+                    prev = ts
+        except OSError:
+            continue
+    gaps.sort()
+    if not gaps:
+        return 120_000, 1_080_000
+    p99 = gaps[min(len(gaps) - 1, int(len(gaps) * 0.99))]
+    return p99, gaps[-1]
+
+
+# ----------------------------------------------------------------------------- project context
+
+INDEX_MIN = 3          # a file must name this many runs before it can be an index
+INDEX_RATIO = 0.20     # ... and this share of the runs that existed when it was written
+
+
+def norm_token(token):
+    """A path token without the punctuation a sentence wraps it in, keeping ../ intact."""
+    token = token.strip("`'\"()[] ")
+    token = token.rstrip(".,;:")
+    token = re.sub(r":\d+(?:-\d+)?$", "", token)
+    while token.startswith("./"):          # a leading ./ is noise; ../ is a real step
+        token = token[2:]
+    return token
+
+
+def cite_path(token, base_dirs, exists=None):
+    """The one absolute path a citation of `token` denotes when read from `base_dirs`.
+
+    Stage 1c: a reference is use of file F only when it resolves to F's real path. Absolute
+    and ~ paths are their own answer; a relative or bare name is resolved against the
+    referencing document's directory (the run's cwd for a brief or report), first base that
+    has the file winning. A bare name that lands on a different file, or on nothing, is not
+    a citation of F -- a brief that names `out.md` talks about its own directory's `out.md`.
+    `exists` is the existence test at the census instant (path_exists_at under `--at`), so a
+    citation of a file that only appears later does not resolve in a replay.
+    """
+    exists = exists or os.path.exists
+    token = norm_token(token)
+    if not token or token.startswith("http") or "://" in token:
+        return None
+    if token.startswith("~"):
+        return os.path.normpath(os.path.expanduser(token))
+    if os.path.isabs(token):
+        return os.path.normpath(token)
+    for base in base_dirs:
+        if not base:
+            continue
+        cand = os.path.normpath(os.path.join(expand(base), token))
+        if exists(cand):
+            return cand
+    return None
+
+
+def token_keys(token):
+    """The names a citation of this path can use: full path, last two segments, basename."""
+    parts = [p for p in norm_token(token).split("/") if p and p not in ("~", ".", "..")]
+    if not parts:
+        return set()
+    keys = {"/".join(parts), parts[-1]}
+    if len(parts) >= 2:
+        keys.add("/".join(parts[-2:]))
+    return {k for k in keys if len(k) >= 4}
+
+
+TAIL_BEFORE = re.compile(r"[\w.@+~/-]*$")
+MAX_SCAN_TOKENS = 400
+
+
+def scan_tokens(text):
+    """Cheap path tokens for the corpus index: extension-bearing words with their dir prefix.
+
+    One pass of FILE_TOKEN (a much cheaper regex than PATH_TOKEN over a whole document) plus
+    the run of path characters immediately before each hit. Capped per file: a document that
+    cites more than MAX_SCAN_TOKENS files is a listing anyway.
+    """
+    out = set()
+    for match in FILE_TOKEN.finditer(text):
+        tail = TAIL_BEFORE.search(text, max(0, match.start() - 90), match.start())
+        out.add((tail.group(0) if tail else "") + match.group(0))
+        if len(out) >= MAX_SCAN_TOKENS:
+            break
+    return out
+
+
+def corpus_scan(paths, runs, targets=(), exists=None):
+    """Role-aware mention index built from one pass over the text corpus.
+
+    A file's role is derived, never a filename list: a file that names a large share of
+    the run population (>= INDEX_RATIO of the runs that existed when it was written, and
+    at least INDEX_MIN runs) is an `index` -- it lists runs, so naming one is not using
+    it. Every other file is a `consumer`.
+
+    `resolved` is the stage-1c index: a document's citation of a path, resolved against
+    that document's own directory (cite_path), keyed by the absolute path it denotes. Only
+    tokens whose basename some run's report names are resolved -- nothing else can be a
+    run's output, so nothing else needs an index entry.
+
+    Returns {ids: token -> [(mtime, path, role)], paths: name -> [...], resolved: abspath
+    -> [...], role: path -> role, files: n, indexes: n}.
+    """
+    starts = sorted(r["started_ms"] for r in runs if r.get("started_ms"))
+    wanted = set(targets)
+    ids, names = defaultdict(list), defaultdict(list)
+    resolved = defaultdict(list)
+    roles = {}
+    for path, mtime in paths:
+        try:
+            if os.path.getsize(path) > 4_000_000:
+                continue
+            with open(path, "r", encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+        except OSError:
+            continue
+        if "from census.jsonl; do not edit" in text[:400]:
+            continue
+        found = set(RUN_ID.findall(text))
+        existed = bisect.bisect_right(starts, mtime)
+        role = ("index" if existed and len(found) >= INDEX_MIN and
+                len(found) / existed >= INDEX_RATIO else "consumer")
+        roles[path] = role
+        for token in found:
+            ids[token].append((mtime, path, role))
+        if role == "index":
+            continue        # a register's cells are list entries, not acts of use
+        directory = os.path.dirname(path)
+        for raw in scan_tokens(text):
+            token = norm_token(raw)
+            for key in token_keys(token):
+                names[key].append((mtime, path, role))
+            base = os.path.basename(token)
+            if base in wanted:
+                cand = cite_path(token, (directory,), exists=exists)
+                if cand:
+                    resolved[cand].append((mtime, path, role))
+    return {"ids": dict(ids), "paths": dict(names), "resolved": dict(resolved),
+            "role": roles, "files": len(roles),
+            "indexes": sum(1 for r in roles.values() if r == "index")}
+
+
+def reported_basenames(runs):
+    """Basenames of every file a run's report names -- the only files that can be outputs."""
+    out = set()
+    for run in runs:
+        for match in FILE_TOKEN.finditer(run.get("report") or ""):
+            out.add(match.group(0))
+    return out
+
+
+def output_names(run, ctx):
+    """Distinctive names for a run's output paths: cited by name, not shared boilerplate."""
+    cache = ctx.setdefault("_names", {})
+    if run["id"] in cache:
+        return cache[run["id"]]
+    scan, out = ctx.get("scan") or {}, []
+    owners = name_owners(ctx)
+    for token, _path in run_written(run, ctx):
+        for key in token_keys(token):
+            base = key.rsplit("/", 1)[-1]
+            if "/" not in key and len(key) < 8:
+                continue                      # too short to be a name of its own
+            if owners.get(base, 0) > 2:
+                continue                      # several runs write that name: ambiguous
+            files = {p for (_m, p, _r) in scan.get("paths", {}).get(key, ())}
+            if len(files) <= MAX_NAME_FILES and key not in out:
+                out.append(key)
+    cache[run["id"]] = out
+    return out
+
+
+MAX_NAME_FILES = 8
+
+
+def name_owners(ctx):
+    """How many runs' reports name each output basename (an ambiguity count, not a list)."""
+    if "_name_owners" in ctx:
+        return ctx["_name_owners"]
+    owners = defaultdict(int)
+    for run in ctx["runs"].values():
+        for base in {os.path.basename(t.rstrip("/"))
+                     for t in path_tokens(run.get("report") or "")}:
+            owners[base] += 1
+    ctx["_name_owners"] = owners
+    return owners
+
+
+def recent_files(globs, since_ms, limit=1200, max_bytes=12_000_000):
+    out, seen, total = [], set(), 0
+    for pattern in globs:
+        for path in glob.glob(expand(pattern), recursive=True):
+            if path in seen or not os.path.isfile(path):
+                continue
+            seen.add(path)
+            try:
+                mtime = int(os.path.getmtime(path) * 1000)
+                size = os.path.getsize(path)
+            except OSError:
+                continue
+            if mtime >= since_ms:
+                out.append((path, mtime, size))
+    out.sort(key=lambda item: item[1], reverse=True)
+    kept = []
+    for path, mtime, size in out:
+        if len(kept) >= limit or total + size > max_bytes:
+            break
+        kept.append((path, mtime))
+        total += size
+    return kept
+
+
+# ----------------------------------------------------------------------------- runs
+
+def derive_runs(ctx):
+    at = ctx["at"]
+    lines = []
+    max_gap = ctx["max_gap_ms"]
+    for run in ctx["runs"].values():
+        started, ended = run["started_ms"], run["ended_ms"]
+        if started is None or started > at:
+            continue
+        if ctx["since"] and started < ctx["since"]:
+            continue
+        state = run.get("state") or "unknown"
+        state_at = state
+        if state_at == "completed" and ended and ended > at:
+            state_at = "running"      # at a past instant it had not finished
+        run["state_at"] = state_at
+        live = {"last_event": None, "last_tool": None, "gap_s": None, "quiet_s": None,
+                "events": None}
+        session = read_session(run.get("sessionFile"), at=at)
+        if session["error"]:
+            live["error"] = session["error"]
+        if session["last_ts"]:
+            live["last_event"] = iso(session["last_ts"])
+            live["last_tool"] = session["last_tool"]
+            live["quiet_s"] = max(0, (at - session["last_ts"]) // 1000)
+        live["events"] = session["events"]
+        evidence = []
+        disposition, basis = None, "derived"
+        followups, needs_read = [], []
+        if run.get("broken"):
+            disposition, basis = "UNKNOWN", "read"
+            evidence.append({"kind": "manifest", "ref": run["broken"], "why": "manifest unreadable"})
+        elif state_at == "failed":
+            disposition = "FAILED"
+            evidence.append({"kind": "manifest", "ref": run["path"], "why": "state=failed"})
+        elif state_at not in ("completed",):
+            quiet = live.get("quiet_s")
+            if quiet is None:
+                disposition = "UNKNOWN"
+                basis = "read"
+                evidence.append({"kind": "session", "ref": run.get("sessionFile") or "-",
+                                 "why": "running, no session event found"})
+            elif quiet * 1000 > max_gap:
+                disposition = "DIED"
+                evidence.append({"kind": "session", "ref": run.get("sessionFile"),
+                                 "why": f"silent {quiet}s > max observed gap {max_gap // 1000}s"})
+                followups.append("no stop record; decide stop or restart")
+            else:
+                disposition = "RUNNING"
+                if quiet * 1000 > ctx["p99_gap_ms"]:
+                    followups.append(f"quiet flag: {quiet}s > p99 {ctx['p99_gap_ms'] // 1000}s")
+                evidence.append({"kind": "session", "ref": run.get("sessionFile"),
+                                 "why": f"last event {live['last_event']}, quiet {quiet}s"})
+        else:
+            names = output_names(run, ctx)
+            outputs = run_outputs(run, ctx)
+            promise = run_promise(run, ctx)
+            queue_owed = run_queue_followup(run, ctx)
+            hold_owed = ctx.get("run_owed", {}).get(run["id"])
+            if hold_owed and not queue_owed:
+                queue_owed = {"evidence": hold_owed["evidence"] + [
+                                  {"kind": "absence", "ref": "-",
+                                   "why": "its release is met; no run or commit carries the work"}],
+                              "needs_read": list(hold_owed.get("needs_read") or []),
+                              "followups": [f"queue.md:{hold_owed['id'].split(':')[-1]} names "
+                                            f"work this run owes; release met, nothing started"]}
+            held = ctx.get("run_holds", {}).get(run["id"])
+            if held:
+                disposition = "HELD"
+                basis = held["basis"]
+                evidence.extend(held["evidence"])
+                followups.extend(held["followups"])
+            elif promise:
+                disposition = "OPEN-FOLLOWUP"
+                basis = promise["basis"]
+                evidence.extend(promise["evidence"])
+                needs_read.extend(promise["needs_read"])
+                followups.extend(promise["followups"])
+                landed, why = run_landed(run, ctx, names)
+                if landed:
+                    evidence.append({"kind": "commit", "ref": why[0]["ref"],
+                                     "why": "code landed, but this promise is unmet"})
+            elif queue_owed:
+                disposition = "OPEN-FOLLOWUP"
+                basis = "read"
+                evidence.extend(queue_owed["evidence"])
+                needs_read.extend(queue_owed["needs_read"])
+                followups.extend(queue_owed["followups"])
+                landed, why = run_landed(run, ctx, names)
+                if landed:
+                    evidence.append({"kind": "commit", "ref": why[0]["ref"],
+                                     "why": "code landed, but the queue still names work owed"})
+            elif (land := run_landed(run, ctx, names))[0]:
+                disposition = "LANDED"
+                evidence.extend(land[1])
+            elif (cons := run_consumed(run, ctx, names))[0]:
+                cwhy = cons[1]
+                disposition = "CONSUMED"
+                evidence.append({"kind": "citation", "ref": cwhy["ref"], "why": cwhy["why"]})
+            elif outputs:
+                disposition = "OPEN-FOLLOWUP"
+                basis = "read"
+                evidence.append({"kind": "path", "ref": outputs[0],
+                                 "why": f"{len(outputs)} output file(s) exist; no later artefact "
+                                        f"names them (an output existing is not an act of use)"})
+                followups.append("nothing cites this output: use it or drop it")
+            else:
+                disposition = "OPEN-FOLLOWUP"
+                evidence.append({"kind": "report", "ref": run["path"],
+                                 "why": "completed; report names no landed commit or path, and no "
+                                        "later artefact cites it"})
+                followups.append("nothing cites this output: use it or drop it")
+        lines.append({
+            "kind": "run", "id": run["id"], "label": run.get("title") or run["id"],
+            "started": iso(started), "ended": iso(ended), "state": state_at,
+            "disposition": disposition, "basis": basis, "evidence": evidence,
+            "live": live, "followups": followups, "needs_read": needs_read,
+            "cwd": run.get("cwd"), "as_of": iso(at),
+            "_sort": started or 0,
+        })
+    return lines
+
+
+def report_commits(run, ctx):
+    """[((repo, entry))] for every commit the report names that resolves inside the window.
+
+    The window is the run's own life with 5 min of slack before it and 2 h after: a commit
+    the report names almost always lands while the run is still writing.
+    """
+    report = run.get("report") or ""
+    start_s = (run["started_ms"] or 0) // 1000 - 300
+    end_s = (run["ended_ms"] or run["started_ms"] or ctx["at"]) // 1000 + 7200
+    cache = ctx.setdefault("_commits", {})
+    if run["id"] in cache:
+        return cache[run["id"]]
+    out = []
+    for cand in sorted(set(COMMIT.findall(report))):
+        for repo in ctx.get("repos") or []:
+            sha = repo.resolve_commit(cand)
+            if not sha:
+                continue
+            entry = next((c for c in repo.commits if c[0] == sha), None)
+            if entry is None or not (start_s <= entry[1] <= end_s):
+                continue
+            out.append((repo, entry))
+    cache[run["id"]] = out
+    return out
+
+
+def run_landed(run, ctx, names):
+    """A commit the report names, in the window, that this run can own.
+
+    Class F-LAND (stage 1b): the same-sentence verb rule is gone; any commit named in the
+    report counts when it resolves in a configured repo and lies inside the window. It must
+    also be attributable -- the commit touches a path the report names, or its subject names
+    an id the report names. A SHA quoted only as a position ("repo read-only at 7aea52c",
+    "settle gate 0ac15d9") belongs to another run and never lands this one.
+    """
+    report = run.get("report") or ""
+    ids = set(REC_ID.findall(report))
+    named = {norm_token(t) for t in path_tokens(report)}
+    evidence = []
+    for repo, entry in report_commits(run, ctx):
+        sha, epoch, subject, changed = entry
+        touched = sorted({c for c in changed
+                          for n in named
+                          if c == n or c.endswith("/" + n) or n.endswith("/" + c)})
+        id_hit = next((i for i in ids if i in subject), None)
+        if not touched and not id_hit:
+            continue
+        why = (f"report names {sha[:7]}; commit {iso(epoch * 1000)} touches "
+               f"{', '.join(touched[:2])}" if touched else
+               f"report names {sha[:7]}; commit {iso(epoch * 1000)} subject names {id_hit}")
+        evidence.append({"kind": "commit", "ref": f"{repo.root}:{sha[:7]}", "why": why})
+        return True, evidence
+    return False, evidence
+
+
+def build_file_index(roots, skip=(".git", "node_modules", "__pycache__", ".venv", "venv")):
+    index = {}
+    count = 0
+    for root in roots:
+        root = expand(root)
+        if not os.path.isdir(root):
+            continue
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = [d for d in dirnames if d not in skip]
+            for name in filenames:
+                count += 1
+                index.setdefault(name, []).append(os.path.join(dirpath, name))
+            if count > 200000:
+                return index
+    return index
+
+
+def repo_relative(path, ctx):
+    """(repo, repo-relative posix path) when `path` lives inside a configured repo."""
+    abs_path = os.path.abspath(path)
+    for repo in ctx.get("repos") or []:
+        if abs_path == repo.root or abs_path.startswith(repo.root + os.sep):
+            return repo, os.path.relpath(abs_path, repo.root).replace(os.sep, "/")
+    return None, None
+
+
+def path_exists_at(path, ctx):
+    """Does this path exist at ctx["at"]? A repo path is judged by the repo's history.
+
+    Class F-HELD (stage 1d): `--at T` used to accept any path inside a configured repo
+    because it exists now, so a file committed (or copied in) after T closed a loose end
+    that was open at T. Under `--at` a repo path exists only when it was in the tree
+    committed at or before T; an untracked copy counts only when its mtime <= T. Outside a
+    repo the mtime rule is unchanged, and without `--at` (no replay) a repo path keeps the
+    stage-1c rule -- it exists if it exists now.
+    """
+    repo, rel = repo_relative(path, ctx)
+    if repo is not None:
+        if not ctx.get("replay"):
+            return os.path.exists(path)
+        tree = repo.tree_at(ctx["at"])
+        if tree is None:
+            note_replay_error(ctx, repo)
+        elif rel in ("", "."):
+            return True
+        elif rel in tree["files"] or rel in tree["dirs"]:
+            return True
+    try:
+        return os.path.getmtime(path) * 1000 <= ctx["at"] + 60_000
+    except OSError:
+        return False
+
+
+def note_replay_error(ctx, repo):
+    """A configured repo whose history cannot be read is a visible error, not a silent pass."""
+    seen = ctx.setdefault("_replay_errors", set())
+    root = repo.root
+    if root in seen:
+        return
+    seen.add(root)
+    ctx.setdefault("errors", []).append(
+        f"replay: git history of {root} unreadable; paths under it judged by mtime alone")
+
+
+def resolve_path(token, run, ctx):
+    """(absolute path, guess relative to a repo) or None. Read-only existence check."""
+    token = token.strip()
+    if token.startswith("http") or "://" in token:
+        return None
+    if "/" not in token.rstrip("/") and token in ctx.get("file_index", {}):
+        for cand in ctx["file_index"][token]:
+            if not path_exists_at(cand, ctx):
+                continue
+            rel = None
+            for repo in ctx["repos"]:
+                if cand.startswith(repo.root + os.sep):
+                    rel = os.path.relpath(cand, repo.root)
+                    break
+            return (cand, rel or token)
+    # a repo-relative name may live under a sub-skill dir: own/pathfinder/templates/x.md
+    if "/" in token:
+        base = token.rstrip("/").split("/")[-1]
+        for cand in ctx.get("file_index", {}).get(base, []):
+            norm = cand.replace(os.sep, "/")
+            if norm.endswith("/" + token.lstrip("./")) or norm.endswith("/" + token.lstrip("/")):
+                if not path_exists_at(cand, ctx):
+                    continue
+                rel = None
+                for repo in ctx["repos"]:
+                    if cand.startswith(repo.root + os.sep):
+                        rel = os.path.relpath(cand, repo.root)
+                        break
+                return (cand, rel or token)
+    # a page route is implemented when the page app's source names it
+    if token.startswith("/") and ctx.get("route_files"):
+        for route_file in ctx["route_files"]:
+            try:
+                with open(route_file, "r", encoding="utf-8", errors="replace") as fh:
+                    if token.strip("/") in fh.read():
+                        return (route_file, None)
+            except OSError:
+                continue
+    cands = []
+    if token.startswith("~"):
+        cands.append(expand(token))
+    elif os.path.isabs(token):
+        cands.append(expand(token))
+        for root in ctx["page_roots"]:
+            cands.append(os.path.join(root, token.lstrip("/")))
+    else:
+        bases = []
+        if ctx.get("profile_dir"):
+            bases.append(ctx["profile_dir"])
+        if run and run.get("cwd"):
+            bases.append(run["cwd"])
+        bases.extend(r.root for r in ctx["repos"])
+        bases.extend(ctx.get("path_bases") or [])
+        bases.append(expand("~"))
+        for base in bases:
+            if base:
+                cands.append(os.path.join(base, token))
+    for cand in cands:
+        if not path_exists_at(cand, ctx):
+            continue
+        rel = None
+        for repo in ctx["repos"]:
+            if cand.startswith(repo.root + os.sep):
+                rel = os.path.relpath(cand, repo.root)
+                break
+        return (cand, rel or token)
+    return None
+
+
+def output_paths(run, ctx):
+    """[(token, absolute path)] for files the report names that exist now.
+
+    A bare name ("out.md") exists in many workdirs; the run's own cwd wins, so a run is
+    never credited with another agent's file of the same name.
+    """
+    out = []
+    cwd = expand(run.get("cwd") or "") if run.get("cwd") else ""
+    for token in path_tokens(run.get("report") or ""):
+        cand = None
+        if cwd:
+            direct = os.path.join(cwd, token)
+            if path_exists_at(direct, ctx):
+                cand = direct
+        if cand is None:
+            resolved = resolve_path(token, run, ctx)
+            if not resolved:
+                continue
+            cand = resolved[0]
+            if cwd and not os.path.abspath(cand).startswith(os.path.abspath(cwd) + os.sep):
+                for other in ctx.get("file_index", {}).get(os.path.basename(token), ()):
+                    if os.path.abspath(other).startswith(os.path.abspath(cwd) + os.sep) and \
+                            path_exists_at(other, ctx):
+                        cand = other
+                        break
+        out.append((token, cand))
+    return out
+
+
+def run_written(run, ctx):
+    """[(token, path)] for files the run itself wrote: named in the report and modified
+    inside its own window. A report that merely mentions someone else's file does not make
+    that file its output."""
+    cache = ctx.setdefault("_written", {})
+    if run["id"] in cache:
+        return cache[run["id"]]
+    start = run["started_ms"] or 0
+    end = run["ended_ms"] or ctx["at"]
+    out = []
+    for token, path in output_paths(run, ctx):
+        try:
+            mtime = os.path.getmtime(path) * 1000
+        except OSError:
+            continue
+        if start - 300_000 <= mtime <= end + 600_000:
+            out.append((token, path))
+    cache[run["id"]] = out
+    return out
+
+
+def run_outputs(run, ctx):
+    """Existing files the run itself wrote and names as outputs."""
+    return [token for token, _path in run_written(run, ctx)]
+
+
+def near_directory(child, parent):
+    return child == parent or child.startswith(parent + os.sep) or parent.startswith(child + os.sep)
+
+
+def only_file_with_name(name, ctx):
+    """The one file at `at` that carries this basename, or None when absent or ambiguous.
+
+    A bare name is a citation of F only when the name can denote nothing else: exactly one
+    file in the index carries it. Two files with the same basename (two runs' `out.md`) make
+    the bare name ambiguous, so it stops counting as a citation of either.
+    """
+    cache = ctx.setdefault("_unique_names", {})
+    if name in cache:
+        return cache[name]
+    hits = []
+    for cand in ctx.get("file_index", {}).get(name, ()):
+        if not path_exists_at(cand, ctx):
+            continue
+        hits.append(os.path.normpath(os.path.abspath(cand)))
+        if len(hits) > 1:
+            break
+    cache[name] = hits[0] if len(hits) == 1 else None
+    return cache[name]
+
+
+def runs_by_cwd(ctx):
+    """Run list per normalized working directory (cheap index, built once)."""
+    if "_runs_by_cwd" not in ctx:
+        index = defaultdict(list)
+        for run in ctx["runs"].values():
+            cwd = run.get("cwd")
+            if cwd:
+                index[os.path.normpath(os.path.abspath(cwd))].append(run)
+        ctx["_runs_by_cwd"] = dict(index)
+    return ctx["_runs_by_cwd"]
+
+
+def brief_for_own_output(doc, base, doc_ms, ctx):
+    """True when `doc` is the brief that told a run in its own directory to write `base`.
+
+    A brief naming a file its own run writes is never use of an earlier run's file of that
+    name: the name is the new output the brief asks for. The test is a run in the document's
+    directory that started at or after the document was written and wrote that path.
+    """
+    directory = os.path.dirname(doc)
+    for other in runs_by_cwd(ctx).get(directory, ()):
+        if (other["started_ms"] or 0) < doc_ms:
+            continue
+        path = os.path.normpath(os.path.join(directory, base))
+        if path in run_own_norms(other, ctx):
+            return True
+    return False
+
+
+def consumer_cites(run, ctx, after):
+    """A later *consumer* document that cites an output of this run, by its real path.
+
+    Three ways count, all path-identity (stage 1c):
+      - the document sits with the output (same, parent or child directory), so a bare
+        `out.md` there denotes this file by construction -- dirs are per-run workdirs;
+      - elsewhere, the document's citation resolves to the output's exact absolute path
+        (corpus_scan's `resolved` index: relative against the document's directory, or
+        absolute, or ~);
+      - elsewhere, a bare name that is unambiguous in the corpus (only_file_with_name).
+    A citation that resolves to a different file, or names a file the run itself wrote, is
+    never use. An index never counts (corpus_scan). `after` is the run's end: a document
+    written before or while the run ran cannot have used its output.
+    """
+    scan = ctx.get("scan") or {}
+    written = run_written(run, ctx)
+    own = {os.path.normpath(os.path.abspath(p)) for _t, p in written}
+    hits = []
+    for token, abs_path in written:
+        target = os.path.normpath(os.path.abspath(abs_path))
+        base = os.path.basename(target)
+        out_dir = os.path.dirname(target)
+        unique = only_file_with_name(base, ctx) == target
+        named = sorted(scan.get("paths", {}).get(base, ()))
+        for mtime, path, role in named:
+            if role != "consumer" or mtime <= after:
+                continue
+            doc = os.path.normpath(os.path.abspath(path))
+            if doc in own:
+                continue                      # the run's own text is not a later reader
+            if brief_for_own_output(doc, base, mtime, ctx):
+                continue                      # a brief commissioning its own run's file
+            if near_directory(os.path.dirname(doc), out_dir):
+                hits.append((mtime, path, f"{os.path.basename(path)} ({iso(mtime)}) sits with "
+                                           f"its output and names {base}"))
+                break
+            if unique:
+                hits.append((mtime, path, f"{os.path.basename(path)} ({iso(mtime)}) names "
+                                           f"{base}, the only file of that name"))
+                break
+        for mtime, path, role in sorted(scan.get("resolved", {}).get(target, ())):
+            if role != "consumer" or mtime <= after:
+                continue
+            doc = os.path.normpath(os.path.abspath(path))
+            if doc in own or brief_for_own_output(doc, base, mtime, ctx):
+                continue
+            hits.append((mtime, path, f"{os.path.basename(path)} ({iso(mtime)}) cites "
+                                      f"{token} and the citation resolves there"))
+            break
+    return sorted(hits)
+
+
+def run_brief_tokens(other, ctx):
+    """The path tokens in a run's brief (task + title), keyed by basename, once per run."""
+    cache = ctx.setdefault("_brief_tokens", {})
+    if other["id"] not in cache:
+        by_base = defaultdict(list)
+        for token in path_tokens((other.get("task") or "") + "\n" +
+                                 (other.get("title") or "")):
+            by_base[os.path.basename(norm_token(token))].append(token)
+        cache[other["id"]] = dict(by_base)
+    return cache[other["id"]]
+
+
+def run_own_norms(run, ctx):
+    """Absolute paths of the run's own written files, normalized, once per run."""
+    cache = ctx.setdefault("_own_norms", {})
+    if run["id"] not in cache:
+        cache[run["id"]] = {os.path.normpath(os.path.abspath(p))
+                            for _t, p in run_written(run, ctx)}
+    return cache[run["id"]]
+
+
+def brief_targets(other, ctx, target_norms, target_bases):
+    """The output paths in `target_norms` that `other`'s brief cites by a resolving path.
+
+    Stage 1c: a brief citation counts only when it resolves to the output's real path --
+    relative against the run's cwd or the brief file's own directory, or absolute, or ~.
+    A brief naming a file its own run writes is never use of an earlier run's output of the
+    same name: that name is the later run's output, not a citation of the old one.
+    """
+    by_base = run_brief_tokens(other, ctx)
+    shared = target_bases & by_base.keys()      # empty for most pairs of runs
+    if not shared:
+        return []
+    bases = [other.get("cwd")]
+    own = run_own_norms(other, ctx)
+    found = []
+    for base in sorted(shared):
+        for token in by_base[base]:
+            if len(bases) == 1 and token.lower().endswith(".md"):
+                brief = cite_path(token, bases, exists=lambda p: path_exists_at(p, ctx))
+                if brief and brief not in target_norms:
+                    bases.append(os.path.dirname(brief))
+            cand = cite_path(token, bases, exists=lambda p: path_exists_at(p, ctx))
+            if not cand or cand not in target_norms or cand in own or cand in found:
+                continue
+            found.append(cand)
+    return found
+
+
+def run_consumed(run, ctx, names):
+    """A positive act of use after the run ended -- never a mere mention.
+
+    Ranked evidence (class F-HELD, stage 1b; path identity added in stage 1c):
+      1. a later run's brief or title cites this run, or cites one of its outputs by a path
+         that resolves to that output (a bare same name in another directory is not);
+      2. a commit subject names this run or one of its outputs;
+      3. a decision/catch/task record names this run;
+      4. a later *consumer* document cites one of its outputs by a resolving path.
+
+    Naming a run id in a file is not an act of use: registers, logs and censuses list ids
+    (role derived in corpus_scan), so id-only file mentions are excluded by construction.
+    "The output file exists" is not use either; that case is OPEN-FOLLOWUP.
+    """
+    end = run["ended_ms"]
+    if not end:
+        return False, {}
+    after = end + 90_000
+    target_norms = run_own_norms(run, ctx)
+    target_bases = {os.path.basename(t) for t in target_norms}
+    acts = []
+    for other in ctx["runs"].values():
+        if other["id"] == run["id"]:
+            continue
+        if (other["started_ms"] or 0) <= after:
+            continue
+        text = (other.get("task") or "") + "\n" + (other.get("title") or "")
+        if run["id"] in text:
+            acts.append(("run", other["id"], f"later run {other['id']} was briefed with {run['id']}"))
+            continue
+        cited = brief_targets(other, ctx, target_norms, target_bases)
+        if cited:
+            acts.append(("run", other["id"],
+                         f"later run {other['id']}'s brief cites a path that resolves to "
+                         f"this output ({os.path.basename(cited[0])} in "
+                         f"{os.path.dirname(cited[0])})"))
+    for repo in ctx["repos"]:
+        for sha, epoch, subject in repo.subject_mentions(
+                re.compile(r"\b" + re.escape(run["id"]) + r"\b"), after // 1000):
+            acts.append(("commit", f"{os.path.basename(repo.root)}:{sha[:7]}",
+                         f"commit {sha[:7]} names {run['id']}: {subject[:60]}"))
+        for name in names:
+            for sha, epoch, subject in repo.subject_mentions(
+                    re.compile(re.escape(name)), after // 1000):
+                acts.append(("commit", f"{os.path.basename(repo.root)}:{sha[:7]}",
+                             f"commit {sha[:7]} names {name}"))
+                break
+    for rec_id, blob in ctx.get("record_blob", {}).items():
+        if run["id"] in blob:
+            acts.append(("record", rec_id, f"record {rec_id} names {run['id']}"))
+    for mtime, path, why in consumer_cites(run, ctx, run["ended_ms"]):
+        acts.append(("file", os.path.basename(path), why))
+    if not acts:
+        return False, {}
+    order = {"run": 0, "commit": 1, "record": 2, "file": 3}
+    kind, ref, why = sorted(acts, key=lambda a: order[a[0]])[0]
+    return True, {"kind": kind, "ref": ref, "why": why}
+
+
+QUEUE_OWED = re.compile(
+    r"\b(needs?|waits?(?: on| for)?|waiting on|pending|not started|never started|"
+    r"remains?|still open|owed|todo|next:)\b", re.I)
+QUEUE_SETTLED = re.compile(
+    r"\b(applied|landed|pushed|merged|installed|built|closed|resolved|DONE|done:|green)\b")
+
+
+def action_started(action, run_id, after_ms, ctx):
+    """A later run carries this queue action: it names one of its paths, or most of its words.
+
+    Stricter than started_in (used for holds): a queue follow-up is only settled by a run
+    that was actually briefed with the thing the queue names, so fuzzy word overlap is not
+    enough.
+    """
+    words = content_tokens(action)
+    paths = {p for p in path_tokens(action)}
+    if not words and not paths:
+        return None
+    for other in ctx["runs"].values():
+        if other["id"] == run_id or (other["started_ms"] or 0) <= after_ms:
+            continue
+        text = ((other.get("task") or "") + " " + (other.get("title") or ""))
+        low = text.lower()
+        if any(p.lower() in low for p in paths):
+            return other["id"]
+        shared = {w for w in words if w in low}
+        if words and len(shared) >= max(2, int(0.6 * len(words))):
+            return other["id"]
+    return None
+
+
+def run_queue_followup(run, ctx):
+    """Work the queue says this run still owes, and no later run or commit carried out.
+
+    Only lines whose subject is this run count (the id sits in the line's opening), and a
+    line that also records completion does not. Prerequisites named after "waits on" are
+    other runs' work, never this one's.
+    """
+    owed = []
+    for lineno, text in ctx.get("queue_by_run", {}).get(run["id"], ()):
+        at = text.find(run["id"])
+        if at < 0 or at > 80:
+            continue
+        tail = text[at + len(run["id"]):]
+        marker = QUEUE_OWED.search(tail)
+        if not marker:
+            continue
+        earlier = RUN_ID.findall(text[:at + len(run["id"])] + tail[:marker.start()])
+        if earlier and earlier[-1] != run["id"]:
+            continue        # the marker is about a later-named item, not this run
+        if QUEUE_SETTLED.search(tail):
+            continue
+        line_date = date_from_line(text) or run["ended_ms"] or ctx["at"]
+        action = tail[marker.end():marker.end() + 200]
+        if action_started(action, run["id"], line_date, ctx):
+            continue
+        owed.append((lineno, text.strip(), marker.group(0)))
+    if not owed:
+        return None
+    lineno, text, word = owed[0]
+    return {
+        "evidence": [{"kind": "queue", "ref": f"queue.md:{lineno}",
+                      "why": "queue names it owed: " + text[:220]}],
+        "needs_read": [text[:200]],
+        "followups": [f"queue.md:{lineno} names work this run owes ({word})"],
+    }
+
+
+def run_promise(run, ctx):
+    """A checkably unmet promise in the report: one line, with its quote."""
+    report = run.get("report") or ""
+    if not report:
+        return None
+    end_s = (run["ended_ms"] or ctx["at"]) // 1000
+    best = None
+    for _s, _e, sentence in sentence_spans(report):
+        if not PROMISE.search(sentence):
+            continue
+        raw_tokens = path_tokens(sentence)
+        tokens = [t for t in raw_tokens
+                  if not any(c in t for c in "*{}<>$#")
+                  and not re.search(r"(?:NN|###|\d{3}\b)", t)
+                  and not any(o != t and o.endswith("/" + t) for o in raw_tokens)]
+        content = [t.strip() for t in backticked(sentence)
+                   if t.strip() and not looks_like_path(t) and len(t.strip()) <= 40
+                   and "/" not in t.strip().rstrip("/")
+                   and not any(c in t for c in "#~*{}<>") and " " not in t.strip()]
+        checked, unmet, satisfied, docs = [], [], [], []
+        for token in tokens:
+            if REC_ID.fullmatch(token):
+                rec = ctx["records"].get(token)
+                if rec:
+                    checked.append(token)
+                    (satisfied if record_done(rec) else unmet).append(
+                        f"{token} is {rec.get('status')}")
+                continue
+            resolved = resolve_path(token, run, ctx)
+            if resolved is None:
+                later = later_mentions(token, end_s, ctx)
+                checked.append(token)
+                if later:
+                    satisfied.append(f"{token} appears in {later}")
+                else:
+                    unmet.append(f"{token} does not exist")
+                continue
+            abs_path, rel = resolved
+            docs.append(abs_path)
+            checked.append(token)
+            touched = None
+            since_s = (run["started_ms"] or 0) // 1000 - 60
+            for repo in ctx["repos"]:
+                if rel and abs_path.startswith(repo.root + os.sep):
+                    touched = repo.touched_after(os.path.relpath(abs_path, repo.root), since_s)
+            try:
+                mtime = int(os.path.getmtime(abs_path) * 1000)
+            except OSError:
+                mtime = 0
+            changed = bool(touched) if rel else mtime > (run["ended_ms"] or 0) + 90_000
+            if changed:
+                satisfied.append(f"{token} changed after the report")
+            else:
+                unmet.append(f"{token} exists but no commit/mtime after the report")
+        # a content token that a named document does not contain
+        for doc in docs:
+            if not (os.path.basename(doc) in ("AGENTS.md", "settings.json")
+                    or doc.endswith((".json", ".toml", ".yaml", ".yml"))):
+                continue
+            try:
+                with open(doc, "r", encoding="utf-8", errors="replace") as fh:
+                    text = fh.read()
+            except OSError:
+                continue
+            for token in content:
+                if token in text:
+                    continue
+                checked.append(token)
+                unmet.append(f"{token} is not in {os.path.basename(doc)}")
+        if checked and unmet and not satisfied:
+            return {
+                "basis": "derived",
+                "evidence": [{"kind": "promise", "ref": run["path"],
+                              "why": "quote: " + sentence[:240]}],
+                "needs_read": unmet[:4],
+                "followups": [f"promise unmet: {u}" for u in unmet[:2]],
+            }
+        if checked and unmet and satisfied and best is None:
+            best = {
+                "basis": "read",
+                "evidence": [{"kind": "promise", "ref": run["path"],
+                              "why": "partly met: " + sentence[:200]}],
+                "needs_read": unmet[:3],
+                "followups": [],
+            }
+    return best
+
+
+def later_mentions(token, after_s, ctx):
+    """A later consumer file that names this path (indexes never count)."""
+    scan = ctx.get("scan") or {}
+    best = None
+    for key in token_keys(token):
+        for mtime, path, role in scan.get("paths", {}).get(key, ()):
+            if role != "consumer" or mtime // 1000 <= after_s:
+                continue
+            if best is None or mtime < best[0]:
+                best = (mtime, path)
+    if best:
+        return f"a file written {iso(best[0])}"
+    return None
+
+
+# ----------------------------------------------------------------------------- lines of inquiry
+
+STEP_ARTEFACTS = [
+    (9, ("review.md", "REVIEW.md")),
+    (8, ("design.md", "DESIGN.md")),
+    (7, ("findings.jsonl", "step7")),
+    (6, ("prior-art-out.md", "directions.md")),
+    (5, ("first-principle.md",)),
+    (4, ("analogy-out.md", "analogies.md")),
+    (3, ("shapecheck-out.md", "SHAPECHECK.md", "shape-check.md")),
+    (2, ("pathfinder.md",)),
+]
+NEXT_ACTION = {2: "readings (step 2)", 3: "shapes check (step 3)", 4: "analogy table (step 4)",
+               5: "first principle (step 5)", 6: "directions (step 6)", 7: "findings (step 7)",
+               8: "design (step 8)", 9: "review (step 9)"}
+
+
+def workdir_step(directory):
+    """Highest pathfinder step with an artefact present -> (step, artefact)."""
+    hits = []
+    for step, names in STEP_ARTEFACTS:
+        for name in names:
+            path = os.path.join(directory, name)
+            if os.path.exists(path):
+                hits.append((step, name))
+    for pattern, step in (("*-findings.jsonl", 7), ("findings.jsonl", 7),
+                          ("*-out.md", 6), ("*out.md", 6)):
+        found = sorted(glob.glob(os.path.join(directory, pattern)))
+        if found:
+            hits.append((step, os.path.basename(found[0])))
+    if not hits:
+        return 0, ""
+    return max(hits, key=lambda h: h[0])
+
+
+def doc_disagreement(directory, step):
+    """A pathfinder.md that claims a step range as pending/future the artefacts contradict."""
+    path = os.path.join(directory, "pathfinder.md")
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path, encoding="utf-8") as fh:
+            for i, line in enumerate(fh, 1):
+                low = line.lower()
+                if re.search(r"\bpending\b|\bnot started\b|\bnever started\b", low) and \
+                        re.search(r"\bstep|\d\s*[–-]\s*\d", low):
+                    return f"pathfinder.md:{i} says {line.strip()[:100]!r}; artefacts say step {step} done"
+    except OSError:
+        return None
+    return None
+
+
+def derive_promises(ctx):
+    """One line per checkably unmet promise in a report (own disposition, own closure)."""
+    lines = []
+    for run in ctx["runs"].values():
+        if run.get("state_at") != "completed" or not run.get("ended_ms"):
+            continue
+        if run["started_ms"] is None or run["started_ms"] < ctx["since"]:
+            continue
+        promise = run_promise(run, ctx)
+        if not promise:
+            continue
+        lines.append({
+            "kind": "promise", "id": f"promise:{run['id']}", "label": (run.get("title") or run["id"]) + " — unmet next step",
+            "started": iso(run["started_ms"]), "state": "completed",
+            "disposition": "OPEN-FOLLOWUP", "basis": promise["basis"],
+            "evidence": promise["evidence"], "live": {},
+            "followups": promise["followups"], "needs_read": promise["needs_read"],
+            "needs_closure": False, "as_of": iso(ctx["at"]), "_sort": run["started_ms"],
+        })
+    return lines
+
+
+def derive_inquiries(ctx):
+    lines = []
+    for directory in ctx["inquiry_dirs"]:
+        name = os.path.basename(directory.rstrip("/"))
+        step, artefact = workdir_step(directory)
+        docs = glob.glob(os.path.join(directory, "*.md"))
+        runs = [r for r in ctx["runs"].values()
+                if r.get("cwd") and os.path.normpath(r["cwd"]) == os.path.normpath(directory)]
+        live = [r for r in runs if r["id"] in ctx["live_run_ids"]]
+        landed = [r for r in runs if r["id"] in ctx["landed_run_ids"]]
+        evidence = [{"kind": "workdir", "ref": directory,
+                     "why": f"highest artefact: {artefact or 'none'} (step {step})"}]
+        if runs:
+            evidence.append({"kind": "manifest", "ref": directory,
+                             "why": f"{len(runs)} run(s) here; landed {len(landed)}, live {len(live)}"})
+        disagreement = doc_disagreement(directory, step)
+        next_step = step + 1 if step < 9 else None
+        followups, needs_read = [], []
+        if disagreement:
+            needs_read.append(disagreement)
+        closure = ctx["closures"].get(("inquiry", name))
+        disposition, basis = None, "derived"
+        if closure:
+            disposition = closure["status"].upper()
+            basis = "decided"
+            evidence.append({"kind": "closure", "ref": closure["id"],
+                             "why": f"{closure['status']} into {closure.get('into') or closure.get('why')}"})
+        elif live:
+            disposition = "RUNNING"
+            live_run = live[0]
+            followups.append(f"live run {live_run['id']}: {live_run.get('title') or ''}"[:120])
+        elif next_step and step < 9:
+            disposition = "OPEN-FOLLOWUP"
+            followups.append(f"next: {NEXT_ACTION.get(next_step, next_step)}")
+            if not os.path.exists(os.path.join(directory, "pathfinder.md")):
+                needs_read.append("no pathfinder.md: step is inferred from the output files")
+        else:
+            disposition = "CONSUMED"
+            evidence.append({"kind": "workdir", "ref": directory,
+                             "why": "step 9 review present; line is complete"})
+        # a queue hold that names this line overrides the step reading
+        hold = ctx["inquiry_holds"].get(name)
+        if hold and not closure:
+            disposition = hold["disposition"]
+            basis = hold["basis"]
+            evidence.extend(hold["evidence"])
+            followups.extend(hold["followups"])
+            needs_read.extend(hold["needs_read"])
+        lines.append({
+            "kind": "inquiry", "id": name, "label": name, "started": None,
+            "state": f"step {step}", "disposition": disposition, "basis": basis,
+            "evidence": evidence, "live": {"runs": len(runs), "live": len(live)},
+            "followups": followups, "needs_read": needs_read,
+            "needs_closure": bool(ctx["paths_absorbed"].get(name)) and not closure,
+            "as_of": iso(ctx["at"]), "_sort": min([r["started_ms"] for r in runs], default=ctx["at"]),
+        })
+    return lines
+
+
+# ----------------------------------------------------------------------------- queue holds
+
+def topic_overlap(text, run):
+    """Does this prose mention the thing the run was about? (one shared content word)"""
+    if not text:
+        return False
+    words = content_tokens(text)
+    subject = " ".join(filter(None, [run.get("title") or "", run.get("task") or ""]))
+    report = run.get("report") or ""
+    if any(token in report or token in subject for token in path_tokens(text)):
+        return True                      # the text names a file this run owns
+    return bool(words & content_tokens(subject))
+
+
+def subject_ids(text):
+    """Run ids a line is about: those before its first prerequisite phrase."""
+    head = PREREQ.split(text, maxsplit=1)[0]
+    return set(RUN_ID.findall(head))
+
+
+def hold_focus_ids(text, block_head=""):
+    """The run ids a hold is about, never its prerequisites.
+
+    A hold word focuses on the run id nearest before it ("EXP-041 c63e90f2 told HOLD"), so a
+    long owner note cannot hold every run it mentions. A `requires:` line has no subject of
+    its own; its block heading carries it. "wait for 9b13bbb1", "requires: e4785ef9" name
+    other runs' work and never attach.
+    """
+    marker = HOLD_WORD.search(text)
+    if marker:
+        near = re.findall(RUN_ID, text[:marker.start()][-90:])
+        if near:
+            return {near[-1]}
+        tail = PREREQ.split(text[marker.end():marker.end() + 120], maxsplit=1)[0]
+        after = set(RUN_ID.findall(tail))
+        if after:
+            return after
+    focus = subject_ids(text)
+    if not focus and block_head:
+        focus = subject_ids(block_head)
+    return focus
+
+
+def derive_holds(ctx):
+    """Holds and dependencies written in the queue, evaluated against artefacts."""
+    lines = []
+    last_date, last_text, block_head = None, "", ""
+    for lineno, text in ctx["queue"]:
+        stripped = text.strip()
+        if not stripped:
+            continue
+        stamp = date_from_line(text)
+        if stamp:
+            last_date = stamp
+        if stripped.startswith("<!--") or stripped.startswith("```"):
+            continue
+        block = (last_text + " " if text[:1].isspace() and not stamp else "") + stripped
+        if stripped.startswith("##") or stripped.startswith("- "):
+            block_head = stripped
+        last_text = stripped
+        if last_date is not None and last_date < ctx["since"]:
+            continue
+        marker = bool(HOLD_WORD.search(text))
+        pieces = split_requires(text)
+        if not marker and pieces == [("", "", "")]:
+            continue
+        for idx, (before, cond, action) in enumerate(pieces):
+            explicit = marker and idx == 0
+            if not cond and not explicit:
+                continue
+            if cond:
+                met, why, facts = eval_condition_text(cond, ctx, last_date, lineno)
+            else:
+                met, why, facts = False, "hold words with no condition", {}
+            checkable = bool(facts.get("runs") or facts.get("records") or facts.get("dates")
+                             or facts.get("owner_line"))
+            fileish = any(looks_like_path(t) for t in path_tokens(cond + " " + action))
+            if not explicit and not checkable and not fileish:
+                continue
+            subject = re.sub(r"^[\s>*+#-]+", "", before)[:220] or block[:220]
+            ids = sorted(set(QUEUE_ID.findall(block)))
+            focus = hold_focus_ids(before or stripped, block_head)
+            evidence = [{"kind": "queue", "ref": f"queue.md:{lineno}",
+                         "why": (cond[:160] or "hold words with no condition")}]
+            if cond:
+                evidence.append({"kind": "condition", "ref": "-", "why": why})
+            disposition, basis, needs_closure = None, "derived", False
+            if met:
+                release_ms = ctx["at"]
+                for rid in facts.get("runs", []):
+                    run = ctx["runs"].get(rid)
+                    if run and run.get("ended_ms"):
+                        release_ms = min(release_ms, run["ended_ms"])
+                for cand in facts.get("dates", []):
+                    release_ms = min(release_ms, cand)
+                started = started_in(action, [rid for rid in facts.get("runs", [])],
+                                     release_ms, ctx)
+                if started:
+                    disposition = "CONSUMED"
+                    evidence.append({"kind": "run", "ref": started,
+                                     "why": "a run names the held work after the release"})
+                else:
+                    disposition = "RELEASED-NOT-STARTED"
+                    evidence.append({"kind": "absence", "ref": "-",
+                                     "why": "release met; no run or commit since it carries the item"})
+                    needs_closure = True
+            elif explicit and not cond:
+                terminal = [i for i in ids if ctx["records"].get(i) and
+                            record_done(ctx["records"][i])]
+                if terminal:
+                    disposition = "HELD"
+                    needs_closure = True
+                    evidence.append({"kind": "record", "ref": terminal[0],
+                                     "why": "subject is terminal; the hold is moot, close it"})
+                else:
+                    disposition = "HELD"
+                    basis = "read"
+                    evidence.append({"kind": "condition", "ref": "-",
+                                     "why": "prose hold with no machine-checkable release"})
+            else:
+                disposition = "HELD"
+                if not checkable:
+                    basis = "read"
+                    evidence.append({"kind": "condition", "ref": "-",
+                                     "why": "no machine-checkable release; held on prose"})
+            lines.append({
+                "kind": "hold", "id": f"queue:{lineno}", "label": subject[:140],
+                "action": action[:300], "condition": cond[:300],
+                "started": iso(last_date), "state": "held" if disposition == "HELD" else "released",
+                "disposition": disposition, "basis": basis, "evidence": evidence,
+                "live": {}, "followups": ([f"release: {cond[:100]}"] if disposition == "HELD" and cond else []),
+                "needs_read": [], "needs_closure": needs_closure, "as_of": iso(ctx["at"]),
+                "_sort": last_date or 0, "ids": ids[:6], "match": block.lower(),
+                "focus_ids": sorted(focus),
+                "tokens": sorted({t.lower() for t in re.findall(r"\b[A-Za-z][\w.-]{3,}\b", subject)})[:40],
+            })
+    return lines
+
+
+def started_in(action, cond_runs, release_ms, ctx):
+    """A run that carries the held work: strong tokens, or 3+ shared words in its action."""
+    action = action.strip()
+    if not action:
+        return None
+    strong = {i.lower() for i in QUEUE_ID.findall(action)} | {t.lower() for t in path_tokens(action)}
+    tokens = content_tokens(action)
+
+    def matches(run, need):
+        hay = ((run.get("task") or "") + " " + (run.get("title") or "") + " " +
+               (run.get("report") or "")[:4000]).lower()
+        if strong and any(x in hay for x in strong if len(x) > 3):
+            return True
+        return sum(1 for t in tokens if t in hay) >= need
+
+    for rid in cond_runs:
+        run = ctx["runs"].get(rid)
+        if run and matches(run, 2):
+            return rid
+    for run in ctx["runs"].values():
+        started = run["started_ms"]
+        if not started or started <= release_ms or started > ctx["at"]:
+            continue
+        if matches(run, 3):
+            return run["id"]
+    return None
+
+
+# ----------------------------------------------------------------------------- tasks
+
+def derive_tasks(ctx):
+    lines = []
+    for rec in ctx["records"].values():
+        if rec.get("kind") != "task" or record_done(rec):
+            continue
+        rid = rec["id"]
+        owners = []
+        for lineno, text in ctx["queue"]:
+            if rid in text:
+                owners.append(f"queue.md:{lineno}")
+        for run in ctx["runs"].values():
+            hay = (run.get("task") or "") + " " + (run.get("title") or "")
+            if rid in hay:
+                owners.append(f"run {run['id']}")
+        release = rec.get("release")
+        if isinstance(release, dict):
+            met, why = eval_condition(release, ctx)
+        else:
+            met, why = False, "no structured release"
+        evidence = [{"kind": "record", "ref": rec.get("_path"), "why": f"{rid} is {rec.get('status')}"}]
+        if rec.get("requires") and rec.get("requires") != "none":
+            evidence.append({"kind": "requires", "ref": rid, "why": str(rec["requires"])})
+        if isinstance(release, dict):
+            evidence.append({"kind": "condition", "ref": "-", "why": why})
+        disposition, basis, needs_closure = "OPEN-FOLLOWUP", "derived", False
+        needs_read = []
+        titled = REC_ID.search(rec.get("title") or "")
+        if titled and ctx["records"].get(titled.group(0)) and \
+                record_done(ctx["records"][titled.group(0)]):
+            named = ctx["records"][titled.group(0)]
+            disposition = "LANDED"
+            evidence.append({"kind": "record", "ref": named.get("_path"),
+                             "why": f"title names {named['id']}, which is {named.get('status')}"})
+            needs_read.append(f"record says {rec.get('status')} but {named['id']} is "
+                              f"{named.get('status')}: close the task")
+        if len(owners) == 0:
+            evidence.append({"kind": "ownership", "ref": "-",
+                             "why": "unowned: 0 queue lines and 0 run tasks name it"})
+        if met and disposition == "OPEN-FOLLOWUP":
+            disposition = "RELEASED-NOT-STARTED"
+            needs_closure = True
+        if rec.get("requires") in ("gpu", "owner"):
+            disposition = "HELD"
+            basis = "read" if rec.get("requires") == "owner" else "derived"
+            evidence.append({"kind": "requires", "ref": rid,
+                             "why": f"requires {rec['requires']}; unavailable"})
+        lines.append({
+            "kind": "task", "id": rid, "label": rec.get("title") or rid,
+            "started": rec.get("updated"), "state": rec.get("status"),
+            "disposition": disposition, "basis": basis, "evidence": evidence,
+            "live": {"owners": len(owners), "owner_refs": owners[:4]},
+            "followups": (["release met: decide start or close"] if met else []),
+            "needs_read": needs_read, "needs_closure": needs_closure, "as_of": iso(ctx["at"]),
+            "_sort": parse_time(rec.get("updated")) or 0,
+        })
+    return lines
+
+
+# ----------------------------------------------------------------------------- named-but-absent paths
+
+def derive_absent_paths(ctx):
+    """A plan that names output files which resolve nowhere -> one line per directory group."""
+    PLAN_DOCS = ("design.md", "DESIGN.md", "DESIGN-BRIEF.md", "BUILD-STAGE1-BRIEF.md",
+                 "BRIEF.md", "pathfinder.md", "review.md", "REVIEW-BRIEF.md")
+    groups = {}
+    for label, directory in ctx["scan_dirs"]:
+        files = [p for p in glob.glob(os.path.join(directory, "*.md"))
+                 if os.path.basename(p) in PLAN_DOCS]
+        files.sort(key=lambda p: os.path.getmtime(p), reverse=True)
+        for path in files[:2]:
+            try:
+                mtime = int(os.path.getmtime(path) * 1000)
+                if mtime < ctx["since"]:
+                    continue
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    text = fh.read()
+            except OSError:
+                continue
+            for token in path_tokens(text):
+                if token.startswith("http") or "://" in token or token.endswith("/"):
+                    continue
+                if any(c in token for c in "*{}<>$#") or "..." in token:
+                    continue
+                if re.search(r"(?:^|/)0?NN\.|###", token) or re.search(r"/\d+\.", token):
+                    continue
+                first = token.lstrip("./").split("/")[0]
+                if "." in first and first not in ("..", "."):
+                    continue
+                if resolve_path(token, {"cwd": directory}, ctx):
+                    continue
+                key = token.rsplit("/", 1)[0] if "/" in token else token
+                entry = groups.get(key)
+                if entry is None:
+                    groups[key] = {"tokens": [token], "doc": path, "mtime": mtime}
+                elif path == entry["doc"]:
+                    if token not in entry["tokens"]:
+                        entry["tokens"].append(token)
+    lines = []
+    for key, entry in groups.items():
+        names = entry["tokens"][:4]
+        lines.append({
+            "kind": "path", "id": f"path:{key}", "label": f"{key}/ — {len(entry['tokens'])} named file(s) absent",
+            "started": iso(entry["mtime"]), "state": "absent", "disposition": "OPEN-FOLLOWUP",
+            "basis": "derived",
+            "evidence": [{"kind": "path", "ref": entry["doc"],
+                          "why": f"named here and resolving nowhere: {', '.join(names)}"}],
+            "live": {}, "followups": [f"build {key}/ or mark it dropped"],
+            "needs_read": [], "needs_closure": False, "as_of": iso(ctx["at"]),
+            "_sort": entry["mtime"],
+        })
+    return lines
+
+
+# ----------------------------------------------------------------------------- pages
+
+def derive_pages(ctx):
+    lines = []
+    if not ctx["pages"] or not ctx["newest_evidence_ms"]:
+        return lines
+    for pattern in ctx["pages"]:
+        for path in glob.glob(expand(pattern)):
+            try:
+                mtime = int(os.path.getmtime(path) * 1000)
+            except OSError:
+                continue
+            if mtime >= ctx["newest_evidence_ms"]:
+                continue
+            lines.append({
+                "kind": "page", "id": f"page:{os.path.basename(path)}",
+                "label": f"{os.path.basename(path)} generated page",
+                "started": iso(mtime), "state": "stale", "disposition": "OPEN-FOLLOWUP",
+                "basis": "derived",
+                "evidence": [{"kind": "mtime", "ref": path,
+                              "why": f"page written {iso(mtime)}, older than the newest record/commit "
+                                     f"{iso(ctx['newest_evidence_ms'])}"}],
+                "live": {}, "followups": ["regenerate the page or retire it"],
+                "needs_read": [], "needs_closure": False, "as_of": iso(ctx["at"]),
+                "_sort": mtime,
+            })
+    return lines
+
+
+# ----------------------------------------------------------------------------- item lists
+
+def derive_item_lists(ctx):
+    lines = []
+    for path in ctx["item_lists"]:
+        path = expand(path)
+        try:
+            with open(path, encoding="utf-8") as fh:
+                items = [json.loads(line) for line in fh if line.strip()]
+        except (OSError, ValueError) as exc:
+            lines.append({"kind": "items", "id": f"items:{os.path.basename(path)}",
+                          "label": os.path.basename(path), "started": None, "state": "unreadable",
+                          "disposition": "UNKNOWN", "basis": "read",
+                          "evidence": [{"kind": "file", "ref": path, "why": str(exc)}],
+                          "live": {}, "followups": [], "needs_read": [], "needs_closure": False,
+                          "as_of": iso(ctx["at"]), "_sort": 0})
+            continue
+        with_status = [i for i in items if isinstance(i, dict) and i.get("status")]
+        classes = Counter(str(i.get("class")) for i in items if isinstance(i, dict))
+        mtime = int(os.path.getmtime(path) * 1000)
+        lines.append({
+            "kind": "items", "id": f"items:{os.path.basename(path)}",
+            "label": f"{os.path.basename(path)}: {len(items)} items",
+            "started": iso(mtime), "state": f"{len(with_status)}/{len(items)} with a status",
+            "disposition": "OPEN-FOLLOWUP" if len(with_status) < len(items) else "CONSUMED",
+            "basis": "read" if len(with_status) < len(items) else "derived",
+            "evidence": [{"kind": "file", "ref": path,
+                          "why": f"{len(items)} items ({dict(classes)}); {len(with_status)} carry a "
+                                 f"status field, so the rest need a read"}],
+            "live": {"items": len(items), "with_status": len(with_status)},
+            "followups": [f"{len(items) - len(with_status)} items with no recorded status"],
+            "needs_read": [f"{len(items)} item(s): no status field; count and closure need a read"],
+            "needs_closure": False, "as_of": iso(ctx["at"]), "_sort": mtime,
+        })
+    return lines
+
+
+# ----------------------------------------------------------------------------- checks
+
+def _run_check(cmd, timeout, cwd):
+    try:
+        proc = subprocess.run(cmd, shell=True, capture_output=True, text=True,
+                              timeout=timeout, cwd=cwd)
+        return proc.returncode, (proc.stdout + proc.stderr).strip()
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 99, f"check could not run: {exc}"
+
+
+def derive_checks(ctx):
+    lines = []
+    jobs = []
+    for check in ctx["checks"]:
+        if check.get("targets"):
+            targets = sorted(glob.glob(expand(check["targets"]), recursive=True))
+        else:
+            targets = [""]
+        for target in targets:
+            jobs.append((check, target, check["cmd"].replace("{target}", target),
+                         int(check.get("timeout", 25)), expand(check.get("cwd", "~"))))
+    results = {}
+    if jobs:                      # independent subprocesses: run them together
+        with ThreadPoolExecutor(max_workers=min(8, len(jobs))) as pool:
+            futures = [pool.submit(_run_check, cmd, timeout, cwd)
+                       for _check, _target, cmd, timeout, cwd in jobs]
+            for future in futures:
+                results[len(results)] = future.result()
+    for i, (check, target, _cmd, _timeout, _cwd) in enumerate(jobs):
+        code, out = results[i]
+        if True:
+            if code == 0:
+                continue
+            lines.append({
+                "kind": "check", "id": f"check:{check['name']}:{target or '-'}",
+                "label": f"{check['name']} failed on {target or check.get('cwd', '')}",
+                "started": iso(ctx["at"]), "state": f"exit {code}",
+                "disposition": "OPEN-FOLLOWUP", "basis": "derived",
+                "evidence": [{"kind": "check", "ref": target or check["name"],
+                              "why": out.splitlines()[-1][:240] if out else f"exit {code}"}],
+                "live": {}, "followups": [f"fix what {check['name']} names"],
+                "needs_read": [], "needs_closure": False, "as_of": iso(ctx["at"]),
+                "_sort": ctx["at"],
+            })
+    return lines
+
+
+# ----------------------------------------------------------------------------- decision gaps
+
+def derive_decision_gaps(ctx):
+    """An explicit owner approval with no decision record that names its subject."""
+    lines, seen = [], set()
+    CAPPED_STOP = {"DEAD", "TODO", "NOTE", "OWNER", "ONLY", "YES", "ALL", "ONE", "NOT",
+                   "OK", "NEW", "NOW", "STOP", "HELD", "DONE", "FYI"}
+    for lineno, text in ctx["queue"]:
+        if not OWNER_APPROVAL.search(text):
+            continue
+        if any(m.startswith("D-") for m in REC_ID.findall(text)):
+            continue
+        candidates = set(re.findall(r"\b[A-Z][A-Z0-9]{2,}\b", text)) - CAPPED_STOP
+        candidates |= {m.group(1) for m in
+                       re.finditer(r"(?:usage of|approval for|collected on|trained on)\s+([A-Za-z][\w-]+)",
+                                   text, re.I)}
+        subject = None
+        for token in sorted(candidates, key=len, reverse=True):
+            low = token.lower()
+            if low in STOPWORDS or low in seen or len(low) < 3:
+                continue
+            if not any(low in ((run.get("task") or "") + " " + (run.get("report") or "")).lower()
+                       for run in ctx["runs"].values()):
+                continue
+            covered = any(low in ((rec.get("title") or "") + " " + (rec.get("statement") or "")).lower()
+                          for rec in ctx["records"].values() if rec.get("kind") == "decision")
+            if covered:
+                continue
+            subject = token
+            break
+        if not subject:
+            continue
+        low = subject.lower()
+        seen.add(low)
+        lines.append({
+            "kind": "decision-gap", "id": f"decision:{low}",
+            "label": f"{subject}: owner approval has no decision record",
+            "started": iso(date_from_line(text)), "state": "approved",
+            "disposition": "OPEN-FOLLOWUP", "basis": "derived",
+            "evidence": [{"kind": "queue", "ref": f"queue.md:{lineno}",
+                          "why": f"owner approval names {subject}; no decision record mentions it"}],
+            "live": {}, "followups": [f"write D-## for the {subject} approval"],
+            "needs_read": [], "needs_closure": False, "as_of": iso(ctx["at"]),
+            "_sort": date_from_line(text) or 0,
+        })
+    return lines
+
+
+# ----------------------------------------------------------------------------- build context
+
+def build_context(args):
+    cfg = {"name": "bare", "repos": [], "workdirs": [], "pages": [], "item_lists": [],
+           "checks": [], "window_hours": 72}
+    if args.config and not args.manifests:
+        cfg.update(load_config(args.config, args.project))
+    project = dict(cfg)
+    root = expand(args.root or "~")
+    manifests = args.manifests or project.get("manifests")
+    if not manifests:
+        profile = project.get("profile")
+        if not profile:
+            raise ValueError("no manifests: pass --manifests or set profile/manifests in the config")
+        manifests = os.path.join(expand(profile), "runs")
+    manifests = expand(manifests)
+    at = parse_time(args.at) if args.at else now_ms()
+    if at is None:
+        raise ValueError(f"--at {args.at!r} is not a time")
+    window_ms = (parse_time(args.since) if args.since else
+                 at - int(float(args.window_hours or project.get("window_hours", 72)) * 3600_000))
+    ctx = {
+        "at": at, "since": window_ms, "root": root,
+        "replay": bool(args.at),      # --at given: judge repo paths by history (stage 1d)
+        "repos": [Repo(p) for p in project.get("repos", [])],
+        "records": {}, "approvals": {}, "runs": {}, "runs_by_manifest_id": {},
+        "queue": [], "pages": project.get("pages", []),
+        "item_lists": project.get("item_lists", []), "checks": project.get("checks", []),
+        "page_roots": [expand(p) for p in project.get("page_roots", [])],
+        "errors": [],
+    }
+    ctx["profile_dir"] = expand(project["profile"]) if project.get("profile") else ""
+    workdir_globs = list(project.get("workdirs") or [])
+    workdir_roots, bases = [], list(ctx["page_roots"])
+    for pattern in workdir_globs:
+        literal = re.split(r"[*?\[]", expand(pattern))[0]
+        root = os.path.dirname(literal.rstrip("/")) if not literal.endswith("/") else literal
+        if os.path.isdir(root):
+            workdir_roots.append(root)
+            bases.append(root)
+    bases.extend(ctx["page_roots"])
+    if ctx["profile_dir"]:
+        bases.append(ctx["profile_dir"])
+    if project.get("records"):
+        bases.append(expand(project["records"]))
+    ctx["path_bases"] = sorted(set(bases))
+    index_roots = list(project.get("index_roots") or [])
+    if not index_roots:
+        index_roots = list(project.get("repos") or []) + workdir_roots
+        if ctx["profile_dir"]:
+            index_roots.append(ctx["profile_dir"])
+        if project.get("records"):
+            index_roots.append(project["records"])
+    ctx["file_index"] = build_file_index(index_roots)
+    ctx["route_files"] = [expand(p) for p in project.get("route_files", [])]
+    ctx["records"], rec_errors = load_records(project.get("records"))
+    ctx["errors"].extend(rec_errors)
+    ctx["record_blob"] = {}
+    for rec_id, rec in ctx["records"].items():
+        try:
+            ctx["record_blob"][rec_id] = json.dumps(rec, ensure_ascii=False)
+        except (TypeError, ValueError):
+            continue
+    ctx["queue"], q_errors = load_queue(project.get("queue"))
+    ctx["errors"].extend(q_errors)
+    ctx["queue_by_run"] = defaultdict(list)
+    for lineno, text in ctx["queue"]:
+        for run_id in set(RUN_ID.findall(text)):
+            ctx["queue_by_run"][run_id].append((lineno, text))
+    ctx["owner_waits"] = [r for r in ctx["records"].values() if r.get("kind") == "owner-wait"]
+    ctx["closures"] = {}
+    for rec in ctx["records"].values():
+        status = str(rec.get("status") or "").lower()
+        if status not in ("absorbed", "dropped", "superseded"):
+            continue
+        for link in rec.get("links") or []:
+            if isinstance(link, dict) and link.get("type") in ("closes", "closes-inquiry",
+                                                               "closes-item") and link.get("to"):
+                ctx["closures"][("inquiry", str(link["to"]))] = rec
+    # an approvals page, when configured
+    if project.get("approvals"):
+        try:
+            with open(expand(project["approvals"]), encoding="utf-8") as fh:
+                data = json.load(fh)
+            items = data if isinstance(data, list) else data.get("items", [])
+            ctx["approvals"] = {str(i["id"]): i for i in items
+                                if isinstance(i, dict) and i.get("id")}
+        except (OSError, ValueError) as exc:
+            ctx["errors"].append(f"approvals unreadable: {exc}")
+    # manifests
+    broken, unreadable = 0, []
+    for path in sorted(glob.glob(os.path.join(manifests, "*.optchat.json"))):
+        try:
+            with open(path, encoding="utf-8") as fh:
+                rec = json.load(fh)
+        except (OSError, ValueError) as exc:
+            broken += 1
+            unreadable.append(f"{os.path.basename(path)}: {exc}")
+            continue
+        if not isinstance(rec, dict) or not rec.get("id"):
+            broken += 1
+            unreadable.append(f"{os.path.basename(path)}: not a manifest")
+            continue
+        run = dict(rec)
+        run["path"] = path
+        run["started_ms"] = parse_time(rec.get("started"))
+        run["ended_ms"] = parse_time(rec.get("ended"))
+        run["broken"] = None
+        run["state_at"] = rec.get("state") or "unknown"
+        if run["state_at"] == "completed" and run["ended_ms"] and run["ended_ms"] > at:
+            run["state_at"] = "running"
+        ctx["runs"][str(rec["id"])] = run
+        ctx["runs_by_manifest_id"][str(rec["id"])] = run
+    ctx["errors"].extend(unreadable)
+    ctx["unreadable"] = unreadable
+    if not ctx["runs"]:
+        raise ValueError(f"no manifests under {manifests}")
+    # session silence statistics
+    sessions = [r.get("sessionFile") for r in ctx["runs"].values()
+                if r.get("sessionFile") and os.path.exists(r["sessionFile"])]
+    ctx["p99_gap_ms"], ctx["max_gap_ms"] = gap_stats(sessions)
+    # mention corpus: now-visible files, keyed by their mtime
+    corpus_globs = list(project.get("corpus") or [])
+    if not corpus_globs:
+        corpus_globs = []
+        if project.get("queue"):
+            corpus_globs.append(expand(project["queue"]))
+        for pattern in workdir_globs:
+            corpus_globs.append(os.path.join(expand(pattern), "**", "*.md"))
+
+        for repo in project.get("repos", []):
+            corpus_globs.extend([os.path.join(repo, "docs/**/*.md"),
+                                 os.path.join(repo, "experiments/**/*.md"),
+                                 os.path.join(repo, "research/**/*.md"),
+                                 os.path.join(repo, "decisions/**/*.md")])
+    files = recent_files(corpus_globs, window_ms - 6 * 3600_000)
+    # a replay must not see the future: only files that existed at `at` count
+    files = [(path, mtime) for path, mtime in files if mtime <= at + 60_000]
+    ctx["scan"] = corpus_scan(files, list(ctx["runs"].values()),
+                                reported_basenames(ctx["runs"].values()),
+                                exists=lambda p: path_exists_at(p, ctx))
+    # workdirs: lines of inquiry
+    dirs = []
+    for pattern in project.get("workdirs", []):
+        dirs.extend(d for d in glob.glob(expand(pattern)) if os.path.isdir(d))
+    inquiry = []
+    for directory in sorted(set(dirs)):
+        if os.path.exists(os.path.join(directory, "pathfinder.md")) or \
+                os.path.exists(os.path.join(directory, "DESIGN-BRIEF.md")):
+            inquiry.append(directory)
+            continue
+        parent = os.path.dirname(directory.rstrip("/"))
+        if os.path.exists(os.path.join(parent, "pathfinder.md")) and \
+                os.path.exists(os.path.join(directory, "BRIEF.md")):
+            inquiry.append(directory)
+    ctx["inquiry_dirs"] = inquiry
+    ctx["scan_dirs"] = [(os.path.basename(d.rstrip("/")), d) for d in inquiry]
+    if project.get("scan_dirs"):
+        ctx["scan_dirs"].extend((os.path.basename(d.rstrip("/")), expand(d))
+                                for d in project["scan_dirs"] if os.path.isdir(expand(d)))
+    # newest evidence for staleness
+    newest = 0
+    for rec in ctx["records"].values():
+        newest = max(newest, parse_time(rec.get("updated")) or 0)
+    if not newest:
+        for run in ctx["runs"].values():
+            newest = max(newest, run["ended_ms"] or 0)
+    ctx["newest_evidence_ms"] = newest if newest <= at else at
+    return ctx
+
+
+# ----------------------------------------------------------------------------- derivation
+
+def derive(ctx):
+    hold_lines = derive_holds(ctx)
+    ctx["run_holds"], ctx["run_owed"] = {}, {}
+    for hold in hold_lines:
+        if hold["disposition"] == "HELD":
+            # only the hold's subject is held; prerequisites ("waiting on X") never are.
+            # A hold with no condition is attached by proximity alone; a conditional one
+            # must also be about this run's own work (its action names a file the run owns
+            # or shares its subject words), or every run mentioned near a hold would be held.
+            action = hold.get("action") or ""
+            focus = hold.get("focus_ids") or []
+            for rid in focus:
+                run = ctx["runs"].get(rid)
+                if not run:
+                    continue
+                if action:
+                    ok = topic_overlap(action, run)          # the hold's work is this run's
+                else:
+                    ok = not hold.get("condition") and len(focus) == 1   # proximity, unambiguous
+                if ok:
+                    ctx["run_holds"].setdefault(rid, hold)
+        elif hold["disposition"] == "RELEASED-NOT-STARTED":
+            # its release is met and nothing carries it: the subject run still owes the work,
+            # but only when the hold's action is actually about that run's subject matter
+            # the owed work may sit in the action ("-> rerun X") or, when the line has no
+            # arrow, in the condition itself ("lead writes isolation steps 3-8")
+            text = (hold.get("action") or "") + " " + (hold.get("condition") or "")
+            for rid in hold.get("focus_ids") or []:
+                run = ctx["runs"].get(rid)
+                if run and text.strip() and topic_overlap(text, run):
+                    ctx["run_owed"].setdefault(rid, hold)
+    run_lines = derive_runs(ctx)
+    ctx["live_run_ids"] = {l["id"] for l in run_lines if l["disposition"] in ("RUNNING",)}
+    ctx["landed_run_ids"] = {l["id"] for l in run_lines if l["disposition"] == "LANDED"}
+    # inquiry name -> its strongest hold line
+    ctx["inquiry_holds"] = {}
+    inquiry_tokens = {}
+    for directory in ctx["inquiry_dirs"]:
+        name = os.path.basename(directory.rstrip("/")).lower()
+        tokens = {name}
+        for path in glob.glob(os.path.join(directory, "*.md")):
+            try:
+                with open(path, "r", encoding="utf-8", errors="replace") as fh:
+                    tokens |= {t.lower() for t in re.findall(r"\b[A-Za-z][\w.-]{3,}\b", fh.read())[:4000]}
+            except OSError:
+                continue
+        inquiry_tokens[name] = tokens
+    for hold in hold_lines:
+        label = (hold["label"] + " " + " ".join(hold.get("ids", []))).lower()
+        for directory in ctx["inquiry_dirs"]:
+            name = os.path.basename(directory.rstrip("/")).lower()
+            linked = bool(name and name in label)
+            if not linked:
+                for token in path_tokens(hold.get("label") or ""):
+                    base = token.rstrip("/").rsplit("/", 1)[-1]
+                    if base and any(os.path.basename(p) == base
+                                    for p in glob.glob(os.path.join(directory, "**", base),
+                                                       recursive=True)):
+                        linked = True
+                        break
+            if linked:
+                current = ctx["inquiry_holds"].get(name)
+                rank = {"HELD": 3, "RELEASED-NOT-STARTED": 2, "OPEN-FOLLOWUP": 1}.get(
+                    hold["disposition"], 0)
+                if current is None or rank > {"HELD": 3, "RELEASED-NOT-STARTED": 2,
+                                              "OPEN-FOLLOWUP": 1}.get(current["disposition"], 0):
+                    ctx["inquiry_holds"][name] = hold
+    # "absorbed" language in a line's docs, with no closure record
+    ctx["paths_absorbed"] = {}
+    for directory in ctx["inquiry_dirs"]:
+        name = os.path.basename(directory.rstrip("/"))
+        for path in glob.glob(os.path.join(directory, "*.md")):
+            try:
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    text = fh.read().lower()
+            except OSError:
+                continue
+            if re.search(r"absorbed (?:by|into)|folded into|superseded by", text):
+                ctx["paths_absorbed"][name] = path
+                break
+    lines = []
+    lines.extend(run_lines)
+    for i, problem in enumerate(ctx.get("unreadable") or []):
+        lines.append({
+            "kind": "run", "id": f"unreadable:{i}", "label": f"unreadable manifest: {problem}",
+            "started": None, "state": "unreadable", "disposition": "UNKNOWN", "basis": "read",
+            "evidence": [{"kind": "manifest", "ref": problem, "why": "manifest unreadable"}],
+            "live": {}, "followups": ["fix or remove the manifest"],
+            "needs_read": [], "needs_closure": False, "as_of": iso(ctx["at"]), "_sort": ctx["at"],
+        })
+    lines.extend(derive_inquiries(ctx))
+    lines.extend(hold_lines)
+    lines.extend(derive_promises(ctx))
+    lines.extend(derive_tasks(ctx))
+    lines.extend(derive_absent_paths(ctx))
+    lines.extend(derive_pages(ctx))
+    lines.extend(derive_item_lists(ctx))
+    lines.extend(derive_checks(ctx))
+    lines.extend(derive_decision_gaps(ctx))
+    inherit_open(ctx, lines)
+    for i, line in enumerate(lines):
+        line.setdefault("basis", "derived")
+        line.setdefault("needs_closure", False)
+        line["_i"] = i
+    lines.sort(key=lambda r: (r.get("_sort") or 0, r["kind"], str(r.get("id"))))
+    for line in lines:
+        for key in ("_i", "_sort", "match", "tokens", "ids", "focus_ids", "action", "condition"):
+            line.pop(key, None)
+    return lines
+
+
+OPEN_STATES = ("OPEN-FOLLOWUP", "HELD", "RELEASED-NOT-STARTED", "AWAITING-OWNER",
+               "DIED", "FAILED", "UNKNOWN")
+
+
+def inherit_open(ctx, lines):
+    """A run cannot read LANDED/CONSUMED while an open line is about that run or its output.
+
+    Level-triggered: the run's state follows the derived state of the things that depend on
+    it. Only a line's *subject* counts -- a hold's focused run ids, or the artefacts a line
+    cites -- never a run named in passing as a prerequisite, and never prose quotes, or every
+    dependency edge would reopen finished work.
+    """
+    for line in [l for l in lines if l["kind"] == "run"]:
+        if line["disposition"] not in ("LANDED", "CONSUMED"):
+            continue
+        run = ctx["runs"].get(line["id"]) or {}
+        keys = {line["id"]}
+        for _token, path in run_written(run, ctx):
+            keys |= {k for k in token_keys(path) if "/" in k}    # never a bare basename
+        topic = content_tokens((run.get("title") or "") + " " + (run.get("task") or ""))
+        hits = []
+        for other in lines:
+            if other["kind"] == "run" or other["disposition"] not in OPEN_STATES:
+                continue
+            cited = set()
+            for ev in other.get("evidence") or []:
+                cited |= {k for k in token_keys(str(ev.get("ref") or "")) if "/" in k}
+            if other["kind"] == "hold":
+                # only a hold that actually attached to this run (same gated predicate)
+                focused = (ctx.get("run_holds", {}).get(line["id"]) is other or
+                           ctx.get("run_owed", {}).get(line["id"]) is other)
+            else:
+                focused = False
+            if focused or (cited & keys):
+                hits.append(other)
+                continue
+            if other["kind"] == "decision-gap":
+                gap = str(other.get("id") or "").split(":", 1)[-1].lower()
+                report = (run.get("report") or "").lower()
+                for match in re.finditer(re.escape(gap), report) if gap else ():
+                    near = report[max(0, match.start() - 40):match.start() + 40]
+                    if re.search(r"approv\w*|decision|policy|d-\d{2}|decided", near):
+                        hits.append(other)
+                        break
+        if hits:
+            other = hits[0]
+            line["disposition"] = "OPEN-FOLLOWUP"
+            line["basis"] = "read"
+            line["evidence"].append({"kind": "line", "ref": str(other["id"]),
+                                     "why": f"open item {other['id']} is about this run's output"})
+            line.setdefault("followups", []).append(f"still owed by {other['id']}")
+
+
+# ----------------------------------------------------------------------------- render
+
+def render_md(lines, ctx, meta):
+    at = ctx["at"]
+    counts = Counter(l["disposition"] for l in lines)
+    kinds = Counter(l["kind"] for l in lines)
+    out = [f"# Blind-spots census — {meta.get('title') or meta.get('name')}"]
+    out.append("")
+    out.append(f"generated {iso(at)} from census.jsonl; do not edit. "
+               f"window {iso(ctx['since'])} → {iso(at)}. "
+               f"{len(lines)} lines: " + ", ".join(f"{k} {v}" for k, v in sorted(kinds.items())) + ".")
+    out.append("")
+    out.append("Dispositions: " + "; ".join(f"{d} {counts.get(d, 0)}" for d in DISPOSITIONS) + ".")
+    out.append("")
+    out.append("CI: not checked (stage 1 is local-only; a configured `ci` source is not consulted "
+               "and never printed as green).")
+    unknown = [l for l in lines if l["disposition"] == "UNKNOWN"]
+    if unknown:
+        out.append("")
+        out.append("UNKNOWN (each with its reason):")
+        for line in unknown:
+            why = "; ".join(e["why"] for e in line["evidence"][:2])
+            out.append(f"- {line['id']} — {why}")
+    out.append("")
+    groups = [
+        ("Live now", ("RUNNING", "DIED", "FAILED")),
+        ("Open — nobody closed it", ("OPEN-FOLLOWUP", "RELEASED-NOT-STARTED")),
+        ("Held / waiting", ("HELD", "AWAITING-OWNER")),
+        ("Closed", ("LANDED", "CONSUMED", "ABSORBED", "DROPPED")),
+    ]
+    for title, wanted in groups:
+        rows = [l for l in lines if l["disposition"] in wanted]
+        if not rows:
+            continue
+        out.append(f"## {title} ({len(rows)})")
+        out.append("")
+        for line in rows:
+            age_text = age(parse_time(line.get("started")), at) if line.get("started") else "-"
+            head = f"- **{line['disposition']}** {line.get('label') or line['id']} "
+            head += f"· {line['kind']} {line['id']} · age {age_text}"
+            out.append(head)
+            for ev in line.get("evidence", [])[:2]:
+                out.append(f"  - {ev.get('why')} ({ev.get('ref')})")
+            for nxt in line.get("followups", [])[:2]:
+                out.append(f"  - next: {nxt}")
+            for need in line.get("needs_read", [])[:2]:
+                out.append(f"  - needs a read: {need}")
+            if line.get("needs_closure"):
+                out.append("  - needs a closure record (absorbed into … / dropped why …)")
+        out.append("")
+    if ctx.get("errors"):
+        out.append("## Not checked / errors")
+        out.append("")
+        for err in ctx["errors"][:12]:
+            out.append(f"- {err}")
+        out.append("")
+    out.append("")
+    out.append("Every line carries basis derived|decided|read; a stored status is printed as a "
+               "disagreement when the artefact says otherwise. The lead's words are never evidence.")
+    return "\n".join(out) + "\n"
+
+
+def write_atomic(path, text):
+    path = expand(path)
+    directory = os.path.dirname(path) or "."
+    os.makedirs(directory, exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(text)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, path)
+
+
+# ----------------------------------------------------------------------------- main
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Blind-spots census")
+    parser.add_argument("--config", default=DEFAULT_CONFIG)
+    parser.add_argument("--project", default="")
+    parser.add_argument("--manifests", default="")
+    parser.add_argument("--at", default="")
+    parser.add_argument("--since", default="")
+    parser.add_argument("--window-hours", type=float, default=None)
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--summary", action="store_true")
+    parser.add_argument("--no-write", action="store_true")
+    parser.add_argument("--out", default="")
+    parser.add_argument("--root", default="~")
+    args = parser.parse_args(argv)
+    started = time.time()
+    try:
+        ctx = build_context(args)
+        lines = derive(ctx)
+    except Exception as exc:  # a bad config is an exit, never a silent empty census
+        print(f"census: {exc}", file=sys.stderr)
+        return 2
+    elapsed = time.time() - started
+    project_cfg = {}
+    try:
+        if not args.manifests:
+            project_cfg = load_config(args.config, args.project)
+    except Exception:
+        project_cfg = {}
+    meta = {"name": project_cfg.get("name") or "bare", "title": project_cfg.get("title")}
+    if args.json:
+        for line in lines:
+            print(json.dumps(line, ensure_ascii=False, sort_keys=True))
+        return 0
+    if args.summary:
+        counts = Counter(l["disposition"] for l in lines)
+        for disp in DISPOSITIONS:
+            print(f"{disp:22s} {counts.get(disp, 0)}")
+        print(f"{'lines':22s} {len(lines)}  ({elapsed:.2f}s)")
+        return 0
+    md = render_md(lines, ctx, meta)
+    if not args.no_write:
+        out = args.out or project_cfg.get("out") or os.path.join(
+            os.path.expanduser("~/.cache/blind-spots"), meta["name"], "census")
+        out = expand(out)
+        base, ext = os.path.splitext(out)
+        jsonl_path = out if ext == ".jsonl" else out + ".jsonl"
+        md_path = base + ".md" if ext == ".jsonl" else out + ".md"
+        write_atomic(jsonl_path, "".join(json.dumps(l, ensure_ascii=False, sort_keys=True) + "\n"
+                                         for l in lines))
+        write_atomic(md_path, md)
+        print(md, end="")
+        print(f"\n[written {jsonl_path} and {md_path} in {elapsed:.2f}s]", file=sys.stderr)
+    else:
+        print(md, end="")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

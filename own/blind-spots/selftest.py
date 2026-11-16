@@ -1,0 +1,685 @@
+#!/usr/bin/env python3
+"""Self-tests for the blind-spots census. $0, stdlib only, no network.
+
+    python3 selftest.py                 # fixtures + seed + answer key + cost
+    python3 selftest.py --fixtures      # the four-disposition fixture only
+    python3 selftest.py --seed PATH     # 20/20 on stalled-seed.md
+    python3 selftest.py --key PATH      # loose-ends/census.md answer key, --at replay
+    python3 selftest.py --cost          # cold census <= 3 s
+    python3 selftest.py --path-identity # stage 1c: a citation names the file's real path
+    python3 selftest.py --replay-paths   # stage 1d: --at judges repo paths by git history
+    python3 selftest.py --project litmt # use ~/.pi/agent/blind-spots.json for seed/key/cost
+
+Exit 0 only when every requested test passes. A miss prints the item, the predicate and
+the closest lines; it is never repaired by editing the fixture.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import resource
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CENSUS = os.path.join(HERE, "census.py")
+FIXTURES = os.path.join(HERE, "fixtures")
+SEED = os.path.expanduser("~/Work/tries/pathfind-1116/parallel/stalled-seed.md")
+KEY = os.path.expanduser("~/Work/tries/loose-ends/census.md")
+
+sys.path.insert(0, HERE)
+import census  # noqa: E402
+
+
+def run_census(config, project="", at="", manifests="", extra=()):
+    cmd = [sys.executable, CENSUS, "--json", "--no-write"]
+    if manifests:
+        cmd += ["--manifests", manifests]
+    else:
+        cmd += ["--config", config, "--project", project]
+    if at:
+        cmd += ["--at", at]
+    cmd += list(extra)
+    before = resource.getrusage(resource.RUSAGE_CHILDREN)
+    started = time.time()
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    elapsed = time.time() - started
+    after = resource.getrusage(resource.RUSAGE_CHILDREN)
+    cpu = ((after.ru_utime - before.ru_utime) + (after.ru_stime - before.ru_stime))
+    run_census.last_cpu = cpu
+    if proc.returncode != 0:
+        raise SystemExit(f"census failed ({proc.returncode}): {proc.stderr.strip()}")
+    lines = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+    return lines, elapsed
+
+
+# --------------------------------------------------------------------------- fixtures
+
+def test_fixtures():
+    """Three runs and a hold: LANDED, OPEN-FOLLOWUP, HELD, UNKNOWN."""
+    root = tempfile.mkdtemp(prefix="blind-spots-fixture-")
+    failures = []
+    try:
+        repo = os.path.join(root, "repo")
+        os.makedirs(repo)
+        for cmd in (["git", "init", "-q"], ["git", "config", "user.email", "t@example.com"],
+                    ["git", "config", "user.name", "test"]):
+            subprocess.run(cmd, cwd=repo, check=True, capture_output=True)
+        with open(os.path.join(repo, "seed.txt"), "w") as fh:
+            fh.write("seed\n")
+        subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
+        subprocess.run(["git", "commit", "-qm", "seed"], cwd=repo, check=True,
+                       capture_output=True)
+        with open(os.path.join(repo, "out.md"), "w") as fh:
+            fh.write("output\n")
+        subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
+        subprocess.run(["git", "commit", "-qm", "out"], cwd=repo, check=True,
+                       capture_output=True)
+        landed = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True,
+                                capture_output=True, text=True).stdout.strip()[:7]
+        import datetime
+        now = datetime.datetime.now(datetime.timezone.utc)
+        started = (now - datetime.timedelta(seconds=600)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        ended = (now - datetime.timedelta(seconds=60)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        manifests = os.path.join(root, "manifests")
+        os.makedirs(manifests)
+        shutil.copy(os.path.join(FIXTURES, "manifests", "unreadable.json"),
+                    os.path.join(manifests, "unreadable.optchat.json"))
+        for name in ("landed.json", "open.json"):
+            with open(os.path.join(FIXTURES, "manifests", name), encoding="utf-8") as fh:
+                text = fh.read()
+            text = text.replace("__REPO__", repo).replace("__SHA__", landed).replace("__STARTED__", started).replace("__ENDED__", ended)
+            with open(os.path.join(manifests, name.replace(".json", ".optchat.json")), "w",
+                      encoding="utf-8") as fh:
+                fh.write(text)
+        shutil.copy(os.path.join(FIXTURES, "queue.md"), root)
+        shutil.copytree(os.path.join(FIXTURES, "records"), os.path.join(root, "records"))
+        with open(os.path.join(FIXTURES, "config.json"), encoding="utf-8") as fh:
+            config = fh.read().replace("{root}", root)
+        config_path = os.path.join(root, "config.json")
+        with open(config_path, "w", encoding="utf-8") as fh:
+            fh.write(config)
+        lines, _ = run_census(config_path, "fixture")
+        by_id = {line["id"]: line for line in lines}
+        checks = [
+            ("aaaa1111", "LANDED"),
+            ("bbbb2222", "OPEN-FOLLOWUP"),
+            ("unreadable:0", "UNKNOWN"),
+        ]
+        for token in ("1234567", "abcdefa", "0a9757a"):
+            if token not in census.COMMIT.findall(f"landed as {token}."):
+                failures.append(f"commit token {token} not recognised (every hex SHA shape must be)")
+        for run_id, want in checks:
+            got = by_id.get(run_id, {}).get("disposition")
+            if got != want:
+                failures.append(f"fixture run {run_id}: want {want}, got {got}")
+        holds = [line for line in lines if line["kind"] == "hold"]
+        if not any(line["disposition"] == "HELD" for line in holds):
+            failures.append("fixture hold: no HELD line from the future-dated release")
+        unknown = by_id.get("unreadable:0", {})
+        if unknown and not unknown.get("evidence"):
+            failures.append("fixture UNKNOWN printed without a reason")
+        for line in lines:
+            if line["disposition"] not in census.DISPOSITIONS:
+                failures.append(f"{line['id']}: disposition {line['disposition']} outside the set")
+        print(f"fixtures: {len(checks) + 1} assertions, "
+              f"{'PASS' if not failures else 'FAIL'} ({len(lines)} lines)")
+        for line in holds:
+            print(f"  hold {line['id']}: {line['disposition']} — {line['label'][:70]}")
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    return failures
+
+
+# --------------------------------------------------------------------------- index role
+
+def test_index_role():
+    """Acceptance 5: a register that lists ids of open runs must not change any disposition.
+
+    Three finished runs write three files; one consumer document names r1's output. Then a
+    census-style register is written listing every id and every output name with a
+    disposition word. If naming is treated as use, r2/r3 flip to CONSUMED -- they must not.
+    """
+    import argparse
+    import datetime
+    root = tempfile.mkdtemp(prefix="blind-spots-index-")
+    failures = []
+    try:
+        work = os.path.join(root, "work")
+        manifests = os.path.join(root, "manifests")
+        os.makedirs(work)
+        os.makedirs(manifests)
+        now = datetime.datetime.now(datetime.timezone.utc)
+        utc = "%Y-%m-%dT%H:%M:%SZ"
+        runs = [("aaaa0001", 900), ("aaaa0002", 600), ("aaaa0003", 300)]
+        for run_id, age in runs:
+            started = (now - datetime.timedelta(seconds=age + 120)).strftime(utc)
+            ended = (now - datetime.timedelta(seconds=age)).strftime(utc)
+            out = os.path.join(work, f"{run_id}-out.md")
+            with open(out, "w", encoding="utf-8") as fh:
+                fh.write("output\n")
+            stamp = (now - datetime.timedelta(seconds=age - 10)).timestamp()
+            os.utime(out, (stamp, stamp))
+            with open(os.path.join(manifests, f"{run_id}.optchat.json"), "w",
+                      encoding="utf-8") as fh:
+                json.dump({"id": run_id, "title": f"scout {run_id}", "task": "probe",
+                           "cwd": work, "started": started, "ended": ended,
+                           "state": "completed",
+                           "report": f"Wrote `{run_id}-out.md`."}, fh)
+        consumer = os.path.join(work, "consumer.md")
+        with open(consumer, "w", encoding="utf-8") as fh:
+            fh.write("# design\n\nBuilt on `aaaa0001-out.md`.\n")
+        config = {"projects": [{"name": "idx", "manifests": manifests,
+                                "corpus": [os.path.join(work, "**", "*.md")],
+                                "window_hours": 24}]}
+        config_path = os.path.join(root, "config.json")
+        with open(config_path, "w", encoding="utf-8") as fh:
+            json.dump(config, fh)
+        before = {l["id"]: l["disposition"] for l in run_census(config_path, "idx")[0]
+                  if l["kind"] == "run"}
+        register = os.path.join(work, "register.md")
+        with open(register, "w", encoding="utf-8") as fh:
+            fh.write("# every run, with status\n\n| id | output | disposition |\n|---|---|---|\n")
+            for run_id, _age in runs:
+                fh.write(f"| {run_id} | {run_id}-out.md | LANDED |\n")
+        after = {l["id"]: l["disposition"] for l in run_census(config_path, "idx")[0]
+                 if l["kind"] == "run"}
+        args = argparse.Namespace(config=config_path, project="idx", manifests="", at="",
+                                  since="", window_hours=None, root="~")
+        ctx = census.build_context(args)
+        role = ctx["scan"]["role"].get(register)
+        if role != "index":
+            failures.append(f"register.md role {role!r}, want 'index'")
+        if ctx["scan"]["role"].get(consumer) != "consumer":
+            failures.append("consumer.md not a consumer")
+        if before != after:
+            changed = {k: (before.get(k), after.get(k)) for k in before if before.get(k) != after.get(k)}
+            failures.append(f"the register changed dispositions: {changed}")
+        if before.get("aaaa0001") != "CONSUMED":
+            failures.append(f"consumer doc did not consume aaaa0001: {before.get('aaaa0001')}")
+        print(f"index role: register={role}; dispositions unchanged={before == after} "
+              f"{before}")
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    return failures
+
+
+# --------------------------------------------------------------------------- path identity
+
+def test_path_identity():
+    """Stage 1c: a citation is use only when it names the file's real path.
+
+    Five finished runs, each in its own directory, plus one later run per directory:
+      aaaa1001  A1/out.md          -- dir B's brief says `out.md`; B has its own out.md
+      aaaa1002  A2/findings.jsonl  -- dir B's brief says `findings.jsonl`; B writes one
+      aaaa1003  A3/out.md          -- dir C's consumer.md says `../A3/out.md`
+      aaaa1004  B/out.md, findings.jsonl -- the later run that names those two names
+      aaaa1006  D/out.md           -- D/BRIEF.md, written after 1006 ended, briefs 1007
+                                      ("write only `out.md`"), which then writes D/out.md
+    A bare name that resolves to the later run's own file, or a brief naming the file its own
+    run writes, must not consume an earlier run; a relative path that resolves to it must.
+    The answer key is written here, not read from the script's behaviour.
+    """
+    import datetime
+    root = tempfile.mkdtemp(prefix="blind-spots-identity-")
+    failures = []
+    try:
+        work = os.path.join(root, "work")
+        manifests = os.path.join(root, "manifests")
+        os.makedirs(manifests)
+        now = datetime.datetime.now(datetime.timezone.utc)
+        utc = "%Y-%m-%dT%H:%M:%SZ"
+
+        def add_run(run_id, sub, ended_age, report, task="probe", files=()):
+            directory = os.path.join(work, sub)
+            os.makedirs(directory, exist_ok=True)
+            for name in files:
+                path = os.path.join(directory, name)
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write("output\n")
+                stamp = (now - datetime.timedelta(seconds=ended_age - 10)).timestamp()
+                os.utime(path, (stamp, stamp))
+            started = (now - datetime.timedelta(seconds=ended_age + 120)).strftime(utc)
+            ended = (now - datetime.timedelta(seconds=ended_age)).strftime(utc)
+            with open(os.path.join(manifests, f"{run_id}.optchat.json"), "w",
+                      encoding="utf-8") as fh:
+                json.dump({"id": run_id, "title": f"scout {run_id}", "task": task,
+                           "cwd": directory, "started": started, "ended": ended,
+                           "state": "completed", "report": report}, fh)
+
+        def write_doc(sub, name, text, age):
+            os.makedirs(os.path.join(work, sub), exist_ok=True)
+            path = os.path.join(work, sub, name)
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(text)
+            stamp = (now - datetime.timedelta(seconds=age)).timestamp()
+            os.utime(path, (stamp, stamp))
+
+        add_run("aaaa1001", "A1", 900, "Wrote `out.md`.", files=("out.md",))
+        add_run("aaaa1002", "A2", 900, "Wrote `findings.jsonl`.", files=("findings.jsonl",))
+        add_run("aaaa1003", "A3", 900, "Wrote `out.md`.", files=("out.md",))
+        add_run("aaaa1004", "B", 200,
+                "Wrote `out.md` and `findings.jsonl` in this folder.",
+                task="Write only `out.md` and `findings.jsonl` in this folder; follow BRIEF.md.",
+                files=("out.md", "findings.jsonl"))
+        write_doc("B", "BRIEF.md", "# brief\n\nWrite only `out.md` and `findings.jsonl` here.\n",
+                  320)
+        write_doc("C", "consumer.md", "# design\n\nBuilt on `../A3/out.md`.\n", 100)
+        add_run("aaaa1006", "D", 900, "Wrote `out.md`.", files=("out.md",))
+        write_doc("D", "BRIEF.md", "# brief\n\nWrite only `out.md` in this folder.\n", 700)
+        add_run("aaaa1007", "D", 500, "Wrote `out.md`.",
+                task="Write only `out.md` in this folder; follow BRIEF.md.", files=("out.md",))
+        config = {"projects": [{"name": "idtest", "manifests": manifests,
+                                "corpus": [os.path.join(work, "**", "*.md")],
+                                "window_hours": 24}]}
+        config_path = os.path.join(root, "config.json")
+        with open(config_path, "w", encoding="utf-8") as fh:
+            json.dump(config, fh)
+        lines, _ = run_census(config_path, "idtest")
+        by_id = {line["id"]: line for line in lines if line["kind"] == "run"}
+        checks = [
+            # a bare `out.md` in dir B is B's own file, not A1's output of the same name
+            ("aaaa1001", "OPEN-FOLLOWUP"),
+            # the defect the lead found: a distinctive name written twice is ambiguous
+            ("aaaa1002", "OPEN-FOLLOWUP"),
+            # the positive control: a relative path that resolves to the output is use
+            ("aaaa1003", "CONSUMED"),
+            # B is the last run in its dir; nothing cites its own outputs
+            ("aaaa1004", "OPEN-FOLLOWUP"),
+            # the brief names the file its own run (1007) writes, not 1006's out.md
+            ("aaaa1006", "OPEN-FOLLOWUP"),
+            ("aaaa1007", "OPEN-FOLLOWUP"),
+        ]
+        for run_id, want in checks:
+            got = by_id.get(run_id, {}).get("disposition")
+            if got != want:
+                why = (by_id.get(run_id, {}).get("evidence") or [{}])[-1].get("why", "no line")
+                failures.append(f"path identity {run_id}: want {want}, got {got} -- {why}")
+        print(f"path identity: {len(checks)} assertions, "
+              f"{'PASS' if not failures else 'FAIL'} ({len(lines)} lines)")
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    return failures
+
+
+# --------------------------------------------------------------------------- replay paths
+
+def test_replay_paths():
+    """Stage 1d: a replay must not count a repo file that was committed after the instant.
+
+    One temp git repo, one untracked file of each age, one plan doc naming all four:
+        docs/before.md           committed at T-30 min
+        docs/after-commit.md     committed at T+15 min  (exists now, not at T)
+        docs/old-untracked.md    untracked, mtime T-30 min
+        docs/after-untracked.md  untracked, mtime T+10 min (exists now, not at T)
+    At T the census must report exactly the two later files as absent; at now none. The
+    answer key is written here, not read from the script's behaviour.
+    """
+    import datetime
+    root = tempfile.mkdtemp(prefix="blind-spots-replay-")
+    failures = []
+    try:
+        repo = os.path.join(root, "repo")
+        work = os.path.join(root, "work")
+        manifests = os.path.join(root, "manifests")
+        os.makedirs(repo)
+        os.makedirs(work)
+        os.makedirs(manifests)
+        for cmd in (["git", "init", "-q"], ["git", "config", "user.email", "t@example.com"],
+                    ["git", "config", "user.name", "test"]):
+            subprocess.run(cmd, cwd=repo, check=True, capture_output=True)
+        now = datetime.datetime.now(datetime.timezone.utc)
+        at = now - datetime.timedelta(hours=1)
+        utc = "%Y-%m-%dT%H:%M:%SZ"
+
+        def commit(rel, when):
+            path = os.path.join(repo, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("x\n")
+            stamp = when.strftime(utc)
+            env = dict(os.environ, GIT_AUTHOR_DATE=stamp, GIT_COMMITTER_DATE=stamp)
+            subprocess.run(["git", "add", rel], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-qm", rel], cwd=repo, check=True,
+                           capture_output=True, env=env)
+
+        def untracked(rel, when):
+            path = os.path.join(repo, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("x\n")
+            stamp = when.timestamp()
+            os.utime(path, (stamp, stamp))
+
+        commit("docs/before.md", at - datetime.timedelta(minutes=30))
+        commit("docs/after-commit.md", at + datetime.timedelta(minutes=15))
+        untracked("docs/old-untracked.md", at - datetime.timedelta(minutes=30))
+        untracked("docs/after-untracked.md", at + datetime.timedelta(minutes=10))
+        with open(os.path.join(work, "design.md"), "w", encoding="utf-8") as fh:
+            fh.write("# design\n\nWrites `docs/before.md`, `docs/after-commit.md`, "
+                     "`docs/old-untracked.md` and `docs/after-untracked.md`.\n")
+        with open(os.path.join(manifests, "quiet.optchat.json"), "w", encoding="utf-8") as fh:
+            json.dump({"id": "cccc0001", "title": "fixture run", "task": "probe",
+                       "cwd": work, "state": "completed",
+                       "started": (now - datetime.timedelta(minutes=5)).strftime(utc),
+                       "ended": (now - datetime.timedelta(minutes=4)).strftime(utc),
+                       "report": "Nothing written."}, fh)
+        config = {"projects": [{"name": "replay", "manifests": manifests,
+                                "repos": [repo], "workdirs": [os.path.join(work, "*")],
+                                "scan_dirs": [work],
+                                "index_roots": [repo, work], "window_hours": 72}]}
+        config_path = os.path.join(root, "config.json")
+        with open(config_path, "w", encoding="utf-8") as fh:
+            json.dump(config, fh)
+
+        def path_line(at_arg):
+            lines, _ = run_census(config_path, "replay", at=at_arg)
+            return next((line for line in lines
+                         if line["kind"] == "path" and line["id"] == "path:docs"), None)
+
+        at_line = path_line(at.strftime(utc))
+        if at_line is None:
+            failures.append("replay: no path:docs line at T (the two later files must be absent)")
+        else:
+            why = " ".join(str(e.get("why")) for e in at_line.get("evidence") or [])
+            for name in ("docs/after-commit.md", "docs/after-untracked.md"):
+                if name not in why:
+                    failures.append(f"replay: {name} not reported absent at T -- {why[:160]}")
+            for name in ("docs/before.md", "docs/old-untracked.md"):
+                if name in why:
+                    failures.append(f"replay: {name} existed at T but is reported absent")
+        # and the other direction: a file committed before T and deleted since still existed
+        os.remove(os.path.join(repo, "docs/before.md"))
+        now_line = path_line("")
+        if now_line is None:
+            failures.append("replay: deleted-now file not reported absent at now")
+        else:
+            why = " ".join(str(e.get("why")) for e in now_line.get("evidence") or [])
+            if "docs/before.md" not in why:
+                failures.append(f"replay: gone file not named at now -- {why[:160]}")
+            for name in ("docs/after-commit.md", "docs/after-untracked.md",
+                         "docs/old-untracked.md"):
+                if name in why:
+                    failures.append(f"replay: {name} exists now but is reported absent")
+        print(f"replay paths: 3 assertions, {'PASS' if not failures else 'FAIL'}")
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    return failures
+
+
+# --------------------------------------------------------------------------- seed
+
+def read_seed(path):
+    items = []
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            match = re.match(r"\|\s*([LF]\d+)\s*\|", line)
+            if match:
+                items.append(match.group(1))
+    return items
+
+
+def seed_predicate(item, lines):
+    """The answer key: one predicate per fixture item, written before the script ran."""
+    def find(kind=None, ident=None, pred=None):
+        for line in lines:
+            if kind and line["kind"] != kind:
+                continue
+            if ident and str(line["id"]) != ident:
+                continue
+            if pred and not pred(line):
+                continue
+            return line
+        return None
+
+    def inquiry(name):
+        return find("inquiry", name)
+
+    if item == "L1":
+        line = inquiry("repo-org")
+        return line if line and any("pending" in n.lower() for n in line["needs_read"]) else None
+    if item == "L2":
+        line = inquiry("methodology")
+        return line if line and (line["needs_closure"] or
+                                 line["disposition"] == "RELEASED-NOT-STARTED") else None
+    if item == "L3":
+        line = inquiry("overview")
+        return line if line and (line["disposition"] == "RUNNING" or "step 9" in line["state"]) else None
+    if item == "L4":
+        line = inquiry("pathfinder-pack")
+        return line if line and (line["disposition"] == "RUNNING" or line["state"] == "step 8") else None
+    if item == "L5":
+        line = find("hold", "queue:331") or inquiry("source-reading")
+        return line if line else None
+    if item == "L6":
+        line = inquiry("isolation")
+        return line if line and "step 7" in line["state"] else None
+    if item == "L7":
+        return (find("promise", "promise:2ec6028c") or find("hold", "queue:340")
+                or inquiry("omissions"))
+    if item == "L8":
+        line = inquiry("staleness")
+        return line if line and (line["needs_closure"] or "step 7" in line["state"]) else None
+    if item == "L9":
+        line = inquiry("parallel")
+        return line if line and line["disposition"] in ("RUNNING", "OPEN-FOLLOWUP") else None
+    if item == "F1":
+        for task in ("TASK-009", "TASK-010"):
+            line = find("task", task)
+            if line and (line.get("live") or {}).get("owners") == 0:
+                return line
+        return None
+    if item == "F2":
+        line = find("hold", "queue:217")
+        return line if line and line["disposition"] == "RELEASED-NOT-STARTED" else None
+    if item == "F3":
+        return find("promise", "promise:385dedec")
+    if item == "F4":
+        return find("promise", "promise:7372f114")
+    if item == "F5":
+        return find("decision-gap", pred=lambda l: "nvidia" in str(l["id"]).lower())
+    if item == "F6":
+        return find("items")
+    if item == "F7":
+        return find("promise", "promise:a2040f3f")
+    if item == "F8":
+        line = find("hold", "queue:175")
+        return line if line and line["needs_closure"] else None
+    if item == "F9":
+        return find("page")
+    if item == "F10":
+        return find("check", pred=lambda l: "overview/pathfinder.md" in str(l["evidence"]))
+    if item == "F11":
+        return find("path", pred=lambda l: "own/blind-spots" in line_text(l))
+    return None
+
+
+def line_text(line):
+    return (str(line.get("label")) + " " + str(line.get("id")) + " " +
+            " ".join(str(e.get("why")) for e in line.get("evidence", [])))
+
+
+def test_seed(path, config, project, instants):
+    items = read_seed(path)
+    if len(items) != 20:
+        return [f"seed: {len(items)} items parsed, expected 20"]
+    failures, surfaced, bases = [], {}, {}
+    all_lines = {}
+    for instant in instants:
+        lines, _ = run_census(config, project, at=instant)
+        all_lines[instant] = {line["id"]: line for line in lines}
+        for item in items:
+            if item in surfaced:
+                continue
+            line = seed_predicate(item, lines)
+            if line:
+                surfaced[item] = (instant, line)
+                bases[item] = line["basis"]
+    for item in items:
+        if item not in surfaced:
+            failures.append(f"seed {item}: no line matched (miss)")
+    print(f"seed: {len(surfaced)}/{len(items)} surfaced "
+          f"(derived {sum(1 for b in bases.values() if b == 'derived')}, "
+          f"decided {sum(1 for b in bases.values() if b == 'decided')}, "
+          f"read {sum(1 for b in bases.values() if b == 'read')})")
+    for item in items:
+        if item in surfaced:
+            instant, line = surfaced[item]
+            print(f"  {item}: {line['kind']} {line['id']} {line['disposition']} "
+                  f"basis={line['basis']} at {instant}")
+        else:
+            print(f"  {item}: MISS")
+    return failures
+
+
+# --------------------------------------------------------------------------- answer key
+
+def parse_key(path):
+    runs = {}
+    counts = {}
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            row = re.match(r"\|\s*([0-9a-f]{8})\s*\|[^|]*\|[^|]*\|\s*"
+                           r"(LANDED|CONSUMED|OPEN-FOLLOWUP|HELD|RUNNING|FAILED)\s*\|", line)
+            if row:
+                runs[row.group(1)] = row.group(2)
+            count = re.match(r"\|\s*(LANDED|CONSUMED|OPEN-FOLLOWUP|HELD|RUNNING|FAILED)\s*\|\s*(\d+)\s*\|", line)
+            if count:
+                counts[count.group(1)] = int(count.group(2))
+    return runs, counts
+
+
+HIDING = ("LANDED", "CONSUMED")          # key open, census closed -> hidden work
+OPENISH = ("OPEN-FOLLOWUP", "HELD", "RELEASED-NOT-STARTED", "AWAITING-OWNER", "DIED",
+           "FAILED", "UNKNOWN", "RUNNING")
+
+
+def test_key(path, config, project, instant):
+    """The stage-1b bar: hiding 0, over-flags <= 6, no false LANDED, LANDED recall printed."""
+    key_runs, key_counts = parse_key(path)
+    if len(key_runs) < 50:
+        return [f"key: parsed only {len(key_runs)} runs from {path}"]
+    lines, _ = run_census(config, project, at=instant)
+    mine = {line["id"]: line for line in lines if line["kind"] == "run"}
+    problems, hiding, over, lateral, missed_landed, false_landed = [], [], [], [], [], []
+    for run_id, want in sorted(key_runs.items()):
+        line = mine.get(run_id)
+        got = line["disposition"] if line else "MISSING"
+        if got == want:
+            continue
+        why = (line["evidence"][-1]["why"] if line and line.get("evidence") else "no line")[:150]
+        row = (run_id, want, got, why)
+        if want in OPENISH and got in HIDING:
+            hiding.append(row)
+        elif want in HIDING and got in OPENISH:
+            over.append(row)
+        else:
+            lateral.append(row)
+        if want == "LANDED" and got != "LANDED":
+            missed_landed.append(row)
+        if got == "LANDED" and want != "LANDED":
+            false_landed.append(row)
+    key_counts_mine = {}
+    for run_id in key_runs:
+        d = mine.get(run_id, {}).get("disposition", "MISSING")
+        key_counts_mine[d] = key_counts_mine.get(d, 0) + 1
+    print(f"key: {len(key_runs)} human rows at {instant}")
+    print(f"  counts human {key_counts}")
+    print(f"  counts mine  {dict(sorted(key_counts_mine.items()))}")
+    print(f"  HIDING {len(hiding)} (bar 0); over-flags {len(over)} (bar <=6); "
+          f"lateral {len(lateral)}")
+    print(f"  LANDED recall {len([r for r in key_runs.values() if r == 'LANDED']) - len(missed_landed)}"
+          f"/{len([r for r in key_runs.values() if r == 'LANDED'])}; "
+          f"false LANDED {len(false_landed)} (bar 0)")
+    for row in hiding:
+        print(f"  HIDING {row[0]}: key {row[1]}, census {row[2]} -- {row[3]}")
+    for row in over:
+        print(f"  OVER-FLAG {row[0]}: key {row[1]}, census {row[2]} -- {row[3]}")
+    for row in lateral:
+        print(f"  LATERAL {row[0]}: key {row[1]}, census {row[2]} -- {row[3]}")
+    if hiding:
+        problems.append(f"{len(hiding)} hidden-open runs (bar 0)")
+    if len(over) > 6:
+        problems.append(f"{len(over)} over-flags (bar <=6)")
+    if false_landed:
+        problems.append(f"{len(false_landed)} false LANDED (bar 0)")
+    if missed_landed:
+        print(f"  LANDED misses (each needs a stated reason in out.md): "
+              f"{sorted(r[0] for r in missed_landed)}")
+    return problems
+
+
+# --------------------------------------------------------------------------- cost
+
+def test_cost(config, project, runs=3):
+    """Cold census cost: a fresh process each time.
+
+    The bar is on CPU (user+sys) because this box also runs other agents and wall time
+    drifts with its load; the walls are printed so the latency is visible too.
+    """
+    walls, cpus, lines = [], [], []
+    for _ in range(runs):
+        lines, elapsed = run_census(config, project)
+        walls.append(elapsed)
+        cpus.append(run_census.last_cpu)
+    best, best_cpu = min(walls), min(cpus)
+    print(f"cost: {len(lines)} lines, walls {', '.join(f'{w:.2f}s' for w in walls)}; "
+          f"CPU {', '.join(f'{c:.2f}s' for c in cpus)}; min wall {best:.2f}s, "
+          f"min CPU {best_cpu:.2f}s (bar <= 3 s cold)")
+    problems = []
+    if best_cpu > 3.0:
+        problems.append(f"census used {best_cpu:.2f}s CPU > 3.0s (min of {runs})")
+    return problems
+
+
+# --------------------------------------------------------------------------- main
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="blind-spots census self-tests")
+    parser.add_argument("--fixtures", action="store_true")
+    parser.add_argument("--seed", nargs="?", const=SEED, default=None)
+    parser.add_argument("--key", nargs="?", const=KEY, default=None)
+    parser.add_argument("--cost", action="store_true")
+    parser.add_argument("--index-role", action="store_true")
+    parser.add_argument("--path-identity", action="store_true")
+    parser.add_argument("--replay-paths", action="store_true")
+    parser.add_argument("--project", default="litmt")
+    parser.add_argument("--config", default=os.path.expanduser("~/.pi/agent/blind-spots.json"))
+    parser.add_argument("--key-at", default="2026-11-16T05:30Z")
+    parser.add_argument("--seed-at", default="2026-11-16T06:00Z,2026-11-16T05:30Z")
+    args = parser.parse_args(argv)
+    everything = not (args.fixtures or args.seed or args.key or args.cost or
+                      args.index_role or args.path_identity or args.replay_paths)
+    problems = []
+    if everything or args.fixtures:
+        problems += test_fixtures()
+    if everything or args.seed:
+        instants = [s for s in args.seed_at.split(",") if s]
+        problems += test_seed(args.seed or SEED, args.config, args.project, instants)
+    if everything or args.key:
+        problems += test_key(args.key or KEY, args.config, args.project, args.key_at)
+    if everything or args.cost:
+        problems += test_cost(args.config, args.project)
+    if everything or args.index_role:
+        problems += test_index_role()
+    if everything or args.path_identity:
+        problems += test_path_identity()
+    if everything or args.replay_paths:
+        problems += test_replay_paths()
+    print()
+    if problems:
+        print("FAIL")
+        for problem in problems:
+            print(f"  - {problem}")
+        return 1
+    print("PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

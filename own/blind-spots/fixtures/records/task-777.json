@@ -1,0 +1,1 @@
+{"id": "TASK-777", "kind": "task", "title": "Fixture task held on a record", "statement": "fixture", "status": "open", "confidence": "read", "source": "fixture", "updated": "2026-11-16", "links": [], "requires": "none", "release": {"kind": "date", "after": "2099-01-01"}}

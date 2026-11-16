@@ -1,0 +1,1 @@
+{"projects": [{"name": "fixture", "title": "fixture project", "manifests": "{root}/manifests", "repos": ["{root}/repo"], "queue": "{root}/queue.md", "records": "{root}/records", "workdirs": [], "pages": [], "item_lists": [], "checks": [], "out": "{root}/census.jsonl", "window_hours": 100000}]}

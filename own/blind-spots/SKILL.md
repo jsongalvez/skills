@@ -1,0 +1,89 @@
+---
+name: blind-spots
+description: Loose ends and blind spots - every agent run, report, promise, hold and stalled investigation reaches a closed disposition, derived from manifests, git, files and CI, never from the lead's memory. Use when asked what happened to X, which agents are running, what was forgotten, stalled or never started, or when a turn is about to end with unread reports.
+---
+# blind-spots: close every loose end from artefacts
+
+Use this when work has a state nobody knows: runs since some time, a promise made in a
+report, a hold, a "did anything come out of it?", or a turn ending with reports nobody
+read. A single lookup ("what is D-18?") is not this skill.
+
+The census is read-only and costs $0. It never edits a project, never calls a model, and
+never takes the lead's or a report's word for a status: every line carries the artefact
+that produced it. One script, one file; the page, the settle gate and you are readers.
+
+0. **Gate.** Is there work whose state nobody knows? A run wave, a promise, a hold, a
+   stalled investigation, a "where did that land". If the answer is one lookup, answer it;
+   don't census.
+
+1. **Scope.** Read the project's config (`~/.pi/agent/blind-spots.json`, or pass
+   `--config`): manifests dir, repos, queue, records, workdirs, pages, item lists, checks.
+   Name the window in the report (`--at`/`--since` to replay). Derive state; never count
+   events or spawns.
+
+2. **Derive.** Run the census:
+
+   ```
+   python3 ~/Work/skills/own/blind-spots/census.py --project <name>          # census.md
+   python3 ~/Work/skills/own/blind-spots/census.py --project <name> --json   # one line per item
+   python3 ~/Work/skills/own/blind-spots/census.py --manifests <dir>         # bare run history
+   ```
+
+   Every line has a disposition from the closed set in `dispositions.md`, a basis
+   (`derived` / `decided` / `read`), the evidence that produced it, and the file's `as_of`.
+   A stored status that disagrees with the artefact is printed as a disagreement.
+
+   With `--at T` a path inside a configured repo counts only if the repo's history at T
+   carries it (committed at or before T; an untracked copy only if its mtime <= T), so a
+   file added after T cannot close a line that was open then. Outside repos the mtime
+   rule applies; without `--at` a repo path is simply "exists now".
+
+3. **Close.** For every `OPEN-FOLLOWUP` and `RELEASED-NOT-STARTED`: either do it now if it
+   is free and yours, or write the closure that makes it a decision - `ABSORBED` into a
+   named live line, `DROPPED` with a one-line why, or an `AWAITING-OWNER` record for the
+   one class only the owner can answer. A `basis: read` line is read *in this turn* and
+   then closed or left open with its age; never ask the owner to read it.
+
+4. **Report.** One screen, oldest first, "showing N of M". Each line: what, age,
+   disposition, the next action if any. No id without a gloss. The lead reads the same
+   file the page reads at turn start; when the page and the census disagree, the census
+   wins and the page is broken (print its reason).
+
+Done when: zero lines have `UNKNOWN` without a printed reason, every line carries a
+disposition from the closed set, and every opened item has exactly one owner (you, a run
+id, or an owner-wait record) - never two, never none.
+
+## Three rules the output shape enforces
+
+- **Level-triggered, not event-driven.** Derive the state now from the artefact; do not
+  replay a log of what people said happened. This is the only mechanism that repairs a
+  forgotten item without anyone remembering it.
+- **Naming is not use.** A file that lists run ids (queue, census, log, index) never closes
+  one: `CONSUMED` needs an act of use - a later brief, a commit, a record, or a consumer
+  document that cites the output *by a path that resolves to it* (or by a bare name that is
+  the only file of that name; a brief naming the file its own run writes is not use). A file
+  existing is not use either; an uncited output is printed as open, never as done. See
+  `dispositions.md` ("the role rule") for how a file's role is derived.
+- **Unity of command.** One owner and one next action per item. An item with two owners is
+  nobody's; an item with none is what this skill exists to find.
+
+## What it reads (and never writes)
+
+Run manifests and session tails (`~/.optchat/profiles/<profile>/runs`), the project's git
+history (the only authority for "landed"), files named in reports and designs, the work
+queue's holds, the record store's tasks/owner-waits/closures, generated pages (staleness),
+item lists with no status, and optional configured checks. Config example:
+`config.example.json`. It writes only `<out>.jsonl` and `<out>.md` (atomic tmp+rename).
+
+No timers, no cron, no waker: it runs when a lead runs it, at settle, or when a page asks.
+No model call. No network. Stdlib Python only.
+
+## Kill signs
+
+- `OPEN-FOLLOWUP` grows and nobody closes it: the skill is being run but not obeyed.
+- The census file is older than the newest record and the page shows it as fresh: one
+  source rule broken.
+- A line's disposition disagrees with the artefact and nobody notices: the evidence field
+  is not being read.
+- This skill's description fires on ordinary "what is X" lookups: narrow the description,
+  not the census.
