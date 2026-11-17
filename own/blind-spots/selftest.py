@@ -11,6 +11,10 @@
     python3 selftest.py --replay-plan-docs # stage 1e: a plan doc after T is not a plan doc at T
     python3 selftest.py --replay-workdir  # stage 1e: step and pathfinder.md read as of T
     python3 selftest.py --replay-sources  # stage 1e: checks and pages read as of T
+    python3 selftest.py --replay-inputs   # stage 1f: records/queue at T, and the guard that
+                                          # no loader reads a tracked input from the worktree
+    python3 selftest.py --replay-records PATH  # stage 1f: M1 on a real record store (its
+                                          # history sets T; bare flag: the project's records)
     python3 selftest.py --project litmt # use ~/.pi/agent/blind-spots.json for seed/key/cost
 
 Exit 0 only when every requested test passes. A miss prints the item, the predicate and
@@ -678,6 +682,372 @@ def test_replay_sources():
     return failures
 
 
+# ------------------------------------------------- replay: records, queue, the guard (1f)
+
+def _git_out(root, *args):
+    """git output from `root`, or "" when git cannot answer (never a raised error)."""
+    try:
+        proc = subprocess.run(["git", "-C", root, *args], capture_output=True, text=True,
+                              timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return proc.stdout.strip() if proc.returncode == 0 else ""
+
+
+def _record_at(repo, rel, at_ms):
+    """(id, status) a record file held at `at_ms`, or ("", "") when it did not exist."""
+    text = repo.content_at(rel, at_ms)
+    if not text:
+        return "", ""
+    try:
+        rec = json.loads(text)
+    except ValueError:
+        return "", ""
+    if not isinstance(rec, dict):
+        return "", ""
+    return str(rec.get("id") or ""), str(rec.get("status") or "")
+
+
+SLACK_S = 300          # git tree_at tolerates +60 s; 300 s is unambiguously before T
+
+
+def test_replay_records(records_dir, config, project):
+    """Stage 1f (M1): the record store is read from the commit at T, never from today.
+
+    Two claims, and the instant comes from the records repo's own history, so no path or
+    date of this machine is baked in:
+      * a record file first committed after T is absent from the replay at T;
+      * a record whose status went terminal in its newest commit reads as it was at T.
+    Fails on c3a267a: load_records() listed and opened the working tree, so a record first
+    committed after T appeared at T and a record marked done after T read as done.
+    """
+    failures = []
+    records_dir = os.path.abspath(os.path.expanduser(records_dir))
+    root = _git_out(records_dir, "rev-parse", "--show-toplevel")
+    if not root:
+        print(f"SKIPPED replay records: {records_dir} is not inside a git repo")
+        return failures
+    try:
+        project_cfg = census.load_config(config, project) if config else {}
+    except Exception:
+        project_cfg = {}
+    wanted = os.path.abspath(os.path.expanduser(str((project_cfg or {}).get("records") or "")))
+    if wanted and wanted != records_dir:
+        return [f"records: {records_dir} is not the `records` dir of project {project!r} "
+                f"({wanted}); the census would read the other one"]
+    rel_dir = os.path.relpath(records_dir, root).replace(os.sep, "/")
+    prefix = "" if rel_dir in ("", ".") else rel_dir.rstrip("/") + "/"
+    repo = census.Repo(root)
+    if not repo.head:
+        print(f"SKIPPED replay records: {root} has no readable HEAD")
+        return failures
+    added = _git_out(root, "log", "-1", "--diff-filter=A", "--format=%ct", "--name-only",
+                     "--", prefix).splitlines()
+    add_s = int(added[0]) if added and added[0].strip().isdigit() else 0
+    # a record that is terminal now: its newest commit is where the flip may have happened
+    candidates = []
+    for name in sorted(os.listdir(records_dir)):
+        if not name.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(records_dir, name), encoding="utf-8") as fh:
+                rec = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        if isinstance(rec, dict) and rec.get("id") and \
+                str(rec.get("status") or "").lower() in census.TERMINAL:
+            candidates.append((str(rec.get("updated") or ""), name))
+    flip_rel, flip_last_s = "", 0
+    for _updated, name in sorted(candidates, reverse=True)[:12]:
+        rel = prefix + name
+        last_s = int(_git_out(root, "log", "-1", "--format=%ct", "--", rel) or 0)
+        if not last_s:
+            continue
+        rid, status = _record_at(repo, rel, (last_s - SLACK_S) * 1000)
+        if rid and status.lower() not in census.TERMINAL:
+            flip_rel, flip_last_s = rel, last_s
+            break
+    if not add_s and not flip_rel:
+        print(f"SKIPPED replay records: {records_dir} has no record commit to derive T from")
+        return failures
+    stamps = [s for s in (add_s, flip_last_s) if s]
+    at_ms = (min(stamps) - SLACK_S) * 1000
+    tree_at = repo.tree_at(at_ms)
+    if tree_at is None:
+        return [f"records: git history of {root} is unreadable"]
+    head_files = [p for p in _git_out(root, "ls-tree", "-r", "--name-only", "HEAD", "--",
+                                      prefix).splitlines() if p.strip().endswith(".json")]
+    now = census.now_ms()
+    future = {}
+    for path in head_files:
+        if path in tree_at["files"]:
+            continue
+        rid, _status = _record_at(repo, path, now)
+        if rid:
+            future[rid] = path
+    flip_id, flip_status = ("", "")
+    if flip_rel:
+        flip_id, flip_status = _record_at(repo, flip_rel, at_ms)
+    lines, elapsed = run_census(config, project, at=census.iso(at_ms))
+    for rid, path in sorted(future.items()):
+        base = os.path.basename(path)
+        hits = []
+        for line in lines:
+            if line["kind"] == "task" and str(line["id"]) == rid:
+                hits.append(f"task {rid}")
+            for item in line.get("evidence") or []:
+                if item.get("kind") == "record" and str(item.get("ref") or "").endswith("/" + base):
+                    hits.append(f"{line['kind']} {line['id']} reads {base}")
+        if hits:
+            failures.append(f"records: {rid} ({base}) was first committed after "
+                            f"T={census.iso(at_ms)} but the replay reads the record: {hits[:3]}")
+    flip_line = None
+    if flip_id:
+        flip_line = next((line for line in lines
+                          if line["kind"] == "task" and str(line["id"]) == flip_id), None)
+        if flip_line is None:
+            failures.append(f"records: {flip_id} is {flip_status!r} at T={census.iso(at_ms)} "
+                            f"and has no task line there (the replay read its later status)")
+        elif str(flip_line.get("state")) != flip_status:
+            failures.append(f"records: {flip_id} reads {flip_line.get('state')!r} at T, want "
+                            f"{flip_status!r} (its status at T)")
+    # a record file on disk but first committed after T must be named as unknown, not read
+    unnamed = []
+    for rid, path in sorted(future.items()):
+        disk = os.path.join(root, path)
+        try:
+            fresh = os.path.getmtime(disk) * 1000 > at_ms + 60_000
+        except OSError:
+            continue
+        if fresh and not any(line["disposition"] == "UNKNOWN" and os.path.basename(path)
+                             in json.dumps(line, ensure_ascii=False) for line in lines):
+            unnamed.append(os.path.basename(path))
+    if unnamed:
+        failures.append(f"records: {len(unnamed)} record file(s) written after T are not "
+                        f"reported unknown at T: {sorted(unnamed)[:3]}")
+    print(f"replay records: T={census.iso(at_ms)} from {root} "
+          f"({len(future)} record(s) added after T, "
+          f"flip {flip_id or 'none'}, {len(lines)} lines, {elapsed:.1f}s), "
+          f"{'PASS' if not failures else 'FAIL'}")
+    return failures
+
+
+class WorktreeReadGuard:
+    """Fails a replay that reads a repo-tracked input from the working tree.
+
+    Stage 1f, construction half: under --at the T-view (read_text_at, list_dir_at,
+    Repo.content_at/tree_at) is the only route to a repo-tracked input. Any other open()
+    of a tracked file, or listdir() of a tracked directory, is a violation -- including one
+    a loader nobody has written yet would make, which is the point. Without --at the same
+    reads are counted (`seen`) but not violations: a live census reads the working tree.
+    """
+
+    def __init__(self, roots, replay):
+        self.roots = [os.path.abspath(r) for r in roots]
+        self.replay = replay
+        self.tracked, self.dirs = {}, {}
+        for root in self.roots:
+            files = {line.strip() for line in
+                     _git_out(root, "ls-tree", "-r", "--name-only", "HEAD").splitlines()
+                     if line.strip()}
+            self.tracked[root] = files
+            dirs = set()
+            for path in files:
+                parts = path.split("/")[:-1]
+                for i in range(1, len(parts) + 1):
+                    dirs.add("/".join(parts[:i]))
+            self.dirs[root] = dirs
+        self.depth = 0
+        self.seen, self.violations = [], []
+
+    def _hit(self, path, table):
+        try:
+            ap = os.path.abspath(path)
+        except (TypeError, ValueError):
+            return ""
+        for root in self.roots:
+            if ap.startswith(root + os.sep):
+                rel = os.path.relpath(ap, root).replace(os.sep, "/")
+                if rel in table[root]:
+                    return rel
+        return ""
+
+    def _note(self, what, rel):
+        if not rel or self.depth:
+            return
+        self.seen.append((what, rel))
+        if self.replay:
+            self.violations.append((what, rel))
+
+    def __enter__(self):
+        import builtins
+        self._open, self._listdir = builtins.open, os.listdir
+        self._read_text_at = census.read_text_at
+        self._list_dir_at = getattr(census, "list_dir_at", None)
+        guard = self
+
+        def guarded_open(file, mode="r", *args, **kwargs):
+            if not any(c in str(mode) for c in "wax+"):
+                guard._note("open", guard._hit(file, guard.tracked))
+            return guard._open(file, mode, *args, **kwargs)
+
+        def guarded_listdir(path="."):
+            guard._note("listdir", guard._hit(path, guard.dirs))
+            return guard._listdir(path)
+
+        def view(fn):
+            def inner(path, ctx):
+                guard.depth += 1
+                try:
+                    return fn(path, ctx)
+                finally:
+                    guard.depth -= 1
+            return inner
+
+        builtins.open = guarded_open
+        os.listdir = guarded_listdir
+        census.read_text_at = view(self._read_text_at)
+        if self._list_dir_at is not None:
+            census.list_dir_at = view(self._list_dir_at)
+        return self
+
+    def __exit__(self, *exc_info):
+        import builtins
+        builtins.open, os.listdir = self._open, self._listdir
+        census.read_text_at = self._read_text_at
+        if self._list_dir_at is not None:
+            census.list_dir_at = self._list_dir_at
+        return False
+
+
+def _census_lines_in_process(config_path, project, at=""):
+    """census.main() in this process: the only way a guard can see every read it makes."""
+    import contextlib
+    import io
+    argv = ["--config", config_path, "--project", project, "--json", "--no-write"]
+    if at:
+        argv += ["--at", at]
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        code = census.main(argv)
+    if code != 0:
+        raise SystemExit(f"census.main({argv}) returned {code}")
+    return [json.loads(line) for line in buf.getvalue().splitlines() if line.strip()]
+
+
+def test_replay_inputs():
+    """Stage 1f (M1 + the guard): records and the queue are inputs read as of T.
+
+    Inside one temp repo:
+        records/task-001.json  committed T-2h, status open    (the queue below names it)
+        records/task-002.json  committed T-2h "open"; working copy "done" at T+20m
+        records/task-003.json  first committed T+20m          (must not exist at T)
+        docs/plan.md           committed T-2h                 (a corpus input at T)
+    Outside the repo, as the tries directory is:
+        work/queue.md          written T+10m, one HELD line naming TASK-001/TASK-003
+
+    At T: TASK-003 is absent, TASK-002 reads "open", the queue is reported unknown, no
+    queue hold line exists, TASK-001's owners are unknown (never 0) -- and no repo-tracked
+    file was opened from the working tree. At now the same config is the live reading: the
+    queue hold exists, TASK-002 reads done, and tracked reads happen without a violation
+    (so the guard cannot pass by never firing).
+    """
+    import datetime
+    root = tempfile.mkdtemp(prefix="blind-spots-inputs-")
+    failures = []
+    try:
+        repo = os.path.join(root, "repo")
+        _git_init(repo)
+        manifests = os.path.join(root, "manifests")
+        now = datetime.datetime.now(datetime.timezone.utc)
+        at = now - datetime.timedelta(hours=1)
+        utc = "%Y-%m-%dT%H:%M:%SZ"
+
+        def record(rid, status):
+            return json.dumps({"id": rid, "kind": "task", "title": f"{rid} fixture task",
+                               "status": status, "updated": at.strftime("%Y-%m-%d"),
+                               "requires": "none"})
+
+        # commits in date order: tree_at walks the history by committer date
+        _commit(repo, "records/task-001.json", record("TASK-001", "open"),
+                at - datetime.timedelta(hours=2))
+        _commit(repo, "records/task-002.json", record("TASK-002", "open"),
+                at - datetime.timedelta(hours=2))
+        _commit(repo, "docs/plan.md", "# plan\n\nNothing here names a run.\n",
+                at - datetime.timedelta(hours=2))
+        _write(repo, "records/task-002.json", record("TASK-002", "done"),
+               at + datetime.timedelta(minutes=20))
+        _commit(repo, "records/task-003.json", record("TASK-003", "open"),
+                at + datetime.timedelta(minutes=20))
+        queue_path = os.path.join(root, "work", "queue.md")
+        _write(root, "work/queue.md",
+               f"- {(at - datetime.timedelta(minutes=5)).strftime(utc)} HELD TASK-001: "
+               f"requires: nothing external -> start the fixture task\n",
+               at + datetime.timedelta(minutes=10))
+        _manifest(manifests, "dddd1f1f", repo, at - datetime.timedelta(minutes=40),
+                  at - datetime.timedelta(minutes=30))
+        config = {"projects": [{"name": "inputs", "manifests": manifests, "repos": [repo],
+                                "records": os.path.join(repo, "records"),
+                                "queue": queue_path,
+                                "corpus": [os.path.join(repo, "docs", "**", "*.md")],
+                                "index_roots": [repo], "window_hours": 72}]}
+        config_path = os.path.join(root, "config.json")
+        with open(config_path, "w", encoding="utf-8") as fh:
+            json.dump(config, fh)
+
+        with WorktreeReadGuard([repo], replay=True) as guard_at:
+            at_lines = _census_lines_in_process(config_path, "inputs", at.strftime(utc))
+        with WorktreeReadGuard([repo], replay=False) as guard_now:
+            now_lines = _census_lines_in_process(config_path, "inputs", "")
+
+        if guard_at.violations:
+            failures.append("inputs: a repo-tracked input was read from the working tree at T: "
+                            + ", ".join(f"{what} {rel}" for what, rel in guard_at.violations[:6]))
+        if guard_now.violations:
+            failures.append("inputs: the guard flags a live read (it may only forbid reads "
+                            "under --at): " + ", ".join(f"{what} {rel}" for what, rel
+                                                         in guard_now.violations[:6]))
+        if not guard_now.seen:
+            failures.append("inputs: the guard saw no tracked read even live, so it cannot "
+                            "catch one (vacuous guard)")
+        at_text = "\n".join(json.dumps(line, ensure_ascii=False) for line in at_lines)
+        if "TASK-003" in at_text:
+            failures.append("inputs: TASK-003 was first committed after T but appears at T")
+        task2 = next((l for l in at_lines if l["kind"] == "task" and l["id"] == "TASK-002"),
+                     None)
+        if task2 is None:
+            failures.append("inputs: TASK-002 is open at T and has no task line there")
+        elif str(task2.get("state")) != "open":
+            failures.append(f"inputs: TASK-002 reads {task2.get('state')!r} at T, want 'open' "
+                            f"(only its working copy says done)")
+        if any(l["kind"] == "hold" for l in at_lines):
+            failures.append("inputs: a queue hold line written after T is read at T")
+        if not any(l["disposition"] == "UNKNOWN" and "queue" in json.dumps(l).lower()
+                   for l in at_lines):
+            failures.append("inputs: the queue written after T is not reported unknown at T")
+        task1 = next((l for l in at_lines if l["kind"] == "task" and l["id"] == "TASK-001"),
+                     None)
+        if task1 is None:
+            failures.append("inputs: TASK-001 is in the tree at T and has no task line there")
+        else:
+            if (task1.get("live") or {}).get("owners") == 0:
+                failures.append("inputs: TASK-001 has 0 owners at T while the ownership store "
+                                "(queue.md) is unknown at T -- unknown is not zero")
+            if "unown" in json.dumps(task1).lower():
+                failures.append("inputs: TASK-001 is called unowned although ownership is "
+                                "unknown at T")
+        if any(l["kind"] == "task" and l["id"] == "TASK-002" for l in now_lines):
+            failures.append("inputs: at now TASK-002 is done, so it must have no task line")
+        if not any(l["kind"] == "hold" for l in now_lines):
+            failures.append("inputs: at now the queue hold line is not read")
+        print(f"replay inputs: {len(guard_at.seen)} working-tree read(s) of tracked input at T "
+              f"(bar 0), {len(guard_now.seen)} at now (bar >0), "
+              f"{'PASS' if not failures else 'FAIL'}")
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    return failures
+
+
 # --------------------------------------------------------------------------- seed
 
 def read_seed(path):
@@ -999,6 +1369,10 @@ def main(argv=None):
     parser.add_argument("--replay-plan-docs", action="store_true")
     parser.add_argument("--replay-workdir", action="store_true")
     parser.add_argument("--replay-sources", action="store_true")
+    parser.add_argument("--replay-inputs", action="store_true")
+    parser.add_argument("--replay-records", nargs="?", const="", default=None,
+                        help="a record store whose own history sets the replay instant "
+                             "(bare flag: the project's `records` from the config)")
     parser.add_argument("--project", default="litmt")
     parser.add_argument("--config", default=os.path.expanduser("~/.pi/agent/blind-spots.json"))
     parser.add_argument("--key-at", default="2026-11-16T05:30Z")
@@ -1006,7 +1380,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     everything = not (args.fixtures or args.seed or args.key or args.cost or
                       args.index_role or args.path_identity or args.replay_paths or
-                      args.replay_plan_docs or args.replay_workdir or args.replay_sources)
+                      args.replay_plan_docs or args.replay_workdir or args.replay_sources or
+                      args.replay_inputs or args.replay_records is not None)
     problems = []
     seed = args.seed or SEED
     key = args.key or KEY
@@ -1039,6 +1414,22 @@ def main(argv=None):
         problems += test_replay_workdir()
     if everything or args.replay_sources:
         problems += test_replay_sources()
+    if everything or args.replay_inputs:
+        problems += test_replay_inputs()
+    if args.replay_records is not None:
+        records_dir = args.replay_records
+        if not records_dir:
+            try:
+                records_dir = str((census.load_config(args.config, args.project) or {})
+                                  .get("records") or "")
+            except Exception as exc:
+                problems.append(f"--replay-records: the config has no usable project: {exc}")
+                records_dir = ""
+        if records_dir:
+            problems += test_replay_records(records_dir, args.config, args.project)
+        elif not records_dir:
+            problems.append("--replay-records needs a path (the project config has no "
+                            "`records`)")
     print()
     if problems:
         print("FAIL")

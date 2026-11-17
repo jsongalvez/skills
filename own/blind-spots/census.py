@@ -229,6 +229,7 @@ class Repo:
         self.subjects = []         # [(epoch_s, sha, subject)]
         self._trees = {}           # at_s -> {"files", "dirs", "sha"} | None (see tree_at)
         self._contents = {}        # (sha, path) -> text | None (see content_at)
+        self._bulk = {}            # (sha, paths) -> {path: text} (see contents_at)
         if not self.ok:
             return
         try:
@@ -325,6 +326,46 @@ class Repo:
         cache[key] = text
         return text
 
+    def contents_at(self, paths, at_ms):
+        """{path: text} for many tracked files at `at_ms`, from one `git cat-file --batch`.
+
+        Stage 1f: the record store is a thousand small files, so a `git show` each would put
+        a replay at tens of seconds; one batch read of the same commit tree costs the same
+        as `tree_at` and never touches a working copy.
+        """
+        tree = self.tree_at(at_ms)
+        sha = (tree or {}).get("sha") or ""
+        wanted = [path for path in paths if path]
+        if not sha or not wanted:
+            return {}
+        key = (sha, tuple(wanted))
+        cache = self._bulk
+        if key in cache:
+            return cache[key]
+        out = {}
+        try:
+            proc = subprocess.run(
+                ["git", "-C", self.root, "cat-file", "--batch"],
+                input="".join(f"{sha}:{path}\n" for path in wanted).encode("utf-8"),
+                capture_output=True, timeout=120)
+            blob = proc.stdout
+        except (OSError, subprocess.SubprocessError):
+            blob = b""
+        pos = 0
+        for path in wanted:
+            end = blob.find(b"\n", pos)
+            if end < 0:
+                break
+            header = blob[pos:end].split()
+            pos = end + 1
+            if len(header) < 3 or header[1] != b"blob":
+                continue           # missing at T or not a blob: left out, the caller reports it
+            size = int(header[2])
+            out[path] = blob[pos:pos + size].decode("utf-8", "replace")
+            pos += size + 1        # the content, then one newline
+        cache[key] = out
+        return out
+
     def commit_ms_at(self, path, at_ms):
         """The last commit at or before `at_ms` that touched `path`, in epoch ms, or None."""
         for epoch, _sha in self.by_path.get(path, ()):
@@ -350,21 +391,79 @@ class Repo:
 
 # ----------------------------------------------------------------------------- records
 
-def load_records(directory):
+def load_records(directory, ctx=None):
+    """The record store: as it stood at ctx["at"] under --at, as it is otherwise.
+
+    Class F-HELD (stage 1f). Under `--at` the store is the records repo's tree at T: the
+    names come from tree_at and the content from content_at, so a record first committed
+    after T cannot appear at T and a record edited after T reads as it was. A .json on
+    disk that is not in the tree at T is judged by mtime (path_state_at): written after T
+    it is reported unknown through note_unknown_at and never read -- never a silent zero.
+    Without `--at` this is the plain directory read it always was.
+    """
     records, errors = {}, []
     if not directory:
         return records, errors
     directory = expand(directory)
-    if not os.path.isdir(directory):
+    if not (ctx and ctx.get("replay")):
+        if not os.path.isdir(directory):
+            return records, [f"records dir missing: {directory}"]
+        for name in sorted(os.listdir(directory)):
+            if not name.endswith(".json"):
+                continue
+            path = os.path.join(directory, name)
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    rec = json.load(fh)
+            except (OSError, ValueError) as exc:
+                errors.append(f"{name}: {exc}")
+                continue
+            if isinstance(rec, dict) and rec.get("id"):
+                rec["_path"] = path
+                records[str(rec["id"])] = rec
+        return records, errors
+    names = list_dir_at(directory, ctx)
+    if names is None:
         return records, [f"records dir missing: {directory}"]
-    for name in sorted(os.listdir(directory)):
+    repo, rel = repo_relative(directory, ctx)
+    tree = repo.tree_at(ctx["at"]) if repo is not None else None
+    tracked, in_tree = {}, set()
+    if tree is not None:
+        wanted, rels = [], {}
+        for name in names:
+            if not name.endswith(".json"):
+                continue
+            rel_file = (rel.rstrip("/") + "/" + name) if rel not in ("", ".", None) else name
+            if rel_file in tree["files"]:
+                wanted.append(rel_file)
+                rels[rel_file] = name
+        tracked = repo.contents_at(wanted, ctx["at"]) if wanted else {}
+        in_tree = set(rels)
+        for rel_file, name in rels.items():
+            if rel_file not in tracked:
+                errors.append(f"replay: records/{name} is in the tree at T but its committed "
+                              f"content could not be read; treated as unknown")
+                note_unknown_at(ctx, os.path.join(directory, name), {
+                    "why": "committed at or before T, but its content at T could not be read"})
+    for name in names:
         if not name.endswith(".json"):
             continue
         path = os.path.join(directory, name)
+        rel_file = (rel.rstrip("/") + "/" + name) if rel not in ("", ".", None) else name
+        text = tracked.get(rel_file)
+        if text is None and rel_file not in in_tree:
+            # not in the tree at T: only a file whose own mtime says it was there is read
+            state = path_state_at(path, ctx)
+            if not state["exists"]:
+                if not state["known"]:
+                    note_unknown_at(ctx, path, state)
+                continue
+            text = read_text_at(path, ctx)
+        if text is None:
+            continue
         try:
-            with open(path, encoding="utf-8") as fh:
-                rec = json.load(fh)
-        except (OSError, ValueError) as exc:
+            rec = json.loads(text)
+        except ValueError as exc:
             errors.append(f"{name}: {exc}")
             continue
         if isinstance(rec, dict) and rec.get("id"):
@@ -425,16 +524,36 @@ QUEUE_ID = re.compile(r"(EXP-F?\d{0,3}|CL-\d{3}|D-\d{2}|FC-\d{3}|Q-\d{3}|GAP-\d{
                       r"IDEA-\d{3}|OW-\d{3}|TASK-\d{3}|STOP-\d{3})")
 
 
-def load_queue(path):
+def load_queue(path, ctx=None):
+    """The work queue's (line number, text) pairs as of ctx["at"], never after it.
+
+    Class F-HELD (stage 1f). queue.md sits outside every repo (the tries directory has no
+    history), so the outside-a-repo rule applies unchanged: a copy written after T is not
+    read at all, it is reported through note_unknown_at, and ctx["queue_unknown"] is set
+    so everything derived from it (owners, follow-ups) reads "unknown", never zero. No
+    line-date heuristic: the file's own mtime is the only fact there is.
+    """
     if not path:
         return [], []
     path = expand(path)
-    try:
-        with open(path, encoding="utf-8") as fh:
-            lines = fh.read().splitlines()
-    except OSError:
-        return [], [f"queue missing: {path}"]
-    return [(i + 1, line) for i, line in enumerate(lines)], []
+    if not (ctx and ctx.get("replay")):
+        try:
+            with open(path, encoding="utf-8") as fh:
+                lines = fh.read().splitlines()
+        except OSError:
+            return [], [f"queue missing: {path}"]
+        return [(i + 1, line) for i, line in enumerate(lines)], []
+    state = path_state_at(path, ctx)
+    if state["known"] and not state["exists"]:
+        return [], [f"queue missing: {path}"]        # absent at T: the T answer is "no queue"
+    text = read_text_at(path, ctx)
+    if text is None:
+        why = state.get("why") or "unreadable at T"
+        ctx["queue_unknown"] = {"path": path, "why": why}
+        if state["known"]:
+            note_unknown_at(ctx, path, {"why": why})
+        return [], []
+    return [(i + 1, line) for i, line in enumerate(text.splitlines())], []
 
 
 def split_requires(text):
@@ -721,7 +840,7 @@ def scan_tokens(text):
     return out
 
 
-def corpus_scan(paths, runs, targets=(), exists=None):
+def corpus_scan(paths, runs, targets=(), exists=None, read=None):
     """Role-aware mention index built from one pass over the text corpus.
 
     A file's role is derived, never a filename list: a file that names a large share of
@@ -743,12 +862,22 @@ def corpus_scan(paths, runs, targets=(), exists=None):
     resolved = defaultdict(list)
     roles = {}
     for path, mtime in paths:
+        text = None
         try:
             if os.path.getsize(path) > 4_000_000:
                 continue
-            with open(path, "r", encoding="utf-8", errors="replace") as fh:
-                text = fh.read()
         except OSError:
+            continue
+        # stage 1f: the reader is the T-view, so a corpus document is its content at T
+        if read is not None:
+            text = read(path)
+        else:
+            try:
+                with open(path, "r", encoding="utf-8", errors="replace") as fh:
+                    text = fh.read()
+            except OSError:
+                continue
+        if text is None:
             continue
         if "from census.jsonl; do not edit" in text[:400]:
             continue
@@ -1173,6 +1302,56 @@ def read_text_at(path, ctx):
             text = None
     cache[key] = text
     return text
+
+
+def list_dir_at(directory, ctx):
+    """The entry names a directory holds at ctx["at"], or None when it is not there at T.
+
+    Class F-HELD, stage 1f: the T-view for a *listing*. A loader that lists a directory to
+    decide which inputs exist must list it as it was at T. Inside a repo the names are the
+    commit tree's direct children at T plus any file on disk whose mtime says it was there
+    (path_state_at); a file written after T is reported unknown and never listed. Without
+    `--at` this is os.listdir().
+    """
+    cache = ctx.setdefault("_dir_at", {})
+    key = os.path.abspath(directory)
+    if key in cache:
+        return cache[key]
+    if not ctx.get("replay"):
+        try:
+            names = sorted(os.listdir(directory))
+        except OSError:
+            names = None
+        cache[key] = names
+        return names
+    try:
+        present = sorted(os.listdir(directory)) if os.path.isdir(directory) else []
+    except OSError:
+        present = []
+    repo, rel = repo_relative(directory, ctx)
+    tree = repo.tree_at(ctx["at"]) if repo is not None else None
+    if repo is not None and tree is None:
+        note_replay_error(ctx, repo)
+    names = set()
+    if tree is not None:
+        prefix = "" if rel in ("", ".", None) else rel.rstrip("/") + "/"
+        for path in tree["files"]:
+            if not path.startswith(prefix):
+                continue
+            child = path[len(prefix):]
+            if child and "/" not in child:
+                names.add(child)
+    for name in present:
+        state = path_state_at(os.path.join(directory, name), ctx)
+        if state["exists"]:
+            names.add(name)
+        elif not state["known"]:
+            note_unknown_at(ctx, os.path.join(directory, name), state)
+    if not names and not os.path.isdir(directory):
+        cache[key] = None
+        return None
+    cache[key] = sorted(names)
+    return cache[key]
 
 
 def note_replay_error(ctx, repo):
@@ -1996,6 +2175,7 @@ def started_in(action, cond_runs, release_ms, ctx):
 
 def derive_tasks(ctx):
     lines = []
+    queue_unknown = ctx.get("queue_unknown")
     for rec in ctx["records"].values():
         if rec.get("kind") != "task" or record_done(rec):
             continue
@@ -2029,7 +2209,12 @@ def derive_tasks(ctx):
                              "why": f"title names {named['id']}, which is {named.get('status')}"})
             needs_read.append(f"record says {rec.get('status')} but {named['id']} is "
                               f"{named.get('status')}: close the task")
-        if len(owners) == 0:
+        if len(owners) == 0 and queue_unknown:
+            # stage 1f: the queue is the ownership store; with it unknown at T, "nobody" is
+            # not a fact the replay can state (unknown is not zero)
+            evidence.append({"kind": "ownership", "ref": queue_unknown["path"],
+                             "why": f"ownership unknown at T: {queue_unknown['why']}"})
+        elif len(owners) == 0:
             evidence.append({"kind": "ownership", "ref": "-",
                              "why": "unowned: 0 queue lines and 0 run tasks name it"})
         if met and disposition == "OPEN-FOLLOWUP":
@@ -2044,7 +2229,8 @@ def derive_tasks(ctx):
             "kind": "task", "id": rid, "label": rec.get("title") or rid,
             "started": rec.get("updated"), "state": rec.get("status"),
             "disposition": disposition, "basis": basis, "evidence": evidence,
-            "live": {"owners": len(owners), "owner_refs": owners[:4]},
+            "live": {"owners": len(owners) if (owners or not queue_unknown) else None,
+                     "owner_refs": owners[:4]},
             "followups": (["release met: decide start or close"] if met else []),
             "needs_read": needs_read, "needs_closure": needs_closure, "as_of": iso(ctx["at"]),
             "_sort": parse_time(rec.get("updated")) or 0,
@@ -2404,7 +2590,7 @@ def build_context(args):
             index_roots.append(project["records"])
     ctx["file_index"] = build_file_index(index_roots)
     ctx["route_files"] = [expand(p) for p in project.get("route_files", [])]
-    ctx["records"], rec_errors = load_records(project.get("records"))
+    ctx["records"], rec_errors = load_records(project.get("records"), ctx)
     ctx["errors"].extend(rec_errors)
     ctx["record_blob"] = {}
     for rec_id, rec in ctx["records"].items():
@@ -2412,7 +2598,7 @@ def build_context(args):
             ctx["record_blob"][rec_id] = json.dumps(rec, ensure_ascii=False)
         except (TypeError, ValueError):
             continue
-    ctx["queue"], q_errors = load_queue(project.get("queue"))
+    ctx["queue"], q_errors = load_queue(project.get("queue"), ctx)
     ctx["errors"].extend(q_errors)
     ctx["queue_by_run"] = defaultdict(list)
     for lineno, text in ctx["queue"]:
@@ -2489,7 +2675,8 @@ def build_context(args):
     files = [(path, mtime) for path, mtime in files if mtime <= at + 60_000]
     ctx["scan"] = corpus_scan(files, list(ctx["runs"].values()),
                                 reported_basenames(ctx["runs"].values()),
-                                exists=lambda p: path_exists_at(p, ctx))
+                                exists=lambda p: path_exists_at(p, ctx),
+                                read=lambda p: read_text_at(p, ctx))
     # workdirs: lines of inquiry
     dirs = []
     for pattern in project.get("workdirs", []):
@@ -2652,6 +2839,7 @@ def derive(ctx):
     lines.extend(derive_item_lists(ctx))
     lines.extend(derive_checks(ctx))
     lines.extend(derive_decision_gaps(ctx))
+    lines.extend(derive_replay_inputs(ctx))
     inherit_open(ctx, lines)
     for i, line in enumerate(lines):
         line.setdefault("basis", "derived")
@@ -2666,6 +2854,50 @@ def derive(ctx):
 
 OPEN_STATES = ("OPEN-FOLLOWUP", "HELD", "RELEASED-NOT-STARTED", "AWAITING-OWNER",
                "DIED", "FAILED", "UNKNOWN")
+
+
+def derive_replay_inputs(ctx):
+    """One line per input a replay could not judge: the unknown is visible, never a zero.
+
+    Class F-HELD, stage 1f. Two inputs can be unknown at T: the queue (a file outside every
+    repo, written after T, so its state at T is unknowable) and files written after T that
+    the T-view refused to read. Both are printed as UNKNOWN with their reason, so a reader
+    of a replay sees the hole instead of an empty list that looks like "nothing there".
+    """
+    if not ctx.get("replay"):
+        return []
+    lines = []
+    queue = ctx.get("queue_unknown")
+    if queue:
+        lines.append({
+            "kind": "input", "id": "input:queue.md",
+            "label": "queue.md — what it held at T is unknown, so no hold, owner or follow-up "
+                     "is read from it",
+            "started": None, "state": "unknown", "disposition": "UNKNOWN", "basis": "read",
+            "evidence": [{"kind": "queue", "ref": queue["path"], "why": queue["why"]}],
+            "live": {"path": queue["path"]},
+            "followups": ["read the queue as it stood at T from a copy that existed then"],
+            "needs_read": [], "needs_closure": False, "as_of": iso(ctx["at"]),
+            "_sort": ctx["at"],
+        })
+    unknown = ctx.get("replay_unknown") or {}
+    if unknown:
+        paths = sorted(unknown)
+        lines.append({
+            "kind": "input", "id": "input:unknown-at-T",
+            "label": f"{len(paths)} input file(s) written after T were not read",
+            "started": None, "state": "unknown", "disposition": "UNKNOWN", "basis": "read",
+            "evidence": [{"kind": "path", "ref": f"{len(paths)} file(s)",
+                          "why": "written after T and outside any repo history, so what each "
+                                 "held at T is unknown; each file is listed below"}]
+                        + [{"kind": "path", "ref": path, "why": unknown[path]}
+                           for path in paths[:8]],
+            "live": {"files": len(paths)},
+            "followups": ["judge these from a copy that existed at T, or leave them out at T"],
+            "needs_read": [], "needs_closure": False, "as_of": iso(ctx["at"]),
+            "_sort": ctx["at"],
+        })
+    return lines
 
 
 def inherit_open(ctx, lines):
