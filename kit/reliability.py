@@ -20,14 +20,14 @@ def checks():
 
 RESULTS = KIT / 'kit/tests/plant-results.json'
 
-def fingerprint(row, entry):
+def fingerprint(row, entry, mt):
     h = hashlib.sha256()
     h.update(json.dumps(row, sort_keys=True).encode())
-    for path in (KIT / 'kit' / row[1], KIT / entry['diff']):
+    for path in (KIT / 'kit' / row[1], (KIT if entry['repo'] == 'kit' else mt) / entry['diff']):
         h.update(path.read_bytes())
     return h.hexdigest()
 
-def plants(rows):
+def plants(rows, mt):
     manifest = json.loads((KIT / 'kit/tests/plants.json').read_text())
     saved = json.loads(RESULTS.read_text()) if RESULTS.exists() else {}
     verdict = {}
@@ -37,14 +37,14 @@ def plants(rows):
             continue
         try:
             result = saved[name]
-            if result['hash'] != fingerprint(row, manifest[name]):
+            if result['hash'] != fingerprint(row, manifest[name], mt):
                 raise ValueError('content changed')
             verdict[name] = result['effective']
         except (KeyError, OSError, TypeError, ValueError):
             raise ValueError(f'{name}: stale plant result; rerun --selftest-plants')
     return verdict
 
-def selftest(rows, mt):
+def selftest(rows, mt, profile, pi):
     manifest = json.loads((KIT / 'kit/tests/plants.json').read_text())
     results = {}
     for name, entry in manifest.items():
@@ -52,17 +52,23 @@ def selftest(rows, mt):
         try:
             if row is None or entry['repo'] not in ('kit', 'mt'):
                 raise ValueError('invalid check or target repo')
-            diff = (KIT / entry['diff']).resolve()
-            if not diff.is_relative_to(KIT) or not diff.is_file():
+            base = KIT if entry['repo'] == 'kit' else mt
+            diff = (base / entry['diff']).resolve()
+            if not diff.is_relative_to(base) or not diff.is_file():
                 raise ValueError('invalid diff path')
             with tempfile.TemporaryDirectory(prefix='sl4-plant-') as td:
                 root = Path(td)
                 kit, project = root / 'skills', root / mt.name
-                for source, target in ((KIT, kit), (mt, project)):
+                for source, target in ((KIT, kit), (mt, project), (profile, root / 'profile'), (pi, root / 'pi-optchat')):
                     subprocess.run(['git', 'clone', '--quiet', str(source), str(target)], check=True, capture_output=True, timeout=60)
                 target = kit if entry['repo'] == 'kit' else project
+                if name in ('design-ledger', 'design-tags'):
+                    fixture = project / 'plant/design.md'
+                    fixture.parent.mkdir(parents=True, exist_ok=True)
+                    fixture.write_bytes((kit / 'kit/tests/plant-design.txt').read_bytes())
+                    subprocess.run(['git', 'add', 'plant/design.md'], cwd=project, check=True, capture_output=True)
                 def ci():
-                    p = subprocess.run([sys.executable, str(kit / 'kit/ci.py'), '--profile', 'commit', '--root', str(target)], cwd=target, capture_output=True, text=True, timeout=300)
+                    p = subprocess.run([sys.executable, str(kit / 'kit/ci.py'), '--profile', 'commit', '--root', str(target), '--lead-profile', str(root / 'profile'), '--pi', str(root / 'pi-optchat')], cwd=target, capture_output=True, text=True, timeout=300)
                     match = re.search(r'^' + re.escape(name) + r': (\d+) subject\(s\), (\d+) failed$', p.stdout, re.M)
                     if not match:
                         raise ValueError(f'CI did not report check: {p.stdout[-500:]} {p.stderr[-500:]}')
@@ -75,17 +81,17 @@ def selftest(rows, mt):
                 planted = ci()
                 if planted[1] < 1:
                     raise ValueError(f'planted {planted[0]}/{planted[1]}')
-                results[name] = {'hash': fingerprint(row, entry), 'effective': True, 'baseline': baseline, 'planted': planted}
+                results[name] = {'hash': fingerprint(row, entry, mt), 'effective': True, 'baseline': baseline, 'planted': planted}
                 print(f'{name}: baseline {baseline[0]}/{baseline[1]}, planted {planted[0]}/{planted[1]}')
         except (KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError) as exc:
             print(f'{name}: {exc}')
             if row is not None:
-                try: results[name] = {'hash': fingerprint(row, entry), 'effective': False, 'error': str(exc)}
+                try: results[name] = {'hash': fingerprint(row, entry, mt), 'effective': False, 'error': str(exc)}
                 except (KeyError, OSError, TypeError): pass
     RESULTS.write_text(json.dumps(results, indent=2) + '\n')
     return len(results) == len(manifest) and all(r['effective'] for r in results.values())
 
-def metrics(mt):
+def metrics(mt, profile, pi):
     rows = checks()
     catches = [json.loads(p.read_text()) for p in sorted((mt / 'records').glob('catch-*.json'))]
     fixed = [c for c in catches if c.get('status') == 'fixed']
@@ -113,7 +119,7 @@ def metrics(mt):
                     if date < c['date']: continue
                 rep += 1
                 break
-    verdict = plants(rows)
+    verdict = plants(rows, mt)
     log = KIT / '.kit/runs.jsonl'
     runs = [json.loads(x) for x in log.read_text().splitlines() if x.strip()] if log.exists() else []
     streak = {}
@@ -127,11 +133,11 @@ def metrics(mt):
     recorded = [r for r in entries if 'retires' not in r]
     retired = {r['retires'] for r in entries if 'retires' in r} & {r['id'] for r in recorded}
     # Reconstruct the saved view as Memory.render() does, using the saved nodes.
-    profile = mt.parent / 'profile'
     view = profile / 'view.json'
-    memory = mt.parent / 'pi-optchat/src/core/memory.ts'
-    budget = (0, 0)
-    if view.is_file() and memory.is_file() and (profile / 'tree').is_dir():
+    memory = pi / 'src/core/memory.ts'
+    if not view.is_file() or not memory.is_file() or not (profile / 'tree').is_dir():
+        raise ValueError('missing required profile view/tree or pi memory.ts')
+    if True:
         cap_match = re.search(r'export const VIEW = ([0-9_]+);', memory.read_text())
         if not cap_match: raise ValueError('cannot derive view limit from memory.ts')
         cap = int(cap_match.group(1).replace('_', ''))
@@ -154,6 +160,8 @@ KEYS = ('follow_through_enforced','follow_through_carried','repeat_share','repea
 
 def main():
     p = argparse.ArgumentParser()
+    p.add_argument('--lead-profile', type=Path)
+    p.add_argument('--pi', type=Path)
     p.add_argument('--project', type=Path, default=Path.cwd())
     p.add_argument('--check', action='store_true')
     p.add_argument('--write', action='store_true')
@@ -161,17 +169,21 @@ def main():
     p.add_argument('--selftest-plants', action='store_true')
     p.add_argument('--metric', choices=KEYS)
     args = p.parse_args()
+    for name in ('lead_profile', 'pi'):
+        path = getattr(args, name)
+        if path is None or not path.is_dir():
+            print('missing or nonexistent --' + name.replace('_', '-')); return 1
     if args.selftest_plants:
-        return 0 if selftest(checks(), (args.project if args.project != Path.cwd() else KIT.parent / 'Literary-MT-Research').resolve()) else 1
+        return 0 if selftest(checks(), (args.project if args.project != Path.cwd() else KIT.parent / 'Literary-MT-Research').resolve(), args.lead_profile.resolve(), args.pi.resolve()) else 1
     mt = args.project.resolve()
     try:
-        nums = metrics(mt)
+        nums = metrics(mt, args.lead_profile.resolve(), args.pi.resolve())
     except ValueError as exc:
         print(exc); return 1
     lines = []
     for key, (num, den) in zip(KEYS, nums):
-        value = f'{num}/{den}' if den else 'undefined (no data: ' + ('session view not recorded' if key == 'context_budget' else 'zero denominator') + ')'
-        cmd = f'python3 ../skills/kit/reliability.py --metric {key}'
+        value = f'{num}/{den}' if den else 'undefined (no data: ' + 'zero denominator' + ')'
+        cmd = f'python3 ../skills/kit/reliability.py --lead-profile \"$LEAD_PROFILE\" --pi \"$PI\" --metric {key}'
         lines.append(f'{key}: {value} cmd: {cmd}')
     if args.metric:
         print(lines[KEYS.index(args.metric)]); return 0

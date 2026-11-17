@@ -18,5 +18,21 @@
   "lookups": {
     "repo": "kit",
     "diff": "kit/tests/lookups.diff"
+  },
+  "design-ledger": {
+    "repo": "mt",
+    "diff": "tests/plants/design-ledger.diff"
+  },
+  "design-tags": {
+    "repo": "mt",
+    "diff": "tests/plants/design-tags.diff"
+  },
+  "cases": {
+    "repo": "kit",
+    "diff": "kit/tests/cases.diff"
+  },
+  "reliability": {
+    "repo": "mt",
+    "diff": "tests/plants/reliability.diff"
   }
 }

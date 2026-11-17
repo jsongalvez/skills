@@ -251,6 +251,8 @@ def main(argv=None):
     parser.add_argument("--root", help="the repository being committed or pushed (default: cwd)")
     parser.add_argument("--print-rev", action="store_true",
                         help="print the kit sha and exit")
+    parser.add_argument("--lead-profile")
+    parser.add_argument("--pi")
     args = parser.parse_args(argv)
     if args.print_rev:
         print(kit_sha())
@@ -323,7 +325,11 @@ def main(argv=None):
                 elif subject == "project-ledger":
                     files = ["RELIABILITY.md"] if (root / "records").is_dir() else []
                     if files:
-                        code, out = run_check(script, modes, ["--project", str(root)])
+                        missing = [flag for flag, value in (("--lead-profile", args.lead_profile), ("--pi", args.pi)) if not value or not Path(value).is_dir()]
+                        if missing:
+                            code, out = 1, "missing or nonexistent " + ", ".join(missing)
+                        else:
+                            code, out = run_check(script, modes, ["--project", str(root), "--lead-profile", args.lead_profile, "--pi", args.pi])
                         if code:
                             bad.append("RELIABILITY.md")
                             failed = True

@@ -58,5 +58,53 @@
       1,
       1
     ]
+  },
+  "design-ledger": {
+    "hash": "a7157aa5090a08f8a01a3e02e58094300a025b3e9d63a1b36245cb0c0bcc53fe",
+    "effective": true,
+    "baseline": [
+      1,
+      0
+    ],
+    "planted": [
+      1,
+      1
+    ]
+  },
+  "design-tags": {
+    "hash": "221324e74953376687fea108928d6fc08d4e03e072f03b80fed09af210dfd056",
+    "effective": true,
+    "baseline": [
+      1,
+      0
+    ],
+    "planted": [
+      1,
+      1
+    ]
+  },
+  "cases": {
+    "hash": "82ede5a4fadb018bf65598c261d36044b87920ae7be4a74cb59f4024c635314f",
+    "effective": true,
+    "baseline": [
+      1,
+      0
+    ],
+    "planted": [
+      1,
+      1
+    ]
+  },
+  "reliability": {
+    "hash": "3b4e5efff6b1204a00f8633318e6f8da0d41e3c822e5c5b61aa9d379d2545d57",
+    "effective": true,
+    "baseline": [
+      1,
+      0
+    ],
+    "planted": [
+      1,
+      1
+    ]
   }
 }

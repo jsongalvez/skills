@@ -3,4 +3,4 @@
 # Activated once per clone with: git config core.hooksPath kit/hooks
 set -eu
 KIT=$(cd "$(dirname "$0")/../.." && pwd)
-exec python3 "$KIT/kit/ci.py" --profile push --root "$(git rev-parse --show-toplevel)"
+exec python3 "$KIT/kit/ci.py" --profile push --root "$(git rev-parse --show-toplevel)" --lead-profile "$KIT/../profile" --pi "$KIT/../pi-optchat"

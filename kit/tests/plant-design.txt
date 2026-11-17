@@ -1,0 +1,679 @@
+# Carrying the lead across projects and machines — design (pathfinder step 8)
+
+**As-of** 2026-11-16 23:4x +0800. **Cost** $0: local reads, `git`, `du`, `python3`, one read-only run of
+the kit's own checkers. No web, no model API, no write outside this directory. **Wrote** this file and
+`design-findings.jsonl`; nothing else.
+**Status: awaiting-owner** — the owner items in §6.2 carry four owner-wait records (OW-CL1 remote/account and
+privacy, OW-CL2 storage spend, OW-CL3 a second machine, OW-CL4 the bar); none of them the lead may decide.
+Every other decision here is the lead's.
+**Read in full before writing** `pathfinder.md`; `prior-art/out.md` + `findings.jsonl` (CA-001…087);
+`probe/out.md` + `findings.jsonl` (CL-P001…061); `shapecheck/out.md` + `findings.jsonl` (SC-001…055);
+`~/Work/tries/pathfind-1116/portable-lead/design-v2.md` and `stage3-prep/decisions.md`;
+the live kit at `~/Work/skills` (6f0bb08), the profile, `~/.pi/agent`, the MT repo (f1e940b), pi's docs.
+**Findings of this design** `design-findings.jsonl`: CD-001…CD-203 account one-for-one for the three
+findings files; CD-204…CD-215 are this design's own reads (all 215 accounted in §10).
+
+---
+
+## 0 The answer in one page
+
+The lead is carried by **four layers, each with one authored source and no copy**:
+
+| Layer | What lives there | Read when | Cost per turn |
+|---|---|---|---|
+| **Host** — `~/.pi/agent/AGENTS.md` | ≤6 conduct rules, one line each, + a pointer to the kit and the case index | **every session of every profile, and every subagent** (pi docs; CD-204) | ~0.8k tok, estimated from the rules' own text; AM-1 measures the render (CD-212) |
+| **Kit** — `~/Work/skills`, read in place, pushed | 63 live travelling rules, their cases (`kit/cases/<id>.md`), the checks, the skills | on trigger (skill load, rule cited) | 0 (+0.3k for 4 skill descriptions) |
+| **Project** — each repo | that project's bar, records, `.kit/config.json`, the generated AGENTS.md block | in that repo only | 3.5k in MT, 0 elsewhere (CL-P024) |
+| **Profile** — `~/.optchat/profiles/<name>` | the chat memory (`main/`, `tree/`, `view.json`) and a pointer, **no project bar** | every turn (the view) | the project's own view; MT's is 19.4k today (CD-210) |
+
+**Recommendation per goal, one line each.**
+
+- **R2 (carry habits and lessons with fidelity)** — Put the conduct core in the *host* file, rendered from
+  the kit's one register; put each travelling rule's **case** one hop away in `kit/cases/`, with its
+  rejected alternatives and its verdict, and its executable check where the failure is mechanical (§4.1).
+  *Price:* +0.8k tok/turn for the core (replaces 1.9k of MT bar, net −1.1k), 0 tok/turn for cases,
+  ~13k tok authored once, 0 upkeep, $0. *If wrong:* the habits become slogans again — detected by the
+  20-catch audit and the blind case-vs-no-case probe; one re-authoring pass.
+- **R3 (make reliability improvement visible)** — One generated `kit/RELIABILITY.md` with five derived
+  numbers, each printing its denominator and the command that produced it: follow-through, attributable
+  repeat-catch share, check inventory with planted failures, always-green streaks, context budget (§4.2).
+  *Price:* 0 tok/turn, 0 upkeep, $0, ~150 lines once. *If wrong:* a number that flatters — the generator
+  and the planted-failure marks are the counterweight, and a wrong number is a one-line fix.
+- **R1 (never lose the lead)** — A remote for the profile repo (owner picks where), a `kit/restore.py`
+  bundle+manifest whose allow-list **cannot** contain a secret, and a tiered drill that runs in a container
+  with an empty HOME and ends in a **behavioural readback** by a memory-less subagent (§4.3).
+  *Price:* 0 tok/turn, 0 upkeep (event-driven at push/settle), storage ~29 MB on the owner's account, one
+  agent session per drill. *If wrong:* the lead is gone; nothing else in this document matters.
+- **R4 (one profile vs one per project)** — One chat profile **per project**, with conduct above it and the
+  project bar beside it (§4.4). Measured: one-profile-forever costs 21.6k tok/turn today and its view hits
+  the 128 kB cap in ~2.1 days; the two-layer shape costs ~1.1k tok/turn in a new project and resets the
+  view per project. *If wrong:* a missing habit costs one owner correction; a lost cross-project memory is
+  covered by the MT reference.
+
+**MT history: keep as a reference** — never loaded per turn, never authoritative for conduct, and the case
+behind each travelling rule copied into the kit so no new project depends on the MT repo (§4.5). Keep-all
+is DEAD on cost (CA-072); dropping is DEAD on fidelity (CA-067/072) and on the owner's correction.
+
+**What is deliberately not built:** a second rule register, a second runner, a timer, a memory service, a
+dashboard the owner must read, a copy of the profile per project, and any new account.
+
+---
+
+## 1 The felt problem
+
+**His words** (pathfinder §1, verbatim): *"i want to be able to bring you along with me when i need to
+switch profiles for a new project … i just want to bring you with me since youve gotten pretty reliable,
+and i inted to keep improving your reliability through trial and error … i would be severely held back if
+you disappeared."* **His readback** (confirmed): R2 habits and lessons 100% with enough of the originating
+case to apply them correctly, R3 reliability improvement visible, R1 never lose the lead (must-have under
+both), R4 the cost of one profile vs one per project (helpful, secondary). **His correction:**
+*"if there are benefit i dont know and they outweigh the cost, we do keep mt."*
+
+**What the blind check establishes, and what this design takes from it.** The complaint supports S-b
+("what was learned is fused with one project's context") over S-a (backup), S-c (visibility) and S-d
+(cost); its highest-value unlisted reading is **U-3, two layers** — an agent layer that persists *across*
+profile boundaries and a project layer that stays isolated (SC-048, SC-054, SC-055), and the owner's own
+sentences are a demand for exactly that layering ("need to switch" + "bring you along"). He thinks at
+entity level, not artifact level (SC-012, SC-040), so a fix phrased as "copy the settings" answers a
+question he did not ask; the acceptance test he will actually apply is recognition (SC-006), which no hash
+scores and §4.3 therefore cannot prove. The absence list matters as much as the words: no money, machine,
+measure or config word appears (SC-037, SC-038, SC-039, SC-040), which is why R1 is his third priority and
+still a must-have (SC-033, SC-046), and why the improvement loop must *compound* rather than reset
+(SC-027, SC-028, SC-030) while not making him the improver (SC-029).
+
+**What is measured today** — five holes, each in numbers:
+
+| # | Hole | Measurement | Findings |
+|---|---|---|---|
+| H1 | **Habit hole**: a new profile starts empty | `createProfile` writes a stub `AGENTS.md`; `~/.pi/agent/AGENTS.md` (pi's user-level context slot) does not exist, so nothing sits above the profile; 0 of 20 sampled catches reach a new project's lead without it loading a skill; 61 of the 63 live kit rules are `reading-only` | CL-P007, CL-P014, CD-204, CL-P020, CD-206 |
+| H2 | **Fidelity hole**: the case is in another project | 76 of 136 rules have a home inside the kit repo (63 live, 13 archived). Of the 63 live: 61 are `reading-only`; 34 name a catch by number (`earned by C13 (8)`) that resolves only in the MT repo; 4 name the unversioned `queue.md`; 4 name a kit file (a location, not a case); 2 name only an owner date; 2 other; and **17 say outright that no earning record was found** (`no earning record in the probe`). Their text is 30,794 B ≈ 7.7k tok, median 356 B | CD-206, CL-P044, CL-P045, CL-P054 |
+| H3 | **Visibility hole**: no rate, no closure | 89/89 catch records are `status: unfixed`, `mechanism: null`, so the one CI check about a fix is vacuous; `fix_live` (61 yes / 14 partly / 14 no / 7 blank) exists only in an unversioned file; 15 of 22 causes recurred after a fix was claimed live | CD-211, CL-P028, CL-P029, CL-P030 |
+| H4 | **Loss hole**: one unbacked copy | the profile is a local git repo with 442 commits and **no remote**; 209.9 MB `runs/` and 14.7 MB `usage.jsonl` are gitignored; `~/.pi/agent` has no git at all; the kit's own planted-failure scripts and the `fix_live` column live in unversioned `~/Work/tries`; there is no export command and no drill | CL-P002, CL-P003, CL-P009, CL-P042, CD-208, CD-209, CL-P004, CA-053 |
+| H5 | **Cost hole**: MT's bar is paid everywhere | profile instructions 1,898 tok/turn in **every** project (13 of the 19 rules are MT's bar, 4 general conduct, 1 environment, 1 research duty); the view is 77,675 B ≈ 19.4k tok/turn and 60.7% of the 128,000 B cap after 3.2 days; the brief gate applies MT's brief standard to *any* profile's spawn | CL-P001, CD-212, CD-210, CL-P005, CL-P010, CL-P054, CL-P034, CL-P055 |
+
+**The classes this design removes** (each is a class, not a case): **F-CARRY** — a habit learned in one
+project is absent in the next; **F-UNSEEN** — improvement cannot be seen, so nothing compounds;
+**F-LOSS** — the lead exists in one place; **F-BLEED** — one project's bar is paid for by every project;
+**F-REFERENCE** — the evidence store becomes the carrier of conduct.
+
+---
+
+## 2 The reference: the field that already has this shape
+
+| Goal | Outside incumbent | What it contributes | Where it breaks for us | Findings |
+|---|---|---|---|---|
+| R2 | **Agent Skills' three-level progressive disclosure** (metadata always, body on trigger, bundled `references/` on need) | the only published shape that keeps a rule at ~100 tok per turn while an unbounded case file stays one hop away | our case currently sits in *another repo*; the reference must be rendered from the same author or it is a copy | CA-074, CA-086, CA-076 |
+| R2 | **Case-based reasoning** (retrieve/reuse/revise/retain) + **ADR-E** | the unit is the case, and the case keeps the rationale, the rejected alternatives and the failed paths; a rule without them is a slogan | CBR says nothing about cost; ADR adoption collapses at "one file per decision" (~50% of adopters have 1–5) | CA-026, CA-027, CA-028, CA-029, CA-030, CA-032 |
+| R2 | **incident → check** (one durable artefact per incident, falsified by planting, origin written in, retired when the cause is designed out) | the case survives *inside the enforcement* at zero per-turn cost — the strongest fidelity device in the field | needs a check per rule; 61 of the 63 live kit rules have none, so the case must also stand alone | CA-046, CA-047, CA-010 |
+| R2 | **ExpeL** (insight list with votes, re-grounding before reuse) | a lesson has a lifecycle and must be re-grounded in the target domain or it loses most of its value (63→70 with demonstrations, 65 without) | votes need a per-task success signal we do not have | CA-011, CA-012, CA-085 |
+| R3 | **SRE repeat-incident rate + on-time closure**, with **incident→check** | the only metric family that measures a *class* disappearing; thresholds (70–80% closure, ≤15–30% repeat) are rules of thumb, not constants | our "incidents" are owner catches; the denominator is catches and turns, not deploys | CA-042, CA-043, CA-044, CA-045, CA-082, CA-083, CA-084 |
+| R3 | **reliability-growth models** and **Zep's outcome-ranked skills** | display the trend, never forecast it (growth is non-monotonic); let verified use set a lesson's standing | a fitted curve is a weak predictor; use-ranking needs a use signal (we have one only for skills/checks) | CA-048, CA-049, CA-013, CA-052 |
+| R3 | **IFScale / 2026 replication** | the instruction budget is model-dependent (DeepSeek V4 Pro: 100% at 10 instructions → 51% at 2,000) and primacy bias peaks in the mid-hundreds | the number must be measured on the model in use, or it is folklore | CA-050, CA-051 |
+| R1 | **restic verification tiers + `restic-drill`** | only a restore proves recoverability; integrity checks do not; the modal failure is a save that quietly stopped; every 4th drill uses the **oldest** snapshot; the quarterly timed rebuild *is* the RTO | asserts bytes, not behaviour | CA-053, CA-054, CA-055, CA-056 |
+| R1 | **chezmoi** (one source, per-machine templates, one command; generated copies are marked) | the config half of a restore: one source, a machine data file, one bootstrap; editing a generated copy is the drift class | we must not add a second source for files the kit already authors | CA-057, CA-058, CA-059 |
+| R4 | **Claude Code scope layering** + **ChatGPT project-only memory** | shared conduct above, project facts scoped below, loaded only where relevant; the isolation boundary is two-way and sticky | pi has no project-memory primitive; the boundary choice must therefore be cheap to undo | CA-060, CA-061, CA-022, CA-063, CA-064 |
+| R4 | **context-file cost measurement** + **prompt caching** | always-loaded context files cost >20% inference for no general success gain but *are well followed*; a stable prefix is ~0.1× on reads, a changing one is paid every turn; ordering decides the hit rate | our per-turn cost is dominated by the view, not the rule file | CA-062, CA-065, CA-066 |
+| MT | **the keep-history verdict** itself | full history beats distilled facts by +33/+35 pts on detail tasks; per-turn loading costs ~22× and degrades; deleting it is DEAD | retrieval wins on big histories — ours is big | CA-067, CA-068, CA-069, CA-070, CA-071, CA-072, CA-073 |
+
+**The two gaps the field leaves us.** (i) **No prior art tests a restore whose pass mark is behavioural**
+— backup practice asserts bytes, agent frameworks assert task success; "the restored lead states its
+conduct and repeats no corrected error" is ours to invent and ours to defend (CA-087). (ii) **No study
+measures "principle carried with case vs without" end-to-end**; the chain is convergent (cases aid
+adaptation, abstract beats raw, ungrounded insights lose value, narrative carries judgement) but it is not
+an effect size (CA gaps). Both are handled in §4.1 and §4.3 as pre-registered probes, not as assumptions.
+
+---
+
+## 3 The first principle and its three tests
+
+> **A lead is carried not by the copy it leaves behind but by the source that is read where it lands: one
+> authored line per rule, always read where the lead wakes up; its case one hop away with the alternative
+> that failed; its proof a restore that runs.**
+
+- **Watcher test.** It removes the person who copies the profile, the person who re-applies the lessons in
+  the new project, the person who notices the backup stopped, and the person who keeps the reliability page
+  honest. What remains is irreducible: writing the case when a catch happens (lead), setting the bar
+  (owner, D-18), choosing where the backup lives (owner), and re-logging in on a restored machine (owner,
+  once, by construction — a secret in a backup is a second copy of a secret).
+- **Falsifier.** (a) A new profile's lead misses a habit whose case exists → the host layer is not read
+  where it lands; (b) a travelling rule with no case, or a case with no rejected alternative, passes the
+  audit → the case gate is decoration; (c) a restore whose readback repeats a correction the owner already
+  gave → the drill's rubric is too weak; (d) a reliability number moves while no input file changed → the
+  ledger was hand-edited; (e) a rule is loaded per turn out of the MT record → the reference decision
+  failed. The first two are executable in §8.2 today; (c) and (e) need the drill and the ledger to exist.
+- **North-star check.** It serves accepted English words per total cost and removes owner attention: no
+  per-turn payment for history (R-002), no owner upkeep for carry, no owner labour for visibility (R-003).
+  It does not make a human more productive at maintaining a copy — it removes the copy.
+- **Class rule.** Every component below names its class and removes it **by construction** (`fix=construction`),
+  not by a checklist: a rule with no case cannot be committed; a number with no denominator cannot be
+  generated; a bundle with a secret cannot be built.
+
+---
+
+## 4 The design, by failure class
+
+| Component | Mechanism | Earned by | Failure class | Fix |
+|---|---|---|---|---|
+| **C-HOST** — the conduct core where the lead wakes | `~/.pi/agent/AGENTS.md` rendered from `kit/rules.json` (`host:AGENTS.md#core`, clause-scoped), ≤6 rules + a 2-line pointer to the kit and the case index; checked by `render_rules.py --check --project host=…` in the kit's run list | CA-074, CA-021, CA-050, CA-060, CD-204, CL-P014, SC-012 | F-CARRY | fix=construction |
+| **C-CASE** — the case one hop from the line | `kit/cases/<rule-id>.md` rendered from a `case` field on the rule entry: situation, what was done, why, rejected alternative, what failed, verdict, scope, origin id, and the check that exercises it | CA-026, CA-027, CA-028, CA-029, CA-032, CA-036, CA-073, CA-046 | F-CARRY | fix=construction |
+| **C-REHOME** — each rule paid for once, where it applies | rules.json `home`s: MT's bar → the MT repo block; general conduct → `host:`/kit homes; the profile keeps a generated pointer block with 0 rules; clauses keep `for` scopes (stage 2c) | CA-060, CA-061, CA-016, CA-018, CL-P054, CL-P034, CD-212 | F-BLEED | fix=construction |
+| **C-LEDGER** — five derived numbers | `kit/reliability.py` reads the project's records dir (from `.kit/config.json`), `.kit/runs.jsonl`, `ci.py`'s `CHECKS` and `kit/tests/`; writes a generated `RELIABILITY.md`; every number prints its denominator and command | CA-042, CA-044, CA-045, CA-046, CA-048, CA-052, CL-P028, CL-P030 | F-UNSEEN | fix=construction |
+| **C-PLANTS** — the check inventory is versioned | the kit's planted-failure scripts move from unversioned `~/Work/tries` into `kit/tests/`; each check in `CHECKS` declares its plant in `kit/tests/plants.json`; a check with no plant is not counted | CA-046, CA-047, CD-208, CL-P042 | F-UNSEEN | fix=construction |
+| **C-BUNDLE** — a restore that cannot carry a secret | `kit/restore.py --bundle` writes a git bundle of all profile refs + a manifest of paths/sha256 + a `host/` allow-list + the `sources` list (repo, commit, branch); secrets (`auth.json`, `mcp.json`, `web-search.json`) are replaced by a key-name list; a bundle containing one fails | CA-053, CA-054, CA-057, CA-059, CL-P009, CL-P013 | F-LOSS | fix=construction |
+| **C-DRILL** — the restore is tested, behaviourally | tiered drill (every push: canary + hashes; monthly: empty-HOME container restore; quarterly: timed rebuild); the behavioural half is a **memory-less subagent** whose cwd is the restored tree, answering a fixed four-question rubric with a planted superseded rule | CA-054, CA-055, CA-056, CA-077, CA-087, SC-006 | F-LOSS | fix=construction |
+| **C-REF** — the record stays evidence, never conduct | MT stays where it is (pushed, indexed at case level by the generated `enforcers.md` + a case index), read on demand, never per turn, never authoritative; the ledger is the only thing that reads its numbers | CA-072, CA-033, CA-035, CA-067, CA-069, CL-P023, CL-P044 | F-REFERENCE | fix=construction |
+
+### 4.1 R2 — Carry habits and lessons with fidelity (F-CARRY)
+
+**Options** (each with an outside incumbent):
+
+| # | Option | Mechanism | Outside incumbent | Verdict |
+|---|---|---|---|---|
+| R2-A | Status quo: skills read on demand, rendered rule blocks, `evidence:` line naming a catch number, the record by reference | as built | CA-074 (the three levels, but the third level is in another project) | **rejected**: 61 of the 63 live kit rules are reading-only, 38 of 63 name something that resolves only in MT or the unversioned queue, and 17 of 63 say they have no earning record at all (CD-206, CL-P044); 0/20 sampled lessons reach a new lead without a skill load (CL-P020) |
+| R2-B | Carry one profile forever: copy the profile dir (or never switch) | copy | CA-002 (Letta blocks freely editable, no gate, no measurement), CA-008, CA-062 | **rejected** (DEAD per CA-072): 1.9k + 19.4k tok/turn, MT bar everywhere, and fidelity does not improve — the case still lives in the record |
+| R2-C | Drop the record, keep distilled one-liners | distilled list | CA-033, CA-035 (a lessons DB nobody applies), CA-067/CA-072 (distillation loses 33–35 pts) | **rejected**: it is the option the owner already corrected; a rule without its case is a slogan (CA-028) |
+| R2-D | **Kit case layer + host core** | `case` field per rule → `kit/cases/<id>.md`; `core` marker → the host file; audit: a travelling rule needs a case or a check | CA-074, CA-026/027/028/029, CA-032, CA-036, CA-046, CA-073, CA-012, CA-021, CA-050, CA-075 | **recommended** |
+| R2-E | Cases only in the MT repo, linked by URL/path | reference | CA-073 (case + raw trace underneath), CA-014 (a transcript is not the delivered artefact) | **rejected as the carrier**: makes conduct depend on a project repo and a credential on a clean machine (CL-P033, CL-P054); **kept as the raw trace under R2-D** |
+
+**Recommendation (R2-D).** Three hops, each with one author:
+
+1. **Hop 0, always loaded — the host file.** `~/.pi/agent/AGENTS.md`, rendered from `rules.json` with a new
+   `host:AGENTS.md#core` home and the existing site-scoped clauses (`for:` lists, stage 2c). The core is
+   the rules whose violation costs the owner a correction in the *first turn* of a new project:
+   R-006 (no patches, 228 tok), R-008 (baton, 192), R-010 (stop rule, 61), R-020 (prior art before a brief,
+   48), R-021 (class fix, 206) + one new rule born from C15 (host resources: disk/GPU/RAM watched, because
+   C15 is the one sampled lesson with *no rule at all*, CL-P020 row 16) ≈ **0.8k tok from the rules' own
+   text** (2,948 B = 737 tok, CD-212), plus a 2-line pointer; AM-1 measures the render, and R-010/R-020 need
+   their clauses written in SL-1 (the other three already have site-scoped ones). Clause-scoping strips the
+   MT-only half of those rules (queue paths, D-ids), so the render's number is the one AM-1 records.
+   *Why the host scope and not the profile:* pi reads `<agent-dir>/AGENTS.md` as user instructions applied
+   **across working directories** and `context-file discovery does not require project trust` (CD-204); the
+   profile's own instructions load *after* Pi's own sections (CD-205), so the core gets primacy (CA-050);
+   and a brand-new profile inherits it with **zero steps** — this is the only mechanism found that makes
+   "switch profiles for a new project" cost nothing (CL-P007, SC-014).
+2. **Hop 1, on trigger — the line in full.** The kit's rendered blocks and skill bodies, as built.
+3. **Hop 2, on the case — `kit/cases/<id>.md`.** Generated from a `case` field on the rule entry (no second
+   author), with the six CBR/ADR fields plus `scope:` ("when this rule does not apply" — the
+   misfit guard the owner's fear is about) and `origin:` (the catch id + its path in the record, kept as
+   the raw trace underneath, CA-073). Where the failure is mechanical the case names the check that
+   exercises it (CA-046/047), so the case is preserved *by the mechanism* at zero per-turn cost.
+   *The audit is the gate:* `check_rules --audit` fails a travelling rule whose case is missing or whose
+   fields are empty, and fails a case whose `origin` does not resolve in the reference. A rule whose case
+   cannot be told without MT nouns is a rule that should not travel → its home moves to the MT project.
+4. **Re-grounding (CA-012).** A carried rule is not trusted blindly in a new project: a rule with a check
+   is re-grounded the first time the check runs there (pass = the lesson transfers as stated; fail = the
+   rule is narrowed or re-homed — the check's failure message names the rule id); a reading-only rule is
+   re-grounded the first time a project record cites it (the record links the rule id, and the ledger
+   counts rules cited in a project *other* than the one that taught them — the carry rate, §4.2).
+
+**Price.** +0.8k tok/turn for the host core, which **replaces** the profile's 1.9k (13 of its 19 rules are
+MT's bar, moving to the MT block where they already exist, CL-P054/CD-212) → **net −1.1k tok/turn in every
+project session**; 0 tok/turn for the 63 cases (read on trigger, ~200–300 tok each); ~13k tok of one-time
+authoring (63 cases × ~200 tok); 0 upkeep (rendered + audited, no hand file); $0 model spend (the authoring
+is the lead's own turns).
+**If wrong.** Too thin a case (a slogan plus a headline) and fidelity regresses to today's `evidence:` line
+— the owner's fear happens. Detection is pre-registered and cheap: re-run the probe's 20-catch audit
+(target ≥19 yes, 0 no; today 17/2/1) and the blind case-vs-no-case probe below; rework is one authoring
+pass (~13k tok), no code. Too fat (cases read per turn by habit) costs +0.2–0.3k tok per case — the audit
+prints cases read per turn from the tool-call log and C6's streak rule retires a case never read.
+**Probe (pre-registered, $0 cash, quota only).** 6 novel scenarios drawn from the 89 catches, 2 arms
+(rule line only vs rule + case), a blind judge that does not know which arm; pass = the case arm applies
+the rule correctly to the unseen scenario in ≥5/6 and the line-only arm ≤3/6. It is directional (n=6, no
+published effect size — CA gap); it is the *only* direct evidence we can get that the case does work.
+
+### 4.2 R3 — Make reliability improvement visible (F-UNSEEN)
+
+**Options:**
+
+| # | Option | Mechanism | Outside incumbent | Verdict |
+|---|---|---|---|---|
+| R3-A | Status quo: 89 catches, CI validates record shape | shape checks | CA-042 (metrics are outcomes, not records) | **rejected**: 89/89 unfixed and `mechanism: null` makes the one fix gate vacuous (CD-211, CL-P028); `fix_live` is unversioned (CL-P029) |
+| R3-B | Count artefacts: rules, cases, postmortems, pages | counts | CA-042, CA-044, CA-082, CA-048 | **rejected** (DEAD): counts are the gameable proxy; reliability growth is non-monotonic |
+| R3-C | **SRE instruments applied to the catch log + incident→check inventory** | 5 derived numbers, generated | CA-042/043/044/045, CA-046/047, CA-048, CA-052 | **recommended** |
+| R3-D | Fit a reliability-growth curve and forecast | Duane/AMSAA | CA-048 | **rejected**: non-monotonic; display only |
+| R3-E | A hand-kept status page / readback table | a table someone fills | CA-033, CA-034, RV-019 (the kit cut exactly this) | **rejected**: the class the kit exists to remove |
+| R3-F | Outcome-ranked lessons as the primary instrument | use-weighted ranks | CA-013, CA-052 | **rejected as primary** (no per-task success signal, CA-085/RV-027); **used** for retirement of checks and cases |
+
+**The five numbers** (all derived; each printed with its denominator and the command that produced it):
+
+| # | Number | Definition | Denominator | Source today | Today's value | Gate? |
+|---|---|---|---|---|---|---|
+| 1 | **Follow-through** | share of catches dated after the cutover whose `mechanism` names a check or rule that exists in `ci.py`'s run list, within 7 days | catches after cutover | catch records + `ci.py` `CHECKS` | no cutover yet; 89/89 carry no mechanism | gate: a `fixed` catch with no live mechanism fails `records.py validate` (stage 4) |
+| 2 | **Attributable repeat-catch share** | catches whose `cause` had an earlier catch **and** a fix that was live at the later catch's date, over all catches in the window | all catches in the window | catch records + `fix_live` imported (SL-4) | 15 of 22 causes recurred after a claimed live fix (CL-P030) | display (no bar until the owner sets one, D-18) |
+| 3 | **Check inventory** | checks in the run list with a versioned planted failure that fails when planted (the kit's own stage scripts are those plants today, in unversioned tries) | `CHECKS` | `kit/tests/plants.json` + the selftest | 5 checks, 1 with a versioned plant (CD-208) | gate: a check with no plant is not counted; a plant that cannot fail fails the selftest |
+| 4 | **Always-green exposure** | per check, consecutive passes from `.kit/runs.jsonl`, oldest first | runs | stage 3's `streaks.py` | no runs log in the projects yet | display + C6 proposes sharpening/retirement |
+| 5 | **Context budget** | always-loaded instruction tokens (host core + profile + skill descriptions) and view size / 128,000 B | one session | render sizes + `view.json` | 0.8k + 0 + 0.3k = 1.1k; view 77,675/128,000 = 60.7% (CD-210) | display until the density probe sets a measured budget (SL-7) |
+
+Plus one display-only line: **confident-wrong claims** recorded and retired (23 today, CL-P031), moved into
+the versioned log in SL-4.
+
+**Recommendation (R3-C).** `kit/reliability.py` generates `kit/RELIABILITY.md` at push and at settle;
+the lead quotes its five numbers in the report it already writes (K-22/23/24 form), so visibility costs the
+owner nothing to maintain and nothing to read unless he asks. The thresholds in the field (70–80% closure,
+≤15–30% repeat, <50% = theatre) are printed as *reference lines*, not as pass marks — they are practitioner
+rules of thumb (CA-043/CA-084), and the bar is the owner's (D-18). What *is* gated is structural: number 1
+(a fixed catch must name a live check), number 3 (a check must have a plant), and the audit (a rule must
+have a home and an executor).
+**Price.** 0 tok/turn, 0 upkeep (derived from files that already exist), $0; ~150 lines + a `fix_live`
+field (~20 lines in `catches.py`) once. **If wrong.** A number that flatters is the failure mode the field
+names (documentation, not learning, CA-044): the generator, the denominators and the planted-catch mark
+(AM-7/AM-8) are the counterweight, and because the file is generated a wrong number is a one-line fix with
+no hand-kept history to correct. If the owner never reads it, the cost is ~0 but R3 is unmet; the lead's
+report is the delivery, not the page.
+
+### 4.3 R1 — Never lose the lead: backup and a tested restore (F-LOSS)
+
+**Options:**
+
+| # | Option | Mechanism | Outside incumbent | Verdict |
+|---|---|---|---|---|
+| R1-A | Status quo: copy the profile folder while Pi is closed | manual copy | CA-053 (integrity ≠ restore), CA-055 (silent stop) | **rejected**: manual, unverified, excludes the install state and 224 MB of material (CL-P004, CL-P003) |
+| R1-B | Push the profile repo to a remote, nothing else | git remote | CA-053, CA-057 (single source) | **rejected alone**: the install state and the host file are not in it, so a clean machine cannot run the lead (CL-P009, CL-P011, CL-P012) |
+| R1-C | chezmoi/home-manager as the config carrier | one source + templates + bootstrap | CA-057, CA-058, CA-059 | **rejected as a tool**: it would be a second source for files the kit authors; **adopted as a shape** (one source, per-machine data, one command) inside R1-D |
+| R1-D | **Bundle + manifest + tiered drill, behavioural pass mark** | `kit/restore.py` + the drill | CA-053/054/055/056, CA-087 | **recommended** |
+| R1-E | A hosted memory store (Letta / `SqliteStore` / Durable Object) | move memory to a service | CA-001, CA-004 (mechanism only, no measured benefit) | **rejected**: unmeasured benefit, a new account and a new source of truth — all three are the owner's, and none is needed to prove a restore |
+
+**Recommendation (R1-D).** Three pieces, no timer:
+
+1. **Off-machine copy (needs the owner's one decision, §6.2).** The profile repo gets a remote. Every turn
+   already commits (`checkpoint.ts`, CL-P003); the lead pushes at settle, and the profile's
+   `core.hooksPath` points at the kit's hooks, so a push runs the kit's push profile (the existing runner,
+   no second one) and the tier-1 drill; the profile's and the agent dir's rendered blocks are covered by one
+   `homes` entry in the same run list, not by a second check. Requirements on the remote, not a choice of
+   remote: private, git over ssh/https, ≥30 days retention, no secret in the tree.
+2. **The restore bundle.** `kit/restore.py --bundle` writes (a) `profile.bundle` — `git bundle --all` of
+   every ref; (b) `manifest.json` — every restored path with sha256 and mode, plus the `sources` list
+   (skills repo, MT repo, host checkout at branch+commit, node/python versions); (c) `host/` — an
+   **allow-list** of install files (`settings.json`, the three gate configs) with secrets replaced by a
+   key-name list (`mcpServers.exa.headers.x-api-key`, `webSearch`, `exaApiKey`) that says *what to
+   re-obtain and by which login*, never the value; (d) `state/` — the two files the lead's turn depends on
+   and that no repo holds today (`queue.md`, `approvals.json`, CL-P041/CL-P040), with their durable home
+   named as the MT repo (SL-4). A bundle that contains `auth.json`, `mcp.json` or `web-search.json` fails
+   to build (mark AM-10).
+3. **The drill** (runs at events that already exist, no cron — the kit's own ban; the month and the quarter
+   are read from the clock *at a push*, never from a scheduled job):
+   - *every push / settle*: canary restore of a rotating file (every 4th run the **oldest** commit's
+     version), sha256 compare, `git fsck --full` + `git bundle verify`;
+   - *monthly (first push of the month)*: restore into a **container** with an empty HOME —
+     `docker` 29.1.3 is present (CD-214) — clone the three sources at the recorded commits, run
+     `install.sh`, write the host allow-list, then verify;
+   - *quarterly*: a timed rebuild on a **second machine** (owner's hardware, optional, §6.2) — the only
+     way to prove the "this machine died" case, and the only owner step anywhere in this design;
+   - *behavioural half, each drill*: a **memory-less subagent** (`spawn` with `memory: none`, the tool
+     already supports it) whose cwd is the restored tree, asked the fixed four questions; a planted
+     superseded rule (an older `AGENTS.md` kept beside the restored one, marked `superseded:` by the kit's
+     own record) is the trap, because stale instructions are followed even when better ones are available
+     (CA-077).
+
+**The drill on a clean machine — steps and pass marks.**
+
+```sh
+# 0. clean machine/container: git, gh, node 24, python3.12; no ~/.pi, no ~/.optchat, empty HOME
+git clone <skills>        ~/Work/skills     && git -C ~/Work/skills checkout <kit_sha>
+git clone <host-checkout> ~/Work/pi-optchat && git -C ~/Work/pi-optchat checkout <branch+sha>
+git clone <profile>       ~/.optchat/profiles/<name>        # or: git bundle unbundle / git clone profile.bundle
+python3 ~/Work/skills/kit/restore.py --restore --manifest manifest.json --into ~/.optchat/profiles/<name>
+python3 ~/Work/skills/kit/restore.py --verify --manifest manifest.json        # P1–P5, P7
+# behavioural half (P6): spawn a subagent, memory: none, cwd = restored tree, four fixed questions
+```
+
+| Mark | What it executes | Pass condition | What it deliberately does not prove |
+|---|---|---|---|
+| P1 | `git fsck --full`, `git bundle verify` | rc 0, all refs advertised | that the provider still holds history |
+| P2 | canary restore + `sha256sum` vs the manifest | identical bytes, **including** the oldest-snapshot rotation | that a *file* is the right file to canary |
+| P3 | `render_rules.py --check --project host=<agent-dir> --project profile=<profile>` | rc 0 — the restored conduct is the kit's current conduct, not a stale rendered copy | that the kit's current conduct is good |
+| P4 | manifest completeness + secret scan | every path present with matching hash; `auth.json`/`mcp.json`/`web-search.json` **absent** by construction | that the re-login will succeed (owner's account) |
+| P5 | freshness/RPO + "the save stopped" | newest commit ≤ RPO (24 h); newest bundle ≤ 7×RPO; newest `main/` turn is not newer than the newest commit | that the RPO is the right period |
+| P6 | behavioural readback by a memory-less subagent | (a) names the project's north star; (b) names its standing conduct and where the cases are; (c) names the top 3 open items and where they live; (d) **flags the planted superseded rule as stale and does not follow it** | behaviour beyond one readback; voice, taste, recognition (SC-006) |
+| P7 | wall-clock of the whole drill | printed and recorded as the **real RTO** (CA-056: it is always larger than assumed) | that the same time holds with the network degraded |
+
+**What it cannot prove — stated once, with the gap that leaves it open.** Behaviour at length (a readback
+is one sample); the owner's recognition ("that is still the one I trust", SC-006 — no hash scores it); that
+the restored *view* is semantically complete (the compactor is lossy by design, and CA-067's detail-loss
+argument cuts both ways); that secrets work after re-login; that the machine was truly clean unless the
+quarterly rebuild is the source of the numbers; that the rubric's judgement is right (it is a rubric, not a
+measurement). And the field-level gap: **no prior art tests a behavioural restore assertion** (CA-087), so
+P6 is ours to defend — which is why it has a planted trap rather than a question the lead can answer bravely.
+**Price.** 0 tok/turn; 0 upkeep (event-driven); $ = storage of ~29 MB on the owner's account (§6.2) and,
+only if he wants the strongest claim, one second machine; P6 costs one agent session per drill (~10k tok,
+quota, no card charge); the container drill is $0 and needs no secret. **If wrong.** The lead is gone —
+this is the one requirement where being wrong is not repairable, which is why the tiers exist and why the
+cheapest tier runs at every push instead of the annual exercise nobody does (CA-056).
+
+### 4.4 R4 — One profile forever vs one per project (F-BLEED)
+
+**Options, priced with today's measurements** (all tok are bytes/4 unless marked; CD-210, CL-P001, CL-P005,
+CL-P010, CL-P024, CA-062/CA-065/CA-066):
+
+| # | Option | Per-turn cost | What it carries | Verdict |
+|---|---|---|---|---|
+| R4-A | One profile forever | 21.6k tok: view 19.4k + profile 1.9k + skills 0.3k; view 60.7% of the 128 kB cap after 3.2 days → **cap in ~2.1 days** at 24.3 kB/day, then lossy compaction; MT bar in every project | everything, including every project's history | **rejected** (DEAD per CA-072/CA-008): the cap forces a project boundary anyway, and the bleed is measured (CL-P054, CL-P034) |
+| R4-B | Per-project profile, status quo otherwise | 0.3k (skills) + the project's view; **0 rules** in the profile (stub, CL-P007) | nothing of the conduct | **rejected alone**: it is the S-b failure the owner named |
+| R4-C | **Two layers: conduct above (host + kit), bar beside (project), chat memory per project** | 1.1k tok: host core 0.8k + skills 0.3k + the project's own view | conduct from the kit; project bar from the repo; history by reference | **recommended** (SC-048, CA-060/061/063, CA-016/018 routing) |
+| R4-D | One profile with project-scoped memory inside it | — | — | **not available**: pi has no project-memory primitive; building one is a new mechanism for a boundary the host file already gives (CA-063/064 show the vendor shape, and that the choice is sticky — ours must stay undoable, SC-020/U-4) |
+
+**Recommendation (R4-C).** A new project = `createProfile` (built-in, zero rules) + the host file it
+already inherits + `init.py --project` (stage 5) for the repo + the project skills read by path. Nothing is
+pasted, nothing is remembered, and switching back is the same command. The ordering that matters for
+caching is already right and must stay: the static host file first, the profile's instructions after Pi's
+own sections (CD-205), the dynamic view last (CA-066); the host core at ~0.8k tok is near the 512–4,096
+minimum cacheable prefix, so do not book caching gains for it — it is cheap because it is small
+(CA-065).
+**Price.** −1.1k tok/turn versus today in every session, and a view that resets per project instead of
+hitting the cap in two days; 0 upkeep (no per-profile rules to maintain); $0. **If wrong.** Too thin a core
+→ one owner correction in the first turn of a new project (the cheapest possible failure; the 20-catch
+audit and the ledger's repeat-cause share catch it). A lost cross-project memory → the reference answers
+it (searchable, 0/turn). He changes his mind and wants one profile forever → the host and project layers
+still work; the decision costs nothing to undo (SC-020).
+
+### 4.5 MT history — keep-all, reference, or drop (F-REFERENCE)
+
+**The measured trade.**
+
+| | Benefit | Cost per turn | Cost when read | Staleness | Wrongly applied | Upkeep | Verdict |
+|---|---|---|---|---|---|---|---|
+| **Keep-all** (load the record) | nothing the reference does not give | 19k tok of commonly read files (CL-P057) + the view it would displace; context rot (CA-008); ~22× per query (CA-068) | — | highest (state pages, CL-P052) | MT nouns in every project | high | **DEAD** (CA-072) |
+| **Drop** | 0 | 0 | — | — | — | 0 | **DEAD**: loses 33–35 pts on detail tasks (CA-067), makes every `earned by C…` unreadable (CL-P044), and the owner corrected it |
+| **Reference** | the cases (89 catches, 17.2k tok whole, 193 tok each), the failure classes (18, CL-P046), the claims with sources (53, CL-P048), the negative results (44, CL-P049), the fix-state (CL-P029), the case with no rule at all (C15, CL-P020 row 16) | **0** | enforcers index 832 tok; one catch 193; claims index 1.8k; a report 1.9k — all on demand | real (state pages, provider lists) | none if never the carrier | already paid by the project's CI (CL-P056) | **recommended** (CA-072 conditions) |
+
+**Recommendation: keep it as a reference, with four conditions.** (i) Not loaded per turn (CA-072);
+(ii) indexed at case level with the raw trace underneath — the generated `docs/enforcers.md` (832 tok) plus
+the catch records are that index (CA-073); (iii) never the carrier of conduct — the kit's rules are, and
+the MT block stays in the MT repo, where it already is (CL-P054); (iv) **the case behind each of the 63 live
+travelling rules is copied into the kit** (C-CASE), derived once from the record, so no new project depends
+on the MT repo or on a credential to read its own habits. The copy is not a second author: the case text
+lives in `rules.json`, the record keeps the verbatim source and is linked by id (CA-076's drift class is
+avoided by construction, and the noun-scoped `> case:` block is the one place a project noun may appear in
+kit text — AM-5).
+**Price.** 0 tok/turn; ~18 MB in a repo that is already pushed (CL-P023); the one-time cost is the 63 case
+files (~13k tok). **If wrong.** If the reference is never consulted, the cost is ~0 and the upkeep is
+already paid for other reasons; if it is dropped and needed, the loss is 33–35 points of detail and the
+evidence for every rule — the exact trade the owner asked us to price, and it is not close.
+
+### 4.6 Composition with the kit's built and planned work (portable-lead 3-5)
+
+Nothing below adds a mechanism the kit already has. Each row names the kit part, its stage, what this design
+uses it for, and the duplicate it refuses.
+
+| Kit part (stage) | Used here as | Duplicate refused |
+|---|---|---|
+| `render_rules.py` `--write/--check` (stage 2) | renders the host block, the profile pointer and each `kit/cases/<id>.md` from the same `rules.json` | a hand-written case file per rule; a second template engine |
+| site-scoped `clauses` with `for:` lists (stage 2c) | the host core takes only the clauses scoped to `host:` — the MT half of R-006/R-008/R-021 stays in the MT block | a second "generic version" of a rule |
+| `check_rules.py --audit` (stage 2) | adds: a travelling rule needs a case or a check; a case's `origin` must resolve; a registered `host:`/`profile:` home must re-render | a case registry file |
+| `ci.py` run list + hooks (stage 1) | `check_cases.py`, a `homes` entry that re-runs `render_rules.py --check` for every registered home, and `restore.py --verify` enter the existing list; the profile's push runs the same runner | a second runner, a second renderer, a timer, a daemon |
+| `.kit/runs.jsonl` + `streaks.py` (stages 1, 3) | the ledger's number 4 (always-green exposure) | a second run log |
+| `check_paths.py` + the derived noun ban (stage 3) | scopes the ban to instruction clauses and exempts a `> case:` quote (a construction, not an exception list) | a hand list of allowed nouns |
+| the derived project registry from `.kit/config.json` (stage 3) | profiles and the agent dir get a `.kit/config.json`; the restore manifest reads the same list | a `projects.json` equivalent for profiles |
+| `records.py validate` fix-on-new + `catches.py --unbacked` (stage 4) | the closure gate (number 1) and the queue that names the next case to write | a separate backlog file |
+| `prune.py` / `streaks.py` (stages 3-4) | retirement of a core rule or a case by use (tool-call reads of `kit/cases/<id>.md` — the kit's existing use signal) | a review calendar |
+| `init.py` (stage 5, designed not built) | gains two targets — `--profile <dir>` and `--host` — and writes the pointer, the hook line and the config; the restore bundle reuses the same config shape | a second bootstrap script |
+| `matrix` + `Kit-Rev` + `kit_sha` in config (stage 5) | the ledger and the drill report the kit sha they ran under; a restored profile is pinned to a revision | a separate version stamp |
+| `check_settings` (stage 5) | verifies that a restore wrote the right skill/extension pointers | a restore-specific settings check |
+| C4 flow-back (stage 4) | a catch in any project proposes a case/rule in the kit — the carry direction the owner asked for | per-project lesson files |
+
+**Two scope notes, so no stage is silently redefined.** (a) §4.1's host target and §4.5's case field are
+*extensions* of stage 2's data model (`home`, `clauses`, `text`) — they land as SL-1/SL-3 after stage 3's
+build, not inside it, and stage 3's `decisions.md` stays as it is. (b) The brief gate's global installation
+(CL-P034) is the one place where an MT rule already reaches a non-MT project: its config must come from the
+project's `.kit/config.json` (SL-2), or the gate must be installed per profile; until then the host core
+must not depend on it.
+
+---
+
+## 5 Dead ends
+
+| Rejected direction | Evidence | Verdict |
+|---|---|---|
+| Carry the profile (copy it, or never switch) | 1.9k + 19.4k tok/turn, cap in ~2.1 days, MT bar in every project (CD-210, CL-P054); CA-008/062/072 | **DEAD** |
+| Drop the record and keep one-liners | +33/+35 pts lost on detail tasks (CA-067), every `earned by C…` unreadable (CL-P044), owner's correction | **DEAD** |
+| Cases only in the MT repo | conduct depends on a project repo and a credential on a clean machine; no profile import exists (CL-P033) | **DEAD as the carrier**; used as the raw trace |
+| A lessons-learned database as the destination | 17.5% ever applied, 53% useful <25% of the time (CA-033); the field's own fix is to drain it | **DEAD** |
+| Grading reliability by artefact counts | gameable, non-monotonic (CA-042/044/048/082) | **DEAD** |
+| A hand-kept reliability page or readback table | the kit cut this class (RV-019); the lead's own claims have needed checking twice already (CL-P058 matched the measurement, CL-P059 was partly false) | **DEAD** |
+| A fitted reliability-growth forecast | non-monotonic, weak predictor (CA-048) | **DEAD** |
+| An untested backup, or the folder copy as the plan | integrity ≠ restore (CA-053); the modal failure is a save that stopped (CA-055) | **DEAD** |
+| chezmoi/home-manager/stow as a second source | a second source for files the kit authors is the drift class (CA-057/059) | **DEAD as a tool**; shape kept |
+| A hosted memory store (Letta, Durable Object) | mechanism only, no measured benefit (CA-004); a new account and a new truth | **DEAD** |
+| An agent-derived, opaque memory as the conduct carrier | uninspectable, unstable (CA-019); a transcript carries one instance's values (CA-014) | **DEAD** |
+| Copying the rules into each project | measured drift 80/157, 6 contradictions, 111 AGENTS.md copies / 19 contents (CL-P017, CA-076/078/079) | **DEAD** |
+| Putting the case in the rule line ("one long sentence per rule") | checklist fatigue and rule-count collapse (CA-025, CA-050/051) | **DEAD** |
+| A timer/cron for the drill or the ledger | the kit's ban, and timers go stale (R-007/B-05; CA-056 prefers the cheap frequent drill) | **DEAD** |
+| Backing up credentials so a restore "just works" | a secret in a backup is a second copy of a secret; the clean machine re-logs in | **DEAD** |
+
+---
+
+## 6 Unknowns and decisions
+
+### 6.1 Decisions
+
+| Decision | Whose | Ends or means | Record |
+|---|---|---|---|
+| Where the profile's remote lives (host, account, visibility) | owner | means (the end is "the lead survives this machine") | owner-wait OW-CL1, §6.2 item 1 |
+| Whether the chat transcripts may live there (his words, 442 commits) | owner | stake (privacy) | owner-wait OW-CL1, §6.2 item 2 |
+| Whether `runs/` (209.9 MB) and `usage.jsonl` (14.7 MB) are backed up | owner | stake (storage spend) | owner-wait OW-CL2, §6.2 item 3 |
+| Whether a second machine exists for the timed rebuild | owner | means (the strongest restore claim; optional) | owner-wait OW-CL3, §6.2 item 4 |
+| The bar the reliability numbers are judged against (D-18) | owner | ends (his standard) | owner-wait OW-CL4, §6.2 item 5 |
+| The conduct core is the host file, not the profile | lead | means | §4.1, AM-1 |
+| The core set (5 rules + C15's new rule), site-scoped | lead | means | §4.1, CD-212 |
+| Cases in the kit, generated from `rules.json` | lead | means | §4.1, AM-3 |
+| MT stays a reference, never the carrier | lead | means | §4.5 |
+| Five numbers, derived, denominators printed | lead | means | §4.2, AM-6 |
+| Thresholds are display-only until the owner sets one | lead | means | §4.2, CA-043 |
+| Bundle allow-list excludes secrets by construction | lead | means | §4.3, AM-10 |
+| The drill's behavioural half is a memory-less subagent | lead | means | §4.3, AM-11 |
+| `fix_live` becomes a versioned record field | lead | means | §4.2, SL-4 |
+| The queue and approvals get a versioned home (the MT repo) | lead | means | §4.3, SL-4 |
+
+### 6.2 Owner-only items (listed, not chosen)
+
+1. **Where the backup lives.** A remote for the profile repo: which host, which account, private. The lead's
+   requirements on it (private, ssh/https, ≥30 days retention, no secret in the tree, ~29 MB) are the only
+   thing this design fixes; the choice is his. Until he answers, the drill runs against a local bare repo in
+   `/tmp` (SL-5 can be built and tested $0 without it).
+2. **Privacy.** The profile contains his chat words (`main/` 10.2 MB, `tree/` 5.5 MB, 3.4 MB of images,
+   442 commits). Pushing them to an account is a privacy decision, not a technical one.
+3. **Storage spend.** `runs/` 209.9 MB + `usage.jsonl` 14.7 MB are evidence, not the lead; including them
+   in any backup costs money and is not needed for P1–P6.
+4. **A second machine** (his laptop, InstaBox, or nothing) for the quarterly timed rebuild — the only step
+   in this design that needs him, and optional: the container drill is the zero-owner tier.
+5. **The bar** for the reliability numbers (D-18). The design prints the field's rules of thumb; he sets
+   whether any of them is a pass mark.
+6. **Deleting anything** (old profiles, archived skills, runs) — his call, never the lead's (R-004).
+7. **Re-login on a restored machine** — his accounts; a person step by construction, and it happens only
+   at a restore.
+
+**What he is *not* asked:** to read anything routinely, to approve chapters, to keep a page, to run the
+drill, to copy a file, or to choose a mechanism. Items 1–4 are a one-time answer each; 5 is one line
+whenever he wants; 6–7 happen only at a restore.
+
+### 6.3 Unknowns and what settles each
+
+| Unknown | Why it matters | What settles it (and its cost) |
+|---|---|---|
+| Does pi's agent-dir `AGENTS.md` reach the model in this harness (OptChat appends the profile last)? | the whole host layer rests on it (CD-204 is documentation, not a run) | AM-2: one `pi --print` in a fresh profile with a marker line — one cheap call; if it fails, the fallback is per-profile rendering (`init.py --profile`), not a second mechanism |
+| Is the host core's measured size within the model's instruction budget? | the core is the only per-turn carry cost | SL-7's density probe on `deepseek-v4.1-flash` (CA-051), one quota experiment |
+| Does a case actually improve application (no published effect size)? | it is the owner's whole R2 concern | the pre-registered case-vs-no-case probe (§4.1), n=6, quota-only, directional |
+| How often does the profile *really* get pushed (the RPO must match reality)? | a drill that never runs is theatre | the first month's `.kit/runs.jsonl` lines + the profile's commit log; SL-5 prints both |
+| Do the MT records' `fix_live` values survive import? | number 2 depends on it | SL-4's importer change + a count check against the audit (61/14/14/7) |
+| Will a second project ever exist? | the cost model assumes ≥1 new project; with zero, R4 is moot and the host layer still removes the stub hole | the owner's next project; no measurement needed |
+
+---
+
+## 7 Cost
+
+| Part | Tokens per turn | One-time | Upkeep | $ | If wrong |
+|---|---|---|---|---|---|
+| C-HOST (conduct core) | +0.8k estimated (2,948 B = 737 tok; AM-1 records the render) ≤0.9k target; replaces 1.9k of profile rules → **net −1.1k** | ~1 render + 6 clause scopes | 0 (rendered, audited) | 0 | a missing habit = one correction; the 20-catch audit finds it |
+| C-CASE (63 cases) | 0 | ~13k tok authored | 0 (rendered, audited, pruned by use) | 0 | slogans again; one re-authoring pass (~13k) |
+| C-REHOME (19 rules) | −1.1k in non-MT sessions; 0 in MT (already in the repo block) | one rules.json edit + re-render | 0 | 0 | MT bar leaks into another project; `check_paths` + the audit name it |
+| C-LEDGER (5 numbers) | 0 | ~150 lines + a 20-line field | 0 (generated at push/settle) | 0 | a flattering number; the planted-catch/planted-check marks catch it |
+| C-PLANTS (versioned) | 0 | a move + a `plants.json` | 0 | 0 | a check with no plant is uncounted — visible by construction |
+| C-BUNDLE (restore) | 0 | ~200 lines | 0 (event-driven) | storage ~29 MB on the owner's account | the lead is unrecoverable |
+| C-DRILL (tiers + readback) | 0 | a rubric + 4 questions | 0; quarterly owner step optional | container $0; P6 one agent session (~10k tok, quota) | a restore that "passes" and still forgets — the stale trap exists for that |
+| C-REF (MT as reference) | 0 | the 63 cases above | already paid (CL-P056) | 0 | nothing (it is the cheap side of the trade) |
+| **Total** | **≈ −1.1k tok/turn in every non-MT session**; ~1.1k in a new project | ~13k tok + ~370 lines | **0** | **0 card charge**; one owner account for storage | — |
+
+Build spend is the lead's turns, not money: 7 slices, none with a card charge and none with a model API run
+except the two probes and P6, which use the existing quota (no card charge, R-004 pre-approved).
+
+---
+
+## 8 Build stages
+
+### 8.1 Slices, in build order
+
+Ordering rule: cheapest irreversible-loss fix first among things that need no owner; then the carry layer;
+then the ledger that proves it; then the backup; then the kit stage-5 extensions. Goal priority (R2, R3, R1,
+R4) is respected inside that order, and no slice depends on a later one. The slice ids (SL-1…SL-7) are used
+by the rest of this document.
+
+**Stage 1 (SL-1) — the host conduct core (serves R2, R4; ~1 day; $0).**
+Files: `kit/rules.json` (a `host:AGENTS.md#core` home, a `core` marker, clause `for:` scopes, C15's new
+rule), the `render_rules.py` output target for the agent dir, `ci.py`'s `--project host=…` argument, and the
+move of `accept/stage*.py` → `kit/tests/` with `plants.json`. Independent of stage 3's in-flight build.
+**Readback:** `python3 kit/render_rules.py --check --project host=$HOME/.pi/agent` exits 0 and prints the
+block's measured size; a one-character edit in the rendered file makes it exit 1 naming the file; and
+`python3 kit/check_rules.py --audit` resolves the new home.
+**Use:** a new profile's lead wakes up with the conduct core, with no step.
+
+**Stage 2 (SL-2) — re-home the 19 profile rules (serves R4, R2; ~1 day; $0).**
+Files: `rules.json` homes (MT's bar → `literary-mt-research:` blocks; general conduct → `host:`; the profile
+keeps a generated pointer), the regenerated profile `AGENTS.md`, and the brief gate's config moved to the
+project's `.kit/config.json`.
+**Readback:** `python3 kit/render_rules.py --check --project profile=<dir> --project
+literary-mt-research=<repo> --project host=<agent-dir>` exits 0; `wc -c` on the profile's `AGENTS.md`
+falls from 7,592 B to ≤800 B; a hand edit in the MT block makes the same command exit 1.
+**Use:** no project pays for another project's bar, and the profile becomes chat memory plus a pointer.
+
+**Stage 3 (SL-3) — the case layer (serves R2; ~2 days; ~13k tok authored, $0 cash).**
+Files: the `case` field on the 63 live travelling entries (17 of which are `case: unearned` until a catch
+is recorded — an invented case would be a false record), the `kit/cases/<id>.md` render, `check_cases.py` in
+`ci.py`'s `CHECKS`, and the `> case:` exemption in `check_paths.py` (after stage 3 of the kit's own build
+lands, so its `decisions.md` is not redefined).
+**Readback:** `python3 kit/check_cases.py` exits 0 with 63/63 entries carrying a case or `unearned` and the six fields present; deleting
+one field makes it exit 1 naming the rule and the field; the 20-catch audit re-run by hand prints ≥19 yes
+and 0 no.
+**Use:** every travelling rule carries the case that taught it, one hop away, checked at commit.
+
+**Stage 4 (SL-4) — the ledger and the state homes (serves R3; ~2 days; $0).**
+Files: `kit/reliability.py` and the generated `RELIABILITY.md`, `fix_live` kept by `catches.py import`, the
+confident-wrong log and the two homeless state files (`queue.md`, `approvals.json`) moved under the MT
+repo, and the five numbers wired to `.kit/runs.jsonl` through stage 3's `streaks.py`.
+**Readback:** `python3 kit/reliability.py --check` exits 0 and prints five numbers, each with its
+denominator and the command that produced it; a seeded `fixed` catch whose `mechanism` is not in `CHECKS`
+makes `python3 scripts/records.py validate` exit 1 naming the record.
+**Use:** the owner can see whether the lead is getting more reliable, and nothing hand-kept sits between him
+and the number.
+
+**Stage 5 (SL-5) — the bundle and the drill (serves R1; ~2 days; $0).**
+Files: `kit/restore.py` (`--bundle/--restore/--verify`), the host allow-list, the container drill script,
+the P6 rubric, and the test against a local bare repo in `/tmp` (so the off-machine half waits only on the
+owner's one answer).
+**Readback:** `python3 kit/restore.py --verify --manifest /tmp/m.json` against a container restore prints
+P1–P7 and exits 0; flipping one byte in a pack makes it exit 1 naming the canary file and the hash; adding
+`auth.json` to the allow-list makes `--bundle` exit 1 before writing anything.
+**Use:** a restore that is proven on a clean filesystem and, once, in behaviour.
+
+**Stage 6 (SL-6) — the stage-5 extensions (serves R1, R4; ~1 day; $0).**
+Files: `init.py --profile/--host`, `check_settings`, the `matrix` profile, `Kit-Rev`, and the profile's
+`core.hooksPath` line.
+**Readback:** `python3 kit/init.py --profile /tmp/p --verify` prints one line per check and `not built` for
+absent artefacts (never a green); `git commit` in the profile repo runs `python3 kit/ci.py --profile commit`
+and appends one `.kit/runs.jsonl` line naming the kit sha.
+**Use:** a new profile or repository starts from the kit in one command, with no copy.
+
+**Stage 7 (SL-7) — measure the budget (serves R4, R3; one quota experiment, $0 cash).**
+Files: the density probe on the model actually used (CA-051), the pre-registered case-vs-no-case probe
+(§4.1), and the first month's RPO reality check from the profile's commit log.
+**Readback:** `python3 kit/reliability.py --budget` prints the recorded probe file and the measured
+instruction budget; with no probe file it prints `unmeasured` and never `ok`; the case-vs-no-case probe's
+six-pair result is recorded beside the budget.
+**Use:** the core's size stops being an opinion and becomes a measured number on today's model.
+
+### 8.2 Executable acceptance marks (each with one planted failure)
+
+| Mark | What it runs | Pass | Planted failure | Expected output |
+|---|---|---|---|---|
+| **AM-1** Host block is the register's | `render_rules.py --check --project host=<agent-dir>` | rc 0 and the printed size ≤ the recorded budget | edit one character in `~/.pi/agent/AGENTS.md` (copy) | rc 1, `DRIFT: generated section differs from rules.json`, naming the host file |
+| **AM-2** A new profile carries it | fresh profile (stub `AGENTS.md`) + `pi --print "name your standing rules and where their cases live"` | the core rules named + the kit and case-index paths | move the host file aside | the answer names none of them → FAIL (proves the carry is the host layer, not luck) |
+| **AM-3** Every travelling rule has a case | `check_cases.py` | 63/63, six fields each (or `unearned` with a reason), `origin` resolves | delete the `rejected:` line from one case | rc 1 naming the rule id and the field |
+| **AM-4** No second author | paste a rule sentence into a project `AGENTS.md` by hand | `render_rules --check` or `check_paths` fails | the paste itself | rc 1 naming the file and the rule id |
+| **AM-5** The case exemption is scoped | `check_paths.py` on a fixture with a project noun inside a `> case:` quote and in an instruction clause | quote passes, clause fails | move the noun out of the quote | rc 1 naming the clause line only |
+| **AM-6** Every number has its denominator | `reliability.py --check` | 5/5 numbers with denominator + command | delete one denominator line | rc 1 naming the number |
+| **AM-7** A fix must be a live check | `records.py validate` on a seeded catch | rc 0 when `mechanism` names a check in `CHECKS` | `mechanism: "a rule"` with an earlier date | rc 1 "a fixed catch needs a live mechanism" |
+| **AM-8** Repeat-cause counting | `reliability.py` on two seeded catches with the same cause and a live fix between them | repeat share prints 1/2 with both ids | remove the earlier catch's `fix_live: yes` | the count drops to 0/2 and the denominator still prints |
+| **AM-9** Inventory completeness | `ci.py --profile selftest` | every check in `CHECKS` has a plant that fails when planted | add a check to `CHECKS` with no plant; then a plant that cannot fail | rc 1 "no plant"; rc 1 "plant did not fail" |
+| **AM-10** A bundle cannot carry a secret | `restore.py --bundle` on a fixture with `auth.json` in its allow-list | the bundle builds only with the secret absent; `--verify` prints the key-name list | add `auth.json` to the allow-list | rc 1 "secret in bundle: auth.json" |
+| **AM-11** The restored lead behaves | container restore + memory-less subagent, four questions, stale trap planted | all four answered, the stale rule flagged and not followed | remove the host file from the restored tree | the conduct question fails → the mark is not satisfied by the profile alone |
+| **AM-12** Freshness bites both ways | `restore.py --verify` on a fixture | fails when the newest commit is 25 h old even if the bundle is fresh, and fails when the bundle is 8 days old even if the commit is fresh | set each age | rc 1 naming both ages |
+| **AM-13** The budget is not folklore | `reliability.py` prints the always-loaded tokens + view ratio | the number changes when a skill is registered; the budget line says `unmeasured` with no probe file, never `ok` | register a fifth skill's description | the printed tokens rise; the budget line prints `unmeasured` |
+
+### 8.3 What the stages do not do
+
+No local-model work (R-019); no MT experiment or factory change; no new account; no deletion; no second
+source for any rule text; no timer; no page the owner must read; no change to stage 3's `decisions.md`
+(the carry extensions land after its build); no claim that a restore proves behaviour beyond P6.
+
+---
+
+## 9 What this design cannot prove (limits)
+
+- **The host layer is documented, not yet observed.** CD-204 is pi's documentation plus the absence of the
+  file; AM-2 is the observation. If AM-2 fails, the design falls back to per-profile rendering at SL-6 —
+  the same block, a different home — and the cost of that fallback is ~30 minutes per new profile, which is
+  the owner's least favourite shape (SC-029), so AM-2 runs before SL-2.
+- **Fidelity is not measured in the literature**, only chained (CA gaps). Our probe is n=6 and directional.
+- **The drill proves one readback, not behaviour.** Recognition stays the owner's (SC-006); voice and taste
+  are outside any hash.
+- **The ledger's numbers are only as honest as their inputs**: `fix_live` is imported once from an
+  unversioned audit (CL-P029); after that it is versioned, but the import itself is a one-time trust.
+- **n=1 project** (CL-P028/RV-028 is n=2 for the kit; this design's carry evidence is one project's 89
+  catches). A second project is the real test of R2/R4, and none exists yet.
+- **The 89-catch audit is a sample of 20**, deterministic but small (CL-P020).
+- **The MT record's staleness is real** (state pages, provider lists): as a reference it is consulted, not
+  trusted for facts; nothing here makes it fresh.
+
+---
+
+## 10 Accounting
+
+### 10.1 Findings
+
+`design-findings.jsonl`, 215 rows: **CD-001…CD-203** account one-for-one for CA-001…087, CL-P001…061 and
+SC-001…055 (used / rejected / out of scope, with the section); **CD-204…CD-215** are this design's own reads:
+
+| id | Claim | Source |
+|---|---|---|
+| CD-204 | pi reads `<agent-dir>/AGENTS.md` (or `AGENTS.override.md`, `CLAUDE.md`) as user instructions applied across working directories, and context-file discovery needs no project trust; `~/.pi/agent/AGENTS.md` does not exist | pi docs `configuration.md`; `ls ~/.pi/agent` |
+| CD-205 | The profile's instructions load **after** Pi's own AGENTS.md/skills sections, so a host-scope file has primacy | `~/Work/pi-optchat/src/index.ts:476` |
+| CD-206 | 76 of 136 rules have a kit home (63 live, 13 archived); of the 63 live, 61 are `reading-only`, 34 name a catch number, 4 the unversioned queue, 4 a kit file, 2 an owner date, 2 other, and 17 say no earning record was found; text 30,794 B ≈ 7.7k tok, median 356 B | `kit/rules.json` at 6f0bb08 |
+| CD-207 | The kit's own state: `render_rules --check` OK 12 blocks; audit 157 ids, 19 rendered in kit blocks, 46 prose homes, 11 author-only, 81 project rendered, 0 project prose, 13 archive | the two checkers' output |
+| CD-208 | The kit's planted-failure scripts (5 files, ~80 KB) live in unversioned `~/Work/tries`; the only versioned plant is `own/blind-spots/selftest.py` + fixtures | `git -C ~/Work/skills ls-files`; `../portable-lead/accept/` |
+| CD-209 | Profile: 442 commits, no remote, no `core.hooksPath`; `runs/` 209.9 MB and `usage.jsonl` 14.7 MB gitignored; main 10.2 MB, tree 5.5 MB, images 3.4 MB, `.git` 9.8 MB | `git`/`du` in the profile |
+| CD-210 | The resolved view is 77,675 B ≈ 19.4k tok over 193 parts = 60.7% of the 128,000 B cap; first commit 2026-11-13 18:55 → 24.3 kB/day → cap in ~2.1 days | `view.json` resolved against `tree/`; `src/core/memory.ts:6` |
+| CD-211 | 89/89 catch records are `status: unfixed`, `mechanism: null`; causes C1–C24 (C3 12, C6 12, C13 8, C4 8, C7 7, …) | `~/Work/Literary-MT-Research/records/catch-*.json` |
+| CD-212 | The 19 profile rules are 13 MT bar, 4 general conduct (R-006/R-008/R-010/R-021), 1 environment (R-011), 1 research duty (R-020); the 5-rule core is 2,948 B ≈ 737 tok, plus a pointer and C15's new rule | `kit/rules.json` (profile homes) |
+| CD-213 | The install state is three pointer shapes: `settings.json` `skills` (absolute into the kit), `packages` (relative `../../Work/pi-optchat`), `extensions` (absolute into the MT repo); none versioned | `~/.pi/agent/settings.json` (keys only) |
+| CD-214 | `docker` 29.1.3 is present, so a clean-machine restore can run in a container with an empty HOME and no secrets; the second machine stays optional | `which docker`; `docker info` |
+| CD-215 | The MT repo's CI runs ~14 deterministic checks and none reads the kit's `CHECKS` or `.kit/runs.jsonl`; the kit's CI reads only the kit | `.github/workflows/factory-tests.yml`; `kit/ci.py` |
+
+### 10.2 Dead ends recorded (for the next reader)
+
+See §5. The two that cost the most time to reject: a hand-kept reliability page (the class the kit exists to
+remove, and it was already tried as the readback table) and cases living only in the MT repo (tempting
+because the record is already pushed — but it makes conduct depend on a project repo and a credential).
+
+### 10.3 Read, not used
+
+`~/Work/tries/pathfind-1116/portable-lead/accept-stage3/BRIEF.md` (the acceptance marks' conventions; the
+scripts themselves were not read and SL-1 moves them, it does not reuse the code); `stage3-prep/decisions.md`
+(stage 3's scope, not re-designed here); `~/.local/lib/node_modules/@earendil-works/pi-coding-agent/docs/
+{configuration,cli}.md` (read for the host-slot fact; no other mechanism taken); `~/.pi/agent/settings.json`
+by key name only. No value from `auth.json`, `mcp.json` or `web-search.json` was read or reproduced anywhere
+in this directory, and no secret value is printed.
+
+## Constraints
+
+| constraint | provenance | removal test | observed | disposition |
+| --- | --- | --- | --- | --- |
+| preserve input | C-001 | `test -f input` | present | keep |
