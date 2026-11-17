@@ -15,6 +15,7 @@
                                           # no loader reads a tracked input from the worktree
     python3 selftest.py --replay-records PATH  # stage 1f: M1 on a real record store (its
                                           # history sets T; bare flag: the project's records)
+    python3 selftest.py --run-liveness   # an open tool call's declared timeout bounds silence
     python3 selftest.py --project litmt # use ~/.pi/agent/blind-spots.json for seed/key/cost
 
 Exit 0 only when every requested test passes. A miss prints the item, the predicate and
@@ -1048,6 +1049,113 @@ def test_replay_inputs():
     return failures
 
 
+# ------------------------------------------------- liveness from an open tool call
+
+def _running_manifest(manifests, run_id, cwd, started, session):
+    """A manifest for a run that is still running, pointing at its session file."""
+    os.makedirs(manifests, exist_ok=True)
+    with open(os.path.join(manifests, f"{run_id}.optchat.json"), "w", encoding="utf-8") as fh:
+        json.dump({"id": run_id, "title": "liveness fixture", "task": "probe", "cwd": cwd,
+                   "state": "running", "started": started.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                   "sessionFile": session}, fh)
+
+
+def _session_file(path, events):
+    """A session jsonl file: events are (when, role, content blocks)."""
+    with open(path, "w", encoding="utf-8") as fh:
+        for when, role, content in events:
+            fh.write(json.dumps({"type": "message",
+                                 "timestamp": when.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+                                 "message": {"role": role, "content": content}}) + "\n")
+
+
+def _tool_call(call_id, command, timeout_s):
+    return {"type": "toolCall", "id": call_id, "name": "bash",
+            "arguments": {"command": command, "timeout": timeout_s}}
+
+
+def test_run_liveness():
+    """A run waiting on an open tool call is not dead: its own declared timeout bounds it.
+
+    One manifests dir, one instant T0, two runs whose sessions end:
+        aaaa0c01  an open bash call declaring `timeout 2400` (the tool argument) and
+                  `timeout 2400` in the command, silent 600 s -> RUNNING, and silent
+                  2500 s -> past 2400 + the 60 s margin -> DIED
+        aaaa0c02  no open call (its last event is the result of its only call), silent
+                  600 s -> DIED, the rule unchanged for a run that is not waiting on a call
+    Fails on the code before this commit: the open call was ignored, so a 600 s silence
+    against a 60 s observed max gap printed DIED for a run that is alive (47ed9886).
+    """
+    import datetime
+    root = tempfile.mkdtemp(prefix="blind-spots-liveness-")
+    failures = []
+    try:
+        manifests = os.path.join(root, "manifests")
+        now = datetime.datetime.now(datetime.timezone.utc)
+        t0 = now - datetime.timedelta(hours=2)
+        utc = "%Y-%m-%dT%H:%M:%SZ"
+        waiting = os.path.join(root, "waiting.jsonl")
+        _session_file(waiting, [
+            (t0 - datetime.timedelta(seconds=120), "assistant",
+             [{"type": "text", "text": "starting the long wait"}]),
+            (t0 - datetime.timedelta(seconds=60), "assistant",
+             [_tool_call("call_a", "date -u", 30)]),
+            (t0 - datetime.timedelta(seconds=50), "toolResult",
+             [{"type": "text", "text": "ok"}]),
+            (t0, "assistant",
+             [_tool_call("call_b", "timeout 2400 tail --pid=3407230 -f /dev/null", 2400)]),
+        ])
+        # the same events, plus the result of the long call: nothing is in flight
+        idle = os.path.join(root, "idle.jsonl")
+        _session_file(idle, [
+            (t0 - datetime.timedelta(seconds=120), "assistant",
+             [{"type": "text", "text": "starting"}]),
+            (t0 - datetime.timedelta(seconds=60), "assistant",
+             [_tool_call("call_c", "date -u", 30)]),
+            (t0, "toolResult", [{"type": "text", "text": "Thu Nov 17"}]),
+        ])
+        _running_manifest(manifests, "aaaa0c01", root, t0 - datetime.timedelta(minutes=3),
+                          waiting)
+        _running_manifest(manifests, "aaaa0c02", root, t0 - datetime.timedelta(minutes=3),
+                          idle)
+        config = {"projects": [{"name": "liveness", "manifests": manifests,
+                                "index_roots": [root], "window_hours": 72}]}
+        config_path = os.path.join(root, "config.json")
+        with open(config_path, "w", encoding="utf-8") as fh:
+            json.dump(config, fh)
+
+        def dispositions(seconds):
+            at = t0 + datetime.timedelta(seconds=seconds)
+            lines, _ = run_census(config_path, "liveness", at=at.strftime(utc))
+            return {line["id"]: line for line in lines if line["kind"] == "run"}
+
+        early = dispositions(600)
+        late = dispositions(2500)
+        run1, run2 = early.get("aaaa0c01"), early.get("aaaa0c02")
+        if run1 is None or run2 is None:
+            failures.append("liveness: a running fixture run has no run line")
+        else:
+            if run1["disposition"] != "RUNNING":
+                failures.append(f"liveness: the run waiting on an open 2400 s call, silent "
+                                f"600 s, is {run1['disposition']} -- want RUNNING")
+            if run2["disposition"] != "DIED":
+                failures.append(f"liveness: the run with no open call, silent 600 s, is "
+                                f"{run2['disposition']} -- want DIED (the rule must not change)")
+        late1 = late.get("aaaa0c01")
+        if late1 is None:
+            failures.append("liveness: the waiting run has no run line at 2500 s")
+        elif late1["disposition"] != "DIED":
+            failures.append(f"liveness: the run silent 2500 s past a 2400 s declared timeout "
+                            f"is {late1['disposition']} -- want DIED")
+        print(f"liveness: 600 s with an open 2400 s call -> "
+              f"{(run1 or {}).get('disposition')}, no open call -> "
+              f"{(run2 or {}).get('disposition')}, 2500 s past it -> "
+              f"{(late1 or {}).get('disposition')}, {'PASS' if not failures else 'FAIL'}")
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    return failures
+
+
 # --------------------------------------------------------------------------- seed
 
 def read_seed(path):
@@ -1373,6 +1481,8 @@ def main(argv=None):
     parser.add_argument("--replay-records", nargs="?", const="", default=None,
                         help="a record store whose own history sets the replay instant "
                              "(bare flag: the project's `records` from the config)")
+    parser.add_argument("--run-liveness", action="store_true",
+                        help="an open tool call's declared timeout bounds a run's silence")
     parser.add_argument("--project", default="litmt")
     parser.add_argument("--config", default=os.path.expanduser("~/.pi/agent/blind-spots.json"))
     parser.add_argument("--key-at", default="2026-11-16T05:30Z")
@@ -1381,7 +1491,8 @@ def main(argv=None):
     everything = not (args.fixtures or args.seed or args.key or args.cost or
                       args.index_role or args.path_identity or args.replay_paths or
                       args.replay_plan_docs or args.replay_workdir or args.replay_sources or
-                      args.replay_inputs or args.replay_records is not None)
+                      args.replay_inputs or args.replay_records is not None or
+                      args.run_liveness)
     problems = []
     seed = args.seed or SEED
     key = args.key or KEY
@@ -1416,6 +1527,8 @@ def main(argv=None):
         problems += test_replay_sources()
     if everything or args.replay_inputs:
         problems += test_replay_inputs()
+    if everything or args.run_liveness:
+        problems += test_run_liveness()
     if args.replay_records is not None:
         records_dir = args.replay_records
         if not records_dir:

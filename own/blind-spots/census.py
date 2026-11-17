@@ -678,9 +678,92 @@ def eval_condition_text(text, ctx, line_date=None, lineno=None):
 
 # ----------------------------------------------------------------------------- sessions
 
+CALL_MARGIN_S = 60        # slack past a call's own timeout; the same 60 s the rules use
+TIMEOUT_CMD = re.compile(
+    r"(?:^|[\s;&|(`])timeout\s+(?:-{1,2}[\w-]+(?:=\S+)?\s+)*(\d+(?:\.\d+)?)\s*([smhd]?)\b")
+TIMEOUT_SCALE = {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}
+
+
+def declared_timeout_s(block):
+    """The longest timeout a tool call declares, in seconds; 0 when it declares none.
+
+    Two places can declare one: the tool's own `timeout` argument (the harness stops the
+    call there) and a `timeout N` in the command it runs (the command stops itself). The
+    larger is the bound on how long the call may stay silent and still be alive. With
+    neither, the call declares nothing and the observed-gap rule stands unchanged.
+    """
+    args = block.get("arguments")
+    if args is None:
+        args = block.get("args")
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except ValueError:
+            args = {}
+    declared = 0.0
+    if isinstance(args, dict):
+        value = args.get("timeout")
+        if isinstance(value, (int, float)) and value > 0:
+            declared = float(value)
+        command = args.get("command")
+        if isinstance(command, str):
+            for match in TIMEOUT_CMD.finditer(command):
+                declared = max(declared, float(match.group(1)) *
+                               TIMEOUT_SCALE.get(match.group(2) or "", 1))
+    return int(declared)
+
+
+def open_call(lines, at):
+    """The newest tool call with no result at or before `at`, or None.
+
+    One session line is one event. A `toolCall` block is answered by a later event whose
+    `toolCallId` names it; one with no answer is still in flight, so what bounds the run's
+    silence is that call's own declared timeout, never the observed gap alone. Scanned over
+    the same window read_session already holds, with a byte prefilter so a long session
+    costs one substring test per line.
+    """
+    calls, answered = {}, set()
+    for raw in lines:
+        if b"toolCall" not in raw and b"toolResult" not in raw and b"tool_call" not in raw:
+            continue
+        match = TS_BYTES.search(raw)
+        if not match:
+            continue
+        ts = parse_time(match.group(1).decode("ascii", "replace"))
+        if ts is None or (at is not None and ts > at):
+            continue
+        try:
+            rec = json.loads(raw)
+        except ValueError:
+            continue
+        msg = rec.get("message") or {}
+        if not isinstance(msg, dict):
+            continue
+        role = msg.get("role")
+        if role in ("toolResult", "tool"):
+            cid = msg.get("toolCallId") or msg.get("tool_call_id") or ""
+            if cid:
+                answered.add(str(cid))
+            continue
+        if role != "assistant":
+            continue
+        for block in msg.get("content") or []:
+            if isinstance(block, dict) and block.get("type") in ("toolCall", "tool_call"):
+                cid = str(block.get("id") or "")
+                if cid:
+                    calls[cid] = block
+    for cid in reversed(list(calls)):
+        if cid not in answered:
+            block = calls[cid]
+            return {"id": cid, "name": str(block.get("name") or ""),
+                    "declared_s": declared_timeout_s(block)}
+    return None
+
+
 def read_session(path, at=None, tail_bytes=65536):
-    """(last_ts_ms, last_tool, events_read). Tail read unless --at needs a full scan."""
-    out = {"last_ts": None, "last_tool": None, "events": 0, "error": None}
+    """(last_ts_ms, last_tool, events_read, open_call). Tail read unless --at needs a scan."""
+    out = {"last_ts": None, "last_tool": None, "events": 0, "error": None,
+           "open_call": None}
     if not path or not os.path.exists(path):
         out["error"] = "no session file"
         return out
@@ -707,6 +790,7 @@ def read_session(path, at=None, tail_bytes=65536):
             if ts is None or (at is not None and ts > at):
                 continue
             out["last_ts"] = ts
+            out["open_call"] = open_call(lines, at)
             try:                       # only the newest record is parsed as JSON
                 rec = json.loads(raw)
             except ValueError:
@@ -977,6 +1061,30 @@ def recent_files(globs, since_ms, limit=1200, max_bytes=12_000_000):
 
 # ----------------------------------------------------------------------------- runs
 
+def silence_budget_ms(max_gap_ms, call):
+    """How long a running agent may be silent before the census calls it dead.
+
+    An open tool call is a run waiting on something that will not write to the session until
+    it returns, so the bound is that call's own declared timeout plus a margin -- not the
+    longest gap the session happened to show. With no open call, or a call that declares no
+    timeout, the observed-gap rule stands unchanged.
+    """
+    budget = max_gap_ms
+    declared = int((call or {}).get("declared_s") or 0)
+    if declared:
+        budget = max(budget, (declared + CALL_MARGIN_S) * 1000)
+    return budget
+
+
+def silence_why(quiet_s, max_gap_ms, call):
+    """The one-line reason a silent run was called dead, naming the bound that decided it."""
+    declared = int((call or {}).get("declared_s") or 0)
+    if declared and (declared + CALL_MARGIN_S) * 1000 > max_gap_ms:
+        return (f"silent {quiet_s}s > the open {(call or {}).get('name') or 'tool'} call's "
+                f"declared timeout {declared}s + {CALL_MARGIN_S}s margin")
+    return f"silent {quiet_s}s > max observed gap {max_gap_ms // 1000}s"
+
+
 def derive_runs(ctx):
     at = ctx["at"]
     lines = []
@@ -993,10 +1101,11 @@ def derive_runs(ctx):
             state_at = "running"      # at a past instant it had not finished
         run["state_at"] = state_at
         live = {"last_event": None, "last_tool": None, "gap_s": None, "quiet_s": None,
-                "events": None}
+                "events": None, "open_call": None}
         session = read_session(run.get("sessionFile"), at=at)
         if session["error"]:
             live["error"] = session["error"]
+        live["open_call"] = session.get("open_call")
         if session["last_ts"]:
             live["last_event"] = iso(session["last_ts"])
             live["last_tool"] = session["last_tool"]
@@ -1018,17 +1127,22 @@ def derive_runs(ctx):
                 basis = "read"
                 evidence.append({"kind": "session", "ref": run.get("sessionFile") or "-",
                                  "why": "running, no session event found"})
-            elif quiet * 1000 > max_gap:
+            elif quiet * 1000 > silence_budget_ms(max_gap, live.get("open_call")):
                 disposition = "DIED"
                 evidence.append({"kind": "session", "ref": run.get("sessionFile"),
-                                 "why": f"silent {quiet}s > max observed gap {max_gap // 1000}s"})
+                                 "why": silence_why(quiet, max_gap, live.get("open_call"))})
                 followups.append("no stop record; decide stop or restart")
             else:
                 disposition = "RUNNING"
                 if quiet * 1000 > ctx["p99_gap_ms"]:
                     followups.append(f"quiet flag: {quiet}s > p99 {ctx['p99_gap_ms'] // 1000}s")
-                evidence.append({"kind": "session", "ref": run.get("sessionFile"),
-                                 "why": f"last event {live['last_event']}, quiet {quiet}s"})
+                why = f"last event {live['last_event']}, quiet {quiet}s"
+                call = live.get("open_call") or {}
+                if call.get("declared_s"):
+                    why += (f"; the {call.get('name') or 'tool'} call it is waiting on is "
+                            f"open with a declared timeout {call['declared_s']}s, so silence "
+                            f"alone is not death")
+                evidence.append({"kind": "session", "ref": run.get("sessionFile"), "why": why})
         else:
             names = output_names(run, ctx)
             outputs = run_outputs(run, ctx)
