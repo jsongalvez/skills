@@ -227,6 +227,7 @@ class Repo:
         self.shas = set()
         self.by_path = defaultdict(list)   # path -> [(epoch_s, sha)]
         self.subjects = []         # [(epoch_s, sha, subject)]
+        self.first_ms = None       # when HEAD's history starts (see _first_commit_ms)
         self._trees = {}           # at_s -> {"files", "dirs", "sha"} | None (see tree_at)
         self._contents = {}        # (sha, path) -> text | None (see content_at)
         self._bulk = {}            # (sha, paths) -> {path: text} (see contents_at)
@@ -257,6 +258,24 @@ class Repo:
                 path = line.strip()
                 current[3].append(path)
                 self.by_path[path].append((current[1], current[0]))
+        self.first_ms = self._first_commit_ms()
+
+    def _first_commit_ms(self):
+        """When HEAD's history starts, in epoch ms, or None (no commit, or git cannot say).
+
+        Stage 1f: a file that is versioned now and was written after T has no state at T
+        only because the history starts later; the report names that date instead of
+        calling it an untracked file.
+        """
+        try:
+            out = subprocess.run(
+                ["git", "-C", self.root, "rev-list", "--max-parents=0", "--timestamp", "HEAD"],
+                capture_output=True, text=True, timeout=10).stdout
+        except (OSError, subprocess.SubprocessError):
+            return None
+        stamps = [int(line.split()[0]) for line in out.splitlines()
+                  if line.split() and line.split()[0].isdigit()]
+        return min(stamps) * 1000 if stamps else None
 
     def resolve_commit(self, prefix):
         for sha in self.shas:
@@ -527,11 +546,13 @@ QUEUE_ID = re.compile(r"(EXP-F?\d{0,3}|CL-\d{3}|D-\d{2}|FC-\d{3}|Q-\d{3}|GAP-\d{
 def load_queue(path, ctx=None):
     """The work queue's (line number, text) pairs as of ctx["at"], never after it.
 
-    Class F-HELD (stage 1f). queue.md sits outside every repo (the tries directory has no
-    history), so the outside-a-repo rule applies unchanged: a copy written after T is not
-    read at all, it is reported through note_unknown_at, and ctx["queue_unknown"] is set
-    so everything derived from it (owners, follow-ups) reads "unknown", never zero. No
-    line-date heuristic: the file's own mtime is the only fact there is.
+    Class F-HELD (stage 1f). A queue inside a repo reads as the commit at T (the tries
+    directory got a history on 2026-11-17: add_input_repos finds it from this path, so a
+    queue line written after T cannot leak into a replay). A queue with no history of its
+    own is judged by its mtime: a copy written after T is not read at all, it is reported
+    through note_unknown_at, and ctx["queue_unknown"] is set so everything derived from it
+    (owners, follow-ups) reads "unknown", never zero. No line-date heuristic: the commit
+    at T, or the mtime, is the only fact there is.
     """
     if not path:
         return [], []
@@ -1285,6 +1306,63 @@ def build_file_index(roots, skip=(".git", "node_modules", "__pycache__", ".venv"
     return index
 
 
+def git_root(path):
+    """The root of the git repo holding `path` (its own directory when it is one), or "".
+
+    Class F-HELD, stage 1f (F-HELD "replay-input"). A replay input can sit outside every
+    configured repo: the queue and the workdir files lived in a directory that is not one
+    of them, so `--at` could only report "unknown" about every hold and owner derived from
+    them even after that directory got a history of its own (2026-11-17). The root is
+    found by walking up from the input, never from a list, so a directory that becomes a
+    repo is replayed at T without a config edit -- and a directory with no history still
+    gets the mtime rule.
+    """
+    if not path:
+        return ""
+    here = os.path.abspath(expand(str(path)))
+    if not os.path.isdir(here):
+        here = os.path.dirname(here)
+    while here:
+        if os.path.isdir(os.path.join(here, ".git")):
+            return here
+        parent = os.path.dirname(here)
+        if parent == here:
+            return ""
+        here = parent
+
+
+def input_paths(project):
+    """The configured paths a replay reads content from, a glob reduced to its literal root."""
+    out = []
+    for key in ("queue", "records", "approvals"):
+        if project.get(key):
+            out.append(str(project[key]))
+    for key in ("item_lists", "pages", "page_roots", "workdirs", "route_files"):
+        out.extend(str(pattern) for pattern in project.get(key) or [])
+    return out
+
+
+def add_input_repos(repos, project):
+    """Add the repo that holds each configured input, unless a configured repo owns it.
+
+    Stage 1f, the queue/workdir half of F-HELD "replay-input": the T-view is a property of
+    a path, not of a hand-written list of repos. Configured repos keep their order and
+    answer first for their own paths (the record store and the skills repo); a discovered
+    repo is appended, so no path that has a history today changes hands.
+    """
+    known = [r.root for r in repos]
+    for pattern in input_paths(project):
+        literal = re.split(r"[*?\[]", expand(pattern))[0]
+        root = literal if os.path.isdir(literal) else os.path.dirname(literal.rstrip("/"))
+        root = git_root(root)
+        if not root or root in known:
+            continue
+        if any(k == root or k.startswith(root + os.sep) for k in known):
+            continue                     # a configured repo already owns this path
+        known.append(root)
+        repos.append(Repo(root))
+
+
 def repo_relative(path, ctx):
     """(repo, repo-relative posix path) when `path` lives inside a configured repo."""
     abs_path = os.path.abspath(path)
@@ -1347,6 +1425,11 @@ def path_state_at(path, ctx):
         elif present and disk is not None and disk <= at + 60_000:
             state = {"exists": True, "mtime": disk, "present": True,
                      "known": True, "why": ""}
+        elif not tree.get("sha") and repo.first_ms:
+            # versioned now, but the repo's history starts after T (stage 1f)
+            state = {"exists": False, "mtime": None, "present": present, "known": False,
+                     "why": (f"{repo.root}: its history starts {iso(repo.first_ms)}, after T, "
+                             f"so what this file held at T is unknown")}
         else:
             state = {"exists": False, "mtime": None, "present": present,
                      "known": not fresh_after,
@@ -1396,19 +1479,24 @@ def read_text_at(path, ctx):
         note_unknown_at(ctx, path, state)
     elif state["exists"]:
         repo, rel = repo_relative(path, ctx) if ctx.get("replay") else (None, None)
-        if repo is not None and rel not in ("", ".") and state["present"]:
-            try:
-                disk = int(os.path.getmtime(path) * 1000)
-            except OSError:
-                disk = None
-            if disk is not None and disk > ctx["at"] + 60_000:
-                text = repo.content_at(rel, ctx["at"])
-                if text is None:
-                    ctx.setdefault("errors", []).append(
-                        f"replay: {path} is in history at T but its committed content could not "
-                        f"be read; treated as unknown")
-                cache[key] = text
-                return text
+        if repo is not None and rel not in ("", "."):
+            tree = repo.tree_at(ctx["at"])
+            # The commit is the T-view when the file is tracked at T: read it unless a copy
+            # on disk is provably no newer than T (then the bytes are the same). A workdir
+            # file deleted after T still reads as it was -- absent now says nothing about T.
+            if tree is not None and rel in tree["files"]:
+                try:
+                    disk = int(os.path.getmtime(path) * 1000)
+                except OSError:
+                    disk = None
+                if disk is None or disk > ctx["at"] + 60_000:
+                    text = repo.content_at(rel, ctx["at"])
+                    if text is None:
+                        ctx.setdefault("errors", []).append(
+                            f"replay: {path} is in history at T but its committed content could "
+                            f"not be read; treated as unknown")
+                    cache[key] = text
+                    return text
         try:
             with open(path, encoding="utf-8", errors="replace") as fh:
                 text = fh.read()
@@ -2680,6 +2768,9 @@ def build_context(args):
         "page_roots": [expand(p) for p in project.get("page_roots", [])],
         "errors": [],
     }
+    # A configured input's own repo is a T-view too (stage 1f, F-HELD replay-input): the
+    # queue and the workdir files can live in a directory that is a repo of its own.
+    add_input_repos(ctx["repos"], project)
     ctx["profile_dir"] = expand(project["profile"]) if project.get("profile") else ""
     workdir_globs = list(project.get("workdirs") or [])
     workdir_roots, bases = [], list(ctx["page_roots"])
@@ -2973,10 +3064,11 @@ OPEN_STATES = ("OPEN-FOLLOWUP", "HELD", "RELEASED-NOT-STARTED", "AWAITING-OWNER"
 def derive_replay_inputs(ctx):
     """One line per input a replay could not judge: the unknown is visible, never a zero.
 
-    Class F-HELD, stage 1f. Two inputs can be unknown at T: the queue (a file outside every
-    repo, written after T, so its state at T is unknowable) and files written after T that
-    the T-view refused to read. Both are printed as UNKNOWN with their reason, so a reader
-    of a replay sees the hole instead of an empty list that looks like "nothing there".
+    Class F-HELD, stage 1f. Two inputs can be unknown at T: the queue (a file with no
+    history to read, written after T, so its state at T is unknowable) and files written
+    after T that the T-view refused to read. Both are printed as UNKNOWN with their
+    reason, so a reader of a replay sees the hole instead of an empty list that looks like
+    "nothing there".
     """
     if not ctx.get("replay"):
         return []

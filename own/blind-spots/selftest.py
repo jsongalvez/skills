@@ -833,6 +833,161 @@ def test_replay_records(records_dir, config, project):
     return failures
 
 
+def test_replay_queue(queue_path="", config="", project=""):
+    """Stage 1f (M1 for the queue): a queue with a history of its own is read as of T.
+
+    The case (FC-018, F-HELD "replay-input"): queue.md sat in a directory that was not a
+    configured repo and had no history, so `--at T` could only say "unknown" about every
+    hold, owner and follow-up derived from it, and the lead's own hold lines could never be
+    replayed.
+
+    Fixture, in a directory that is a repo but is NOT listed under `repos` (exactly how
+    the tries directory sat beside the configured repos):
+        queue.md  committed at T-2h with one prose HOLD-A line
+                  one HOLD-B line appended at T+10m, never committed
+    At T: HOLD-A is read from the commit, HOLD-B is not, and the queue is not reported
+    unknown. At now the same config reads the working copy and HOLD-B is there. Before the
+    discovery fix the queue was outside every repo, so T reported it unknown and HOLD-A
+    was missing: the "versioned T reads unknown" failure this test exists to catch.
+
+    With `queue_path`, the same three claims are checked against that queue's own history
+    (T = its first commit), so the live file is covered without being written to.
+    """
+    import datetime
+    failures = []
+    root = tempfile.mkdtemp(prefix="blind-spots-queue-")
+    try:
+        tries = os.path.join(root, "tries")
+        _git_init(tries)
+        manifests = os.path.join(root, "manifests")
+        now = datetime.datetime.now(datetime.timezone.utc)
+        at = now - datetime.timedelta(hours=1)
+        utc = "%Y-%m-%dT%H:%M:%SZ"
+        stamp = (at - datetime.timedelta(minutes=10)).strftime(utc)
+        fixture_queue = os.path.join(tries, "queue.md")
+        _commit(tries, "queue.md",
+                f"# queue\n\n- {stamp} HELD alpha item, a prose hold\n",
+                at - datetime.timedelta(hours=2))
+        _write(tries, "queue.md",
+               f"# queue\n\n- {stamp} HELD alpha item, a prose hold\n"
+               f"- {stamp} HELD beta item, appended after T\n",
+               at + datetime.timedelta(minutes=10))
+        _manifest(manifests, "eeee1f1f", tries, at - datetime.timedelta(minutes=40),
+                  at - datetime.timedelta(minutes=30))
+        fixture_config = {"projects": [{"name": "queue", "manifests": manifests,
+                                        "repos": [], "queue": fixture_queue,
+                                        "index_roots": [tries], "window_hours": 72}]}
+        config_path = os.path.join(root, "config.json")
+        with open(config_path, "w", encoding="utf-8") as fh:
+            json.dump(fixture_config, fh)
+
+        with WorktreeReadGuard([tries], replay=True) as guard_at:
+            at_lines = _census_lines_in_process(config_path, "queue", at.strftime(utc))
+        with WorktreeReadGuard([tries], replay=False) as guard_now:
+            now_lines = _census_lines_in_process(config_path, "queue", "")
+        at_text = "\n".join(json.dumps(line, ensure_ascii=False) for line in at_lines)
+        now_text = "\n".join(json.dumps(line, ensure_ascii=False) for line in now_lines)
+        if guard_at.violations:
+            failures.append("queue: the queue tracked at T was read from the working tree: "
+                            + ", ".join(f"{what} {rel}" for what, rel in guard_at.violations[:4]))
+        if not guard_now.seen:
+            failures.append("queue: no tracked read live, so the guard cannot fire at all "
+                            "(vacuous guard)")
+        if any(line.get("id") == "input:queue.md" for line in at_lines):
+            failures.append("queue: a queue with a history at T is still reported unknown "
+                            "at T (F-HELD: the queue's own repo was not read)")
+        if "alpha item" not in at_text:
+            failures.append("queue: the hold line committed at T is not read at T")
+        if "beta item" in at_text:
+            failures.append("queue: a hold line written after T is read at T")
+        if "beta item" not in now_text:
+            failures.append("queue: at now the queue's own line is not read")
+
+        # the live queue, copied: real history, real content, the plant in a throwaway copy
+        live = queue_path
+        if not live:
+            try:
+                live = str((census.load_config(config, project) or {}).get("queue") or "")
+            except Exception as exc:
+                failures.append(f"queue: the config has no usable project: {exc}")
+                live = ""
+        if not live:
+            print("SKIPPED live queue: no queue in the config")
+        elif not config:
+            print("SKIPPED live queue: no config to run the census with")
+        else:
+            live = os.path.abspath(os.path.expanduser(live))
+            repo_root = _git_out(os.path.dirname(live), "rev-parse", "--show-toplevel")
+            if not repo_root:
+                print(f"SKIPPED live queue: {os.path.dirname(live)} has no history")
+            else:
+                rel = os.path.relpath(live, repo_root).replace(os.sep, "/")
+                first_s = _git_out(repo_root, "log", "--reverse", "--format=%ct", "--", rel)
+                first_s = int(first_s.splitlines()[0]) if first_s.strip() else 0
+                copy = os.path.join(root, "live-tries")
+                cloned = _git_out(root, "clone", "-q", "--no-hardlinks", repo_root, copy)
+                if not first_s or not os.path.isdir(os.path.join(copy, ".git")):
+                    print(f"SKIPPED live queue: {repo_root} has no history to copy")
+                else:
+                    _git_out(copy, "remote", "remove", "origin")   # a copy needs no remote
+                    at_ms = first_s * 1000
+                    repo = census.Repo(copy)
+                    committed = repo.content_at(rel, at_ms) or ""
+                    token = f"HOLD-{census.iso(at_ms)[:10].replace('-', '')}-plant"
+                    plant = (f"- {census.iso(census.now_ms())} HELD planted after T "
+                             f"{token}: requires: nothing external -> start it\n")
+                    with open(os.path.join(copy, rel), "a", encoding="utf-8") as fh:
+                        fh.write(plant)
+                    # written after T, and the mtime says so (the file's only fact outside
+                    # a history; the copy carries the real committed content at T)
+                    stamp_s = time.time() + 3600
+                    os.utime(os.path.join(copy, rel), (stamp_s, stamp_s))
+                    project_cfg = dict(census.load_config(config, project) or {})
+                    project_cfg["queue"] = os.path.join(copy, rel)
+                    copy_config = os.path.join(root, "copy-config.json")
+                    with open(copy_config, "w", encoding="utf-8") as fh:
+                        json.dump({"projects": [dict(project_cfg, name="copy")]}, fh)
+                    with WorktreeReadGuard([copy], replay=True) as guard_at:
+                        at_lines = _census_lines_in_process(copy_config, "copy",
+                                                           census.iso(at_ms))
+                    with WorktreeReadGuard([copy], replay=False) as guard_now:
+                        now_lines = _census_lines_in_process(copy_config, "copy", "")
+                    at_text = "\n".join(json.dumps(line, ensure_ascii=False)
+                                         for line in at_lines)
+                    now_text = "\n".join(json.dumps(line, ensure_ascii=False)
+                                          for line in now_lines)
+                    if guard_at.violations:
+                        failures.append(
+                            "queue: the copied queue is tracked at T and was read from the "
+                            "working tree: " + ", ".join(f"{what} {rel}"
+                                                         for what, rel in guard_at.violations[:4]))
+                    if not guard_now.seen:
+                        failures.append("queue: live, the guard saw no read of the copied "
+                                        "queue, so it could not catch one (vacuous guard)")
+                    if not committed:
+                        failures.append(f"queue: {rel} is not in {copy}'s history at "
+                                        f"T={census.iso(at_ms)}")
+                    if any(line.get("id") == "input:queue.md" for line in at_lines):
+                        failures.append(f"queue: {rel} is versioned at T={census.iso(at_ms)} "
+                                        f"but the replay still reports it unknown")
+                    if not any(line.get("kind") == "hold" for line in at_lines):
+                        failures.append(f"queue: T={census.iso(at_ms)} reads no hold from "
+                                        f"{rel}, so the replay did not read the queue")
+                    if token in at_text:
+                        failures.append(f"queue: {rel} was written after T={census.iso(at_ms)} "
+                                        f"and the replay reads the planted line")
+                    if token not in now_text:
+                        failures.append(f"queue: at now the planted line in {rel} is not read")
+                    print(f"live queue: T={census.iso(at_ms)} from {repo_root} "
+                          f"(copied, {len(at_lines)} lines at T {len(now_lines)} now, "
+                          f"plant {'hidden at T' if token not in at_text else 'LEAKED'})")
+        print(f"replay queue: holding alpha at T, beta only at now, "
+              f"{'PASS' if not failures else 'FAIL'}")
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    return failures
+
+
 class WorktreeReadGuard:
     """Fails a replay that reads a repo-tracked input from the working tree.
 
@@ -944,7 +1099,7 @@ def test_replay_inputs():
         records/task-002.json  committed T-2h "open"; working copy "done" at T+20m
         records/task-003.json  first committed T+20m          (must not exist at T)
         docs/plan.md           committed T-2h                 (a corpus input at T)
-    Outside the repo, as the tries directory is:
+    Outside the repo, in a directory with no history of its own:
         work/queue.md          written T+10m, one HELD line naming TASK-001/TASK-003
 
     At T: TASK-003 is absent, TASK-002 reads "open", the queue is reported unknown, no
@@ -1481,6 +1636,9 @@ def main(argv=None):
     parser.add_argument("--replay-records", nargs="?", const="", default=None,
                         help="a record store whose own history sets the replay instant "
                              "(bare flag: the project's `records` from the config)")
+    parser.add_argument("--replay-queue", nargs="?", const="", default=None,
+                        help="a queue whose own history must be read at T (bare flag: the "
+                             "project's `queue` from the config)")
     parser.add_argument("--run-liveness", action="store_true",
                         help="an open tool call's declared timeout bounds a run's silence")
     parser.add_argument("--project", default="litmt")
@@ -1492,7 +1650,7 @@ def main(argv=None):
                       args.index_role or args.path_identity or args.replay_paths or
                       args.replay_plan_docs or args.replay_workdir or args.replay_sources or
                       args.replay_inputs or args.replay_records is not None or
-                      args.run_liveness)
+                      args.replay_queue is not None or args.run_liveness)
     problems = []
     seed = args.seed or SEED
     key = args.key or KEY
@@ -1529,6 +1687,16 @@ def main(argv=None):
         problems += test_replay_inputs()
     if everything or args.run_liveness:
         problems += test_run_liveness()
+    if args.replay_queue is not None:
+        queue_path = args.replay_queue
+        if not queue_path:
+            try:
+                queue_path = str((census.load_config(args.config, args.project) or {})
+                                 .get("queue") or "")
+            except Exception as exc:
+                problems.append(f"--replay-queue: the config has no usable project: {exc}")
+                queue_path = ""
+        problems += test_replay_queue(queue_path, args.config, args.project)
     if args.replay_records is not None:
         records_dir = args.replay_records
         if not records_dir:
