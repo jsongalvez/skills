@@ -155,10 +155,15 @@ class ReadSet:
         finally:
             self.files, self.dirs, self.repos, self.code = saved
 
-    def keys(self):
-        """The set as JSON, sorted so two runs' keys compare directly."""
+    def keys(self, own=()):
+        """The set as JSON, sorted so two runs' keys compare directly.
+
+        `own` are this census's own result files. A line may cite one (a queue line naming
+        census.jsonl), but writing the result changes it, so as a key it would forbid every
+        reuse; a result is never an input of itself, so its files leave the set here."""
+        own = set(own)
         return {
-            "files": [[p, s, m] for p, (s, m) in sorted(self.files.items())],
+            "files": [[p, s, m] for p, (s, m) in sorted(self.files.items()) if p not in own],
             "dirs": [[p, m] for p, m in sorted(self.dirs.items())],
             "repos": [[r, h, b] for r, (h, b) in sorted(self.repos.items())],
             "code": [[p, d] for p, d in sorted(self.code.items())],
@@ -3711,7 +3716,8 @@ def build_meta(args, ctx, lines, project_cfg):
         "name": project_cfg.get("name") or "bare", "title": project_cfg.get("title"),
         "as_of": iso(ctx["at"]), "since": iso(ctx["since"]),
         "valid_until": until, "valid_until_why": why,
-        "inputs": READS.keys(), "args": args_key(args),
+        "inputs": READS.keys(own=result_paths(args, project_cfg, project_cfg.get("name") or "bare")),
+        "args": args_key(args),
         "window_len_ms": ctx.get("window_len_ms") or 0,
         "lines": len(lines), "counts": dict(sorted(counts.items())),
         "files_walked": ctx.get("files_walked", 0), "runs": len(ctx.get("runs") or {}),
