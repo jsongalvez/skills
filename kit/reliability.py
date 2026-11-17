@@ -2,6 +2,7 @@
 """Derive reliability from project records, kit checks, and git; no hand-kept totals."""
 import argparse
 import ast
+import hashlib
 import json
 import os
 import re
@@ -17,30 +18,72 @@ def checks():
     tree = ast.parse((KIT / 'kit/ci.py').read_text())
     return next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'CHECKS' for t in n.targets))
 
+RESULTS = KIT / 'kit/tests/plant-results.json'
+
+def fingerprint(row, entry):
+    h = hashlib.sha256()
+    h.update(json.dumps(row, sort_keys=True).encode())
+    for path in (KIT / 'kit' / row[1], KIT / entry['diff']):
+        h.update(path.read_bytes())
+    return h.hexdigest()
+
 def plants(rows):
     manifest = json.loads((KIT / 'kit/tests/plants.json').read_text())
+    saved = json.loads(RESULTS.read_text()) if RESULTS.exists() else {}
     verdict = {}
-    for name, rel in manifest.items():
-        row = next((r for r in rows if r[0] == name), None)
-        path = (KIT / rel).resolve()
-        if not row or not path.is_relative_to(KIT) or not path.is_file():
-            verdict[name] = False
+    for row in rows:
+        name = row[0]
+        if name not in manifest:
             continue
-        with tempfile.TemporaryDirectory(prefix='sl4-plant-') as tmp:
-            copy = Path(tmp) / 'kit'
-            shutil.copytree(KIT, copy, symlinks=True, ignore=shutil.ignore_patterns('.git', '__pycache__'))
-            try:
-                command = [sys.executable, str(copy / 'kit' / row[1]), *row[2]]
-                baseline = subprocess.run(command, cwd=copy, capture_output=True, timeout=60).returncode
-                applied = baseline == 0 and subprocess.run(['git', 'apply', str(path)], cwd=copy, capture_output=True, timeout=30).returncode == 0
-                if applied:
-                    proc = subprocess.run([sys.executable, str(copy / 'kit' / row[1]), *row[2]], cwd=copy, capture_output=True, timeout=60)
-                    verdict[name] = proc.returncode != 0
-                else:
-                    verdict[name] = False
-            except (OSError, subprocess.TimeoutExpired):
-                verdict[name] = False
+        try:
+            result = saved[name]
+            if result['hash'] != fingerprint(row, manifest[name]):
+                raise ValueError('content changed')
+            verdict[name] = result['effective']
+        except (KeyError, OSError, TypeError, ValueError):
+            raise ValueError(f'{name}: stale plant result; rerun --selftest-plants')
     return verdict
+
+def selftest(rows, mt):
+    manifest = json.loads((KIT / 'kit/tests/plants.json').read_text())
+    results = {}
+    for name, entry in manifest.items():
+        row = next((r for r in rows if r[0] == name), None)
+        try:
+            if row is None or entry['repo'] not in ('kit', 'mt'):
+                raise ValueError('invalid check or target repo')
+            diff = (KIT / entry['diff']).resolve()
+            if not diff.is_relative_to(KIT) or not diff.is_file():
+                raise ValueError('invalid diff path')
+            with tempfile.TemporaryDirectory(prefix='sl4-plant-') as td:
+                root = Path(td)
+                kit, project = root / 'skills', root / mt.name
+                for source, target in ((KIT, kit), (mt, project)):
+                    subprocess.run(['git', 'clone', '--quiet', str(source), str(target)], check=True, capture_output=True, timeout=60)
+                target = kit if entry['repo'] == 'kit' else project
+                def ci():
+                    p = subprocess.run([sys.executable, str(kit / 'kit/ci.py'), '--profile', 'commit', '--root', str(target)], cwd=target, capture_output=True, text=True, timeout=300)
+                    match = re.search(r'^' + re.escape(name) + r': (\d+) subject\(s\), (\d+) failed$', p.stdout, re.M)
+                    if not match:
+                        raise ValueError(f'CI did not report check: {p.stdout[-500:]} {p.stderr[-500:]}')
+                    return tuple(map(int, match.groups()))
+                baseline = ci()
+                if baseline[0] < 1 or baseline[1]:
+                    raise ValueError(f'baseline {baseline[0]}/{baseline[1]}')
+                subprocess.run(['git', 'apply', str(diff)], cwd=target, check=True, capture_output=True, timeout=30)
+                subprocess.run(['git', 'add', '-A'], cwd=target, check=True, capture_output=True, timeout=30)
+                planted = ci()
+                if planted[1] < 1:
+                    raise ValueError(f'planted {planted[0]}/{planted[1]}')
+                results[name] = {'hash': fingerprint(row, entry), 'effective': True, 'baseline': baseline, 'planted': planted}
+                print(f'{name}: baseline {baseline[0]}/{baseline[1]}, planted {planted[0]}/{planted[1]}')
+        except (KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError) as exc:
+            print(f'{name}: {exc}')
+            if row is not None:
+                try: results[name] = {'hash': fingerprint(row, entry), 'effective': False, 'error': str(exc)}
+                except (KeyError, OSError, TypeError): pass
+    RESULTS.write_text(json.dumps(results, indent=2) + '\n')
+    return len(results) == len(manifest) and all(r['effective'] for r in results.values())
 
 def metrics(mt):
     rows = checks()
@@ -119,11 +162,12 @@ def main():
     p.add_argument('--metric', choices=KEYS)
     args = p.parse_args()
     if args.selftest_plants:
-        bad = [k for k,v in plants(checks()).items() if not v]
-        if bad: print('ineffective plants: ' + ', '.join(bad)); return 1
-        print('all listed plants effective'); return 0
+        return 0 if selftest(checks(), (args.project if args.project != Path.cwd() else KIT.parent / 'Literary-MT-Research').resolve()) else 1
     mt = args.project.resolve()
-    nums = metrics(mt)
+    try:
+        nums = metrics(mt)
+    except ValueError as exc:
+        print(exc); return 1
     lines = []
     for key, (num, den) in zip(KEYS, nums):
         value = f'{num}/{den}' if den else 'undefined (no data: ' + ('session view not recorded' if key == 'context_budget' else 'zero denominator') + ')'

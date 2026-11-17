@@ -1,7 +1,22 @@
 {
-  "rules-render": "kit/tests/rules-render.diff",
-  "rules-audit": "kit/tests/rules-audit.diff",
-  "rules-claims": "kit/tests/rules-claims.diff",
-  "paths": "kit/tests/paths.diff",
-  "lookups": "kit/tests/lookups.diff"
+  "rules-render": {
+    "repo": "kit",
+    "diff": "kit/tests/rules-render.diff"
+  },
+  "rules-audit": {
+    "repo": "kit",
+    "diff": "kit/tests/rules-audit.diff"
+  },
+  "rules-claims": {
+    "repo": "kit",
+    "diff": "kit/tests/rules-claims.diff"
+  },
+  "paths": {
+    "repo": "kit",
+    "diff": "kit/tests/paths.diff"
+  },
+  "lookups": {
+    "repo": "kit",
+    "diff": "kit/tests/lookups.diff"
+  }
 }
