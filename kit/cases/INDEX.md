@@ -10,7 +10,7 @@ Generated from `kit/rules.json` by `kit/render_rules.py`; a hand edit fails `--c
 | B-03 | kit/cases/B-03.md | Kept; every census line carries exactly one next action or none. | CATCH-092 — Literary-MT-Research/records/catch-092.json |
 | B-05 | kit/cases/B-05.md | Kept; it is stated as his standing decision, not as the lead's preference. | CATCH-067 — Literary-MT-Research/records/catch-067.json |
 | B-06 | kit/cases/B-06.md | Kept; the page and the census read the same file, and the census wins a disagreement. | CATCH-047 — Literary-MT-Research/records/catch-047.json |
-| B-07 | kit/cases/B-07.md | Kept; the existence test and the content test are one decision point. | F-HELD — own/blind-spots/census.py |
+| B-07 | kit/cases/B-07.md | Kept; the existence test and the content test are one decision point. | F-HELD — skills/kit/origins/census-at-2026-11-17.md |
 | B-08 | kit/cases/B-08.md | Kept; the fixture is one of the arithmetic bars the skill is accepted on. | RV-01..RV-60 — Literary-MT-Research/tests/fixtures/brief-marks/BUILD-STAGE1-BRIEF.md |
 | E-01 | kit/cases/E-01.md | Kept; damage and cost are reported separately so a cheap failure is not hidden by a large cost. | CATCH-064 — Literary-MT-Research/records/catch-064.json |
 | E-02 | kit/cases/E-02.md | Kept; the checker now prints its own remedy, which is this rule applied once. | CATCH-021 — Literary-MT-Research/records/catch-021.json |

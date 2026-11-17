@@ -2417,8 +2417,8 @@
     "verdict": "Kept; the existence test and the content test are one decision point.",
     "scope": "Does not apply without the instant flag; then nothing is replayed.",
     "origin": "F-HELD",
-    "record": "own/blind-spots/census.py",
-    "sha": "c0863340e68993e23474a95fd92d4ea8f4eb1903ebad5625345e0d7060d69759",
+    "record": "skills/kit/origins/census-at-2026-11-17.md",
+    "sha": "5c476b10c8dbf70c1250d0260c6fb7128618989411fb8c19cfc6119352a28f7b",
     "quote": "`--at T` used to judge repo paths by today's tree (1d) and"
    }
   },

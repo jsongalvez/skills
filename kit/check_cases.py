@@ -18,9 +18,10 @@ rule line, and this check holds the rendered copy and the trace to the register:
       never shipped with a placeholder (the design's AM-3 passed it; the review reversed
       that, and the review wins);
   (c) the `record` resolves under `cases.roots` (kit/config.json; `--records` adds a
-      root), is tracked by git in its clone, is unmodified there, and is not one of the
-      rule's own home files — the record is the raw trace underneath the case, not a
-      second copy of the rule;
+      root), is tracked by git in its clone, its worktree copy is the index copy the
+      check read (a record the same commit adds or updates is committed by that commit;
+      a worktree-only edit is not), and is not one of the rule's own home files — the
+      record is the raw trace underneath the case, not a second copy of the rule;
   (d) `origin` is the record's own id: a JSON record's `id`, or a label that appears in
       any other versioned file;
   (e) `sha` is sha256 of the record's bytes and `quote` is a verbatim single-line
@@ -32,7 +33,13 @@ rule line, and this check holds the rendered copy and the trace to the register:
       either a case with a record or a retirement (every home under `archive/` and `ARCH`
       in `placement`) — the register is the gate's pin, so a rule cannot leave the set by
       being forgotten;
-  (h) a file under `kit/cases/` names a rule that is in the register.
+  (h) a file under `kit/cases/` names a rule that is in the register;
+  (i) a record is a frozen kind: a `records/*.json`, a `tests/fixtures/` file, or a
+      `kit/origins/` file. A case pinned to living code is a `record-kind` fault: the
+      record under a case is read as immutable, and source that is expected to change
+      turns every fix to it into a red gate — that is how ee8bba8 and ffc735f landed
+      with `--no-verify` — so the finding is frozen as a dated origin note, a fixture or
+      a record, and the case pins that (F-PIN, FC-021).
 
 A record's `record` path is relative to a `cases.roots` entry (`..` in this project:
 the kit sits beside its project clones). Where a root does not exist beside the subject
@@ -59,6 +66,10 @@ FIELDS = ("situation", "done", "why", "rejected", "failed", "verdict", "scope")
 TRACE = ("origin", "record", "sha", "quote")
 CASE_KEYS = FIELDS + TRACE
 SHA = re.compile(r"^[0-9a-f]{64}$")
+# The only places a case may pin: a frozen record cannot change under it. Living code
+# changes by design, so a case pinned to it is a gate every fix trips (F-PIN, FC-021).
+FROZEN_JSON_DIR = "records"
+FROZEN_DIRS = (("tests", "fixtures"), ("kit", "origins"))
 MARKER = "> case: "
 PY_MARKER = "# > case: "
 # CD-206's snapshot (accept/sl3.py pins the same commit): the unearned set is derived
@@ -214,10 +225,29 @@ def versioned(path, subject=None):
         return f"{root.name} is not a git repository", root.name
     if git("ls-files", "--error-unmatch", "--", rel, root=root).returncode:
         return f"{root.name}/{rel} is not tracked by git", root.name
-    dirty = git("status", "--porcelain", "--", rel, root=root).stdout.strip()
-    if dirty:
+    # The index is the subject: a record staged by the commit being checked is the bytes
+    # that commit freezes (its `sha` pins them), while a worktree-only edit is a record
+    # the case did not read. `git status` would call both dirty and so refused every
+    # commit that added a record under its own case (ee8bba8, ffc735f: --no-verify).
+    if git("diff", "--quiet", "--", rel, root=root).returncode:
         return f"{root.name}/{rel} is modified in its worktree", root.name
     return "", root.name
+
+
+def frozen_kind(record):
+    """True when a `record` path names a frozen kind (the only kinds a case may pin).
+
+    `records/*.json`, a file under `tests/fixtures/`, or a file under `kit/origins/`.
+    The test is on the path, not on the bytes: immutability is a property of where the
+    record lives, so it holds before the file is read and for a record the same commit
+    adds.
+    """
+    parts = [part for part in str(record or "").replace("\\", "/").split("/") if part]
+    if not parts:
+        return False
+    if parts[-1].endswith(".json") and len(parts) > 1 and parts[-2] == FROZEN_JSON_DIR:
+        return True
+    return any(tuple(parts[at:at + 2]) in FROZEN_DIRS for at in range(len(parts) - 1))
 
 
 def block_body(text, block):
@@ -333,6 +363,10 @@ def check_case(entry, root, roots, unchecked=None):
         out.append((rule_id, "quote (not one line)"))
     if not SHA.match(value["sha"]):
         out.append((rule_id, "sha (not 64 hex characters)"))
+    if not frozen_kind(value["record"]):
+        out.append((rule_id, f"record-kind ({value['record']} is living code; a record is "
+                             "a records/*.json, a tests/fixtures/ file or a kit/origins/ "
+                             "file)"))
     record = resolve(value["record"], roots)
     if record is None:
         return out + [(rule_id, f"record ({value['record']} is not under any cases.roots)")]
