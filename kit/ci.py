@@ -72,8 +72,11 @@ CHECKS = [
     ("paths", "check_paths.py", [], "kit-index"),
     ("cases", "check_cases.py", [], "kit-index"),
     ("lookups", "check_lookups.py", [], "kit-index"),
-    ("streaks", "streaks.py", ["--propose"], "kit-log"),
     ("reliability", "reliability.py", ["--verify"], "project-ledger"),
+]
+# Informational commands have no failure verdict and are not counted as checks.
+REPORTS = [
+    ("streaks", "streaks.py", ["--propose"], "kit-log"),
 ]
 DESIGNS = ("design.md", "pathfinder.md")
 # The empty tree: the base of a branch that has never been pushed (a zero remote sha).
@@ -285,7 +288,7 @@ def main(argv=None):
                 designs = [p for p in staged_paths(root) if Path(p).name in DESIGNS]
                 pairs = materialise(root, designs, tmp)
             index = kit_index(tmp)
-            for name, script, modes, subject in CHECKS:
+            for name, script, modes, subject in CHECKS + REPORTS:
                 if not (KIT / "kit" / script).is_file():
                     print(f"FAIL {name} kit/{script} (named in the run list, missing)")
                     results.append({"check": name, "files": [], "failed": [f"kit/{script}"]})
