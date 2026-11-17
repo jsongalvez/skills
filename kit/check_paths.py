@@ -266,6 +266,15 @@ def hits(root):
         rel = path.relative_to(root).as_posix()
         text = path.read_text(encoding="utf-8", errors="replace")
         for number, line in enumerate(text.splitlines(), 1):
+            stripped = line.strip()
+            # A `> case:` line is the record's own words, quoted verbatim by a rendered
+            # case file (SL-3, design.md §8.1 stage 3): it is exempt from the bans below
+            # and from nothing else. The `#` form is the same line in a .py home, and the
+            # exemption is scoped to the marker, so a project noun in the case's own
+            # instruction text is still a hit.
+            if stripped.startswith("> case:") or (path.suffix == ".py" and
+                                                  stripped.startswith("# > case:")):
+                continue
             seen = set()
             for literal in literals:
                 if literal and literal in line and literal not in seen:

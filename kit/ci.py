@@ -70,6 +70,7 @@ CHECKS = [
     ("rules-audit", "check_rules.py", ["--audit"], "kit-index"),
     ("rules-claims", "check_claims.py", [], "kit-index"),
     ("paths", "check_paths.py", [], "kit-index"),
+    ("cases", "check_cases.py", [], "kit-index"),
     ("lookups", "check_lookups.py", [], "kit-index"),
     ("streaks", "streaks.py", ["--propose"], "kit-log"),
 ]

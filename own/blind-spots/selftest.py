@@ -16,6 +16,7 @@
 Exit 0 only when every requested test passes. A miss prints the item, the predicate and
 the closest lines; it is never repaired by editing the fixture.
 """
+# > case: kit/cases/B-08.md
 from __future__ import annotations
 
 import argparse

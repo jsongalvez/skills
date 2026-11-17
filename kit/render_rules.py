@@ -40,6 +40,15 @@ hand copy (design-v2 §4.3, stage 2b).
 A rule with a check also states its executor in the block, so `check_claims.py` can
 hold the claim to the run list (DV-020).
 
+A rule may carry a `case` object (SL-3, design.md §8.1 stage 3): seven content fields
+(`situation`, `done`, `why`, `rejected`, `failed`, `verdict`, `scope`) and the trace under
+them (`origin`, `record`, `sha`, `quote`). The case is not a second author: it is rendered
+from the register into `kit/cases/<id>.md`, `kit/cases/INDEX.md` lists every case, and the
+rule's bullet in every home ends with `> case: kit/cases/<id>.md` (in a `.py` home,
+`# > case: …`). A prose home with no block cannot be written by this tool, so its pointer
+line is typed by hand and held to the same string here; a case file edited by hand fails
+`--check` like a block does.
+
 `--check` re-renders from the current `rules.json` and fails on any difference, naming
 each file that differs; it also fails a block with no entries and an entry whose block
 does not exist — a rendered copy that nothing re-renders is the drift this removes
@@ -59,6 +68,11 @@ BEGIN = re.compile(r"<!-- kit:rules:begin id=([A-Za-z0-9._-]+) -->")
 END = "<!-- kit:rules:end -->"
 NUM = re.compile(r"(\d+)")
 SCOPES = ("kit", "project", "author", "none")
+CASE_DIR = "kit/cases"
+CASE_FIELDS = ("situation", "done", "why", "rejected", "failed", "verdict", "scope")
+CASE_TRACE = ("origin", "record", "sha", "quote")
+CASE_MARKER = "> case: "
+PY_CASE_MARKER = "# > case: "
 
 
 def rules_path(root):
@@ -144,6 +158,84 @@ def text_for(entry, home):
     return "\n".join(picked)
 
 
+def case_of(entry):
+    """The rendered case of one entry, or None (a case is the seven fields plus its trace)."""
+    value = entry.get("case")
+    return value if isinstance(value, dict) else None
+
+
+def case_path(rule_id):
+    """The case file a rule's pointer names, relative to the kit root."""
+    return f"{CASE_DIR}/{rule_id}.md"
+
+
+def pointer_for(rule_id, py_file=False):
+    """The pointer line's stripped text: a function of the rule id alone."""
+    return (PY_CASE_MARKER if py_file else CASE_MARKER) + case_path(rule_id)
+
+
+def case_text(entry):
+    """One rendered `kit/cases/<id>.md`: the fields verbatim, the trace, and the quote.
+
+    Every value is copied from the register, so a case and its rule cannot drift apart;
+    `--check` re-renders this and fails on a hand edit. The quote sits on its own
+    `> case: <quote>` line: it is the record's words, not this file's, and the kit's
+    path/name bans skip that line for that reason.
+    """
+    case, rule_id = case_of(entry), entry["id"]
+    lines = [f"# {rule_id} — case", "",
+             f"The case that taught `{rule_id}`. Generated from `kit/rules.json`; edit the "
+             "register, not this file.", "",
+             f"- **Record:** {case['record']}",
+             f"- **Origin:** {case['origin']}",
+             f"- **sha256:** {case['sha']}",
+             f"- **Verdict:** {case['verdict']}", ""]
+    for key, heading in (("situation", "Situation"), ("done", "Done"), ("why", "Why"),
+                         ("rejected", "Rejected"), ("failed", "Failed"),
+                         ("scope", "Scope — when this rule does not apply")):
+        lines += [f"## {heading}", "", case[key], ""]
+    lines += [CASE_MARKER + case["quote"], ""]
+    return "\n".join(lines)
+
+
+def index_text(entries):
+    """`kit/cases/INDEX.md`: one row per case — rule, case path, verdict, origin record."""
+    rows = ["# Case index", "",
+            "Generated from `kit/rules.json` by `kit/render_rules.py`; a hand edit fails "
+            "`--check`.", "",
+            "| rule | case | verdict | origin record |", "| --- | --- | --- | --- |"]
+    ids = sorted((e for e in entries if case_of(e)), key=lambda e: sort_key(e))
+    for entry in ids:
+        case = case_of(entry)
+        rows.append(f"| {entry['id']} | {case_path(entry['id'])} | {case['verdict']} | "
+                    f"{case['origin']} — {case['record']} |")
+    rows.append("")
+    return "\n".join(rows)
+
+
+def prose_pointer_problems(entry, root):
+    """Every home of one entry that has no block and does not carry its typed pointer."""
+    rule_id = entry["id"]
+    problems = []
+    for kind, _project, path, block in homes_of(entry):
+        if kind != "kit" or block:
+            continue
+        target = Path(root) / path
+        if not target.is_file():
+            problems.append(f"{path}: no file for the case pointer of {rule_id}")
+            continue
+        want = pointer_for(rule_id, py_file=target.suffix == ".py")
+        got = [line.strip() for line in target.read_text(encoding="utf-8").splitlines()
+               if line.strip().startswith(("> case:", "# > case:"))]
+        if want not in got:
+            problems.append(f"{path}: no typed '{want}' line for {rule_id}")
+        for other in got:
+            if other != want:
+                problems.append(f"{path}: '{other}' is not this rule's pointer "
+                                f"('{want}')")
+    return problems
+
+
 def enforcement_name(entry):
     """The check an entry names, or "" — `reading-only` says no check exists."""
     value = entry.get("enforcement", "")
@@ -209,6 +301,8 @@ def line_for(entry, home=""):
     enforcement = enforcement_name(entry)
     if enforcement and enforcement != "reading-only" and home in enforcement_homes(entry):
         line += f" — Enforced by `{enforcement}`."
+    if case_of(entry):
+        line += f"\n  {pointer_for(entry['id'])}"
     return line
 
 
@@ -303,7 +397,59 @@ def render(root, write, scope="kit", project=""):
         if key not in seen:
             path, block = key.split("#", 1)
             problems.append(f"{path}: no block id={block} (named by {len(homes[key])} rule(s))")
+
+    if scope == "kit":
+        case_problems, case_changes = render_cases(root, entries, write)
+        problems += case_problems
+        changes += case_changes
+        for entry in entries:
+            if case_of(entry):
+                problems += prose_pointer_problems(entry, root)
     return problems, changes, len(seen)
+
+
+def render_cases(root, entries, write):
+    """(`--write` or `--check`) every `kit/cases/<id>.md` and `kit/cases/INDEX.md`.
+
+    The register is the only author: a case file or an index row that does not match what
+    `rules.json` renders is drift, and a file for a rule with no case is a hand file
+    (`check_cases.py` also fails it). Returns (problems, changes) in the caller's shape.
+    """
+    root = Path(root)
+    case_dir = root / CASE_DIR
+    problems, changes = [], []
+    wanted = {entry["id"]: entry for entry in entries if case_of(entry)}
+    for rule_id, entry in sorted(wanted.items(), key=lambda kv: kv[1]["id"]):
+        path = case_dir / f"{rule_id}.md"
+        want = case_text(entry)
+        rel = path.relative_to(root).as_posix()
+        have = path.read_text(encoding="utf-8") if path.is_file() else None
+        if have == want:
+            continue
+        if have is None:
+            changes.append(f"{rel}: missing (rendered from the case of {rule_id})")
+        else:
+            changes.append(f"{rel}: differs from rules.json")
+        if write:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(want, encoding="utf-8")
+    index = case_dir / "INDEX.md"
+    want = index_text(entries)
+    have = index.read_text(encoding="utf-8") if index.is_file() else None
+    if have != want:
+        changes.append(f"{CASE_DIR}/INDEX.md: "
+                       + ("missing" if have is None else "differs from rules.json"))
+        if write:
+            index.parent.mkdir(parents=True, exist_ok=True)
+            index.write_text(want, encoding="utf-8")
+    if case_dir.is_dir():
+        for path in sorted(case_dir.glob("*.md")):
+            if path.name == "INDEX.md":
+                continue
+            if path.stem not in wanted:
+                problems.append(f"{CASE_DIR}/{path.name}: no case for {path.stem} in "
+                                "rules.json (a hand file, or a rule that lost its case)")
+    return problems, changes
 
 
 def project_arg(text):

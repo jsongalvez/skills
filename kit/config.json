@@ -11,5 +11,11 @@
   "~/.pi/agent/blind-spots.json",
   "~/.cache/blind-spots",
   "~/.optchat/profiles"
- ]
+ ],
+ "cases": {
+  "roots": [
+   "..",
+   "."
+  ]
+ }
 }

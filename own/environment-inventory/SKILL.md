@@ -11,7 +11,9 @@ A file of facts about the environment goes **stale** the day something is instal
 - **V-01** **Lookups:** the stored part. For each layer, the commands and sources that enumerate it (`pip list`, `df -h`, the harness's event list from its type definitions, the keys page, CI config). These change only when the environment gains a new kind of thing.
   - **Notes:** also stored. These are what no lookup can return: why a capability is or isn't used, a gotcha, the past problem it served. Each note is keyed to the lookup output it explains.
   - **Snapshot:** never stored as truth. Run the lookups at use time; the snapshot is as old as the task, never older.
+  > case: kit/cases/V-01.md
 - **V-02** Staleness is caught by construction. A capability in the snapshot with no note is **new**: something changed, so read it. A note whose key the snapshot no longer returns is **orphaned**: the capability left, so the note goes. A harness or tool version that differs from the one recorded beside the lookups means re-walk that layer's sources for new kinds of thing.
+  > case: kit/cases/V-02.md
 <!-- kit:rules:end -->
 
 ## Steps
@@ -31,6 +33,7 @@ Done when: a fresh snapshot exists for those layers, and every new capability an
   - **Services and accounts:** keys, free tiers, quotas, rate limits, spend caps, expiry, per-call cost, and what each provider does with the data sent to it.
   - **Data:** stores, run logs, records, caches, backups, and where each lives.
   - **Automation:** CI, deploy, scheduled jobs, approval and notification channels.
+  > case: kit/cases/V-03.md
 <!-- kit:rules:end -->
 
 Turn each kind of thing found into a lookup; write a note only for what the lookup cannot say.
@@ -41,6 +44,7 @@ Done when: each re-walked layer's lookups return every capability its sources na
 
 <!-- kit:rules:begin id=hold -->
 - **V-04** List each unused capability that bears on the current problem or a past one, naming the problem. List each capability the code or the design assumes that the snapshot shows absent, disabled or off the path production takes; it is the first suspect, ahead of any new design.
+  > case: kit/cases/V-04.md
 <!-- kit:rules:end -->
 
 Done when: the task's notes carry both lists, each item citing the lookup that produced it.
