@@ -1,0 +1,10 @@
+diff --git a/README.md b/README.md
+index 7bc6056..b3b5f42 100644
+--- a/README.md
++++ b/README.md
+@@ -90,3 +90,5 @@ A hunk that no longer applies is left as a `.rej` file. It never commits.
+ Create `vendor/<name>/UPSTREAM` with `REPO`, `SUBDIR`, `SHA`, `PATHS`, `KEEP`
+ and `SKILLS` (see the existing two), run `tools/vendor-update.sh <name> <sha>`
+ to fill it, keep its license, and commit.
++
++Current installation: `lookup:missing-installation`.

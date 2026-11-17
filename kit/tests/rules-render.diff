@@ -1,0 +1,9 @@
+diff --git a/kit/cases/R-124.md b/kit/cases/R-124.md
+index c75189b..8607035 100644
+--- a/kit/cases/R-124.md
++++ b/kit/cases/R-124.md
+@@ -32,3 +32,4 @@ The recurrence itself: the same size limit was hit twice and the second hit cost
+ Does not apply when no check can exist for a rule (a taste or a one-off owner call); there the case is the record.
+ 
+ > case: Recurrence of the pstack-skills catch: the remedy lived in the owner's head, not in the check.
++SL4 deliberate corruption

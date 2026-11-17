@@ -73,6 +73,7 @@ CHECKS = [
     ("cases", "check_cases.py", [], "kit-index"),
     ("lookups", "check_lookups.py", [], "kit-index"),
     ("streaks", "streaks.py", ["--propose"], "kit-log"),
+    ("reliability", "reliability.py", ["--verify"], "project-ledger"),
 ]
 DESIGNS = ("design.md", "pathfinder.md")
 # The empty tree: the base of a branch that has never been pushed (a zero remote sha).
@@ -316,6 +317,14 @@ def main(argv=None):
                             bad.append(rel)
                             failed = True
                             report(name, script, rel, out)
+                elif subject == "project-ledger":
+                    files = ["RELIABILITY.md"] if (root / "records").is_dir() else []
+                    if files:
+                        code, out = run_check(script, modes, ["--project", str(root)])
+                        if code:
+                            bad.append("RELIABILITY.md")
+                            failed = True
+                            report(name, script, "RELIABILITY.md", out)
                 elif subject == "kit-log":
                     files = [".kit/runs.jsonl"]
                     code, out = run_check(script, modes, [str(KIT / ".kit" / "runs.jsonl")])
