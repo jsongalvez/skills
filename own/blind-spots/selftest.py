@@ -67,6 +67,7 @@ def run_census(config, project="", at="", manifests="", extra=()):
     if proc.returncode != 0:
         raise SystemExit(f"census failed ({proc.returncode}): {proc.stderr.strip()}")
     lines = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+    lines = [line for line in lines if not (isinstance(line, dict) and line.get("meta"))]
     stats = {}
     if lines and isinstance(lines[-1], dict) and lines[-1].get("stats"):
         stats = lines.pop()
@@ -440,7 +441,7 @@ def _git_init(root):
         subprocess.run(cmd, cwd=root, check=True, capture_output=True)
 
 
-def _commit(root, rel, text, when, utc="%Y-%m-%dT%H:%M:%SZ"):
+def _commit(root, rel, text, when, utc="%Y-%m-%dT%H:%M:%SZ", message=""):
     """Write `rel` and commit it with a fixed author/committer date."""
     path = os.path.join(root, rel)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -450,7 +451,7 @@ def _commit(root, rel, text, when, utc="%Y-%m-%dT%H:%M:%SZ"):
     env = dict(os.environ, GIT_AUTHOR_DATE=stamp, GIT_COMMITTER_DATE=stamp,
                TZ="UTC")
     subprocess.run(["git", "add", rel], cwd=root, check=True, capture_output=True)
-    subprocess.run(["git", "commit", "-qm", rel], cwd=root, check=True,
+    subprocess.run(["git", "commit", "-qm", message or rel], cwd=root, check=True,
                    capture_output=True, env=env)
 
 
@@ -1088,7 +1089,8 @@ def _census_lines_in_process(config_path, project, at=""):
         code = census.main(argv)
     if code != 0:
         raise SystemExit(f"census.main({argv}) returned {code}")
-    return [json.loads(line) for line in buf.getvalue().splitlines() if line.strip()]
+    rows = [json.loads(line) for line in buf.getvalue().splitlines() if line.strip()]
+    return [row for row in rows if not (isinstance(row, dict) and row.get("meta"))]
 
 
 def test_replay_inputs():
@@ -1616,6 +1618,545 @@ def test_cost(config, project, runs=3):
     return problems
 
 
+# --------------------------------------------------------------- reuse: plants and speed
+
+def _inproc(argv, now=None):
+    """census.main() in this process, with the clock optionally pinned to `now` (epoch ms).
+
+    main() takes its one instant from census.now_ms(), so pinning it derives the whole
+    census at a chosen instant -- the only way a plant can hold the clock still while the
+    files stay as they are.
+    """
+    import contextlib
+    import io
+    buf, err = io.StringIO(), io.StringIO()
+    saved = census.now_ms
+    if now is not None:
+        census.now_ms = lambda: now
+    try:
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
+            try:
+                code = census.main(list(argv))
+            except SystemExit as exc:      # argparse refuses an unknown argument
+                code = int(exc.code or 0) if isinstance(exc.code, int) else 2
+                err.write(f"census.main exited {code}")
+    finally:
+        census.now_ms = saved
+    return code, buf.getvalue(), err.getvalue()
+
+
+def _rows(stdout):
+    return [json.loads(line) for line in stdout.splitlines() if line.strip()]
+
+
+def _meta_and_lines(rows):
+    meta = next((r for r in rows if r.get("meta")), {})
+    return meta, [r for r in rows if not r.get("meta")]
+
+
+def _dispositions(rows):
+    return {(r["kind"], str(r["id"])): r["disposition"] for r in rows}
+
+
+def _evidence(rows):
+    """(kind, id) -> the line's evidence and follow-ups: what a reader acts on."""
+    return {(r["kind"], str(r["id"])): json.dumps(
+        {k: v for k, v in r.items() if k not in ("as_of", "live")}, sort_keys=True)
+        for r in rows}
+
+
+def _fixture(root, t0):
+    """A hermetic project whose every input is stable, with one clock rule of each kind.
+
+    runs/aaaa0001  a running run whose session's last event is T0-30 s, holding an open
+                   bash call that declares `timeout 600`; an earlier event 2 h before it
+                   makes the observed max gap 2 h, so the silence budget is that gap plus
+                   the margin, and the run is RUNNING at T0 and DIED past it
+    runs/aaaa0002  a completed run, ended T0-2 h, whose report names the file it wrote
+    queue.md       one hold gated on a date three days after T0
+    records/       TASK-001, open, with no release
+    repo/          a git repo holding the completed run's output and the corpus
+    """
+    import datetime
+    utc = "%Y-%m-%dT%H:%M:%SZ"
+
+    def at(ms):
+        return datetime.datetime.fromtimestamp(ms / 1000, datetime.timezone.utc)
+
+    data = os.path.join(root, "data")
+    work = os.path.join(root, "work")
+    runs = os.path.join(data, "runs")
+    records = os.path.join(data, "records")
+    repo = os.path.join(data, "repo")
+    for path in (runs, records, repo, work):
+        os.makedirs(path, exist_ok=True)
+    session = os.path.join(data, "session.jsonl")
+    with open(session, "w", encoding="utf-8") as fh:
+        for when, content in (
+                (t0 - 2 * 3600_000, [{"type": "text", "text": "start"}]),
+                (t0 - 30_000, [{"type": "toolCall", "id": "call_long", "name": "bash",
+                                "arguments": {"command": "timeout 600 tail -f /dev/null",
+                                              "timeout": 600}}])):
+            fh.write(json.dumps({"type": "message", "timestamp": at(when).strftime(utc),
+                                 "message": {"role": "assistant", "content": content}}) + "\n")
+    with open(os.path.join(runs, "aaaa0001.optchat.json"), "w", encoding="utf-8") as fh:
+        json.dump({"id": "aaaa0001", "title": "running run", "cwd": repo, "state": "running",
+                   "started": at(t0 - 3 * 3600_000).strftime(utc), "sessionFile": session},
+                  fh)
+    with open(os.path.join(runs, "aaaa0002.optchat.json"), "w", encoding="utf-8") as fh:
+        json.dump({"id": "aaaa0002", "title": "completed run", "cwd": repo,
+                   "state": "completed", "started": at(t0 - 4 * 3600_000).strftime(utc),
+                   "ended": at(t0 - 2 * 3600_000).strftime(utc),
+                   "report": "Wrote docs/note.md and said it landed; next: it needs a "
+                             "reader.\n"}, fh)
+    with open(os.path.join(records, "task-001.json"), "w", encoding="utf-8") as fh:
+        json.dump({"id": "TASK-001", "kind": "task", "title": "a task with no owner",
+                   "status": "open"}, fh)
+    queue = os.path.join(data, "queue.md")
+    with open(queue, "w", encoding="utf-8") as fh:
+        fh.write("# queue\n\n## holds\n\n"
+                 "- TASK-001 requires: 2026-11-20 -> start the isolation steps\n")
+    _git_init(repo)
+    _commit(repo, "docs/note.md", "# note\n\nwritten by aaaa0002\n",
+            at(t0 - 2 * 3600_000), message="write docs/note.md")
+    config = {"projects": [{"name": "reuse", "manifests": runs, "queue": queue,
+                            "records": records, "repos": [repo],
+                            "corpus": [os.path.join(repo, "**", "*.md")],
+                            "index_roots": [data], "window_hours": 72}]}
+    config_path = os.path.join(root, "config.json")
+    with open(config_path, "w", encoding="utf-8") as fh:
+        json.dump(config, fh)
+    return {"config": config_path, "runs": runs, "queue": queue, "records": records,
+            "repo": repo, "work": work, "data": data, "session": session,
+            "out": os.path.join(work, "prev.jsonl")}
+
+
+def _argv(fx, *extra):
+    return ["--config", fx["config"], "--project", "reuse", "--json",
+            "--cache-dir", os.path.join(fx["work"], "cache"), *extra]
+
+
+def test_reuse_plants():
+    """M1: a stored result is never served after an input changed, and never expires early.
+
+    Each plant is set up the same way: a cold run stores a result at a chosen instant, one
+    input is then changed (or the clock is moved), and the reuse call must recompute and
+    agree with a fresh run at the same instant. The four plants are the four ways a
+    last-good cache would go wrong:
+      (i)   a run manifest is rewritten after the stored result;
+      (ii)  the clock passes valid_until while a RUNNING run holds an open 600 s tool call
+            -> the fresh answer is DIED, the stored one says RUNNING;
+      (iii) the release date in the queue passes -> HELD becomes RELEASED-NOT-STARTED;
+      (iv)  a new commit lands in a repo the census reads.
+    """
+    import datetime
+    failures = []
+    root = tempfile.mkdtemp(prefix="blind-spots-reuse-")
+    try:
+        t0 = int(datetime.datetime.now(datetime.timezone.utc).timestamp() * 1000)
+        fx = _fixture(root, t0)
+        out = fx["out"]
+
+        def run(now, *extra):
+            code, stdout, stderr = _inproc(_argv(fx, *extra), now=now)
+            if code != 0:
+                raise SystemExit(f"reuse fixture: the census exited {code}: {stderr[-400:]}")
+            return _meta_and_lines(_rows(stdout))[0], stderr
+
+        def store(now):
+            """A cold run at `now`, written to the result the reuse calls read."""
+            meta, stderr = run(now, "--out", out, "--no-cache")
+            if not os.path.exists(out) or not os.path.exists(
+                    os.path.join(fx["work"], "prev.meta.json")):
+                raise SystemExit(f"reuse fixture: a cold --json --out run wrote no result "
+                                 f"({stderr[-300:]})")
+            return meta
+
+        def fresh(now):
+            meta, _stderr = run(now, "--no-write", "--no-cache")
+            return meta
+
+        def reuse(now):
+            meta, stderr = run(now, "--out", out, "--reuse", out)
+            return meta, stderr
+
+        first = store(t0)
+        for key in ("inputs", "valid_until", "valid_until_why", "lines_sha"):
+            if key not in first:
+                failures.append(f"reuse: the meta line has no {key}")
+        until = census.parse_time(first.get("valid_until") or "")
+        print(f"reuse: stored at {first.get('as_of')}, valid until {first.get('valid_until')} "
+              f"({first.get('valid_until_why')}); "
+              f"{len(first.get('inputs', {}).get('files', []))} file key(s), "
+              f"{len(first.get('inputs', {}).get('dirs', []))} dir key(s), "
+              f"{len(first.get('inputs', {}).get('repos', []))} repo key(s)")
+
+        # the contract's first half: nothing changed and now < valid_until -> reuse
+        _m, stderr = reuse(t0)
+        if "reused" not in stderr:
+            failures.append("reuse: with every input key equal and now < valid_until the "
+                            f"stored result was not served: {stderr.strip()[-200:]}")
+        # ... and no hidden TTL: one millisecond before valid_until still reuses
+        if until:
+            _m, stderr = reuse(until - 1)
+            if "reused" not in stderr:
+                failures.append("reuse: it stopped reusing before valid_until "
+                                f"({first.get('valid_until')}): {stderr.strip()[-200:]}")
+
+        def plant(label, store_at, reuse_at, act=None, want=None):
+            """Store at `store_at`, change one thing, and check the reuse at `reuse_at`."""
+            store(store_at)
+            if act:
+                act()
+            meta, stderr = reuse(reuse_at)
+            if "recomputed" not in stderr:
+                failures.append(f"{label}: the stored result was served after the plant "
+                                f"({stderr.strip()[-200:]})")
+                return []
+            code, stdout, err = _inproc(_argv(fx, "--no-write", "--no-cache"), now=reuse_at)
+            fresh_lines = _meta_and_lines(_rows(stdout))[1]
+            code, stdout, err = _inproc(_argv(fx, "--no-write", "--reuse", out), now=reuse_at)
+            got_lines = _meta_and_lines(_rows(stdout))[1]
+            got, wanted = _dispositions(got_lines), _dispositions(fresh_lines)
+            if got != wanted:
+                diff = {k: (wanted.get(k), got.get(k)) for k in set(got) | set(wanted)
+                        if got.get(k) != wanted.get(k)}
+                failures.append(f"{label}: dispositions differ from a fresh run at the "
+                                f"same instant: {diff}")
+            got_ev, want_ev = _evidence(got_lines), _evidence(fresh_lines)
+            if got_ev != want_ev:
+                diff = sorted(k for k in set(got_ev) | set(want_ev)
+                              if got_ev.get(k) != want_ev.get(k))
+                failures.append(f"{label}: lines differ from a fresh run (other than "
+                                f"as_of/live): {diff}")
+            if want:
+                for kind_id, disposition in want.items():
+                    if got.get(kind_id) != disposition:
+                        failures.append(f"{label}: {kind_id} is {got.get(kind_id)}, "
+                                        f"want {disposition}")
+            print(f"{label}: recomputed ({stderr.strip().splitlines()[-1][:110] if stderr.strip() else '?'})"
+                  f" and matched a fresh run at {census.iso(reuse_at)} "
+                  f"({len(fresh_lines)} lines)")
+            return got_lines
+
+        # (i) a manifest touched after the stored result
+        def touch_manifest():
+            path = os.path.join(fx["runs"], "aaaa0002.optchat.json")
+            with open(path, encoding="utf-8") as fh:
+                rec = json.load(fh)
+            rec["title"] = "completed run, retitled after the census was stored"
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(rec, fh)
+
+        plant("M1 (i) manifest touched", t0, t0, touch_manifest)
+
+        # (ii) the clock past valid_until, with a RUNNING run holding an open 600 s call
+        if not until:
+            failures.append("M1 (ii): the fixture has no valid_until to pass")
+        else:
+            past = until + 1
+            lines = plant("M1 (ii) clock past valid_until", t0, past,
+                          want={("run", "aaaa0001"): "DIED"})
+            run_line = next((l for l in lines if l.get("id") == "aaaa0001"), None)
+            if run_line is not None and run_line["disposition"] == "DIED":
+                print(f"M1 (ii) silence: {run_line['evidence'][0]['why'][:100]}")
+
+        # (iv) a new commit in a read repo
+        def new_commit():
+            _write(fx["repo"], "docs/later.md", "# later\n\nnew content\n",
+                   datetime.datetime.fromtimestamp((t0 + 60_000) / 1000,
+                                                   datetime.timezone.utc))
+            _commit(fx["repo"], "docs/later.md", "# later\n\nnew content\n",
+                    datetime.datetime.fromtimestamp((t0 + 60_000) / 1000,
+                                                    datetime.timezone.utc),
+                    message="add docs/later.md")
+
+        plant("M1 (iv) new commit", t0, t0, new_commit)
+
+        # (iii) the release date in the queue passes
+        date_past = census.parse_time("2026-11-21T00:00:00Z")
+        lines = plant("M1 (iii) release date passed", t0, date_past,
+                      want={("hold", "queue:5"): "RELEASED-NOT-STARTED"})
+        holds = [l for l in lines if l.get("kind") == "hold"]
+        if not holds:
+            failures.append("M1 (iii): the queue hold has no line")
+        elif not any(h["disposition"] == "RELEASED-NOT-STARTED" for h in holds):
+            failures.append("M1 (iii): past the release date the hold is "
+                            f"{[h['disposition'] for h in holds]}, want RELEASED-NOT-STARTED")
+        else:
+            print(f"M1 (iii) release: the hold is RELEASED-NOT-STARTED "
+                  f"({holds[0]['evidence'][-1]['why'][:80]})")
+    except SystemExit as exc:
+        failures.append(f"reuse: the fixture could not run: {exc}")
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    print(f"reuse plants: {'PASS' if not failures else 'FAIL'} ({len(failures)} problem(s))")
+    return failures
+
+
+def iso_delta(ms, other):
+    return f"{(census.parse_time(other) - ms) / 1000:.3f}s"
+
+
+def test_read_set_guard():
+    """Every filesystem read in census.py goes through the read-set helpers.
+
+    The read set is what makes reuse sound: a read that bypasses it is a file whose change
+    no key would notice. This is a source check, not a behaviour check, so a read added
+    later fails here before it can serve a stale result.
+    """
+    import ast
+
+    def scan(source, name="<source>"):
+        allowed = {
+            # the read-set helpers: the one place a raw read may appear
+            "read_stat", "read_present", "read_isdir", "read_isfile", "read_mtime",
+            "read_mtime_ms", "read_size", "read_text", "read_bytes", "read_bytes_tail",
+            "read_lines_tail", "read_glob", "_mtime_ns", "read_walk", "read_listdir",
+            "note_programs", "program", "keys", "presence", "read_presence",
+            # writers and the temp target a replay materialises for a check
+            "write_atomic", "check_target_at", "flush", "_open",
+            # the reuse check reads a stored result and the repos' HEADs; those are not
+            # inputs of a derivation (a result may not be an input of itself)
+            "plain_read", "plain_stat", "repo_identity", "inputs_changed", "load_previous",
+            "reuse_result", "load_config", "stat",
+            # git reads: Repo records HEAD and branch as its input key
+            "__init__", "_first_commit_ms", "tree_at", "content_at", "contents_at",
+            # the configured check is the one program the census runs
+            "_run_check",
+        }
+        found = []
+
+        def visit(node, funcs):
+            for child in ast.iter_child_nodes(node):
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    visit(child, funcs + [child.name])
+                    continue
+                if isinstance(child, ast.Call):
+                    fn = child.func
+                    target = ""
+                    if isinstance(fn, ast.Name):
+                        target = fn.id
+                    elif isinstance(fn, ast.Attribute):
+                        chain = []
+                        node2 = fn
+                        while isinstance(node2, ast.Attribute):
+                            chain.append(node2.attr)
+                            node2 = node2.value
+                        if isinstance(node2, ast.Name):
+                            chain.append(node2.id)
+                        target = ".".join(reversed(chain))
+                    line = getattr(child, "lineno", 0)
+                    outer = funcs[-1] if funcs else ""
+                    if target == "open":
+                        mode = ""
+                        if len(child.args) > 1 and isinstance(child.args[1], ast.Constant):
+                            mode = str(child.args[1].value)
+                        for kw in child.keywords:
+                            if kw.arg == "mode" and isinstance(kw.value, ast.Constant):
+                                mode = str(kw.value.value)
+                        if not any(flag in mode for flag in "wax+"):
+                            if outer not in allowed:
+                                found.append((name, line, f"open({mode or 'r'}) in {outer}"))
+                    elif target.startswith(("glob.glob", "glob.iglob", "os.walk",
+                                            "os.listdir", "os.scandir", "os.stat",
+                                            "os.lstat", "os.path.exists", "os.path.getmtime",
+                                            "os.path.getsize", "os.path.isfile",
+                                            "os.path.isdir", "subprocess.run",
+                                            "subprocess.check_output")):
+                        if outer not in allowed:
+                            found.append((name, line, f"{target} in {outer}"))
+                visit(child, funcs)
+
+        tree = ast.parse(source)
+        visit(tree, [])
+        return found
+
+    failures = []
+    bait = ('import os\n'
+            'def sneaky(path):\n'
+            '    return open(path).read()\n'
+            'def also():\n'
+            '    return glob.glob("*.md")\n')
+    caught = scan(bait, "<bait>")
+    if len(caught) != 2:
+        failures.append(f"the read-set guard does not catch a direct read: it found {caught}")
+    with open(CENSUS, encoding="utf-8") as fh:
+        source = fh.read()
+    found = scan(source, "census.py")
+    for name, line, what in found:
+        failures.append(f"{name}:{line}: a direct read outside the read set ({what})")
+    print(f"read set guard: {len(caught)} planted direct read(s) caught, "
+          f"{len(found)} found in census.py, {'PASS' if not failures else 'FAIL'}")
+    return failures
+
+
+def _timed(cmd, cwd=None, env=None):
+    """(rc, stdout, stderr, wall_s, cpu_s) for one subprocess."""
+    before = resource.getrusage(resource.RUSAGE_CHILDREN)
+    started = time.time()
+    proc = subprocess.run(cmd, capture_output=True, text=True, cwd=cwd, env=env)
+    wall = time.time() - started
+    after = resource.getrusage(resource.RUSAGE_CHILDREN)
+    cpu = (after.ru_utime - before.ru_utime) + (after.ru_stime - before.ru_stime)
+    return proc.returncode, proc.stdout, proc.stderr, wall, cpu
+
+
+def _pct(values, pct):
+    values = sorted(values)
+    if not values:
+        return None
+    k = max(1, int(round(pct / 100.0 * len(values) + 0.5)) - 1)
+    return values[min(k, len(values) - 1)]
+
+
+def test_reuse_speed(config, project="litmt", runs=6, attempts=14):
+    """M2: warm reuse under 1 s, and a cold run with the content memo faster than without.
+
+    Cold is measured on CPU as well as wall because this box runs other agents; the bar is
+    the comparison between the two arms, interleaved, on the same host in the same minute.
+    A warm run is only a warm run when its inputs held still: a live box appends to running
+    agents' sessions every few seconds, so the test counts hits and names every miss
+    instead of pretending a recompute is a warm run.
+    """
+    failures = []
+    root = tempfile.mkdtemp(prefix="blind-spots-speed-")
+    out = os.path.join(root, "census.jsonl")
+    try:
+        base = [sys.executable, CENSUS, "--config", config, "--project", project,
+                "--out", out]
+        off = dict(os.environ, CENSUS_MEMO="0")   # an env switch, so the arm runs anywhere
+        no_cache, with_cache = [], []
+        for _ in range(runs):
+            rc, _o, err, wall, cpu = _timed(base + ["--json", "--no-write"], env=off)
+            if rc != 0:
+                return [f"M2: the census exited {rc}: {err[-200:]}"]
+            no_cache.append((wall, cpu))
+            rc, _o, err, wall, cpu = _timed(base + ["--json", "--no-write"])
+            if rc != 0:
+                return [f"M2: the census exited {rc}: {err[-200:]}"]
+            with_cache.append((wall, cpu))
+        cold = {
+            "no memo wall": [w for w, _c in no_cache], "no memo cpu": [c for _w, c in no_cache],
+            "memo wall": [w for w, _c in with_cache], "memo cpu": [c for _w, c in with_cache],
+        }
+        print("cold (6 each, interleaved): " + "; ".join(
+            f"{name} p50 {_pct(vals, 50):.2f}s p95 {_pct(vals, 95):.2f}s"
+            for name, vals in cold.items()))
+        # CPU p50 is the bar (this box runs other agents and wall time drifts with its
+        # load); the best wall is printed and gated too, because a user waits on wall.
+        for metric, pick, label in (("cpu", _pct, "p50"), ("wall", min, "best")):
+            faster = pick(cold[f"memo {metric}"], 50) if metric == "cpu" \
+                else min(cold[f"memo {metric}"])
+            slower = pick(cold[f"no memo {metric}"], 50) if metric == "cpu" \
+                else min(cold[f"no memo {metric}"])
+            print(f"cold {metric}: memo {label} {faster:.2f}s vs no memo {label} "
+                  f"{slower:.2f}s")
+            if faster is None or slower is None:
+                failures.append(f"M2: no {metric} measurement")
+            elif faster >= slower:
+                failures.append(f"M2: a cold run with the content memo is not faster on "
+                                f"{metric} ({label}): {faster:.2f}s vs {slower:.2f}s without")
+        # one cold run writes the stored result the warm runs reuse
+        rc, _o, err, _w, _c = _timed(base)
+        if rc != 0:
+            return failures + [f"M2: the census exited {rc}: {err[-200:]}"]
+        hits, misses = [], []
+        for i in range(attempts):
+            rc, _o, err, wall, cpu = _timed(base + ["--reuse", out])
+            if rc != 0:
+                failures.append(f"M2: a reuse run exited {rc}: {err[-200:]}")
+                break
+            if "reused" in err:
+                hits.append(wall)
+            else:
+                reason = next((line for line in err.splitlines() if "recomputed" in line), "")
+                misses.append(reason.strip()[:120])
+            if len(hits) >= runs:
+                break
+        print(f"warm: {len(hits)} hit(s) in {i + 1} attempt(s); "
+              + (f"p50 {_pct(hits, 50):.2f}s p95 {_pct(hits, 95):.2f}s "
+                 f"(bar p95 <= 1.0 s)" if hits else "no hit"))
+        for reason in misses[:4]:
+            print(f"  miss: {reason}")
+        if len(hits) < runs:
+            failures.append(f"M2: only {len(hits)} of {attempts} attempts could reuse (six "
+                            f"needed); the inputs changed under every other attempt")
+        elif _pct(hits, 95) > 1.0:
+            failures.append(f"M2: a warm run took {_pct(hits, 95):.2f}s (p95), over 1.0 s")
+        # a reused result must be exactly the stored one, and say so
+        rc, stdout, err, _w, _c = _timed(base + ["--reuse", out, "--json"])
+        if rc == 0 and "reused" in err:
+            rows = _rows(stdout)
+            meta, lines = _meta_and_lines(rows)
+            with open(out, encoding="utf-8") as fh:
+                stored = [json.loads(line) for line in fh if line.strip()]
+            if _evidence(lines) != _evidence(stored):
+                failures.append("M2: the reused --json result is not the stored result")
+        print(f"speed: {'PASS' if not failures else 'FAIL'}")
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    return failures
+
+
+def test_reuse_unchanged(config, project="litmt", instant="2026-11-17T16:47:34Z",
+                         head_rev="229d050"):
+    """M3: a cold run equals the census at HEAD, at the same instant, on dispositions.
+
+    Both are replayed at one instant (--at), so the comparison is the code's, not the
+    clock's: HEAD's census.py comes out of git history, runs beside the working copy, and
+    the two are compared line by line and by disposition count.
+    """
+    failures = []
+    root = tempfile.mkdtemp(prefix="blind-spots-m3-")
+    try:
+        head_src = subprocess.run(["git", "-C", HERE, "show",
+                                   f"{head_rev}:own/blind-spots/census.py"],
+                                  capture_output=True, text=True)
+        if head_src.returncode != 0:
+            return [f"M3: git show {head_rev}:own/blind-spots/census.py failed: "
+                    f"{head_src.stderr.strip()[:200]}"]
+        head_path = os.path.join(root, "census.py")
+        with open(head_path, "w", encoding="utf-8") as fh:
+            fh.write(head_src.stdout)
+        argv = ["--config", config, "--project", project, "--at", instant, "--json",
+                "--no-write"]
+
+        def run(path, extra=()):
+            rc, stdout, err, _w, _c = _timed([sys.executable, path, *argv, *extra],
+                                             env=dict(os.environ, CENSUS_MEMO="0"))
+            if rc != 0:
+                raise SystemExit(f"M3: {path} exited {rc}: {err[-300:]}")
+            return _meta_and_lines(_rows(stdout))[1]
+
+        head = run(head_path)
+        now = run(CENSUS)
+        if _dispositions(head) != _dispositions(now):
+            diff = {k: (_dispositions(head).get(k), _dispositions(now).get(k))
+                    for k in set(_dispositions(head)) | set(_dispositions(now))
+                    if _dispositions(head).get(k) != _dispositions(now).get(k)}
+            failures.append(f"M3: dispositions differ from HEAD at {instant}: {diff}")
+        if len(head) != len(now):
+            failures.append(f"M3: HEAD has {len(head)} lines at {instant}, this census "
+                            f"{len(now)}")
+        counts_head = {}
+        for line in head:
+            counts_head[line["disposition"]] = counts_head.get(line["disposition"], 0) + 1
+        counts_now = {}
+        for line in now:
+            counts_now[line["disposition"]] = counts_now.get(line["disposition"], 0) + 1
+        if counts_head != counts_now:
+            failures.append(f"M3: counts differ from HEAD: {counts_head} vs {counts_now}")
+        print(f"unchanged: {len(now)} lines at {instant}, dispositions and counts equal to "
+              f"HEAD {head_rev}: {sorted(counts_now.items())} "
+              f"{'PASS' if not failures else 'FAIL'}")
+    except SystemExit as exc:
+        failures.append(f"M3: {exc}")
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    return failures
+
+
 # --------------------------------------------------------------------------- main
 
 def main(argv=None):
@@ -1641,6 +2182,14 @@ def main(argv=None):
                              "project's `queue` from the config)")
     parser.add_argument("--run-liveness", action="store_true",
                         help="an open tool call's declared timeout bounds a run's silence")
+    parser.add_argument("--reuse-plants", action="store_true",
+                        help="M1: a stored result is never served after an input changed")
+    parser.add_argument("--reuse-speed", action="store_true",
+                        help="M2: warm reuse under 1 s; a cold run faster with the memo")
+    parser.add_argument("--reuse-unchanged", action="store_true",
+                        help="M3: dispositions and counts equal to HEAD at the same instant")
+    parser.add_argument("--read-set", action="store_true",
+                        help="every filesystem read goes through the read-set helpers")
     parser.add_argument("--project", default="litmt")
     parser.add_argument("--config", default=os.path.expanduser("~/.pi/agent/blind-spots.json"))
     parser.add_argument("--key-at", default="2026-11-16T05:30Z")
@@ -1650,7 +2199,9 @@ def main(argv=None):
                       args.index_role or args.path_identity or args.replay_paths or
                       args.replay_plan_docs or args.replay_workdir or args.replay_sources or
                       args.replay_inputs or args.replay_records is not None or
-                      args.replay_queue is not None or args.run_liveness)
+                      args.replay_queue is not None or args.run_liveness or
+                      args.reuse_plants or args.reuse_speed or args.reuse_unchanged or
+                      args.read_set)
     problems = []
     seed = args.seed or SEED
     key = args.key or KEY
@@ -1687,6 +2238,14 @@ def main(argv=None):
         problems += test_replay_inputs()
     if everything or args.run_liveness:
         problems += test_run_liveness()
+    if everything or args.read_set:
+        problems += test_read_set_guard()
+    if everything or args.reuse_plants:
+        problems += test_reuse_plants()
+    if everything or args.reuse_speed:
+        problems += test_reuse_speed(args.config, args.project)
+    if everything or args.reuse_unchanged:
+        problems += test_reuse_unchanged(args.config, args.project)
     if args.replay_queue is not None:
         queue_path = args.replay_queue
         if not queue_path:

@@ -29,7 +29,18 @@ that produced it. One script, one file; the page, the settle gate and you are re
    python3 own/blind-spots/census.py --project <name>          # census.md
    python3 own/blind-spots/census.py --project <name> --json   # one line per item
    python3 own/blind-spots/census.py --manifests <dir>         # bare run history
+   python3 own/blind-spots/census.py --project <name> --out X --reuse X   # serve X if it holds
    ```
+
+   A page or a settle run passes `--reuse <stored result>`: the census prints that result
+   instead of deriving it again only when every input key is equal (a file's size and
+   mtime_ns, a directory's mtime, each repo's HEAD and branch, the sha256 of the census and
+   of every check program) **and** the clock is before its `valid_until` -- the earliest
+   instant a time rule (silence budget, window edge, release date, p99 flag) could change a
+   line. `--json` carries both in its first `census-meta` line; `--out` writes them beside
+   the result as `<out>.meta.json`. There is no timer and no TTL: a stored result is served
+   only while the facts it was derived from are the same facts, so it can be old but never
+   stale.
 
    Every line has a disposition from the closed set in `dispositions.md`, a basis
    (`derived` / `decided` / `read`), the evidence that produced it, and the file's `as_of`.

@@ -22,11 +22,16 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import contextlib
 import glob
+import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
+import sqlite3
+import stat as statmod
 import subprocess
 import sys
 import tempfile
@@ -69,6 +74,363 @@ where which who what how why can could should would will must may might do does 
 make makes made use used using see seen say said only more most less least one two three
 also into over under after before while both same other such very just still even
 """.split())
+
+
+# ----------------------------------------------------------------------------- read set
+
+class ReadSet:
+    """Every filesystem fact this derivation read, as keys a later run can re-check.
+
+    The census reports its own read set (`--json` meta line, `inputs`): a file's size and
+    mtime_ns (an absent file recorded as absent), a directory's mtime_ns (a name added,
+    removed or renamed), a repo's HEAD and branch, and the sha256 of this census and of
+    every program a check command names. A stored result may then be reused while every
+    key is still equal -- the caller re-reads nothing but the stats.
+
+    Recording happens in the helpers below, and every filesystem read in this module goes
+    through them. `selftest.py --reuse-plants` fails when a direct read appears elsewhere,
+    so a read added later cannot silently escape the set.
+    """
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.files = {}      # path -> (size, mtime_ns); (None, None) means "absent"
+        self.dirs = {}       # path -> mtime_ns, or None when it is not a directory
+        self.repos = {}      # root -> (head, branch)
+        self.code = {}       # path -> sha256 hex
+
+    # -- recording ---------------------------------------------------------
+    def stat(self, path):
+        path = os.fspath(path)
+        try:
+            st = os.stat(path)
+        except OSError:
+            self.files[path] = (None, None)
+            return None
+        if statmod.S_ISDIR(st.st_mode):
+            self.dirs[path] = st.st_mtime_ns
+        else:
+            self.files[path] = (st.st_size, st.st_mtime_ns)
+        return st
+
+    def presence(self, path):
+        """Record that a path exists, and nothing about it: a marker like a repo's `.git`.
+
+        A directory's mtime changes for reasons the census never reads (a lock file, a
+        packed ref); a marker only says "this is a repo", so only its presence is a key.
+        """
+        path = os.fspath(path)
+        try:
+            st = os.stat(path)
+        except OSError:
+            st = None
+        self.files[path] = (0, 0) if st is not None else (None, None)
+        return st is not None
+
+    def repo(self, root, head, branch):
+        self.repos[os.fspath(root)] = (head or "", branch or "")
+
+    def program(self, path):
+        """Record a program file's sha256 (this census, a check command's script)."""
+        path = os.path.abspath(os.fspath(path))
+        if path in self.code:
+            return self.code[path]
+        try:
+            with open(path, "rb") as fh:
+                digest = hashlib.sha256(fh.read()).hexdigest()
+        except OSError:
+            digest = ""
+        self.code[path] = digest
+        return digest
+
+    @contextlib.contextmanager
+    def paused(self):
+        """Run without recording: reading a stored result is not an input of a new one."""
+        saved = (self.files, self.dirs, self.repos, self.code)
+        self.files, self.dirs, self.repos, self.code = {}, {}, {}, {}
+        try:
+            yield
+        finally:
+            self.files, self.dirs, self.repos, self.code = saved
+
+    def keys(self):
+        """The set as JSON, sorted so two runs' keys compare directly."""
+        return {
+            "files": [[p, s, m] for p, (s, m) in sorted(self.files.items())],
+            "dirs": [[p, m] for p, m in sorted(self.dirs.items())],
+            "repos": [[r, h, b] for r, (h, b) in sorted(self.repos.items())],
+            "code": [[p, d] for p, d in sorted(self.code.items())],
+        }
+
+
+READS = ReadSet()
+
+
+def read_stat(path):
+    """os.stat, and remember the answer as an input key."""
+    return READS.stat(path)
+
+
+def read_present(path):
+    """os.path.exists, remembered."""
+    return READS.stat(path) is not None
+
+
+def read_presence(path):
+    """os.path.exists, remembered as presence only (no mtime): a marker path."""
+    return READS.presence(path)
+
+
+def read_isdir(path):
+    st = READS.stat(path)
+    return st is not None and statmod.S_ISDIR(st.st_mode)
+
+
+def read_isfile(path):
+    st = READS.stat(path)
+    return st is not None and statmod.S_ISREG(st.st_mode)
+
+
+def read_mtime_ms(path):
+    st = READS.stat(path)
+    return None if st is None else int(st.st_mtime * 1000)
+
+
+def read_size(path):
+    st = READS.stat(path)
+    return None if st is None else st.st_size
+
+
+def read_text(path, encoding="utf-8", errors=None):
+    """A text file's content, or None when it cannot be read. Remembered."""
+    read_stat(path)
+    try:
+        if errors:
+            with open(path, encoding=encoding, errors=errors) as fh:
+                return fh.read()
+        with open(path, encoding=encoding) as fh:
+            return fh.read()
+    except (OSError, ValueError):
+        return None
+
+
+def read_bytes(path):
+    read_stat(path)
+    try:
+        with open(path, "rb") as fh:
+            return fh.read()
+    except OSError:
+        return None
+
+
+def read_bytes_tail(path, tail=0):
+    """The last `tail` bytes (the whole file when tail is 0). Remembered as an input."""
+    READS.stat(path)
+    try:
+        with open(path, "rb") as fh:
+            if tail:
+                fh.seek(0, 2)
+                size = fh.tell()
+                if size > tail:
+                    fh.seek(size - tail)
+                    fh.readline()        # drop the partial first line
+                else:
+                    fh.seek(0)           # the whole file is the tail
+            return fh.read()
+    except OSError:
+        return None
+
+
+def read_lines_tail(path, tail=0, encoding="utf-8", errors="replace"):
+    blob = read_bytes_tail(path, tail)
+    if blob is None:
+        return []
+    return blob.decode(encoding, errors).splitlines()
+
+
+def read_glob(pattern, recursive=False):
+    """glob.glob, with the directories the pattern can depend on recorded as inputs.
+
+    A pattern's answer depends on the names in the directories glob lists. A `**` pattern
+    lists every directory under its literal root, a plain one lists the root only, so that
+    is what is recorded: a name added or removed anywhere under it changes that directory's
+    mtime and no stored result is reused. The literal root itself is recorded even when it
+    does not exist, so a directory that appears later is a change, not an empty answer.
+    """
+    pattern = expand(pattern)
+    literal = re.split(r"[*?\[]", pattern)[0]
+    root = os.path.dirname(literal.rstrip("/")) if not literal.endswith("/") \
+        else literal.rstrip("/")
+    if root:
+        st = READS.stat(root)
+        if st is not None and statmod.S_ISDIR(st.st_mode) and "**" in pattern:
+            for dirpath, _dirnames, _names in os.walk(root):
+                READS.dirs[dirpath] = _mtime_ns(dirpath)
+    return sorted(glob.glob(pattern, recursive=recursive))
+
+
+def _mtime_ns(path):
+    try:
+        return os.stat(path).st_mtime_ns
+    except OSError:
+        return None
+
+
+def read_walk(root):
+    """os.walk that records every directory it lists (the caller may still prune)."""
+    root = expand(root)
+    READS.stat(root)          # absent now is a key too: the walk's answer could change
+    for dirpath, dirnames, filenames in os.walk(root):
+        READS.dirs[dirpath] = _mtime_ns(dirpath)
+        yield dirpath, dirnames, filenames
+
+
+def read_listdir(directory):
+    """os.listdir, with the directory's mtime recorded."""
+    read_stat(directory)
+    return os.listdir(directory)
+
+
+def note_programs(cmd, target=""):
+    """Every existing file a check command names: its program files, as input keys."""
+    out = []
+    try:
+        parts = shlex.split(cmd)
+    except ValueError:
+        parts = cmd.split()
+    skip = os.path.abspath(target) if target else ""
+    for part in parts:
+        if not part or "{" in part:
+            continue
+        path = os.path.abspath(expand(part))
+        if path == skip or not read_isfile(path):
+            continue
+        out.append(path)
+    for path in out:
+        READS.program(path)
+    return sorted(set(out))
+
+
+# ----------------------------------------------------------------------------- memo
+
+MEMO_CAP = 40000          # entries kept; the oldest-used are dropped, never by age
+
+
+class Memo:
+    """Content-addressed cache for the parts of the census that are pure in content.
+
+    Keys are content digests (a text for `path_tokens`, a check program + command + target
+    bytes for a check result); no clock is in a key and nothing expires, so an entry can
+    never be wrong -- only unused. A cache that cannot be opened or written is silent and
+    costs time, never a result.
+    """
+
+    SCHEMA = ("CREATE TABLE IF NOT EXISTS memo ("
+              "key TEXT PRIMARY KEY, value TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0)")
+
+    def __init__(self, path="", enabled=False):
+        self.configure(path, enabled)
+
+    def configure(self, path="", enabled=False):
+        self.path = path or ""
+        self.enabled = bool(enabled and self.path)
+        self.db = None
+        self.pending, self.touched = [], []
+        self.hits = self.misses = 0
+        self.local = {}
+
+    def _open(self):
+        if self.db is not None or not self.enabled:
+            return self.db
+        try:
+            directory = os.path.dirname(self.path)
+            if directory:
+                os.makedirs(directory, exist_ok=True)
+            self.db = sqlite3.connect(self.path, timeout=2.0)
+            self.db.execute("PRAGMA journal_mode=WAL")
+            self.db.execute("PRAGMA synchronous=OFF")
+            self.db.executescript(self.SCHEMA)
+            self.db.commit()
+        except (sqlite3.Error, OSError):
+            self.enabled, self.db = False, None
+        return self.db
+
+    def get(self, key):
+        if not self.enabled:
+            return None
+        if key in self.local:
+            self.hits += 1
+            return self.local[key]
+        db = self._open()
+        if db is None:
+            return None
+        try:
+            row = db.execute("SELECT value, rowid FROM memo WHERE key = ?", (key,)).fetchone()
+        except sqlite3.Error:
+            return None
+        if row is None:
+            self.misses += 1
+            return None
+        try:
+            value = json.loads(row[0])
+        except ValueError:
+            return None
+        self.hits += 1
+        self.touched.append(row[1])
+        self.local[key] = value
+        return value
+
+    def put(self, key, value):
+        if not self.enabled:
+            return
+        self.local[key] = value
+        self.pending.append((key, json.dumps(value, ensure_ascii=False)))
+
+    def flush(self):
+        pending, touched = self.pending, self.touched
+        self.pending, self.touched = [], []
+        if not pending or not self.enabled:
+            return
+        db = self._open()
+        if db is None:
+            return
+        try:
+            db.executemany("INSERT OR REPLACE INTO memo (key, value) VALUES (?, ?)", pending)
+            db.executemany("UPDATE memo SET used = used + 1 WHERE rowid = ?",
+                           [(rowid,) for rowid in touched])
+            total = db.execute("SELECT COUNT(*) FROM memo").fetchone()[0]
+            if total > MEMO_CAP:
+                db.execute("DELETE FROM memo WHERE rowid IN "
+                           "(SELECT rowid FROM memo ORDER BY used LIMIT ?)",
+                           (total - MEMO_CAP // 2,))
+            db.commit()
+        except sqlite3.Error:
+            self.enabled = False
+
+
+MEMO = Memo()
+
+
+def code_sha():
+    """sha256 of this file: a change to the census retires every memo entry and result."""
+    return READS.program(os.path.abspath(__file__))
+
+
+def memo_cache_dir(args, project_cfg):
+    """Where the content memo and the stored results live: the census's own cache dir."""
+    if args.cache_dir:
+        return expand(args.cache_dir)
+    out = args.out or project_cfg.get("out") or ""
+    if out:
+        return os.path.dirname(expand(out)) or "."
+    return os.path.join(os.path.expanduser("~/.cache/blind-spots"),
+                        project_cfg.get("name") or "bare")
+
+
+def memo_digest(value):
+    return hashlib.sha256(value.encode("utf-8", "replace")).hexdigest()
 
 
 # ----------------------------------------------------------------------------- time
@@ -120,6 +482,41 @@ def age(ms, at):
     return f"{secs // 86400}d{(secs % 86400) // 3600:02d}h"
 
 
+def bound(ctx, ms, why):
+    """Record that a time rule can change a line at epoch ms `ms` (see valid_until)."""
+    if ms is None:
+        return
+    ms = int(ms)
+    if ms <= ctx["at"]:
+        return                     # that rule has already been applied at this instant
+    ctx.setdefault("bounds", []).append((ms, why))
+
+
+def unbounded(ctx, why):
+    """A time rule whose next change instant cannot be computed: no result may be reused."""
+    ctx.setdefault("unbounded", []).append(why)
+
+
+def valid_until(ctx):
+    """(ISO instant or None, why): the earliest instant any time rule changes a line.
+
+    None means "no clock rule applies" (a replay of a fixed instant), so only the inputs
+    decide. When a rule has no computable next instant the answer is `at` itself -- the
+    result may not be reused -- and the rule is named.
+    """
+    at = ctx["at"]
+    if ctx.get("replay"):
+        return None, "replay of a fixed instant: no clock rule applies"
+    if ctx.get("unbounded"):
+        return iso(at), "a time rule has no computable bound: " + \
+            "; ".join(sorted(set(ctx["unbounded"])))
+    future = [(ms, why) for ms, why in ctx.get("bounds") or [] if ms > at]
+    if not future:
+        return iso(at), "no time rule recorded a future instant, so nothing is reused"
+    ms, why = min(future, key=lambda item: (item[0], item[1]))
+    return iso(ms), why
+
+
 def expand(path, base=None):
     path = os.path.expanduser(os.path.expandvars(str(path)))
     if base and not os.path.isabs(path):
@@ -161,7 +558,16 @@ def looks_like_path(token):
 
 
 def path_tokens(text):
-    """File-like tokens worth resolving: they carry an extension (or a page route)."""
+    """File-like tokens worth resolving: they carry an extension (or a page route).
+
+    Pure in the text, so it is memoised: keyed on (sha256 of the census source, sha256 of
+    the text) in the content memo. 2,600 calls a run made this the census's largest single
+    cost (profile: 2.2 s of a 10.6 s run) and every one of them is repeatable.
+    """
+    key = f"tok:{code_sha()}:{memo_digest(text)}"
+    cached = MEMO.get(key)
+    if isinstance(cached, list):
+        return cached
     out = []
     for token in backticked(text):
         if looks_like_path(token):
@@ -181,6 +587,7 @@ def path_tokens(text):
             continue
         seen.add(token)
         uniq.append(token)
+    MEMO.put(key, uniq)
     return uniq
 
 
@@ -200,8 +607,8 @@ DEFAULT_CONFIG = "~/.pi/agent/blind-spots.json"
 
 def load_config(path, project):
     path = expand(path)
-    with open(path, encoding="utf-8") as fh:
-        data = json.load(fh)
+    text = read_text(path)
+    data = json.loads(text) if text is not None else None
     projects = data.get("projects") if isinstance(data, dict) else None
     if not isinstance(projects, list) or not projects:
         raise ValueError(f"{path}: no projects list")
@@ -220,7 +627,7 @@ def load_config(path, project):
 class Repo:
     def __init__(self, root):
         self.root = expand(root)
-        self.ok = os.path.isdir(os.path.join(self.root, ".git"))
+        self.ok = read_presence(os.path.join(self.root, ".git"))
         self.head = ""
         self.branch = ""
         self.commits = []          # [(sha, epoch_s, subject, [files])]
@@ -232,6 +639,7 @@ class Repo:
         self._contents = {}        # (sha, path) -> text | None (see content_at)
         self._bulk = {}            # (sha, paths) -> {path: text} (see contents_at)
         if not self.ok:
+            READS.repo(self.root, "", "")
             return
         try:
             self.head = subprocess.run(
@@ -245,6 +653,7 @@ class Repo:
                  "-n", "4000"], capture_output=True, text=True, timeout=20).stdout
         except (OSError, subprocess.SubprocessError):
             self.ok = False
+            READS.repo(self.root, "", "")
             return
         current = None
         for line in log.splitlines():
@@ -259,6 +668,7 @@ class Repo:
                 current[3].append(path)
                 self.by_path[path].append((current[1], current[0]))
         self.first_ms = self._first_commit_ms()
+        READS.repo(self.root, self.head, self.branch)
 
     def _first_commit_ms(self):
         """When HEAD's history starts, in epoch ms, or None (no commit, or git cannot say).
@@ -425,16 +835,19 @@ def load_records(directory, ctx=None):
         return records, errors
     directory = expand(directory)
     if not (ctx and ctx.get("replay")):
-        if not os.path.isdir(directory):
+        if not read_isdir(directory):
             return records, [f"records dir missing: {directory}"]
-        for name in sorted(os.listdir(directory)):
+        for name in sorted(read_listdir(directory)):
             if not name.endswith(".json"):
                 continue
             path = os.path.join(directory, name)
+            text = read_text(path)
+            if text is None:
+                errors.append(f"{name}: unreadable")
+                continue
             try:
-                with open(path, encoding="utf-8") as fh:
-                    rec = json.load(fh)
-            except (OSError, ValueError) as exc:
+                rec = json.loads(text)
+            except ValueError as exc:
                 errors.append(f"{name}: {exc}")
                 continue
             if isinstance(rec, dict) and rec.get("id"):
@@ -506,6 +919,7 @@ def eval_condition(obj, ctx):
         at = parse_time(obj.get("at"))
         if at is None:
             return False, "session-after needs at"
+        bound(ctx, at + 1, f"a session-after condition passes at {iso(at)}")
         return ctx["at"] > at, f"now {iso(ctx['at'])} vs hold at {iso(at)}"
     if kind == "agent-report":
         run = ctx["runs"].get(str(obj.get("agent")))
@@ -528,6 +942,7 @@ def eval_condition(obj, ctx):
         after = parse_time(obj.get("after"))
         if after is None:
             return False, "date needs after"
+        bound(ctx, after, f"a release date passes at {iso(after)}")
         return ctx["at"] >= after, f"now {iso(ctx['at'])} vs {iso(after)}"
     if kind == "head":
         repo = ctx["repos"][0] if ctx["repos"] else None
@@ -558,11 +973,10 @@ def load_queue(path, ctx=None):
         return [], []
     path = expand(path)
     if not (ctx and ctx.get("replay")):
-        try:
-            with open(path, encoding="utf-8") as fh:
-                lines = fh.read().splitlines()
-        except OSError:
+        text = read_text(path)
+        if text is None:
             return [], [f"queue missing: {path}"]
+        lines = text.splitlines()
         return [(i + 1, line) for i, line in enumerate(lines)], []
     state = path_state_at(path, ctx)
     if state["known"] and not state["exists"]:
@@ -651,6 +1065,7 @@ def eval_condition_text(text, ctx, line_date=None, lineno=None):
             if cand <= base:
                 cand += 86400 * 1000
             facts["dates"].append(cand)
+            bound(ctx, cand, f"a queue reset clock passes at {iso(cand)}")
             ok = ctx["at"] >= cand
             reasons.append(f"reset {iso(cand)}")
             met = met and ok
@@ -658,6 +1073,7 @@ def eval_condition_text(text, ctx, line_date=None, lineno=None):
     if day and not clock:
         cand = parse_time(day.group(1) + "T00:00:00Z")
         facts["dates"].append(cand)
+        bound(ctx, cand, f"a queue release date passes at {iso(cand)}")
         ok = ctx["at"] >= cand
         reasons.append(f"date {day.group(1)}")
         met = met and ok
@@ -785,20 +1201,15 @@ def read_session(path, at=None, tail_bytes=65536):
     """(last_ts_ms, last_tool, events_read, open_call). Tail read unless --at needs a scan."""
     out = {"last_ts": None, "last_tool": None, "events": 0, "error": None,
            "open_call": None}
-    if not path or not os.path.exists(path):
+    if not path or not read_present(path):
         out["error"] = "no session file"
         return out
-    try:
-        size = os.path.getsize(path)
-        # a tail is enough when the file holds no event after the replay instant
-        tail_only = at is None or os.path.getmtime(path) * 1000 <= at + 60_000
-        with open(path, "rb") as fh:
-            if tail_only and size > tail_bytes:
-                fh.seek(size - tail_bytes)
-                fh.readline()
-            data = fh.read()
-    except OSError as exc:
-        out["error"] = f"unreadable session: {exc}"
+    size = read_size(path) or 0
+    # a tail is enough when the file holds no event after the replay instant
+    tail_only = at is None or (read_mtime_ms(path) or 0) <= at + 60_000
+    data = read_bytes_tail(path, tail_bytes if (tail_only and size > tail_bytes) else 0)
+    if data is None:
+        out["error"] = "unreadable session"
         return out
     for data in _session_slices(path, data, at, tail_bytes, tail_only):
         lines = data.splitlines()
@@ -832,11 +1243,9 @@ def _session_slices(path, data, at, tail_bytes, tail_only):
     """The tail first; the whole file only when the tail holds no event before `at`."""
     yield data
     if at is not None and tail_only and len(data) >= tail_bytes:
-        try:
-            with open(path, "rb") as fh:
-                yield fh.read()
-        except OSError:
-            return
+        blob = read_bytes(path)
+        if blob is not None:
+            yield blob
 
 
 GAP_TAIL_BYTES = 96_000
@@ -847,22 +1256,14 @@ def gap_stats(session_paths):
     gaps = []
     for path in session_paths:
         prev = None
-        try:
-            size = os.path.getsize(path)
-            with open(path, "r", encoding="utf-8", errors="replace") as fh:
-                if size > GAP_TAIL_BYTES:
-                    fh.seek(size - GAP_TAIL_BYTES)
-                    fh.readline()
-                for line in fh:
-                    match = TS_RE.search(line)
-                    if not match:
-                        continue
-                    ts = parse_time(match.group(1))
-                    if prev is not None and ts > prev:
-                        gaps.append(ts - prev)
-                    prev = ts
-        except OSError:
-            continue
+        for line in read_lines_tail(path, GAP_TAIL_BYTES):
+            match = TS_RE.search(line)
+            if not match:
+                continue
+            ts = parse_time(match.group(1))
+            if prev is not None and ts > prev:
+                gaps.append(ts - prev)
+            prev = ts
     gaps.sort()
     if not gaps:
         return 120_000, 1_080_000
@@ -897,7 +1298,7 @@ def cite_path(token, base_dirs, exists=None):
     `exists` is the existence test at the census instant (path_exists_at under `--at`), so a
     citation of a file that only appears later does not resolve in a replay.
     """
-    exists = exists or os.path.exists
+    exists = exists or read_present
     token = norm_token(token)
     if not token or token.startswith("http") or "://" in token:
         return None
@@ -968,20 +1369,14 @@ def corpus_scan(paths, runs, targets=(), exists=None, read=None):
     roles = {}
     for path, mtime in paths:
         text = None
-        try:
-            if os.path.getsize(path) > 4_000_000:
-                continue
-        except OSError:
+        size = read_size(path)
+        if size is None or size > 4_000_000:
             continue
         # stage 1f: the reader is the T-view, so a corpus document is its content at T
         if read is not None:
             text = read(path)
         else:
-            try:
-                with open(path, "r", encoding="utf-8", errors="replace") as fh:
-                    text = fh.read()
-            except OSError:
-                continue
+            text = read_text(path, errors="replace")
         if text is None:
             continue
         if "from census.jsonl; do not edit" in text[:400]:
@@ -1059,14 +1454,13 @@ def name_owners(ctx):
 def recent_files(globs, since_ms, limit=1200, max_bytes=12_000_000):
     out, seen, total = [], set(), 0
     for pattern in globs:
-        for path in glob.glob(expand(pattern), recursive=True):
-            if path in seen or not os.path.isfile(path):
+        for path in read_glob(pattern, recursive=True):
+            if path in seen or not read_isfile(path):
                 continue
             seen.add(path)
-            try:
-                mtime = int(os.path.getmtime(path) * 1000)
-                size = os.path.getsize(path)
-            except OSError:
+            mtime = read_mtime_ms(path)
+            size = read_size(path)
+            if mtime is None or size is None:
                 continue
             if mtime >= since_ms:
                 out.append((path, mtime, size))
@@ -1113,13 +1507,19 @@ def derive_runs(ctx):
     for run in ctx["runs"].values():
         started, ended = run["started_ms"], run["ended_ms"]
         if started is None or started > at:
+            if started is not None:
+                bound(ctx, started, f"run {run['id']} starts at {iso(started)}")
             continue
         if ctx["since"] and started < ctx["since"]:
             continue
+        if ctx.get("window_len_ms"):
+            bound(ctx, started + ctx["window_len_ms"] + 1,
+                  f"run {run['id']} leaves the {ctx['window_len_ms'] // 3600_000} h window")
         state = run.get("state") or "unknown"
         state_at = state
         if state_at == "completed" and ended and ended > at:
             state_at = "running"      # at a past instant it had not finished
+            bound(ctx, ended, f"run {run['id']} reaches its recorded end {iso(ended)}")
         run["state_at"] = state_at
         live = {"last_event": None, "last_tool": None, "gap_s": None, "quiet_s": None,
                 "events": None, "open_call": None}
@@ -1155,8 +1555,17 @@ def derive_runs(ctx):
                 followups.append("no stop record; decide stop or restart")
             else:
                 disposition = "RUNNING"
+                last_ts = parse_time(live.get("last_event")) or at
+                budget_s = silence_budget_ms(max_gap, live.get("open_call")) // 1000
+                dies = last_ts + (budget_s + 1) * 1000
+                bound(ctx, dies, f"run {run['id']}: its silence passes the {budget_s} s "
+                                 f"budget at {iso(dies)}")
                 if quiet * 1000 > ctx["p99_gap_ms"]:
                     followups.append(f"quiet flag: {quiet}s > p99 {ctx['p99_gap_ms'] // 1000}s")
+                else:
+                    p99_s = ctx["p99_gap_ms"] // 1000
+                    bound(ctx, last_ts + (p99_s + 1) * 1000,
+                          f"run {run['id']}: the p99 quiet flag appears at {p99_s} s")
                 why = f"last event {live['last_event']}, quiet {quiet}s"
                 call = live.get("open_call") or {}
                 if call.get("declared_s"):
@@ -1165,6 +1574,9 @@ def derive_runs(ctx):
                             f"alone is not death")
                 evidence.append({"kind": "session", "ref": run.get("sessionFile"), "why": why})
         else:
+            if ended is None:
+                unbounded(ctx, f"run {run['id']} is completed with no end time, so its "
+                               f"evidence window grows with the clock")
             names = output_names(run, ctx)
             outputs = run_outputs(run, ctx)
             promise = run_promise(run, ctx)
@@ -1278,7 +1690,7 @@ def run_landed(run, ctx, names):
         touched = sorted({c for c in changed
                           for n in named
                           if c == n or c.endswith("/" + n) or n.endswith("/" + c)})
-        id_hit = next((i for i in ids if i in subject), None)
+        id_hit = next((i for i in sorted(ids) if i in subject), None)   # order: one answer
         if not touched and not id_hit:
             continue
         why = (f"report names {sha[:7]}; commit {iso(epoch * 1000)} touches "
@@ -1294,9 +1706,9 @@ def build_file_index(roots, skip=(".git", "node_modules", "__pycache__", ".venv"
     count = 0
     for root in roots:
         root = expand(root)
-        if not os.path.isdir(root):
+        if not read_isdir(root):
             continue
-        for dirpath, dirnames, filenames in os.walk(root):
+        for dirpath, dirnames, filenames in read_walk(root):
             dirnames[:] = [d for d in dirnames if d not in skip]
             for name in filenames:
                 count += 1
@@ -1320,10 +1732,10 @@ def git_root(path):
     if not path:
         return ""
     here = os.path.abspath(expand(str(path)))
-    if not os.path.isdir(here):
+    if not read_isdir(here):
         here = os.path.dirname(here)
     while here:
-        if os.path.isdir(os.path.join(here, ".git")):
+        if read_presence(os.path.join(here, ".git")):
             return here
         parent = os.path.dirname(here)
         if parent == here:
@@ -1353,7 +1765,7 @@ def add_input_repos(repos, project):
     known = [r.root for r in repos]
     for pattern in input_paths(project):
         literal = re.split(r"[*?\[]", expand(pattern))[0]
-        root = literal if os.path.isdir(literal) else os.path.dirname(literal.rstrip("/"))
+        root = literal if read_isdir(literal) else os.path.dirname(literal.rstrip("/"))
         root = git_root(root)
         if not root or root in known:
             continue
@@ -1397,11 +1809,8 @@ def path_state_at(path, ctx):
         return cache[key]
     at = ctx["at"]
     replay = bool(ctx.get("replay"))
-    try:
-        disk = int(os.path.getmtime(path) * 1000)
-        present = True
-    except OSError:
-        disk, present = None, False
+    disk = read_mtime_ms(path)
+    present = disk is not None
     repo, rel = repo_relative(path, ctx) if replay else (None, None)
     fresh_after = present and disk is not None and disk > at + 60_000
     if replay and repo is not None:
@@ -1485,10 +1894,7 @@ def read_text_at(path, ctx):
             # on disk is provably no newer than T (then the bytes are the same). A workdir
             # file deleted after T still reads as it was -- absent now says nothing about T.
             if tree is not None and rel in tree["files"]:
-                try:
-                    disk = int(os.path.getmtime(path) * 1000)
-                except OSError:
-                    disk = None
+                disk = read_mtime_ms(path)
                 if disk is None or disk > ctx["at"] + 60_000:
                     text = repo.content_at(rel, ctx["at"])
                     if text is None:
@@ -1497,11 +1903,7 @@ def read_text_at(path, ctx):
                             f"not be read; treated as unknown")
                     cache[key] = text
                     return text
-        try:
-            with open(path, encoding="utf-8", errors="replace") as fh:
-                text = fh.read()
-        except OSError:
-            text = None
+        text = read_text(path, errors="replace")
     cache[key] = text
     return text
 
@@ -1521,13 +1923,13 @@ def list_dir_at(directory, ctx):
         return cache[key]
     if not ctx.get("replay"):
         try:
-            names = sorted(os.listdir(directory))
+            names = sorted(read_listdir(directory))
         except OSError:
             names = None
         cache[key] = names
         return names
     try:
-        present = sorted(os.listdir(directory)) if os.path.isdir(directory) else []
+        present = sorted(read_listdir(directory)) if read_isdir(directory) else []
     except OSError:
         present = []
     repo, rel = repo_relative(directory, ctx)
@@ -1549,7 +1951,7 @@ def list_dir_at(directory, ctx):
             names.add(name)
         elif not state["known"]:
             note_unknown_at(ctx, os.path.join(directory, name), state)
-    if not names and not os.path.isdir(directory):
+    if not names and not read_isdir(directory):
         cache[key] = None
         return None
     cache[key] = sorted(names)
@@ -1673,9 +2075,8 @@ def run_written(run, ctx):
     end = run["ended_ms"] or ctx["at"]
     out = []
     for token, path in output_paths(run, ctx):
-        try:
-            mtime = os.path.getmtime(path) * 1000
-        except OSError:
+        mtime = read_mtime_ms(path)
+        if mtime is None:
             continue
         if start - 300_000 <= mtime <= end + 600_000:
             out.append((token, path))
@@ -2015,10 +2416,7 @@ def run_promise(run, ctx):
             for repo in ctx["repos"]:
                 if rel and abs_path.startswith(repo.root + os.sep):
                     touched = repo.touched_after(os.path.relpath(abs_path, repo.root), since_s)
-            try:
-                mtime = int(os.path.getmtime(abs_path) * 1000)
-            except OSError:
-                mtime = 0
+            mtime = read_mtime_ms(abs_path) or 0
             changed = bool(touched) if rel else mtime > (run["ended_ms"] or 0) + 90_000
             if changed:
                 satisfied.append(f"{token} changed after the report")
@@ -2102,7 +2500,7 @@ def workdir_step(directory, ctx):
                 hits.append((step, name))
     for pattern, step in (("*-findings.jsonl", 7), ("findings.jsonl", 7),
                           ("*-out.md", 6), ("*out.md", 6)):
-        found = sorted(p for p in glob.glob(os.path.join(directory, pattern))
+        found = sorted(p for p in read_glob(os.path.join(directory, pattern))
                        if path_exists_at(p, ctx))
         if found:
             hits.append((step, os.path.basename(found[0])))
@@ -2152,7 +2550,7 @@ def derive_inquiries(ctx):
     for directory in ctx["inquiry_dirs"]:
         name = os.path.basename(directory.rstrip("/"))
         step, artefact = workdir_step(directory, ctx)
-        docs = glob.glob(os.path.join(directory, "*.md"))
+        docs = read_glob(os.path.join(directory, "*.md"))
         runs = [r for r in ctx["runs"].values()
                 if r.get("cwd") and os.path.normpath(r["cwd"]) == os.path.normpath(directory)]
         live = [r for r in runs if r["id"] in ctx["live_run_ids"]]
@@ -2268,6 +2666,9 @@ def derive_holds(ctx):
         last_text = stripped
         if last_date is not None and last_date < ctx["since"]:
             continue
+        if last_date is not None and ctx.get("window_len_ms"):
+            bound(ctx, last_date + ctx["window_len_ms"] + 1,
+                  "a queue line leaves the window")
         marker = bool(HOLD_WORD.search(text))
         pieces = split_requires(text)
         if not marker and pieces == [("", "", "")]:
@@ -2450,7 +2851,7 @@ def derive_absent_paths(ctx):
     replay = bool(ctx.get("replay"))
     for label, directory in ctx["scan_dirs"]:
         files = []
-        for name in glob.glob(os.path.join(directory, "*.md")):
+        for name in read_glob(os.path.join(directory, "*.md")):
             if os.path.basename(name) not in PLAN_DOCS:
                 continue
             state = path_state_at(name, ctx)
@@ -2463,6 +2864,9 @@ def derive_absent_paths(ctx):
                     continue
             elif mtime < ctx["since"]:
                 continue
+            elif ctx.get("window_len_ms"):
+                bound(ctx, mtime + ctx["window_len_ms"] + 1,
+                      f"plan doc {os.path.basename(name)} leaves the window")
             files.append((mtime, name))
         files.sort(reverse=True)
         for mtime, path in files[:2]:
@@ -2515,7 +2919,7 @@ def derive_pages(ctx):
     if not ctx["pages"] or not ctx["newest_evidence_ms"]:
         return lines
     for pattern in ctx["pages"]:
-        for path in glob.glob(expand(pattern)):
+        for path in read_glob(pattern):
             state = path_state_at(path, ctx)
             if not state["known"]:
                 note_unknown_at(ctx, path, state)
@@ -2624,10 +3028,7 @@ def check_target_at(target, ctx, tmpdir):
         return None, None
     repo, rel = repo_relative(target, ctx)
     if repo is not None and rel not in ("", "."):
-        try:
-            disk = int(os.path.getmtime(target) * 1000)
-        except OSError:
-            disk = None
+        disk = read_mtime_ms(target)
         if disk is None or disk > ctx["at"] + 60_000:
             text = repo.content_at(rel, ctx["at"])
             if text is None:
@@ -2642,6 +3043,21 @@ def check_target_at(target, ctx, tmpdir):
     return target, None
 
 
+def check_memo_key(cmd, target, cwd, programs):
+    """A check's memo key: the command, its cwd, its program files, and the target bytes.
+
+    A check is a function of those four things and nothing else: the census runs the
+    command it is given, the command names its program (whose sha256 is in the key), and
+    the target is read here. A key is content, never a clock, so a hit is never stale.
+    """
+    blob = read_bytes(target)
+    if blob is None:
+        return None
+    return "chk:" + memo_digest("\0".join(
+        [cwd, cmd.replace(target, "{target}"), *programs,
+         hashlib.sha256(blob).hexdigest()]))
+
+
 def derive_checks(ctx):
     lines = []
     jobs, skipped = [], []
@@ -2649,7 +3065,7 @@ def derive_checks(ctx):
     try:
         for check in ctx["checks"]:
             if check.get("targets"):
-                targets = sorted(glob.glob(expand(check["targets"]), recursive=True))
+                targets = read_glob(check["targets"], recursive=True)
             else:
                 targets = [""]
             for target in targets:
@@ -2658,17 +3074,29 @@ def derive_checks(ctx):
                     if reason:
                         skipped.append(f"replay: check {check['name']} not run on {target}: {reason}")
                     continue
-                jobs.append((check, target, check["cmd"].replace("{target}", read_target),
-                             int(check.get("timeout", 25)), expand(check.get("cwd", "~"))))
+                cmd = check["cmd"].replace("{target}", read_target)
+                cwd = expand(check.get("cwd", "~"))
+                programs = note_programs(cmd, read_target)
+                jobs.append((check, target, cmd, int(check.get("timeout", 25)), cwd,
+                             check_memo_key(cmd, read_target, cwd, programs)))
         ctx.setdefault("errors", []).extend(skipped)
-        results = {}
-        if jobs:                  # independent subprocesses: run them together
-            with ThreadPoolExecutor(max_workers=min(8, len(jobs))) as pool:
-                futures = [pool.submit(_run_check, cmd, timeout, cwd)
-                           for _check, _target, cmd, timeout, cwd in jobs]
-                for future in futures:
-                    results[len(results)] = future.result()
-        for i, (check, target, _cmd, _timeout, _cwd) in enumerate(jobs):
+        results, pending = {}, []
+        for i, job in enumerate(jobs):        # a content memo hit costs no subprocess
+            cached = MEMO.get(job[5]) if job[5] else None
+            if isinstance(cached, list) and len(cached) == 2:
+                results[i] = (int(cached[0]), str(cached[1]))
+            else:
+                pending.append((i, job))
+        if pending:               # independent subprocesses: run them together
+            with ThreadPoolExecutor(max_workers=min(8, len(pending))) as pool:
+                futures = {i: pool.submit(_run_check, job[2], job[3], job[4])
+                           for i, job in pending}
+                for i, future in futures.items():
+                    results[i] = future.result()
+        for i, job in enumerate(jobs):
+            if job[5] and results.get(i) is not None:
+                MEMO.put(job[5], [results[i][0], results[i][1]])
+        for i, (check, target, _cmd, _timeout, _cwd, _key) in enumerate(jobs):
             code, out = results[i]
             if code == 0:
                 continue
@@ -2756,10 +3184,12 @@ def build_context(args):
     at = parse_time(args.at) if args.at else now_ms()
     if at is None:
         raise ValueError(f"--at {args.at!r} is not a time")
-    window_ms = (parse_time(args.since) if args.since else
-                 at - int(float(args.window_hours or project.get("window_hours", 72)) * 3600_000))
+    window_hours = int(float(args.window_hours or project.get("window_hours", 72)))
+    window_ms = (parse_time(args.since) if args.since else at - window_hours * 3600_000)
     ctx = {
         "at": at, "since": window_ms, "root": root,
+        # a window derived from `at` moves with the clock; an explicit --since does not
+        "window_len_ms": 0 if args.since else at - window_ms,
         "replay": bool(args.at),      # --at given: judge repo paths by history (stage 1d)
         "repos": [Repo(p) for p in project.get("repos", [])],
         "records": {}, "approvals": {}, "runs": {}, "runs_by_manifest_id": {},
@@ -2777,7 +3207,7 @@ def build_context(args):
     for pattern in workdir_globs:
         literal = re.split(r"[*?\[]", expand(pattern))[0]
         root = os.path.dirname(literal.rstrip("/")) if not literal.endswith("/") else literal
-        if os.path.isdir(root):
+        if read_isdir(root):
             workdir_roots.append(root)
             bases.append(root)
     bases.extend(ctx["page_roots"])
@@ -2822,8 +3252,8 @@ def build_context(args):
     # an approvals page, when configured
     if project.get("approvals"):
         try:
-            with open(expand(project["approvals"]), encoding="utf-8") as fh:
-                data = json.load(fh)
+            text = read_text(expand(project["approvals"]))
+            data = json.loads(text) if text is not None else None
             items = data if isinstance(data, list) else data.get("items", [])
             ctx["approvals"] = {str(i["id"]): i for i in items
                                 if isinstance(i, dict) and i.get("id")}
@@ -2831,11 +3261,13 @@ def build_context(args):
             ctx["errors"].append(f"approvals unreadable: {exc}")
     # manifests
     broken, unreadable = 0, []
-    for path in sorted(glob.glob(os.path.join(manifests, "*.optchat.json"))):
+    for path in read_glob(os.path.join(manifests, "*.optchat.json")):
         try:
-            with open(path, encoding="utf-8") as fh:
-                rec = json.load(fh)
-        except (OSError, ValueError) as exc:
+            text = read_text(path)
+            if text is None:
+                raise ValueError("unreadable manifest")
+            rec = json.loads(text)
+        except ValueError as exc:
             broken += 1
             unreadable.append(f"{os.path.basename(path)}: {exc}")
             continue
@@ -2859,7 +3291,7 @@ def build_context(args):
         raise ValueError(f"no manifests under {manifests}")
     # session silence statistics
     sessions = [r.get("sessionFile") for r in ctx["runs"].values()
-                if r.get("sessionFile") and os.path.exists(r["sessionFile"])]
+                if r.get("sessionFile") and read_present(r["sessionFile"])]
     ctx["p99_gap_ms"], ctx["max_gap_ms"] = gap_stats(sessions)
     # mention corpus: now-visible files, keyed by their mtime
     corpus_globs = list(project.get("corpus") or [])
@@ -2876,6 +3308,13 @@ def build_context(args):
                                  os.path.join(repo, "research/**/*.md"),
                                  os.path.join(repo, "decisions/**/*.md")])
     files = recent_files(corpus_globs, window_ms - 6 * 3600_000)
+    if ctx.get("window_len_ms"):
+        span = ctx["window_len_ms"] + 6 * 3600_000
+        for _path, mtime in files:
+            bound(ctx, mtime + span + 1, "a corpus file leaves the corpus window")
+            if mtime > at + 60_000:
+                bound(ctx, mtime - 60_000 + 1, "a corpus file written in the future becomes "
+                                               "visible at its mtime")
     # a replay must not see the future: only files that existed at `at` count
     files = [(path, mtime) for path, mtime in files if mtime <= at + 60_000]
     ctx["scan"] = corpus_scan(files, list(ctx["runs"].values()),
@@ -2885,7 +3324,7 @@ def build_context(args):
     # workdirs: lines of inquiry
     dirs = []
     for pattern in project.get("workdirs", []):
-        dirs.extend(d for d in glob.glob(expand(pattern)) if os.path.isdir(d))
+        dirs.extend(d for d in read_glob(pattern) if read_isdir(d))
     inquiry = []
     for directory in sorted(set(dirs)):
         # stage 1e: which workdirs were lines of inquiry at T, not which are now
@@ -2901,7 +3340,7 @@ def build_context(args):
     ctx["scan_dirs"] = [(os.path.basename(d.rstrip("/")), d) for d in inquiry]
     if project.get("scan_dirs"):
         ctx["scan_dirs"].extend((os.path.basename(d.rstrip("/")), expand(d))
-                                for d in project["scan_dirs"] if os.path.isdir(expand(d)))
+                                for d in project["scan_dirs"] if read_isdir(expand(d)))
     # newest evidence for staleness
     newest = 0
     for rec in ctx["records"].values():
@@ -2910,6 +3349,8 @@ def build_context(args):
         for run in ctx["runs"].values():
             newest = max(newest, run["ended_ms"] or 0)
     ctx["newest_evidence_ms"] = newest if newest <= at else at
+    if newest > at:
+        bound(ctx, newest, f"newest evidence is dated {iso(newest)}, in the future")
     return ctx
 
 
@@ -2924,7 +3365,7 @@ def walk_inquiry(directory):
     could link a queue hold through a file that only exists in a copy. The inquiry
     directory's own `.git` is not skipped -- the inquiry may be the repository itself.
     """
-    for base, dirs, names in os.walk(directory):
+    for base, dirs, names in read_walk(directory):
         if base != directory and (".git" in dirs or ".git" in names):
             dirs[:] = []
             continue
@@ -2985,7 +3426,7 @@ def derive(ctx):
     for directory in ctx["inquiry_dirs"]:
         name = os.path.basename(directory.rstrip("/")).lower()
         tokens = {name}
-        for path in glob.glob(os.path.join(directory, "*.md")):
+        for path in read_glob(os.path.join(directory, "*.md")):
             text = read_text_at(path, ctx)
             if text:
                 tokens |= {t.lower() for t in
@@ -3017,7 +3458,7 @@ def derive(ctx):
     ctx["paths_absorbed"] = {}
     for directory in ctx["inquiry_dirs"]:
         name = os.path.basename(directory.rstrip("/"))
-        for path in glob.glob(os.path.join(directory, "*.md")):
+        for path in read_glob(os.path.join(directory, "*.md")):
             text = read_text_at(path, ctx)
             if not text:
                 continue
@@ -3240,6 +3681,250 @@ def write_atomic(path, text):
     os.replace(tmp, path)
 
 
+# ----------------------------------------------------------------------------- stored results
+
+def splitext_meta(path):
+    return os.path.splitext(path)[0] + ".meta.json"
+
+
+def result_paths(args, project_cfg, name):
+    """(jsonl, md, meta): where a result is written, from --out, the config, or the default."""
+    out = args.out or project_cfg.get("out") or os.path.join(
+        os.path.expanduser("~/.cache/blind-spots"), name, "census")
+    out = expand(out)
+    base, ext = os.path.splitext(out)
+    jsonl_path = out if ext == ".jsonl" else out + ".jsonl"
+    md_path = base + ".md" if ext == ".jsonl" else out + ".md"
+    return jsonl_path, md_path, splitext_meta(jsonl_path)
+
+
+def result_text(lines):
+    return "".join(json.dumps(line, ensure_ascii=False, sort_keys=True) + "\n" for line in lines)
+
+
+def build_meta(args, ctx, lines, project_cfg):
+    """The meta a stored result carries: its read set, its valid_until, and what it found."""
+    until, why = valid_until(ctx)
+    counts = Counter(line["disposition"] for line in lines)
+    meta = {
+        "kind": "census-meta", "meta": True,
+        "name": project_cfg.get("name") or "bare", "title": project_cfg.get("title"),
+        "as_of": iso(ctx["at"]), "since": iso(ctx["since"]),
+        "valid_until": until, "valid_until_why": why,
+        "inputs": READS.keys(), "args": args_key(args),
+        "window_len_ms": ctx.get("window_len_ms") or 0,
+        "lines": len(lines), "counts": dict(sorted(counts.items())),
+        "files_walked": ctx.get("files_walked", 0), "runs": len(ctx.get("runs") or {}),
+        "errors": list(ctx.get("errors") or [])[:40],
+        "replay_unknown": dict(ctx.get("replay_unknown") or {}),
+        "memo": {"hits": MEMO.hits, "misses": MEMO.misses,
+                 "enabled": bool(MEMO.enabled)},
+        "lines_sha": hashlib.sha256(result_text(lines).encode("utf-8")).hexdigest(),
+    }
+    return meta
+
+
+def args_key(args):
+    """The arguments a stored result is only good for: a different call is a different run."""
+    return {"project": args.project or "",
+            "config": expand(args.config) if args.config else "",
+            "manifests": expand(args.manifests) if args.manifests else "",
+            "at": args.at or "", "since": args.since or "",
+            "window_hours": args.window_hours, "root": args.root or "~",
+            "python": sys.version.split()[0],
+            # the environment reaches a result twice: `~`/`$VAR` expansion is the caller's
+            # HOME, and a check command's bare `python3` is the caller's PATH
+            "home": os.environ.get("HOME", ""), "path": os.environ.get("PATH", "")}
+
+
+def write_result(paths, lines, md, meta):
+    jsonl_path, md_path, meta_path = paths
+    write_atomic(jsonl_path, result_text(lines))
+    write_atomic(md_path, md)
+    write_atomic(meta_path, json.dumps(meta, ensure_ascii=False, sort_keys=True) + "\n")
+
+
+def plain_stat(path):
+    try:
+        return os.stat(path)
+    except OSError:
+        return None
+
+
+def plain_read(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return fh.read()
+    except (OSError, ValueError):
+        return None
+
+
+def repo_identity(root):
+    """(HEAD, branch) now, or ("", "") when the repo cannot be read."""
+    try:
+        head = subprocess.run(["git", "-C", root, "rev-parse", "HEAD"],
+                              capture_output=True, text=True, timeout=5).stdout.strip()
+        branch = subprocess.run(["git", "-C", root, "rev-parse", "--abbrev-ref", "HEAD"],
+                                capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return "", ""
+    return head, branch
+
+
+def inputs_changed(inputs):
+    """The first input key that no longer matches, in words, or None when all are equal.
+
+    The order is deliberate: the census's own source, then the check programs, then the
+    repos' HEADs, then files, then directories -- so the reason a result was not reused
+    names the most consequential change first.
+    """
+    for path, digest in inputs.get("code") or []:
+        st = plain_stat(path)
+        if st is None:
+            return f"the census reads {path}, which is gone"
+        try:
+            with open(path, "rb") as fh:
+                now = hashlib.sha256(fh.read()).hexdigest()
+        except OSError:
+            now = ""
+        if now != digest:
+            return f"{path} changed (sha256 {digest[:12]} -> {now[:12] or 'unreadable'})"
+    for root, head, branch in inputs.get("repos") or []:
+        now_head, now_branch = repo_identity(root)
+        if (now_head, now_branch) != (head, branch):
+            return (f"{root}: HEAD {head[:7] or '-'} -> {now_head[:7] or '-'}, "
+                    f"branch {branch or '-'} -> {now_branch or '-'}")
+    for path, size, mtime_ns in inputs.get("files") or []:
+        st = plain_stat(path)
+        if st is None:
+            if size is not None:
+                return f"{path} disappeared"
+            continue
+        if size is None:
+            return f"{path} appeared"
+        if (size, mtime_ns) == (0, 0):
+            continue                  # a presence key: "it exists" is the whole key
+        if statmod.S_ISDIR(st.st_mode):
+            return f"{path} is now a directory"
+        if (st.st_size, st.st_mtime_ns) != (size, mtime_ns):
+            return (f"{path} changed (size {size} -> {st.st_size}, "
+                    f"mtime_ns {mtime_ns} -> {st.st_mtime_ns})")
+    for path, mtime_ns in inputs.get("dirs") or []:
+        st = plain_stat(path)
+        now = None if st is None else st.st_mtime_ns
+        if now != mtime_ns:
+            return f"{path}/ changed (a name was added, removed or renamed there)"
+    return None
+
+
+def load_previous(path):
+    """(meta, lines, why) from a stored result: the meta sidecar, else a meta first line."""
+    text = plain_read(path)
+    if text is None:
+        return None, None, f"{path}: unreadable"
+    meta, lines = None, []
+    side = splitext_meta(path)
+    meta_text = plain_read(side)
+    if meta_text is not None:
+        try:
+            meta = json.loads(meta_text)
+        except ValueError:
+            return None, None, f"{side}: not JSON"
+    for raw in text.splitlines():
+        if not raw.strip():
+            continue
+        try:
+            rec = json.loads(raw)
+        except ValueError:
+            return None, None, f"{path}: not one JSON object per line"
+        if isinstance(rec, dict) and rec.get("meta") is True:
+            if meta is None:
+                meta = rec
+            continue
+        lines.append(rec)
+    if meta is None:
+        return None, None, f"{path}: carries no census meta (a result from this census does)"
+    if meta.get("lines_sha"):
+        now = hashlib.sha256(result_text(lines).encode("utf-8")).hexdigest()
+        if now != meta["lines_sha"]:
+            return None, None, f"{path}: its lines no longer match its meta"
+    return meta, lines, ""
+
+
+def reuse_result(args):
+    """(previous, why): the stored result when every input key is equal and now < valid_until.
+
+    `previous` is {"path", "meta", "lines"} when a caller may serve it unchanged; None
+    otherwise, and `why` names the one fact that forbade reuse. No timer, no age, no TTL:
+    the answer comes from the input keys and from valid_until only.
+    """
+    if not args.reuse:
+        return None, ""
+    path = expand(args.reuse)
+    with READS.paused():          # reading a stored result is not an input of this one
+        meta, lines, why = load_previous(path)
+        if meta is None:
+            return None, why
+        if meta.get("args") != args_key(args):
+            return None, f"{path}: written for a different call ({meta.get('args')})"
+        until = parse_time(meta.get("valid_until")) if meta.get("valid_until") else None
+        now = now_ms()
+        as_of = parse_time(meta.get("as_of"))
+        if as_of is not None and now < as_of:
+            return None, (f"the clock is {iso(now)}, earlier than the stored result's "
+                          f"as_of {iso(as_of)}")
+        if until is not None and now >= until:
+            return None, (f"the clock is {iso(now)}, past valid_until {iso(until)} "
+                          f"({meta.get('valid_until_why')})")
+        changed = inputs_changed(meta.get("inputs") or {})
+        if changed:
+            return None, changed
+        return {"path": path, "meta": meta, "lines": lines}, ""
+
+
+def emit_previous(args, previous, started):
+    """Print a stored result exactly as the run that produced it did (md re-rendered)."""
+    meta, lines = previous["meta"], previous["lines"]
+    ctx = {"at": parse_time(meta.get("as_of")) or now_ms(),
+           "since": parse_time(meta.get("since")),
+           "errors": meta.get("errors") or [],
+           "replay_unknown": meta.get("replay_unknown") or {},
+           "files_walked": meta.get("files_walked", 0), "runs": {}}
+    title = {"name": meta.get("name"), "title": meta.get("title")}
+    print(f"census: reused {previous['path']} as of {meta.get('as_of')} "
+          f"(every input key is equal; valid until "
+          f"{meta.get('valid_until') or 'no clock rule applies'})", file=sys.stderr)
+    if args.json:
+        print(json.dumps(meta, ensure_ascii=False, sort_keys=True))
+        for line in lines:
+            print(json.dumps(line, ensure_ascii=False, sort_keys=True))
+        if args.stats:
+            print(json.dumps({"stats": True, "lines": len(lines),
+                              "files_walked": meta.get("files_walked", 0),
+                              "inquiry_dirs": None, "runs": meta.get("runs", 0)}))
+        return 0
+    if args.summary:
+        counts = Counter(line["disposition"] for line in lines)
+        for disp in DISPOSITIONS:
+            print(f"{disp:22s} {counts.get(disp, 0)}")
+        print(f"{'files walked':22s} {meta.get('files_walked', 0)}")
+        print(f"{'lines':22s} {len(lines)}  (reused in {time.time() - started:.2f}s)")
+        return 0
+    md = render_md(lines, ctx, title)
+    if not args.no_write:
+        jsonl_path, md_path, meta_path = result_paths(args, title, meta.get("name") or "bare")
+        # the stored files already hold exactly this result: writing them again would
+        # cost 5 MB and move three mtimes for nothing
+        if jsonl_path != previous["path"]:
+            write_result((jsonl_path, md_path, meta_path), lines, md, meta)
+        print(md, end="")
+        print(f"\n[written {jsonl_path} and {md_path} in {time.time() - started:.2f}s "
+              f"(reused)]", file=sys.stderr)
+    else:
+        print(md, end="")
+    return 0
+
+
 # ----------------------------------------------------------------------------- main
 
 def main(argv=None):
@@ -3257,25 +3942,48 @@ def main(argv=None):
     parser.add_argument("--no-write", action="store_true")
     parser.add_argument("--out", default="")
     parser.add_argument("--root", default="~")
+    parser.add_argument("--reuse", default="",
+                        help="a stored result: print it, instead of a fresh census, when "
+                             "every input key is equal and the clock is before valid_until")
+    parser.add_argument("--cache-dir", default="",
+                        help="where the content memo lives (default: beside the result)")
+    parser.add_argument("--no-cache", action="store_true",
+                        help="compute everything; read and write no content memo")
     args = parser.parse_args(argv)
+    READS.reset()
     started = time.time()
-    try:
-        ctx = build_context(args)
-        lines = derive(ctx)
-    except Exception as exc:  # a bad config is an exit, never a silent empty census
-        print(f"census: {exc}", file=sys.stderr)
-        return 2
-    elapsed = time.time() - started
+    if args.reuse:
+        previous, why = reuse_result(args)
+        if previous is not None:
+            return emit_previous(args, previous, started)
+        print(f"census: recomputed: {why}", file=sys.stderr)
     project_cfg = {}
     try:
         if not args.manifests:
             project_cfg = load_config(args.config, args.project)
     except Exception:
         project_cfg = {}
+    MEMO.configure(os.path.join(memo_cache_dir(args, project_cfg), "memo.sqlite3"),
+                   enabled=not (args.no_cache or os.environ.get("CENSUS_MEMO") == "0"))
+    try:
+        try:
+            ctx = build_context(args)
+            lines = derive(ctx)
+        except Exception as exc:  # a bad config is an exit, never a silent empty census
+            print(f"census: {exc}", file=sys.stderr)
+            return 2
+    finally:
+        MEMO.flush()
+    elapsed = time.time() - started
     meta = {"name": project_cfg.get("name") or "bare", "title": project_cfg.get("title")}
+    census_meta = build_meta(args, ctx, lines, project_cfg)
     if args.json:
+        print(json.dumps(census_meta, ensure_ascii=False, sort_keys=True))
         for line in lines:
             print(json.dumps(line, ensure_ascii=False, sort_keys=True))
+        if args.out and not args.no_write:      # --json picks stdout, --out stores the result
+            write_result(result_paths(args, project_cfg, meta["name"]),
+                         lines, render_md(lines, ctx, meta), census_meta)
         if args.stats:
             print(json.dumps({"stats": True, "lines": len(lines),
                               "files_walked": ctx.get("files_walked", 0),
@@ -3291,17 +3999,14 @@ def main(argv=None):
         return 0
     md = render_md(lines, ctx, meta)
     if not args.no_write:
-        out = args.out or project_cfg.get("out") or os.path.join(
-            os.path.expanduser("~/.cache/blind-spots"), meta["name"], "census")
-        out = expand(out)
-        base, ext = os.path.splitext(out)
-        jsonl_path = out if ext == ".jsonl" else out + ".jsonl"
-        md_path = base + ".md" if ext == ".jsonl" else out + ".md"
-        write_atomic(jsonl_path, "".join(json.dumps(l, ensure_ascii=False, sort_keys=True) + "\n"
-                                         for l in lines))
-        write_atomic(md_path, md)
+        paths = result_paths(args, project_cfg, meta["name"])
+        jsonl_path, md_path, meta_path = paths
+        write_result(paths, lines, md, census_meta)
         print(md, end="")
-        print(f"\n[written {jsonl_path} and {md_path} in {elapsed:.2f}s]", file=sys.stderr)
+        print(f"\n[written {jsonl_path} and {md_path} in {elapsed:.2f}s]"
+              + (f"\n[meta {meta_path}: valid until {census_meta['valid_until']}]"
+                 if census_meta["valid_until"] != census_meta["as_of"] else ""),
+              file=sys.stderr)
     else:
         print(md, end="")
     return 0
