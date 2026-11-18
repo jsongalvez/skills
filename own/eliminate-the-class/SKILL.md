@@ -1,6 +1,6 @@
 ---
 name: eliminate-the-class
-description: Before fixing a concrete failure, find its class and the field that already eliminated it. Use when something just broke or went wrong (your mistake, a subagent's, a tool's, a race, a stale read, a wrong number), before writing any fix; or when asked for the underlying problem, whether a class can be eliminated, or whether anyone or any industry has solved it.
+description: Before fixing a concrete failure, find its class and the field that already eliminated it. Fires before you write any fix, from your own situation: a tool call errors or exits nonzero, a test or CI check fails, you find a wrong number or stale read in your own or a subagent's output, or you correct a run's output - whoever made the mistake (you, a subagent, a tool, a race).
 ---
 
 A failure is one member of a **class**. Fixing the member is a **patch**: the class comes back in a new shape. The job here is to name the class, find who already eliminated it, and remove it **by construction** at the layer that owns the guarantee. Use this on the first failure, not the second.

@@ -1,6 +1,6 @@
 ---
 name: environment-inventory
-description: Take inventory of what the environment exposes to the agent (harness tools, hooks and events, settings, models, host machine, installed libraries, accounts and quotas, data stores, automation) before designing or fixing anything. Use when a design or fix depends on what the agent, machine or accounts can do; when pathfinder reaches mechanisms; or when a fix assumed a capability that turned out absent or unused.
+description: Take inventory of what the environment exposes to the agent (harness tools, hooks and events, settings, models, host machine, installed libraries, accounts and quotas, data stores, automation) before relying on it. Fires when a design or fix you are writing is about to assume a capability; when a build brief's components name a tool, library, hook or account; when pathfinder or eliminate-the-class reaches mechanisms; or when a run failed on a capability that was absent or not installed.
 ---
 
 An **inventory** is the agent's map of its own environment: every capability the harness, the machine, the accounts and the data stores expose, how to invoke each, and whether the work uses it today. Designs built without one rebuild what already exists, or assume something that is missing. Two examples from the project this skill came from: a settle hook sat unused while the lead was designing a waker, and a numeral checker silently ran on a fallback for weeks because the analysers it imported were never installed.

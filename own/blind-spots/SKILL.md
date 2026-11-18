@@ -1,6 +1,6 @@
 ---
 name: blind-spots
-description: Loose ends and blind spots - every agent run, report, promise, hold and stalled investigation reaches a closed disposition, derived from manifests, git, files and CI, never from the lead's memory. Use when asked what happened to X, which agents are running, what was forgotten, stalled or never started, or when a turn is about to end with unread reports.
+description: Loose ends and blind spots - every agent run, report, promise, hold and stalled investigation reaches a closed disposition, derived from manifests, git, files and CI, never from your memory. Fires when your turn is about to end while a finished run's report has no later brief, commit or record citing its output; when a promise, hold or run wave exists that no artifact settles; or when your draft has to say where something landed, what is running, or what was forgotten.
 ---
 # blind-spots: close every loose end from artefacts
 

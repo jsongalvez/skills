@@ -60,6 +60,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from gitenv import git_env
+
 KIT = Path(__file__).resolve().parent.parent
 CASE_DIR = "kit/cases"
 FIELDS = ("situation", "done", "why", "rejected", "failed", "verdict", "scope")
@@ -80,7 +82,7 @@ RULE_BULLET = r"\s*- \*\*{id}\*\*(?:\s|$)"
 
 def git(*args, root):
     return subprocess.run(["git", "-C", str(root), *args], capture_output=True,
-                          text=True, encoding="utf-8", errors="replace")
+                          text=True, encoding="utf-8", errors="replace", env=git_env(root))
 
 
 def load(root, name):

@@ -57,6 +57,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from gitenv import git_env
+
 KIT = Path(__file__).resolve().parent.parent
 PROFILES = ("commit", "push")
 # The run list (design-v2 §4.2): (check name, script under kit/, mode arguments, subject).
@@ -86,7 +88,7 @@ TRACEBACK = "Traceback (most recent call last)"
 
 def git(*args, root):
     return subprocess.run(["git", "-C", str(root), *args], capture_output=True,
-                          text=True, encoding="utf-8", errors="replace")
+                          text=True, encoding="utf-8", errors="replace", env=git_env(root))
 
 
 def kit_sha():

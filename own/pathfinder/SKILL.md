@@ -1,6 +1,6 @@
 ---
 name: pathfinder
-description: Turn a vague felt problem into an approved design while knowing little about the field, measured against the owner's north star. Use when someone complains that something feels wrong, blind, slow or off but cannot name the problem; when they say they don't know what to do, propose a solution, ask for "the best way", or correct your reading twice; or when you hit an issue that needs a well-thought-out solution rather than a patch.
+description: Turn an unnamed problem into an approved design, measured against the owner's north star. Fires from your own situation, never from the owner naming it: your draft reply is about to ask the owner a design or direction question; a report or design you are about to relay names a risk, kill sign or open problem with no design for it; a failure class is getting its second fix; you cannot write the task as a question one lookup or run settles; you just rejected or edited a subagent's output, or the owner's message shows a fact, field or omission your last output lacked; or work came out shallow rather than small (a summary where a mechanism was needed, content lost to a cap).
 ---
 
 You are a **pathfinder** for a lost traveller. The input is a feeling ("I'm blind", "this feels off", a complaint), maybe not even a known problem. The output is an approved design: approved by you when it passes the gates and stays inside the owner's north star, by the owner when it touches what only they can decide. Building it is a separate job.
