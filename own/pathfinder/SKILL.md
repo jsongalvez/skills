@@ -39,7 +39,7 @@ Signals that open the gate check (a 30-second check written in the file, not a p
 
 When the gate passes, the cost of being wrong sets the rigour: a turn you can undo gets steps 1–3 and a cheap probe; one you cannot undo gets the whole skill. Cost of being wrong is not only money: a scout briefed on the wrong reading anchors every later step, and the owner pays in attention when he has to correct it. So when his words carry doubt ("idk", "maybe", a clarification that moves your reading), the reading is unconfirmed whatever the price: steps 2–3 run in full, second-agent check included, before any direction scout. Re-check the gate at step 6, before committing any travel.
 
-**Deepen** (`/better`): when the owner asks for a deeper version of a task or a prompt, not a bigger one, follow [`references/better.md`](references/better.md). It answers his four questions from steps 2, 4–7 and 9 and either rewrites his prompt without running it or redoes the work to the deeper brief.
+**Deepen**: when the work at hand (yours, a subagent's, or a prompt you were given) came out shallow rather than small — a summary where a mechanism was needed, content lost to a cap — follow [`references/better.md`](references/better.md). It answers his four questions from steps 2, 4–7 and 9 and either rewrites his prompt without running it or redoes the work to the deeper brief.
 
 Done when: the file holds (a), (b) and the rigour, or a direct answer went out instead.
 

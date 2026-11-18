@@ -2540,10 +2540,12 @@
   {
    "id": "R-401",
    "aliases": [],
-   "placement": "KIT-R",
-   "home": "own/better/SKILL.md#better",
+   "placement": "ARCH",
+   "home": [
+    "archive/retired-rules/kit-rules.md#retired-r-401"
+   ],
    "enforcement": "reading-only",
-   "evidence": "~/Work/skills/own/better/SKILL.md:1-21; earned by C5 (4: shallow work)",
+   "evidence": "~/Work/skills/own/better/SKILL.md:1-21; earned by C5 (4: shallow work); retired 2026-11-18: owner \"fuck better, i dont use it\"; the /better command is gone, the deepen reference stays at own/pathfinder/references/better.md (pathfinder step 0); archive/retired-rules/kit-rules.md#retired-r-401",
    "text": "Read [`../pathfinder/references/better.md`](../pathfinder/references/better.md) and follow it. Its cases are pathfinder's \"Deepen\" branch (`../pathfinder/SKILL.md`, step 0).",
    "case": {
     "situation": "A document was trimmed and split to obey a size cap, and content from the source prompt was lost in the process.",

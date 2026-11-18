@@ -32,3 +32,14 @@ retirement.
 <!-- kit:rules:begin id=retired-r-309 -->
 - **R-309** **Licensing:** distinguish code, dataset, translations, and underlying literary works. A repository license does not automatically license every data item.
 <!-- kit:rules:end -->
+
+## R-401 — the /better command
+
+Retired 2026-11-18: owner "fuck better, i dont use it". The user-only `better` skill moved to
+`archive/better/`. Its content stays reachable as pathfinder's Deepen branch
+(`own/pathfinder/references/better.md`), which the agent follows from its own situation.
+
+<!-- kit:rules:begin id=retired-r-401 -->
+- **R-401** Read [`../pathfinder/references/better.md`](../pathfinder/references/better.md) and follow it. Its cases are pathfinder's "Deepen" branch (`../pathfinder/SKILL.md`, step 0).
+  > case: kit/cases/R-401.md
+<!-- kit:rules:end -->
