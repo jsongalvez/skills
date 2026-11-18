@@ -9,7 +9,7 @@ The input is a feeling ("I'm blind to what this does"); the output is an approve
 
 **Run file.** Write each step's section into `pathfinder.md`, in a scratch directory, before starting the next: a step that left nothing on disk cannot be checked or survive compaction. Use the headings `## Goal`, `## Problem`, `## Shapes`, `## Fields`, `## First principle`, which `scripts/check_pathfind.py` reads.
 
-**Helpers.** Run the independent checks (3, 9) in a subagent or fresh session given only the files they name.
+**Helpers.** Run the independent checks (3, 9) in a subagent or fresh session given only the files they name: no run file, no skill. Every other helper brief gives the run file's path to read first; names the skill its step routes to (step 2 capability: `environment-inventory`, failure: `eliminate-the-class`; step 4 survey: `field-map`; step 8 visibility: `make-it-visible`); and says the helper does that step only and returns framing and design decisions to you.
 
 ## 0. Gate
 
