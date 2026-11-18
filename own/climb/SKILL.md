@@ -1,82 +1,85 @@
 ---
 name: climb
-description: Climb above the problem you chose to the goal it serves, and look sideways for other routes there. Fires from your own situation: you are about to spawn a build or research brief, or write a task record, for a line whose work directory has no ROUTE-CARD.md; or the records show a climb trigger (the line's metric rises while goal-per-cost stays flat, gains shrink pass after pass, a second fix of the same class, a published rival never tried, no or unread kill criteria, the same model family producing and judging, owner attention going into the line); or a route card's re-read date has come.
+description: Checks that a line of work is solving the right problem by climbing from it to the goal it serves and looking sideways for other routes to that goal. Use before committing substantial effort to improving one component, experiment series or feature; and while it runs, when its own metric improves but the overall goal does not, gains shrink pass after pass, the same kind of fix is needed twice, a published alternative was never tried, there are no written stop criteria, or the same model both produces and judges the output.
 ---
 
-Solving the wrong problem well is a **Type III error**: the answer is fine, the representation is wrong, and nothing breaks, so no failure ever reports it. Improving one part of a system while the whole stays flat is a **local optimum**. Both are invisible from inside the line of work. This skill **climbs**: up from the chosen problem to the goal it serves, then sideways to the other routes that reach that goal, then back down to a decision about this line.
+# Climb
 
-It runs in two modes:
-- **Before**: a problem, component or line is about to get work. Climb once, write the **route card**, then start.
-- **In flight**: a line is running. Re-read its route card when a trigger below fires, or at each kill-criteria date it names.
+Solving the wrong problem well is a **Type III error**: the answer is fine, the framing is wrong, and nothing breaks, so no failure ever reports it. Improving one part while the whole stays flat is a **local optimum**. Both are invisible from inside the work. This skill climbs up from the chosen problem to the goal it serves, sideways to other routes to that goal, then back down to a decision.
 
-What it is not: [`pathfinder`](../pathfinder/SKILL.md) turns a vague feeling into a design (climb can feed its options); [`eliminate-the-class`](../eliminate-the-class/SKILL.md) needs a concrete failure, and a wrong route has none; [`blind-spots`](../blind-spots/SKILL.md) closes items, not routes.
+A **line of work** (a *line*) is an ongoing effort aimed at one sub-goal: a component being tuned, an experiment series, a feature. Each line gets a **route file**, `ROUTE.md` in its work directory, holding the goal, the rival routes, the constraint, the stop criteria and the decision. It lives in a file because a summary keeps the goal sentence and drops the constraints, and then the goal is recited but not applied.
+
+Two modes:
+- **Before**: a line is about to get substantial work. Climb once, write `ROUTE.md`, then start.
+- **In flight**: re-read `ROUTE.md` when a trigger below fires, or on the date its stop criteria name.
+
+Related skills: `pathfinder` turns a vague feeling into a design (climb can feed its options); `eliminate-the-class` needs a concrete failure, and a wrong route produces none.
 
 ## The rule under every step
 
-- **L-01** A check that only re-reads the doer's own work measures nothing. Every climb reads something **outside** the line: the goal written down, a rival route, an artefact (records, metrics, git), or a reviewer who did not do the work and, when models judge, comes from another model family. Never let the producer of an output judge it. The route card lives in a file, never only in the lead's context: a summary keeps the goal sentence and drops the constraint, and then the goal is recited and not applied.
+A check that only re-reads the doer's own work measures nothing. Every climb reads something **outside** the line: the written goal, a rival route, the records (metrics, git history, logs), or a reviewer who did not do the work. When models judge output, the judge should come from a different model family than the producer, because a model tends to prefer its own style of output.
 
 ## Triggers (in flight)
 
-Each one is read from an artefact, not noticed. When one fires, climb to the layer named.
+Read each from the records, not from impression. When one fires, climb to the layer named.
 
-| Signal in the records | Climb to |
+| Signal | Climb to |
 |---|---|
-| The line's own metric improves while the top metric (goal per cost) is flat or down | route |
-| Two successive improvements to the same part, each with a smaller measured gain | problem, route |
-| A repair or edit pass touches many units and its measured precision is under ~50%, or its precision was never measured | route |
-| Gains show only in fluency, style or polish, none in correctness | problem |
-| The second pass pays less than the first, or nothing | component |
+| The line's own metric improves while the goal's metric (value per cost) is flat or falling | route |
+| Successive improvements to the same part each gain less | problem, route |
+| Gains appear only in polish, none in what the goal measures | problem |
+| A second pass pays less than the first, or nothing | component |
 | The bottleneck of the whole system moved since the line started | route |
-| A published rival arrangement for the same task has a measured result and was never run on our data | problem, route |
-| The same class needed a second fix | problem |
-| No whole end-to-end output since N changes to one part | route |
-| The line has no written kill criteria, or none was ever re-read | line |
-| The plan's constraints were dropped or reworded by a summary | the card itself |
-| The same model family produced and judged the output, or verdicts flip when the order swaps | the check |
-| The owner's attention went into the line this period | goal |
-| All effort this period went to refining; none to an alternative | route |
+| A published alternative with a measured result was never tried on your data | problem, route |
+| The same kind of fix was needed a second time | problem |
+| Many changes to one part, and no end-to-end run since | route |
+| No written stop criteria, or they were never re-read | line |
+| The same model family produced and judged the output, or verdicts flip when the order of options is swapped | the check |
+| The user's attention keeps going into this line | goal |
+| All effort this period refined the line; none tried an alternative | route |
 
 ## Steps
 
 ### 1. Write the goal, with no method in it
 
-- **L-02** In the route card, write what the line is ultimately for in words that name no tool or method, then the problem it took on in three parts: the undesirable state, the actions and resources available, and the **criteria that say the problem no longer exists**. Name the line's own metric and the goal's metric side by side.
+In `ROUTE.md`, write what the line is ultimately for in words that name no tool or method. Then the problem in three parts: the undesirable state; the actions and resources available; the criteria that say the problem no longer exists. Put the line's own metric and the goal's metric side by side.
 
-Done when: the card has the goal, the three parts and both metrics, and the stop criteria are numbers or observations.
+Done when: the file has the goal, the three parts and both metrics, and the criteria are numbers or observations.
 
 ### 2. Climb up, then generate routes from the goal
 
-- **L-03** Ask "what is this for?" up from the line until you reach the goal; each answer is a rung. At each rung, generate routes **from the objective**, not from the options on the table: the route that would best serve that objective alone, then the best for each pair of objectives. Then ask: if the whole system were designed from scratch today, would this line exist in it?
-- **L-04** Search outside for how the task is done today: the closest field's published arrangements with measured results (for example, its standard workflow and its benchmark studies), plus at least one other field that met the same shape. Cite sources; label your own knowledge as such. A route that exists with a measured result and was never tried is **unknown**, not rejected.
+Ask "what is this for?" from the line upward until you reach the goal; each answer is a rung. At each rung, generate routes from the objective itself, not from the options already on the table. Then ask: if the system were designed from scratch today, would this line exist?
 
-Done when: the card lists at least two rival routes to the goal, each with its source or the objective it came from.
+Search outside for how the task is done today: the closest field's published approaches with measured results, plus at least one other field with the same shape. Cite URLs; label your own knowledge as such. A route that exists with a measured result and was never tried is **untried**, not rejected.
+
+Done when: the file lists at least two rival routes, each with its source or the objective it came from.
 
 ### 3. Find the constraint and rank the line
 
-- **L-05** Name what limits the whole system's output right now; work off that constraint cannot move the goal's metric. Rank this line against the rivals by expected goal-value per unit of the scarce resource, sunk cost excluded. Where two routes are close and cheap to sample, run both on the same small sample and cut the loser early instead of arguing.
+Name what limits the whole system's output right now: work away from that constraint cannot move the goal's metric. Rank this line against the rivals by expected goal-value per unit of the scarce resource, ignoring what has already been spent. When two routes are close and cheap to sample, run both on the same small sample and cut the loser early instead of arguing.
 
-Done when: the constraint is named with the evidence, and the line has a rank among its rivals.
+Done when: the constraint is named with its evidence, and the line has a rank among its rivals.
 
-### 4. Write the kill criteria before the work
+### 4. Write the stop criteria before the work
 
-- **L-06** Write, before work starts, the observation that stops the line: a number with a threshold, the mid-term check that shows progress, and the date or event at which they are re-read. A line already running with no kill criteria gets them now. A fired criterion stops the line; continuing needs a new card with a new reason, not a softer criterion.
+Write the observation that stops the line: a number with a threshold, a mid-way check that shows progress, and the date or event at which they are re-read. A line already running without them gets them now. A criterion that fires stops the line; continuing needs a new route file with a new reason, not a softer criterion.
 
-Done when: each criterion is checkable by someone who never saw the work.
+Done when: each criterion can be checked by someone who never saw the work.
 
 ### 5. Decide and record
 
-- **L-07** Choose one: continue, switch route, run a rival head-to-head, or stop. Record the choice, the rivals and why they lost in the route card and the project's decision record. Switching routes inside the goal is the lead's call. Changing the goal itself goes to the owner, as one question with one recommendation.
+Choose one: continue, switch route, run a rival head-to-head, or stop. Record the choice, the rivals and why they lost in `ROUTE.md` and wherever the project keeps decisions. Switching routes within the goal is your call; changing the goal itself is the user's, asked as one question with one recommendation.
 
-Done when: the decision and its losing rivals are in the record, and the next action is started or queued by name.
+Done when: the decision and its losing rivals are recorded, and the next action has started or is queued by name.
 
 ## Reply
 
-Say in plain words: the goal (step 1), the routes found and where each came from (step 2), where the constraint is (step 3), the decision and what would reverse it (steps 4–5). If a trigger fired, name it and the record it was read from.
+In plain words: the goal, the routes found and where each came from, the constraint, the decision and what would reverse it. If a trigger fired, name it and the record it came from.
 
 ## Example
 
-A translation pipeline spends weeks improving its judges and repair loop. Climb: the goal is readable, faithful books per cost; the judges are a means. Rival routes from the field: a separate reviser with the source (the industry standard), document-level drafting then segment refinement (a published study across nine models: the robust recipe), and an editor sweep over the whole output (the same study: weaker alone). Constraint: draft quality, not judging. Triggers that would have fired: judge agreement rising while accepted output per cost stayed flat; repair passes with unmeasured precision. Decision: run refinement-after-draft head-to-head against the repair loop on one sample before another judge change.
+A team has spent three weeks tuning the reranker of a document search tool; its ranking score rose 6%. Climb: the goal is "users find the answer in the first page, per unit of compute"; the reranker is a means. Rivals from outside: better chunking of documents before indexing, and hybrid keyword-plus-vector retrieval (published comparisons report recall gains). Constraint: the logs show 40% of failed searches never retrieved the right document at all, so no reranker can fix them. Triggers that fired: the line's metric rose while answer-found rate stayed flat; no end-to-end evaluation in two weeks. Decision: run hybrid retrieval head-to-head against the current setup on 200 logged queries before any further reranker work; stop criterion: if hybrid does not raise answer-found rate by 5 points, return to the reranker.
 
-## Kill signs for this skill
+## Signs the skill has become ritual
 
-Each climb ends in "continue" with no rival ever run; route cards are written and never re-read at their dates; triggers fire and nobody climbs. Any of these means the check has become ritual: move the trigger into a script that reads the records and blocks, instead of asking more discipline of the lead.
+Every climb ends in "continue" and no rival is ever run; route files are never re-read on their dates; triggers fire and nobody climbs. If so, move the trigger into a script that reads the records and blocks the work, rather than asking for more discipline.

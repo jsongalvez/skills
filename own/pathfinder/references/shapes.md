@@ -1,6 +1,6 @@
 # Shapes and the fields that solved them
 
-A starter catalogue for step 4 of `pathfinder`. Each shape lists fields that faced it and the mechanism each used. It is a seed: add analogies from your own knowledge, and verify a mechanism against a primary source before a design depends on it.
+A starter catalogue for step 4 of pathfinder and for the `field-map` skill. Each shape lists fields that faced it and the mechanism each used. It is a seed: add analogies from your own knowledge, and verify a mechanism against a primary source before a design depends on it.
 
 ## Can't see what happened, after the fact
 
@@ -53,7 +53,7 @@ A starter catalogue for step 4 of `pathfinder`. Each shape lists fields that fac
 
 ## One non-expert must see a whole running operation
 
-- **Hospital command centre (Humber River):** a wall of single-topic tiles derived from the record system already in use, each tile with a pre-set threshold and an escalation; the watcher does not do the work. New generations added tiles, never a redesign. Condition: a record system already collecting the data; thresholds exist or must be manufactured. Breaks: its staff are a real role, clinical thresholds pre-exist, patients have no intent, and it shows flow, not learning.
+- **Hospital command centre (Humber River):** a wall of single-topic tiles derived from the record system already in use, each tile with a pre-set threshold and an escalation; the watcher does not do the work. New generations added tiles, never a redesign. Condition: a record system already collecting the data; thresholds exist or must be manufactured; a staffed role answers each escalation.
 - **Mission control (Apollo, Artemis):** one console per system, a front wall with the phase and next manoeuvre, a flight director integrating console recommendations; only CAPCOM speaks to the crew. Condition: a team of subsystem experts with back rooms.
 - **Alarm management (EEMUA 191, ISA-18.2):** a rationalised alarm list with rate ceilings, flood/stale/bad-actor rules and an 80/15/5 priority split. Condition: a measurable signal with one defined response per alarm; an alert nobody answers is worse than none.
 - **Flight deck "dark cockpit" (Airbus):** the panel is dark when normal; any light must be understood; ECAM gives the cause, actions and limits. Condition: a known normal state and one response per light.
@@ -61,7 +61,7 @@ A starter catalogue for step 4 of `pathfinder`. Each shape lists fields that fac
 - **Film daily production report:** planned vs actual, the scenes **not** shot, delays with minutes and causes, cost by department; tomorrow is rebuilt from the not-shot list. Condition: a daily wrap and a schedule.
 - **ED tracking board:** one row per patient, sorted by acuity then wait, elapsed-time columns, automatic state changes. Condition: a state machine with timestamps.
 - **Public status page:** overall status is the worst component, never hand-set green, with an incident timeline. Condition: each component has a check.
-- **Watermelon reporting (hand-entered RAG by the person judged):** DEAD as a source; 60% of project reports are biased and twice optimistic. Use it as the warning, not the model.
+- **Watermelon reporting (red/amber/green status hand-entered by the person being judged):** green outside, red inside. A warning, not a model: derive status from a check, never from the reporter.
 
 ## Lost: don't know where to start
 

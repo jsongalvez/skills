@@ -1,88 +1,87 @@
 ---
 name: blind-spots
-description: Loose ends and blind spots - every agent run, report, promise, hold and stalled investigation reaches a closed disposition, derived from manifests, git, files and CI, never from your memory. Fires when your turn is about to end while a finished run's report has no later brief, commit or record citing its output; when a promise, hold or run wave exists that no artifact settles; or when your draft has to say where something landed, what is running, or what was forgotten.
+description: Finds loose ends (background jobs, helper-agent runs, uncommitted or unpushed work, promises and "next steps" in earlier messages, items on hold) and gives each one a closed status derived from files, git, processes and CI rather than from memory. Use when your turn is about to end after work that spawned jobs, wrote files or made promises; when the user asks what is running, where something landed, or what was forgotten; or when you are about to report work as done.
 ---
-# blind-spots: close every loose end from artefacts
 
-Use this when work has a state nobody knows: runs since some time, a promise made in a
-report, a hold, a "did anything come out of it?", or a turn ending with reports nobody
-read. A single lookup ("what is that id?") is not this skill.
+# Blind spots: close every loose end from evidence
 
-The census is read-only and costs $0. It never edits a project, never calls a model, and
-never takes the lead's or a report's word for a status: every line carries the artefact
-that produced it. One script, one file; the page, the settle gate and you are readers.
+Work leaves things behind: a job still running, a helper's report nobody read, a branch never pushed, "I'll fix that next" in a message three hours ago. Memory and summaries lose them, and a summary that says "done" hides them. This skill lists every loose end and gives each a status read from an **artefact** (a file, a commit, a process, a CI run) that anyone can re-read now.
 
-0. **Gate.** Is there work whose state nobody knows? A run wave, a promise, a hold, a
-   stalled investigation, a "where did that land". If the answer is one lookup, answer it;
-   don't census.
+A single question ("what does that ID mean?") is a lookup, not this skill.
 
-1. **Scope.** Read the project's config (`~/.pi/agent/blind-spots.json`, or pass `--config`): manifests dir, repos,
-   queue, records, workdirs, pages, item lists, checks.
-   Name the window in the report (`--at`/`--since` to replay). Derive state; never count
-   events or spawns.
+## Three principles
 
-2. **Derive.** Run the census:
+- **Derive, don't recall.** Read the state now from the artefact, not from what you or a report said happened. This is the only method that recovers an item nobody remembers. A report's own "done" is a claim, not evidence; when a stored status disagrees with the artefact, print both.
+- **Naming is not use.** A file that lists an output (an index, a log, a to-do list) does not consume it. An output counts as used only when a later act cites it: a commit, a follow-up task brief, or a document that links it by a path that resolves. A file merely existing is not use either.
+- **One holder per item.** Each open item has exactly one holder (you, a named job, or the user) and one next action. An item with two holders is nobody's; one with none is what this skill exists to find.
 
-   ```
-   # from the skills repo root
-   python3 own/blind-spots/census.py --project <name>          # census.md
-   python3 own/blind-spots/census.py --project <name> --json   # one line per item
-   python3 own/blind-spots/census.py --manifests <dir>         # bare run history
-   python3 own/blind-spots/census.py --project <name> --out X --reuse X   # serve X if it holds
-   ```
+## Statuses
 
-   A page or a settle run passes `--reuse <stored result>`: the census prints that result
-   instead of deriving it again only when every input key is equal (a file's size and
-   mtime_ns, a directory's mtime, each repo's HEAD and branch, the sha256 of the census and
-   of every check program) **and** the clock is before its `valid_until` -- the earliest
-   instant a time rule (silence budget, window edge, release date, p99 flag) could change a
-   line. `--json` carries both in its first `census-meta` line; `--out` writes them beside
-   the result as `<out>.meta.json`. There is no timer and no TTL: a stored result is served
-   only while the facts it was derived from are the same facts, so it can be old but never
-   stale.
+Every item gets exactly one of these. The set is closed so nothing sits in "not sure": a status you cannot derive is `UNKNOWN` with its reason.
 
-   Every line has a disposition from the closed set in `dispositions.md`, a basis
-   (`derived` / `decided` / `read`), the evidence that produced it, and the file's `as_of`.
-   A stored status that disagrees with the artefact is printed as a disagreement.
+| Status | Derived from | Closed by |
+|---|---|---|
+| `RUNNING` | the process or job is alive and has produced output recently | it ending |
+| `DIED` | not alive, no final output or report, no record of stopping it | a stop note, or a rerun |
+| `FAILED` | exit code, CI result or log says it failed | a fix, or `DROPPED` |
+| `LANDED` | a commit that touches the paths the work names is on the branch (pushed, if it was meant to be) | — |
+| `USED` | a later commit, task or document cites the output by a resolving path | — |
+| `OPEN` | a promise ("next:", "TODO", "still needs", "will rerun") names something absent or unchanged; or the work wrote files nothing uses | doing it, or `ABSORBED`/`DROPPED` |
+| `HELD` | waiting on a named, checkable condition (a date, another job, a file) | the condition becoming true |
+| `RELEASED` | a hold whose condition is now true, with nothing started since | starting it, or re-holding with a new condition |
+| `WAITING-ON-USER` | a question to the user, recorded with when it was asked | their answer |
+| `ABSORBED` | a written note that it was folded into another live item, naming it | that item finishing |
+| `DROPPED` | a written note with a one-line reason | — |
+| `UNKNOWN` | no readable artefact | printed with the reason |
 
-   - **B-07** With `--at T` every input is read as it was at T, not as it is now. A path inside a configured repo counts only if the repo's history at T carries it (committed at or before T; an untracked copy only if its mtime <= T); plan docs, workdir artefacts, checks, route files and pages are read at that same instant, a tracked file's content from the commit at or before T; and a file written after T outside any repo history is reported as unknown at T and never read as present. Outside repos the mtime rule applies; without `--at` nothing is replayed.
+## Steps
 
-3. **Close.** For every `OPEN-FOLLOWUP` and `RELEASED-NOT-STARTED`: either do it now if it
-   is free and yours, or write the closure that makes it a decision - `ABSORBED` into a
-   named live line, `DROPPED` with a one-line why, or an `AWAITING-OWNER` record for the
-   one class only the owner can answer. A `basis: read` line is read *in this turn* and
-   then closed or left open with its age; never ask the owner to read it.
+### 0. Gate
 
-4. **Report.**
+Is there work whose state nobody can state from evidence: jobs since some point, a promise, a hold, "did anything come of it?" If one lookup answers it, answer it.
 
-   - **B-06** One screen, oldest first, "showing N of M". Each line: what, age, disposition, the next action if any. No id without a gloss. The lead reads the same file the page reads at turn start; when the page and the census disagree, the census wins and the page is broken (print its reason).
+### 1. Scope
 
-Done when: zero lines have `UNKNOWN` without a printed reason, every line carries a
-disposition from the closed set, and every opened item has exactly one owner (you, a run
-id, or an owner-wait record) - never two, never none.
+Name the window (since session start, since a commit, the last N hours) and the places to read. Typical sources, each with its lookup:
 
-## Three rules the output shape enforces
+- **Repos:** `git status --porcelain`, `git stash list`, `git log --branches --not --remotes --oneline` (unpushed), `git worktree list`, `git log --since=<window> --name-only`.
+- **Processes and jobs:** `ps -eo pid,etime,cmd` filtered to what you started; your harness's background-job list; job output files and their modification times.
+- **Helper-agent runs:** wherever your setup writes their reports. In pi, sessions live under `~/.pi/agent/sessions/` (or the configured session directory).
+- **CI:** `gh run list --limit 20` if GitHub CLI is installed; skip and say so otherwise.
+- **Promises:** your own earlier messages and reports in this session, and any notes or task files the project keeps. Search for "next", "TODO", "later", "pending", "still", "will", "rerun", "waiting".
 
-- **B-04** **Level-triggered, not event-driven.** Derive the state now from the artefact; do not replay a log of what people said happened. This is the only mechanism that repairs a forgotten item without anyone remembering it.
-- **B-02** **Naming is not use.** A file that lists run ids (queue, census, log, index) never closes one: `CONSUMED` needs an act of use - a later brief, a commit, a record, or a consumer document that cites the output *by a path that resolves to it* (or by a bare name that is the only file of that name; a brief naming the file its own run writes is not use). A file existing is not use either; an uncited output is printed as open, never as done. See `dispositions.md` ("the role rule") for how a file's role is derived.
-- **B-03** **Unity of command.** One owner and one next action per item. An item with two owners is nobody's; an item with none is what this skill exists to find.
+Done when: the window and every source are written down, and each unavailable source is listed as skipped with why.
 
-## What it reads (and never writes)
+### 2. Derive
 
-Run manifests and session tails (`~/.optchat/profiles/<profile>/runs`), the project's git
-history (the only authority for "landed"), files named in reports and designs, the work
-queue's holds, the record store's tasks/owner-waits/closures, generated pages (staleness),
-item lists with no status, and optional configured checks. Config example:
-`config.example.json`. It writes only `<out>.jsonl` and `<out>.md` (atomic tmp+rename).
+Make one line per item: what it is, its age, its status, the evidence (command plus the output line, or a file path), and the next action if any. Read each promise's target now: does the named file exist, does it hold the promised content, did a commit touch it since?
 
-- **B-05** No timers, no cron, no waker: it runs when a lead runs it, at settle, or when a page asks. No model call. No network. Stdlib Python only.
+Done when: every item has a status from the closed set and its evidence; every `UNKNOWN` prints why.
 
-## Kill signs
+### 3. Close
 
-- `OPEN-FOLLOWUP` grows and nobody closes it: the skill is being run but not obeyed.
-- The census file is older than the newest record and the page shows it as fresh: one
-  source rule broken.
-- A line's disposition disagrees with the artefact and nobody notices: the evidence field
-  is not being read.
-- This skill's description fires on ordinary "what is X" lookups: narrow the description,
-  not the census.
+For every `OPEN`, `RELEASED` and `DIED` item: do it now if it is free and yours; otherwise write the closure that makes it a decision (`ABSORBED` into a named live item, `DROPPED` with a reason, or a question to the user if only they can decide). Ask the user only what they alone can answer; read the rest yourself.
+
+Done when: every open item has exactly one holder and one next action.
+
+### 4. Report
+
+One screen, oldest first, "showing N of M" if you cut it. Each line: what (in plain words, no unexplained IDs), age, status, next action. Write the list to a file if the project has a place for notes, so the next session can start from it.
+
+## Example
+
+End of a session that started a benchmark in the background and asked a helper to research caching libraries:
+
+| Item | Age | Status | Evidence | Next |
+|---|---|---|---|---|
+| benchmark run | 2h | `DIED` | `ps` shows no process; `bench/out.log` stops mid-run, no summary line | rerun with the log kept; note why it stopped |
+| caching research | 1h | `OPEN` | `notes/caching.md` exists; no commit or task cites it | read it now, decide, or drop with reason |
+| `fix-timeout` branch | 40m | `OPEN` | `git log --branches --not --remotes` lists 2 commits | push, or ask the user if the remote needs approval |
+| "I'll add a test for the parser" | 30m | `OPEN` | no file under `tests/` touched since | write the test now |
+| config cleanup | 10m | `LANDED` | commit `a1b2c3d` touches `config.yaml` | — |
+
+## Signs the skill is not working
+
+- `OPEN` items grow across sessions and nobody closes them: the skill runs but is not obeyed.
+- A status disagrees with its evidence and nobody notices: the evidence column is not being read.
+- It fires on ordinary "what is X" questions: narrow the description, not the method.
