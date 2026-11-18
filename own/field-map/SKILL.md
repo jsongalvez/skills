@@ -5,7 +5,7 @@ description: Before designing, maps the fields (professions and disciplines) tha
 
 # Field map
 
-You search with the words you already have, so you find the fields you already know. This skill reaches the fields whose daily work *is* the problem's job, indexed by what they do rather than how their output looks, and brings back each field's own term and mechanism. The output is a **field map**; the design comes later, from whoever reads the map.
+You search with the words you already have, so you find the fields you already know. This skill reaches the fields whose daily work *is* the problem's job, indexed by what they do rather than how their output looks, and brings back each field's own term and mechanism. The output is a **field map**; the design comes later, from whoever reads the map: usually `pathfinder`, which runs this at its step 4 and turns the map into its `## Fields` table.
 
 ## Steps
 

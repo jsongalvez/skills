@@ -7,7 +7,7 @@ description: Before fixing a concrete failure, finds its class and the field tha
 
 A failure is one member of a **class**. Fixing the member is a **patch**: the class comes back in a new form. The job here is to name the class, find who already eliminated it, and remove it **by construction** at the layer that owns the guarantee. Use this on the first failure, not the second.
 
-The failure must be concrete: you can say what ran and what it saw. If you cannot, or two readings of the problem lead to different actions, use the `pathfinder` skill instead.
+The failure must be concrete: you can say what ran and what it saw. If you cannot, or two readings of the problem lead to different actions, hand it back to the `pathfinder` skill, which routes single failures here from its gate and runs steps 1–2 at its step 2.
 
 ## Steps
 

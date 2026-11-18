@@ -9,6 +9,8 @@ A **primitive** is the smallest step that still does a whole job for a named exe
 
 Decomposition is analysis, not packaging. A primitive may stay inside its original document; one primitive does not mean one file, tool or agent. The deliverable is the decomposition report; leave the skills unchanged unless asked.
 
+`pathfinder` routes a single skill miss or overlap here from its gate, and runs this at its step 3 when the problem lives in skills. If the gaps show the problem has rival readings, hand back to pathfinder.
+
 ## Steps
 
 1. **Inventory obligations.** Read each skill whole and list every action, branch condition ("only when", "unless"), constraint, decision and required check, each with its source line. Keep an example, cue or reason when it decides how the job is done or accepted; mark the rest *support*.

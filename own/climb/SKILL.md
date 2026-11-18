@@ -13,7 +13,7 @@ Two modes:
 - **Before**: a line is about to get substantial work. Climb once, write `ROUTE.md`, then start.
 - **In flight**: re-read `ROUTE.md` when a trigger below fires, or on the date its stop criteria name.
 
-Related skills: `pathfinder` turns a vague feeling into a design (climb can feed its options); `eliminate-the-class` needs a concrete failure, and a wrong route produces none.
+Related skills: `pathfinder` routes more-effort-on-one-line work here from its gate, and its step 8 starts each long build stage with a climb; if the goal itself turns out unclear, hand back to pathfinder. `eliminate-the-class` needs a concrete failure, and a wrong route produces none.
 
 ## The rule under every step
 
