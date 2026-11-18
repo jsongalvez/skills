@@ -6,8 +6,9 @@ Usage: python3 check_pathfind.py <workdir>/pathfinder.md
 Exit 0 when the file carries the star, felt problem, readings, analogies and
 first-principle sections, and the analogies table clears its bar: every shape
 has at least five fields from at least three families, every row has a source
-(a URL or "my inference"), and every shape has one best fit with where it
-breaks here and a URL.
+(a URL or "my inference") and the field's own term for its mechanism
+(`concept`), and every shape (one per sub-problem) has one best fit with
+where it breaks here and a URL.
 
 The check is deliberately structural: it cannot tell whether an analogy is
 faithful to its source. It sees a step that left no artefact, which is the
@@ -24,7 +25,7 @@ REQUIRED = (
     ("first principle", ("first principle",)),
 )
 
-COLUMNS = ("shape", "family", "field", "mechanism", "condition", "break", "source", "verdict")
+COLUMNS = ("shape", "family", "field", "concept", "mechanism", "condition", "break", "source", "verdict")
 EMPTY = ("", "-", "n/a", "tbd", "?")
 
 
