@@ -1,9 +1,9 @@
 ---
-name: blind-spots
+name: loose-ends
 description: Finds loose ends (background jobs, helper-agent runs, uncommitted or unpushed work, promises and "next steps" in earlier messages, items on hold) and gives each one a closed status derived from files, git, processes and CI rather than from memory. Use when your turn is about to end after work that spawned jobs, wrote files or made promises; when the user asks what is running, where something landed, or what was forgotten; or when you are about to report work as done.
 ---
 
-# Blind spots: close every loose end from evidence
+# Loose ends: close every one from evidence
 
 Work leaves things behind: a job still running, a helper's report nobody read, a branch never pushed, "I'll fix that next" in a message three hours ago. Memory and summaries lose them, and a summary that says "done" hides them. This skill lists every loose end and gives each a status read from an **artefact** (a file, a commit, a process, a CI run) that anyone can re-read now.
 

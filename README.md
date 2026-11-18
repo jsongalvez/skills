@@ -2,7 +2,7 @@
 
 My agent skills. Nothing else lives here.
 
-- `own/` — skills I wrote: blind-spots, climb, decompose-skill, eliminate-the-class, environment-inventory, pathfinder.
+- `own/` — skills I wrote: climb, decompose-skill, eliminate-the-class, environment-inventory, field-map, loose-ends, pathfinder.
 - `vendor/` — skills copied from other repos (`mattpocock`, `pstack`); each `UPSTREAM` file names the source repo and commit.
 
 Install (links every skill into `~/.claude/skills`; safe to rerun):
