@@ -1,1 +1,0 @@
-{"id": "bbbb2222", "title": "Open fixture run", "task": "A promise with no artefact.", "cwd": "__REPO__", "model": "-", "thinking": "-", "parentSession": "", "depth": "0", "sessionFile": "", "started": "__STARTED__", "state": "completed", "guidance": [], "report": "Done. **Not done:** `docs/never.md` was not written; next: run `scripts/never_run.py`.", "ended": "__ENDED__"}

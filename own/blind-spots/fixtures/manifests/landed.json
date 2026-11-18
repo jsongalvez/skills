@@ -1,1 +1,0 @@
-{"id": "aaaa1111", "title": "Landed fixture run", "task": "Write `out.md` in __REPO__.", "cwd": "__REPO__", "model": "-", "thinking": "-", "parentSession": "", "depth": "0", "sessionFile": "", "started": "__STARTED__", "state": "completed", "guidance": [], "report": "Landed as __SHA__; `out.md` written.", "ended": "__ENDED__"}

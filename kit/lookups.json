@@ -1,4 +1,0 @@
-{
- "blind-spots-config": "ls \"$HOME/.pi/agent/blind-spots.json\" 2>/dev/null || echo 'absent: no census config on this machine'",
- "kit-root": "d=\"$(pwd)\"; while [ \"$d\" != / ]; do [ -f \"$d/kit/rules.json\" ] && { echo \"$d\"; exit 0; }; d=\"$(dirname \"$d\")\"; done; echo 'absent: no kit clone above this directory'"
-}

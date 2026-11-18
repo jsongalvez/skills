@@ -1,8 +1,0 @@
---- a/kit/cases/B-01.md
-+++ b/kit/cases/B-01.md
-@@ -31,4 +31,4 @@
- 
- Does not apply to items the census does not own (a design decision); those live in their own register.
- 
--> case: stalled/open list omitted the owner-requested blind-spot (loose-ends census) skill, because it had been folded into the a085517f pack brief and the list was built from census+pathfinder dirs, not from owner requests in c
-+> missing-case: stalled/open list omitted the owner-requested blind-spot (loose-ends census) skill, because it had been folded into the a085517f pack brief and the list was built from census+pathfinder dirs, not from owner requests in c

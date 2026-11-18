@@ -1,7 +1,0 @@
-#!/bin/sh
-# The kit's commit-time caller (design-v2.md §4.2, C0): the hook is the only runner.
-# Activated once per clone with: git config core.hooksPath kit/hooks
-# Same clone as the kit: the staged index is the subject, the kit is read in place.
-set -eu
-KIT=$(cd "$(dirname "$0")/../.." && pwd)
-exec python3 "$KIT/kit/ci.py" --profile commit --root "$(git rev-parse --show-toplevel)" --lead-profile "$KIT/../profile" --pi "$KIT/../pi-optchat"

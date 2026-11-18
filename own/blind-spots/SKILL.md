@@ -16,8 +16,7 @@ that produced it. One script, one file; the page, the settle gate and you are re
    stalled investigation, a "where did that land". If the answer is one lookup, answer it;
    don't census.
 
-1. **Scope.** Read the project's config (the `lookup:blind-spots-config` key: run the
-   command `kit/lookups.json` gives for it; or pass `--config`): manifests dir, repos,
+1. **Scope.** Read the project's config (`~/.pi/agent/blind-spots.json`, or pass `--config`): manifests dir, repos,
    queue, records, workdirs, pages, item lists, checks.
    Name the window in the report (`--at`/`--since` to replay). Derive state; never count
    events or spawns.
@@ -25,7 +24,7 @@ that produced it. One script, one file; the page, the settle gate and you are re
 2. **Derive.** Run the census:
 
    ```
-   # from the kit root, where this skill lives at own/blind-spots/
+   # from the skills repo root
    python3 own/blind-spots/census.py --project <name>          # census.md
    python3 own/blind-spots/census.py --project <name> --json   # one line per item
    python3 own/blind-spots/census.py --manifests <dir>         # bare run history
@@ -46,10 +45,7 @@ that produced it. One script, one file; the page, the settle gate and you are re
    (`derived` / `decided` / `read`), the evidence that produced it, and the file's `as_of`.
    A stored status that disagrees with the artefact is printed as a disagreement.
 
-   <!-- kit:rules:begin id=at-time -->
    - **B-07** With `--at T` every input is read as it was at T, not as it is now. A path inside a configured repo counts only if the repo's history at T carries it (committed at or before T; an untracked copy only if its mtime <= T); plan docs, workdir artefacts, checks, route files and pages are read at that same instant, a tracked file's content from the commit at or before T; and a file written after T outside any repo history is reported as unknown at T and never read as present. Outside repos the mtime rule applies; without `--at` nothing is replayed.
-     > case: kit/cases/B-07.md
-   <!-- kit:rules:end -->
 
 3. **Close.** For every `OPEN-FOLLOWUP` and `RELEASED-NOT-STARTED`: either do it now if it
    is free and yours, or write the closure that makes it a decision - `ABSORBED` into a
@@ -59,10 +55,7 @@ that produced it. One script, one file; the page, the settle gate and you are re
 
 4. **Report.**
 
-   <!-- kit:rules:begin id=report -->
    - **B-06** One screen, oldest first, "showing N of M". Each line: what, age, disposition, the next action if any. No id without a gloss. The lead reads the same file the page reads at turn start; when the page and the census disagree, the census wins and the page is broken (print its reason).
-     > case: kit/cases/B-06.md
-   <!-- kit:rules:end -->
 
 Done when: zero lines have `UNKNOWN` without a printed reason, every line carries a
 disposition from the closed set, and every opened item has exactly one owner (you, a run
@@ -70,14 +63,9 @@ id, or an owner-wait record) - never two, never none.
 
 ## Three rules the output shape enforces
 
-<!-- kit:rules:begin id=rules -->
 - **B-04** **Level-triggered, not event-driven.** Derive the state now from the artefact; do not replay a log of what people said happened. This is the only mechanism that repairs a forgotten item without anyone remembering it.
-  > case: kit/cases/B-04.md
 - **B-02** **Naming is not use.** A file that lists run ids (queue, census, log, index) never closes one: `CONSUMED` needs an act of use - a later brief, a commit, a record, or a consumer document that cites the output *by a path that resolves to it* (or by a bare name that is the only file of that name; a brief naming the file its own run writes is not use). A file existing is not use either; an uncited output is printed as open, never as done. See `dispositions.md` ("the role rule") for how a file's role is derived.
-  > case: kit/cases/B-02.md
 - **B-03** **Unity of command.** One owner and one next action per item. An item with two owners is nobody's; an item with none is what this skill exists to find.
-  > case: kit/cases/B-03.md
-<!-- kit:rules:end -->
 
 ## What it reads (and never writes)
 
@@ -87,10 +75,7 @@ queue's holds, the record store's tasks/owner-waits/closures, generated pages (s
 item lists with no status, and optional configured checks. Config example:
 `config.example.json`. It writes only `<out>.jsonl` and `<out>.md` (atomic tmp+rename).
 
-<!-- kit:rules:begin id=no-timers -->
 - **B-05** No timers, no cron, no waker: it runs when a lead runs it, at settle, or when a page asks. No model call. No network. Stdlib Python only.
-  > case: kit/cases/B-05.md
-<!-- kit:rules:end -->
 
 ## Kill signs
 
