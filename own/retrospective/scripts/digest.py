@@ -43,7 +43,9 @@ def load_records(globs, since):
             except (OSError, ValueError):
                 continue
             if isinstance(d, dict) and "task" in d and "state" in d:
-                recs[os.path.realpath(os.path.expanduser(str(d.get("sessionFile", path))))] = d
+                sf = os.path.realpath(os.path.expanduser(str(d.get("sessionFile", path))))
+                recs[sf] = d
+                recs[os.path.basename(sf)] = d  # a log moved hosts keeps its name, not its path
     return recs
 
 
@@ -76,7 +78,7 @@ def main():
         p = scan(path, since, until, seen_ids, ranges, bg, users)
         if p is None or p.cwd is None:  # chat logs: only their user messages are kept
             continue
-        p.rec = recs.get(os.path.realpath(path))
+        p.rec = recs.get(os.path.realpath(path)) or recs.get(os.path.basename(path))
         p.kind = f"helper {p.rec.get('id')} ({p.rec.get('state')})" if p.rec else "session"
         procs.append(p)
     rows, ufiles = S.load_usage(a.usage, since, until)
