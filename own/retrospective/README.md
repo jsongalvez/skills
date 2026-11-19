@@ -2,7 +2,7 @@
 
 `SKILL.md` is the method. This file is the machinery for running it unattended once a day; nothing here is loaded into an agent's context.
 
-- `scripts/digest.py`: reads JSONL session logs in place and prints one redacted row per process with `path:line`; no detection logic (stdlib Python). `--scrub` redacts a file.
+- `scripts/digest.py` (+ `digest_logs/spend/value/render.py`): reads JSONL session logs, usage ledgers, quota readings and litmt lake records in place and prints redacted counts with `path:line`: spend reconciled with the ledgers, quota, the user's messages, value, errors by kind, one row per process; no detection logic (stdlib Python). `--scrub` redacts a file.
 - `scripts/run-daily.sh`: for each finished UTC day in the catch-up window without a report: quota gate, digest, then one headless harness run (`pi -p`, read-only tools) whose prompt enters through the `pathfinder` skill; the answer is scrubbed and saved as `<report dir>/YYYY-MM-DD.md`, with `latest.md` and a `log.md` line (status, model, tokens, logged cost, skills the run read). `--dry-run` shows the plan.
 - `scripts/install-timer.sh`: a systemd user timer that calls the runner a few times a day (`--remove` undoes it). Needs lingering (`loginctl enable-linger`) to fire while logged out.
 
@@ -15,6 +15,9 @@ RETRO_LOG_GLOBS=('~/.pi/agent/sessions/**/*.jsonl' '~/.claude/projects/**/*.json
 RETRO_REPORT_DIR="$HOME/retrospectives"     # the one place reports live; outside any repo
 RETRO_STATE_DIR="$HOME/.local/state/retrospective"
 RETRO_RECORD_GLOBS=()                      # helper-run JSON records, if the harness keeps them
+RETRO_USAGE_GLOBS=('~/.optchat/profiles/*/usage.jsonl')  # per-call usage ledgers (spend source)
+RETRO_QUOTA_READINGS="$HOME/.local/state/quota-ntfy/readings.jsonl"  # plan quota readings, if any
+RETRO_VALUE_LAKE=/mnt/data/lake             # litmt lake for jobs and accepted words, if any
 RETRO_FIRST_DAY=2026-01-01                  # never review days before this (first install)
 RETRO_MODEL="provider/model-id"             # a free or fixed-plan model
 RETRO_QUOTA_CMD="$HOME/.config/retrospective/quota.sh"  # exit nonzero (reason on stdout) to skip

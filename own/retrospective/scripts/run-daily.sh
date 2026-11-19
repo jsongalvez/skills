@@ -17,6 +17,9 @@ CONFIG="${RETRO_CONFIG:-$HOME/.config/retrospective/config.sh}"
 # Defaults; the config overrides any of these.
 RETRO_LOG_GLOBS=()
 RETRO_RECORD_GLOBS=()        # helper-run JSON records (task/state/report), optional
+RETRO_USAGE_GLOBS=("$HOME/.optchat/profiles/*/usage.jsonl")  # per-call usage ledgers: the spend source
+RETRO_QUOTA_READINGS="$HOME/.local/state/quota-ntfy/readings.jsonl"  # plan quota readings; missing = not recorded
+RETRO_VALUE_LAKE=/mnt/data/lake  # litmt lake (job records, runs) for value; missing = not recorded
 RETRO_REPORT_DIR="$HOME/retrospectives"
 RETRO_STATE_DIR="$HOME/.local/state/retrospective"
 RETRO_CATCHUP_DAYS=7
@@ -72,6 +75,9 @@ for day in "${days[@]}"; do
 
   digest="$RETRO_STATE_DIR/$day.digest.md"
   rec_args=(); for g in "${RETRO_RECORD_GLOBS[@]}"; do rec_args+=(--records "$g"); done
+  for g in "${RETRO_USAGE_GLOBS[@]}"; do rec_args+=(--usage "$g"); done
+  [ -n "$RETRO_QUOTA_READINGS" ] && rec_args+=(--quota "$RETRO_QUOTA_READINGS")
+  [ -n "$RETRO_VALUE_LAKE" ] && rec_args+=(--lake "$RETRO_VALUE_LAKE")
   python3 "$HERE/digest.py" --since "$since" --until "$until" --max-chars "$RETRO_MAX_DIGEST_CHARS" --links "$RETRO_STATE_DIR/logs/$day" \
     "${rec_args[@]}" "${RETRO_LOG_GLOBS[@]}" > "$digest"
   prev="$(ls "$RETRO_REPORT_DIR"/????-??-??.md 2>/dev/null | grep -v "/$day.md" | sort | awk -v d="$RETRO_REPORT_DIR/$day.md" '$0 < d' | tail -1 || true)"
