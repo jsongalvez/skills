@@ -68,6 +68,7 @@ class Proc:
     def __init__(self, path, kind):
         self.path, self.kind = path, kind
         self.cwd = self.sid = self.rec = None
+        self.claude_ids = set()  # Claude Code message ids already counted
         self.models, self.tools = collections.Counter(), collections.Counter()
         self.log_spend = collections.defaultdict(lambda: [0, 0.0, 0])  # provider/model -> tokens, $, calls
         self.thinking = set()
@@ -101,7 +102,7 @@ def on_message(p, n, d, t, bg):
     m = d.get("message") or {}
     role = m.get("role")
     if role == "assistant":
-        p.turns += 1
+        p.turns += not m.get("dup")
         u = m.get("usage") or {}
         tok, cost = int(u.get("totalTokens") or 0), float((u.get("cost") or {}).get("total") or 0)
         p.tokens += tok
@@ -160,6 +161,42 @@ def on_message(p, n, d, t, bg):
         p.lastline = (n, "user: " + text)
 
 
+def _claude_args(a):
+    a = dict(a) if isinstance(a, dict) else {}
+    if "file_path" in a:
+        a.setdefault("path", a["file_path"])
+    return a
+
+
+def from_claude(d, seen_msg):
+    """Claude Code log line (type user/assistant, Anthropic content blocks) -> pi-shaped messages.
+    One API reply is split over several lines sharing message.id; its usage counts once."""
+    m = d.get("message") or {}
+    out, blocks = [], m.get("content")
+    blocks = [{"type": "text", "text": blocks}] if isinstance(blocks, str) else (blocks or [])
+    if d.get("type") == "assistant":
+        u, mid = m.get("usage") or {}, m.get("id")
+        dup = mid in seen_msg
+        tok = 0 if dup else sum(int(u.get(k) or 0) for k in (
+            "input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+        seen_msg.add(mid)
+        content = [{"type": "toolCall", "id": b.get("id"), "name": str(b.get("name", "?")).lower(),
+                    "arguments": _claude_args(b.get("input"))}
+                   if b.get("type") == "tool_use" else b for b in blocks if isinstance(b, dict)]
+        out.append({"role": "assistant", "provider": "anthropic", "model": m.get("model"),
+                    "usage": {"totalTokens": tok}, "content": content, "dup": dup})
+    else:
+        text = [b for b in blocks if isinstance(b, dict) and b.get("type") == "text"]
+        for b in blocks:
+            if isinstance(b, dict) and b.get("type") == "tool_result":
+                c = b.get("content")
+                out.append({"role": "toolResult", "toolCallId": b.get("tool_use_id"), "isError": bool(b.get("is_error")),
+                            "content": [{"type": "text", "text": c}] if isinstance(c, str) else c})
+        if text and not d.get("isMeta"):
+            out.append({"role": "user", "content": text})
+    return out
+
+
 def on_chat(p, n, d, t, users):
     kind, text = d.get("kind") or "", d.get("text") or ""
     if not kind and d.get("l") == 0 and ":" in text:
@@ -211,6 +248,11 @@ def scan(path, since, until, seen_ids, ranges, bg, users):
             p.seen(t, n)
             if d.get("type") == "message":
                 on_message(p, n, d, t, bg)
+            elif d.get("type") in ("assistant", "user") and isinstance(d.get("message"), dict):
+                p.cwd = p.cwd or d.get("cwd")
+                p.sid = p.sid or d.get("sessionId")
+                for m in from_claude(d, p.claude_ids):
+                    on_message(p, n, {"message": m}, t, bg)
             elif "text" in d:
                 on_chat(p, n, d, t, users)
     return p if (p.turns or p.human or p.brief) else None

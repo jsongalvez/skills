@@ -13,7 +13,7 @@ provider/model), plan quota readings, the user's messages, value records, errors
 kind, then one row per process (spend, quota points, value, repeats, waits, errors, how
 it ended, brief and final words), each with `path:line`. Logs are read in place,
 read-only. Modules: digest_logs (scan), digest_spend (usage, quota), digest_value (lake),
-digest_render (rows). Shapes understood: message logs ({"type": "message", "message":
+digest_render (rows). Shapes understood: Claude Code logs (type user/assistant, converted by from_claude); message logs ({"type": "message", "message":
 {"role", "content", "usage"}}), chat logs ({"kind", "text", "date"?, "i"?}; they give
 the user's messages only), helper records (JSON with "task" and "state").
 Python 3.8+, stdlib only.
