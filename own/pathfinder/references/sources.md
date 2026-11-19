@@ -72,7 +72,7 @@ Columns: **idea** | **origin** (field or author with URL, an owner ruling, or a 
 | never relay a risk as "to watch": gate-check it first | my inference | 5ca1b4c | cut ce11147 -> description trigger "a report you pass on names a risk with no plan" | risks relayed with no design |
 | correction given twice goes into a mechanism, not notes | owner corrections | 5aea826 | cut ce11147 -> description trigger "same kind of failure needs its second fix" (eliminate-the-class) | notes that never change behaviour |
 | owner.md: turnover (answer every owner message first), reports (no attribution without a message id; fix every sibling artefact) | owner corrections about the lead's messages | 5aea826, c1c482d | cut ce11147 -> dropped (questions/readbacks/scenes folded into steps 1–3) | owner questions waiting behind the lead's thread |
-| goal audit "measured right?" (who produces the data, outside number, known cases) | my inference; restored by run `~/Work/tries/pathfinder-restore/pathfinder.md` (MSA/Gage R&R, criterion validity) | c1c482d | cut ce11147 -> restored COMMIT step 1 | a measure nobody tested; job 009 spent 680 calls scored by judges that flagged the real 323:11 error 0/8 |
+| goal audit "measured right?" (who produces the data, outside number, known cases) | my inference; restored by run `~/Work/tries/pathfinder-restore/pathfinder.md` (MSA/Gage R&R, criterion validity) | c1c482d | cut ce11147 -> restored d6b58d0 step 1 | a measure nobody tested; job 009 spent 680 calls scored by judges that flagged the real 323:11 error 0/8 |
 | while the reading is open, only a mapping probe may scout | my inference | c0e451a | cut ce11147 -> dropped (doubt -> steps 2–3 stays in step 0) | travel on an unconfirmed reading |
 | an analogy is the shape's reference, not a fix | my inference | 1c2ca25 | cut ce11147 -> dropped | an analogy read as the direction to build |
 | step 4 (who has this shape) and step 6 (was this direction tried) are different questions; one scout cannot answer both | overview pathfind 2026-11-16 | 1c2ca25 | cut ce11147 -> dropped; covered by steps 4 and 6 being separate steps with separate done-when | one scout doing both and answering neither |
@@ -85,12 +85,12 @@ Columns: **idea** | **origin** (field or author with URL, an owner ruling, or a 
 | field families list; search with each field's own term (triage, write-audit-publish, andon) | a8cf560; owner catch 2026-11-18 | a8cf560, ce11147 | cut 7840b8f -> field-map | near-field-only analogies |
 | /better owner text verbatim | owner 2026-11-16 | 50a846b | cut ce11147 -> references/deepen.md (rewritten; owner retired /better 2026-11-18 "fuck better, i dont use it", 99df43c) | — |
 | rules register (kit/rules.json one author) and per-rule cases K-01..K-27 | design-v2 (f049251), SL-2/3 (8741a9b) | f049251, 8741a9b | cut f58aca8 -> dropped (owner 2026-11-18: gates false-fired 3/3, "just keep the skills") | rule text drifting between copies |
-| loop-back citations "(Dorst & Cross; C-K)" and case "(012→013 reopened the claim)" in SKILL.md | d22fd9f | d22fd9f | cut COMMIT -> this file, Loop back row (origin and guards columns) | — |
-| direction-pool cases "(washer: only owner-named brands; 009: one new design tested)" in step 6 | d22fd9f | d22fd9f | cut COMMIT -> this file, "directions differ in mechanism" row (guards) | — |
-| bar citations "(NASA, Keeney, Pugh)" in step 6 | d22fd9f | d22fd9f | cut COMMIT -> this file, "bar written before scoring" row (origin) | — |
-| overturn case "(012/013: GLM 12/12 seeded, inverted the real 323:11)" in step 8 | d22fd9f | d22fd9f | cut COMMIT -> this file, overturn row (guards) | — |
-| intro "Input: a feeling ("I'm blind to what this does"); output: an approved design, not its build" | a8cf560 | a8cf560 | cut COMMIT -> description ("a feeling, complaint or wish ... into an approved design before any build") | — |
-| "if those die too" (step 6) | e4bc95a | e4bc95a | reworded COMMIT -> "if those die" (same rule) | — |
+| loop-back citations "(Dorst & Cross; C-K)" and case "(012→013 reopened the claim)" in SKILL.md | d22fd9f | d22fd9f | cut d6b58d0 -> this file, Loop back row (origin and guards columns) | — |
+| direction-pool cases "(washer: only owner-named brands; 009: one new design tested)" in step 6 | d22fd9f | d22fd9f | cut d6b58d0 -> this file, "directions differ in mechanism" row (guards) | — |
+| bar citations "(NASA, Keeney, Pugh)" in step 6 | d22fd9f | d22fd9f | cut d6b58d0 -> this file, "bar written before scoring" row (origin) | — |
+| overturn case "(012/013: GLM 12/12 seeded, inverted the real 323:11)" in step 8 | d22fd9f | d22fd9f | cut d6b58d0 -> this file, overturn row (guards) | — |
+| intro "Input: a feeling ("I'm blind to what this does"); output: an approved design, not its build" | a8cf560 | a8cf560 | cut d6b58d0 -> description ("a feeling, complaint or wish ... into an approved design before any build") | — |
+| "if those die too" (step 6) | e4bc95a | e4bc95a | reworded d6b58d0 -> "if those die" (same rule) | — |
 
 ## Catalogue
 
