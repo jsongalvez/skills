@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# Review each finished UTC day of agent sessions once, through the pathfinder entry point.
+#
+#   run-daily.sh            review every unreported day in the catch-up window (oldest first)
+#   run-daily.sh --dry-run  print what it would do, run nothing
+#   run-daily.sh --day YYYY-MM-DD   review that day even if a report exists (overwrites it)
+#
+# Idempotent: a day with a report is skipped; a day missed (machine off, quota gate) is
+# picked up by the next run. Settings come from $RETRO_CONFIG (default
+# ~/.config/retrospective/config.sh); see ../README.md. Log text stays out of git: the
+# digest lives in the state dir and the report in the report dir, both outside any repo.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+CONFIG="${RETRO_CONFIG:-$HOME/.config/retrospective/config.sh}"
+[ -f "$CONFIG" ] || { echo "no config at $CONFIG (see $HERE/../README.md)" >&2; exit 2; }
+
+# Defaults; the config overrides any of these.
+RETRO_LOG_GLOBS=()
+RETRO_RECORD_GLOBS=()        # helper-run JSON records (task/state/report), optional
+RETRO_REPORT_DIR="$HOME/retrospectives"
+RETRO_STATE_DIR="$HOME/.local/state/retrospective"
+RETRO_CATCHUP_DAYS=7
+RETRO_FIRST_DAY=""            # YYYY-MM-DD: days before it are never reviewed
+RETRO_MODEL=""
+RETRO_THINKING=medium
+RETRO_TIMEOUT=1500            # seconds; the run's hard stop
+RETRO_MAX_DIGEST_CHARS=80000  # the digest is the bulk of the model's input
+RETRO_QUOTA_CMD=""            # exit 0 = go; nonzero = skip; stdout = reason
+RETRO_CWD="$HOME"             # where the run starts (its skills and AGENTS files load from here)
+RETRO_ENTRY='/skill:pathfinder'
+RETRO_AGENT_ARGS=()           # extra harness flags (e.g. extensions to load)
+# shellcheck source=/dev/null
+. "$CONFIG"
+
+DRY=; ONLY=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY=1 ;;
+    --day) ONLY="$2"; shift ;;
+    *) echo "unknown argument: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+umask 077
+mkdir -p "$RETRO_REPORT_DIR" "$RETRO_STATE_DIR/sessions"
+exec 9>"$RETRO_STATE_DIR/lock"
+flock -n 9 || { echo "another run holds the lock" >&2; exit 0; }
+LOG="$RETRO_REPORT_DIR/log.md"
+[ -f "$LOG" ] || printf '| when (UTC) | day | status | model | tokens | logged cost $ | route |\n|---|---|---|---|---|---|---|\n' > "$LOG"
+note() { printf '| %s | %s | %s | %s | %s | %s | %s |\n' "$(date -u +%FT%TZ)" "$@" >> "$LOG"; }
+
+if [ -n "$ONLY" ]; then days=("$ONLY")
+else
+  days=()
+  for i in $(seq "$RETRO_CATCHUP_DAYS" -1 1); do
+    d="$(date -u -d "-$i day" +%F)"
+    [ -n "$RETRO_FIRST_DAY" ] && [[ "$d" < "$RETRO_FIRST_DAY" ]] && continue
+    [ -f "$RETRO_REPORT_DIR/$d.md" ] || days+=("$d")
+  done
+fi
+[ ${#days[@]} -gt 0 ] || { echo "nothing to review"; exit 0; }
+
+for day in "${days[@]}"; do
+  since="${day}T00:00:00Z"; until="$(date -u -d "$day +1 day" +%F)T00:00:00Z"
+  if [ -n "$DRY" ]; then echo "would review $day ($since → $until)"; continue; fi
+
+  if [ -n "$RETRO_QUOTA_CMD" ] && ! reason="$(bash -c "$RETRO_QUOTA_CMD")"; then
+    note "$day" "skipped: ${reason:-quota gate}" "-" "-" "-" "-"
+    echo "skipped $day: $reason"; exit 0   # later runs retry; nothing else today
+  fi
+
+  digest="$RETRO_STATE_DIR/$day.digest.md"
+  rec_args=(); for g in "${RETRO_RECORD_GLOBS[@]}"; do rec_args+=(--records "$g"); done
+  python3 "$HERE/digest.py" --since "$since" --until "$until" --max-chars "$RETRO_MAX_DIGEST_CHARS" \
+    "${rec_args[@]}" "${RETRO_LOG_GLOBS[@]}" > "$digest"
+  prev="$(ls "$RETRO_REPORT_DIR"/????-??-??.md 2>/dev/null | grep -v "/$day.md" | sort | awk -v d="$RETRO_REPORT_DIR/$day.md" '$0 < d' | tail -1 || true)"
+
+  prompt="$RETRO_ENTRY daily retrospective of the past 24h of agent sessions: $since to $until.
+Unattended scheduled run: nobody is present to answer, and you have read-only tools.
+Session digest (already extracted and redacted): $digest
+Previous report: ${prev:-none}
+Session logs, read-only, open only the lines the digest cites: ${RETRO_LOG_GLOBS[*]}
+Reply with the report markdown only; it will be saved as $RETRO_REPORT_DIR/$day.md."
+
+  before="$(ls -t "$RETRO_STATE_DIR/sessions" 2>/dev/null | head -1 || true)"
+  model_args=(); [ -n "$RETRO_MODEL" ] && model_args=(--model "$RETRO_MODEL")
+  out="$RETRO_STATE_DIR/$day.out"
+  status=ok
+  (cd "$RETRO_CWD" && timeout "$RETRO_TIMEOUT" pi -p "${model_args[@]}" --thinking "$RETRO_THINKING" \
+      --tools read --session-dir "$RETRO_STATE_DIR/sessions" "${RETRO_AGENT_ARGS[@]}" "$prompt") > "$out" 2>"$out.err" \
+    || status="failed (exit $?)"
+  session="$(ls -t "$RETRO_STATE_DIR/sessions"/*.jsonl 2>/dev/null | head -1 || true)"
+  [ "$(basename "${session:-x}")" = "$before" ] && session=
+  read -r tokens cost route < <(python3 - "${session:-}" <<'PY'
+import json, sys, re
+p = sys.argv[1]
+tok = cost = 0; reads = []
+if p:
+    for line in open(p, errors="replace"):
+        try: d = json.loads(line)
+        except ValueError: continue
+        m = d.get("message") or {}
+        if m.get("role") == "assistant":
+            u = m.get("usage") or {}
+            tok += int(u.get("totalTokens") or 0); cost += float((u.get("cost") or {}).get("total") or 0)
+            for c in m.get("content") or []:
+                if isinstance(c, dict) and c.get("type") == "toolCall":
+                    reads += re.findall(r"([\w-]+)/SKILL\.md", json.dumps(c.get("arguments")))
+route = ">".join(dict.fromkeys(reads)) or "none-read"
+print(tok, f"{cost:.2f}", route)
+PY
+)
+  if [ "$status" = ok ] && [ -s "$out" ]; then
+    python3 "$HERE/digest.py" --scrub < "$out" > "$RETRO_REPORT_DIR/$day.md"
+    ln -sfn "$day.md" "$RETRO_REPORT_DIR/latest.md"
+  else
+    [ "$status" = ok ] && status="failed (empty answer)"
+  fi
+  note "$day" "$status" "${RETRO_MODEL:-default}" "$tokens" "$cost" "$route"
+  echo "$day: $status, $tokens tokens, logged \$$cost, skills read: $route"
+  [ "$status" = ok ] || exit 1
+done

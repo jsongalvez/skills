@@ -1,0 +1,29 @@
+# retrospective: running it daily
+
+`SKILL.md` is the method. This file is the machinery for running it unattended once a day; nothing here is loaded into an agent's context.
+
+- `scripts/digest.py`: reads JSONL session logs in place and prints one redacted row per process with `path:line`; no detection logic (stdlib Python). `--scrub` redacts a file.
+- `scripts/run-daily.sh`: for each finished UTC day in the catch-up window without a report: quota gate, digest, then one headless harness run (`pi -p`, read-only tools) whose prompt enters through the `pathfinder` skill; the answer is scrubbed and saved as `<report dir>/YYYY-MM-DD.md`, with `latest.md` and a `log.md` line (status, model, tokens, logged cost, skills the run read). `--dry-run` shows the plan.
+- `scripts/install-timer.sh`: a systemd user timer that calls the runner a few times a day (`--remove` undoes it). Needs lingering (`loginctl enable-linger`) to fire while logged out.
+
+## Host config
+
+`~/.config/retrospective/config.sh` (or `$RETRO_CONFIG`), a bash file that stays on the host:
+
+```bash
+RETRO_LOG_GLOBS=('~/.pi/agent/sessions/**/*.jsonl' '~/.claude/projects/**/*.jsonl')  # every session store
+RETRO_REPORT_DIR="$HOME/retrospectives"     # the one place reports live; outside any repo
+RETRO_STATE_DIR="$HOME/.local/state/retrospective"
+RETRO_RECORD_GLOBS=()                      # helper-run JSON records, if the harness keeps them
+RETRO_FIRST_DAY=2026-01-01                  # never review days before this (first install)
+RETRO_MODEL="provider/model-id"             # a free or fixed-plan model
+RETRO_QUOTA_CMD="$HOME/.config/retrospective/quota.sh"  # exit nonzero (reason on stdout) to skip
+RETRO_CWD="$HOME/skills"                    # start dir whose skills/AGENTS the run should see
+RETRO_AGENT_ARGS=()                         # e.g. (--no-extensions -e /path/to/redactor.ts)
+```
+
+Every variable has a default in `run-daily.sh`. The harness must list both `pathfinder` and `retrospective` among its skills.
+
+## Safety
+
+The unattended run cannot change files (read-only tools), so a fix is only ever queued; an interactive session applies it. Digests and reports hold scrubbed quotes from logs: keep both directories out of git and private (`umask 077`).
