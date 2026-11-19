@@ -82,6 +82,10 @@ for day in "${days[@]}"; do
   [ -n "$RETRO_VALUE_LAKE" ] && rec_args+=(--lake "$RETRO_VALUE_LAKE")
   python3 "$HERE/digest.py" --since "$since" --until "$until" --max-chars "$RETRO_MAX_DIGEST_CHARS" --links "$RETRO_STATE_DIR/logs/$day" \
     "${rec_args[@]}" "${RETRO_LOG_GLOBS[@]}" > "$digest"
+  if sed -n 3p "$digest" | grep -q '^0 processes'; then   # nothing ran: no model call
+    printf '# %s\n\nNo agent sessions in this window.\n' "$day" > "$RETRO_REPORT_DIR/$day.md"
+    note "$day" "empty" "-" "0" "0.00" "-"; continue
+  fi
   prev="$(ls "$RETRO_REPORT_DIR"/????-??-??.md 2>/dev/null | grep -v "/$day.md" | sort | awk -v d="$RETRO_REPORT_DIR/$day.md" '$0 < d' | tail -1 || true)"
 
   prompt="$RETRO_ENTRY daily retrospective of the past 24h of agent sessions: $since to $until.
