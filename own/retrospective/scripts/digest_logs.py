@@ -9,10 +9,14 @@ import os
 import re
 
 SECRET = re.compile(
-    r"(sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,}|gh[ousr]_[A-Za-z0-9]{20,}|xox[abpr]-[A-Za-z0-9-]{10,}"
+    r"((?<![A-Za-z])sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,}|gh[ousr]_[A-Za-z0-9]{20,}|xox[abpr]-[A-Za-z0-9-]{10,}"
     r"|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+"
     r"|(?i:bearer)\s+[A-Za-z0-9._~+/=-]{16,}|(?i:(?:api[_-]?key|token|secret|password|passwd)\s*[:=]\s*)\S{6,}"
-    r"|-----BEGIN [A-Z ]*PRIVATE KEY-----|[A-Fa-f0-9]{40,}|[A-Za-z0-9+/]{48,}={0,2})"
+    r"|-----BEGIN [A-Z ]*PRIVATE KEY-----|[A-Fa-f0-9]{40,}|[A-Za-z0-9+/]{48,}={0,2}"
+    # Prefixed provider keys (Kaggle, Hugging Face, NVIDIA, Groq, Modal, Google OAuth codes): 11-14 user messages.
+    r"|(?<![\w-])(?:KGAT_|hf_|nvapi-|gsk_|ak-|as-|AQ\.|\d/0A)(?=[\w.-]*[\dA-Z])[A-Za-z0-9_.-]{16,}"
+    # Any 20+ char word (no - or .) mixing upper, lower beyond hex, and digits (ids and run ids are lowercase hex).
+    r"|(?<![\w.-])(?=\w*[A-Z])(?=\w*[g-z])(?=\w*\d)\w{20,}(?![\w.-]))"
 )
 HOME = os.path.expanduser("~")
 RUN_ID = re.compile(r"\b\d{8}T\d{6}Z-[0-9a-f]{6}\b")  # litmt lake run ids
