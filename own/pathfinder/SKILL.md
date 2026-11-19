@@ -7,7 +7,7 @@ description: Turns a vague problem (a feeling, complaint or wish) into an approv
 
 Pathfinder prevents **premature travel**: spending on a direction before knowing it leads to the real problem. A worked run: [references/example.md](references/example.md).
 
-**Run file.** Write each step's section into a scratch-directory `pathfinder.md` before the next, so it survives compaction, under the headings `scripts/check_pathfind.py --help` names. Every exit, routed or early, runs `loose-ends` and records its `Loose ends:` line.
+**Run file.** Write each step's section into a scratch-directory `pathfinder.md` before the next under the headings `scripts/check_pathfind.py --help` names. Every exit, routed or early, runs `loose-ends` and records its `Loose ends:` line.
 
 **Helpers.** Run the independent checks (3, 9) in a fresh subagent given only what the step names. Other briefs give the run file's path first and the step's skill; the helper does that step only and returns framing and design decisions to you.
 
@@ -26,7 +26,7 @@ Pathfind only if both hold: (a) the problem cannot yet be written as a question 
 - shallow work (a summary where a mechanism was needed): [references/deepen.md](references/deepen.md);
 - anything else: look it up or measure it, and answer.
 
-A routed problem that shows rival readings comes back here.
+A routed problem that shows rival readings comes back here; a routed measurement still passes step 1's **measured right**.
 
 Scale rigour to the cost of being wrong: undoable gets steps 1–3 and a cheap probe; irreversible gets everything; doubt in the user's words ("idk", "maybe") means steps 2–3 in full.
 
@@ -36,7 +36,7 @@ Done when: the run file holds (a), (b) and the rigour, or the routed answer went
 
 ## 1. Goal and stop rule
 
-**Goal**: what the user wants, how success is measured, and the hard constraints, quoted with source and date. Audit it: **fresh** (newer user words win), **complete** (what does it make you ignore?), an **end**, not a method, **checkable** (which observation shows it met)? **Measured right**: has the instrument producing that number been shown, on real known cases including the targeted failure, to see it? If not, validate it first or name the blind spot out of scope (009: judges flagged the real 323:11 error 0/8, yet scored the job). A failing goal is **provisional**: send the user the failed check and one proposed fix; approve nothing until settled.
+**Goal**: what the user wants, how success is measured, and the hard constraints, quoted with source and date. Audit it: **fresh** (newer user words win), **complete** (what does it make you ignore?), an **end**, not a method, **checkable** (which observation shows it met)? **Measured right**: has the instrument behind that number been shown catching a recorded case (by id) of the targeted failure and passing a real clean one? Aggregate agreement (EXP-039's .975) is not that. If not, validate first (009: judges caught the real 323:11 error 0/8, yet scored the job). A declared blind spot goes into the result's claim ("says nothing about X") and is never the failure that motivated the work. A failing goal is **provisional**: send the user the failed check and one proposed fix; approve nothing until settled.
 
 Write the **resources** (what the user has, will not spend, this run spends; "unknown" means find out) and the **standing rules** touching the problem, each with its fact re-checked.
 
@@ -57,7 +57,7 @@ Write the complaint verbatim with its source (or, if yours, the symptom and its 
 - Each concrete failure: `eliminate-the-class` names its class and owning layer; the fix waits for step 6.
 - Each fact you would guess, or only in chat or logs: `make-it-visible`; one it cannot yet record is a sub-problem.
 
-Done when: the section holds all six and proposes no solution of yours.
+Done when: the section holds all six.
 
 ## 3. Shapes
 
@@ -85,9 +85,9 @@ Done when: `## First principle` holds one sentence and its three test results.
 
 ## 6. Scout before you travel
 
-List two to five directions the principle opens that differ in **mechanism**, not parameters: a narrow pool hides the winner.
+List two to five directions the principle opens that differ in **mechanism**, not parameters.
 
-In `## Options`, write the **bar** first (criteria, pass marks, mandatory ones, **kill signs**, and the shared one: the problem no longer happens today): written after scores, it bends to the favourite. Include `status quo`.
+In `## Options`, write the **bar** first (criteria, pass marks, mandatory ones, **kill signs**, and the shared one: the problem no longer happens today), before any score. Include `status quo`.
 
 Scout each cheaply: tried before, at what cost, where did it fail? Prior art is outside sources cited by URL; a claim that nothing exists states the query and scope.
 
@@ -109,10 +109,10 @@ Write `design.md` with every section in [references/design.md](references/design
 
 Apply the stop rule: if every decision is yours and the goal confirmed, approve with a note; otherwise send its open decisions and meanwhile do the independent work.
 
-Done when: `design.md` has every section, every finding is accounted for, `--step 8` exits 0, and the design is approved or with the user.
+Done when: `design.md` has every section, `--step 8` exits 0, and the design is approved or with the user.
 
 ## 9. Review the run
 
-A fresh agent given the run file, this run's session logs and `retrospective` runs that skill, adding steps 3–8 meant against done (a step with no run-file section failed); a finding on this skill is a proposed edit to it.
+A fresh agent given the run file, this run's session logs and `retrospective` runs that skill, adding steps 3–8 meant against done; a finding on this skill is a proposed edit to it.
 
 Done when: the report exists and `check_pathfind.py <workdir>` exits 0, every loose end closed.
