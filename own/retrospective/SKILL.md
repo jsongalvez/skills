@@ -17,7 +17,7 @@ Every process in a session (a tool call, a wait, a helper run, a research pass, 
 
     python3 scripts/digest.py --since <ISO> --until <ISO> [--records '<glob>'] [--usage '<glob>'] [--quota <file>] [--lake <dir>] '<log glob>'...
 
-Open cited lines or written documents to judge value; a check needing code the digest lacks is reported as a tooling gap.
+The digest points where to look; judge from the logs, the environment's own records and written documents. A check needing code the digest lacks is reported as a tooling gap.
 
 ## Steps
 

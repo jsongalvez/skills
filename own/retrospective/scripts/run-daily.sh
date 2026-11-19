@@ -28,6 +28,8 @@ RETRO_MODEL=""
 RETRO_THINKING=medium
 RETRO_TIMEOUT=1500            # seconds; the run's hard stop
 RETRO_MAX_DIGEST_CHARS=80000  # the digest is the bulk of the model's input
+RETRO_TOOLS=read            # comma list for pi --tools; bash only if the env note says read-only
+RETRO_ENV_NOTE=""           # where this host already records things (helper records, bg logs, git, CLIs)
 RETRO_QUOTA_CMD=""            # exit 0 = go; nonzero = skip; stdout = reason
 RETRO_CWD="$HOME"             # where the run starts (its skills and AGENTS files load from here)
 RETRO_ENTRY='/skill:pathfinder'
@@ -83,10 +85,11 @@ for day in "${days[@]}"; do
   prev="$(ls "$RETRO_REPORT_DIR"/????-??-??.md 2>/dev/null | grep -v "/$day.md" | sort | awk -v d="$RETRO_REPORT_DIR/$day.md" '$0 < d' | tail -1 || true)"
 
   prompt="$RETRO_ENTRY daily retrospective of the past 24h of agent sessions: $since to $until.
-Scheduled run: nobody reviews your result before it lands, nobody is present to answer, and you have read-only tools.
-Session digest (already extracted and redacted): $digest
+Scheduled run: nobody reviews your result before it lands, nobody is present to answer, and you must not modify any file.
+Session digest (already extracted and redacted; it points where to look, judge from the logs): $digest
 Previous report: ${prev:-none}
-Session logs, read-only, open only the lines the digest cites: ${RETRO_LOG_GLOBS[*]}
+Session logs, read-only: ${RETRO_LOG_GLOBS[*]}${RETRO_ENV_NOTE:+
+$RETRO_ENV_NOTE}
 Reply with the report markdown only; it will be saved as $RETRO_REPORT_DIR/$day.md."
 
   before="$(ls -t "$RETRO_STATE_DIR/sessions" 2>/dev/null | head -1 || true)"
@@ -94,7 +97,7 @@ Reply with the report markdown only; it will be saved as $RETRO_REPORT_DIR/$day.
   out="$RETRO_STATE_DIR/$day.out"
   status=ok
   (cd "$RETRO_CWD" && timeout "$RETRO_TIMEOUT" pi -p "${model_args[@]}" --thinking "$RETRO_THINKING" \
-      --tools read --session-dir "$RETRO_STATE_DIR/sessions" "${RETRO_AGENT_ARGS[@]}" "$prompt") > "$out" 2>"$out.err" \
+      --tools "$RETRO_TOOLS" --session-dir "$RETRO_STATE_DIR/sessions" "${RETRO_AGENT_ARGS[@]}" "$prompt") > "$out" 2>"$out.err" \
     || status="failed (exit $?)"
   session="$(ls -t "$RETRO_STATE_DIR/sessions"/*.jsonl 2>/dev/null | head -1 || true)"
   [ "$(basename "${session:-x}")" = "$before" ] && session=
