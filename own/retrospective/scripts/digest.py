@@ -217,13 +217,20 @@ def main():
     out = [f"# Process digest {a.since} → {a.until}", "",
            f"{len(procs)} processes from {len(paths)} log files, {len(bg)} background commands, "
            f"{total:,} tokens in all. Tokens include cache reads; logged $ is the list price the harness "
-           "recorded (a fixed plan may bill nothing). Plan quota points are not in the logs.", ""]
+           "recorded (a fixed plan may bill nothing). Plan quota points are not in the logs. "
+           "Processes are listed by tokens, largest first; those under 0.5% of the window get one line.", ""]
     for i, p in enumerate(procs, 1):
         wall = (p.last - p.first).total_seconds() / 60 if p.first else 0
         model = ", ".join(p.models) or "-"
         if p.thinking:
             model += " (" + "/".join(sorted(p.thinking)) + ")"
         tools = ", ".join(f"{k} {v}" for k, v in p.tools.most_common(6)) or "none"
+        if p.tokens < total / 200:
+            out.append(f"- P{i} {p.kind} `{short(p.path)}` {p.first:%H:%M}–{p.last:%H:%M}, {wall:.0f} min, "
+                       f"{p.turns} turns, {p.tokens:,} tokens, ${p.cost:.2f}, {model}; commits {p.commits}, "
+                       f"files {len({w for _, w in p.writes})}; final `:{p.final[0] if p.final else '-'}`: "
+                       f"{scrub(p.final[1], 120) if p.final else '-'}")
+            continue
         out.append(f"## P{i} {p.kind}: `{short(p.path)}`")
         out.append(f"{p.first:%m-%d %H:%M}–{p.last:%H:%M} UTC, {wall:.0f} min; cwd {short(p.cwd or '-')}; {model}")
         out.append(f"turns {p.turns}, tokens {p.tokens:,} ({100 * p.tokens / (total or 1):.1f}%), logged ${p.cost:.2f}; "
