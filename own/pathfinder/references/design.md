@@ -9,7 +9,7 @@ Read at pathfinder step 8. Write each section; a missing one is a gap the review
 5. **Dead ends**: directions and fields ruled out, with the evidence.
 6. **Open decisions**, sorted by the stop rule: the user's, with one recommendation each; yours, with what you chose.
 7. **Cost**, with the cheaper option you rejected and why.
-8. **Accepted constraints**: each with the test that would remove it and what that test showed. A constraint only read about, never tested, is marked untested.
+8. **Accepted constraints**: each with the test that would remove it and what that test showed, linked by the path or URL of its result; a claim of "tested" with no link counts as untested. A constraint only read about, never tested, is marked untested.
 9. **Build stages**, each ending in something the user can use and checked against the running system, not against a description of it; a long stage (tuning, an experiment series) starts with a `climb` route file.
 10. **Sources**: cite every finding and field row, or list it under "Read, not used" with a reason.
 11. **Visibility**, from running the `make-it-visible` skill on the design: what the build records at the source, and the view each audience (the user, the agent, later readers) opens.
