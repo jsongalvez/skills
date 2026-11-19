@@ -1,6 +1,6 @@
 ---
 name: retrospective
-description: Reviews finished agent sessions from their logs (a day's, a run's or one session's), measures what each process spent against what it produced toward the project's goal, and reports the largest gaps as failure classes with log-line evidence and a fix at the owning layer. Use when a scheduled daily review fires; when substantial work has just ended; when the user corrected you or a failure came back after a fix; or at pathfinder step 9.
+description: Reviews finished agent sessions from their logs (a day's, a run's or one session's), measures what each process spent against what it produced toward the project's goal, reports the largest gaps as failure classes with log-line evidence and a fix at the owning layer, and triages queued reports. Use when a scheduled daily review fires; at turn start, when the newest report (`latest.md`) has no `Lead triage` section; when substantial work has just ended; when the user corrected you or a failure came back after a fix; or at pathfinder step 9.
 ---
 
 # Retrospective
@@ -64,5 +64,14 @@ Fix each class at its owning layer: a **check** (test, hook, gate), a **tool** (
 Interactive runs end with `loose-ends`.
 
 Done when: every gap sits in section 3 or 4.
+
+## Triage a queued report
+
+An unattended report only queues; the interactive agent that finds it without `Lead triage` owns it, not the owner.
+
+1. Per class, **apply** its fix (step 6, Interactive) or **close** it with evidence: already fixed (commit or `path:line`), covered elsewhere, or not worth its cost.
+2. Append `## Lead triage (YYYY-MM-DD)` to the dated report: `id: disposition, evidence. Applied | Closed | Owner` per class, then `Needs owner:` with his questions or `nothing`.
+
+Done when: every class has a line.
 
 Daily schedule: [README.md](README.md).
