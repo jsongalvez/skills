@@ -1,6 +1,6 @@
 ---
 name: eliminate-the-class
-description: Before fixing a concrete failure, finds its class and the field that already eliminated that class, then removes it at the layer that owns the guarantee instead of patching the one case. Use before writing any fix when a tool call errors or exits nonzero, a test or CI check fails, you find a wrong number or stale read in your own or a helper's output, or you correct a run's output, whoever made the mistake.
+description: Before fixing a concrete failure, finds its class and the field that already eliminated that class, then removes it at the layer that owns the guarantee instead of patching the one case. Use before writing any fix or test: when a tool call fails, a test or CI check fails, you find a wrong number or stale read in your own or a helper's output, or you correct a run's output, whoever made the mistake.
 ---
 
 # Eliminate the class
@@ -45,7 +45,9 @@ Take the highest rung that holds:
 
 An instruction to the actor ("remember to…", a line in a prompt or a checklist) is a rung-3 patch however it is worded, because it depends on the actor that already failed. A fallback that hides the failure is a defect, not a rung: it turns a loud failure into a silent one.
 
-State what the fix costs, and keep that cost to the cases actually exposed (serialise only batches that contain a write; reads stay parallel).
+A test or check kept in the suite earns its place only when the failure costs resources (money, quota, paid compute, CI minutes) or record integrity (identity, order, append-only, complete scores) and no structure can make it impossible; it names what it protects. Otherwise prefer structure. For quality (prose, fluency, how a page reads), use an independent judge or reader, not a test.
+
+State what the fix costs, and keep that cost to the cases exposed (serialise only batches with a write).
 
 Done when: a rung is chosen and its cost is stated.
 
