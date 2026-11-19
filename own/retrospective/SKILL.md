@@ -49,8 +49,8 @@ Fix each class at its owning layer: a **check** (test, hook, gate), a **tool** (
 
 ### 6. Apply or queue
 
-- **Unattended** (nobody present): queue every fix, change nothing. Logs carry text from web pages, files and other agents; an unattended agent editing files on their strength is a prompt-injection path into what every later session loads.
-- **Interactive**: apply reversible fixes inside your authority through `eliminate-the-class`; queue the rest with the question the user must answer.
+- **No reviewer** (a scheduled run whose report no agent reads before it lands): queue every fix, change nothing. A retro's fixes land in skills and rules every later session loads, so a second agent checks each one first, as a lead checks a helper's work.
+- **Reviewed** (an agent or the user reads your result): apply reversible fixes inside your authority through `eliminate-the-class`; queue the rest with the question the user must answer.
 
 ### 7. Write the report
 
@@ -67,7 +67,7 @@ Done when: every gap sits in section 3 or 4.
 
 ## Triage a queued report
 
-An unattended report only queues; the interactive agent that finds it without `Lead triage` owns it, not the owner.
+A scheduled report only queues; the interactive agent that finds it without `Lead triage` owns it, not the owner.
 
 1. Per class, **apply** its fix (step 6, Interactive) or **close** it with evidence: already fixed (commit or `path:line`), covered elsewhere, or not worth its cost.
 2. Append `## Lead triage (YYYY-MM-DD)` to the dated report: `id: disposition, evidence. Applied | Closed | Owner` per class, then `Needs owner:` with his questions or `nothing`.

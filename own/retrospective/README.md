@@ -26,4 +26,4 @@ Every variable has a default in `run-daily.sh`. The harness must list both `path
 
 ## Safety
 
-The unattended run cannot change files (read-only tools), so a fix is only ever queued; an interactive session applies it. Digests and reports hold scrubbed quotes from logs: keep both directories out of git and private (`umask 077`).
+The scheduled run has read-only tools because no agent checks its fixes before they land; it queues them, and the next interactive session reviews and applies them. Digests and reports hold scrubbed quotes from logs: keep both directories out of git and private (`umask 077`).
