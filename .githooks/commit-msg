@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# commit-msg: a commit that removes non-blank lines from any own/*/SKILL.md must
+# say where each removed rule went, in a message line starting "Cuts:".
+#
+# The failure it prevents: d22fd9f trimmed pathfinder to fit its 1,500-word cap
+# and silently dropped the loose-ends-at-every-exit and the injection/cost/
+# data-loss lines; nobody knew they were gone until a blind check tripped on one.
+# A "Cuts:" line names each removed rule's new home (file, script, other skill)
+# or why it was dropped, so a cut is a recorded decision.
+#
+# Wired by install.sh (git config core.hooksPath .githooks).
+set -euo pipefail
+msg_file="$1"
+
+removed="$(git diff --cached --unified=0 -- 'own/*/SKILL.md' \
+  | grep -E '^-[^-]|^-$' | grep -vE '^-[[:space:]]*$' || true)"
+[ -n "$removed" ] || exit 0
+
+if grep -v '^#' "$msg_file" | grep -qE '^Cuts:[[:space:]]*[^[:space:]]'; then
+  exit 0
+fi
+
+files="$(git diff --cached --numstat -- 'own/*/SKILL.md' | awk '$2 > 0 {print $3}')"
+{
+  echo "commit-msg: this commit removes non-blank lines from:"
+  printf '  %s\n' $files
+  echo "Add a message line starting 'Cuts:' naming where each removed rule went"
+  echo "(new file, script or skill) or why it was dropped. Removed lines:"
+  printf '%s\n' "$removed" | head -20 | sed 's/^/  /'
+} >&2
+exit 1

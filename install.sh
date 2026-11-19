@@ -31,6 +31,9 @@ if [ -z "${SKILLS_NO_PULL:-}" ] && git -C "$ROOT" remote get-url origin >/dev/nu
   git -C "$ROOT" pull -q --ff-only || echo "note: $ROOT did not fast-forward; using it as is" >&2
 fi
 
+# Repo hooks live in .githooks (commit-msg: a cut from own/*/SKILL.md needs a "Cuts:" line).
+git -C "$ROOT" config core.hooksPath .githooks
+
 # name<TAB>dir for every skill: own/*, then each vendor's SKILLS glob.
 list() {
   local d

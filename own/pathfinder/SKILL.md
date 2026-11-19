@@ -7,7 +7,7 @@ description: Turns a vague problem (a feeling, complaint or wish) into an approv
 
 Input: a feeling ("I'm blind to what this does"); output: an approved design, not its build. It prevents **premature travel**: spending on a direction before knowing it leads to the real problem. A worked run: [references/example.md](references/example.md).
 
-**Run file.** Write each step's section into a scratch-directory `pathfinder.md` before the next, so it survives compaction. Use the headings `## Goal`, `## Problem`, `## Shapes`, `## Fields`, `## First principle`, which `scripts/check_pathfind.py` reads.
+**Run file.** Write each step's section into a scratch-directory `pathfinder.md` before the next, so it survives compaction, under the headings `scripts/check_pathfind.py --help` names. Every exit, routed or early, runs `loose-ends` and records its `Loose ends:` line.
 
 **Helpers.** Run the independent checks (3, 9) in a fresh subagent given only what the step names. Other briefs give the run file's path first and the step's skill; the helper does that step only and returns framing and design decisions to you.
 
@@ -32,7 +32,7 @@ Scale rigour to the cost of being wrong: undoable gets steps 1–3 and a cheap p
 
 **No fix before prior art**: until step 6 checks outside sources, tell the user the reading and what you research, never a "likely fix": it anchors everyone.
 
-Done when: the run file holds (a), (b) and the rigour, or the routed answer went out.
+Done when: the run file holds (a), (b) and the rigour, or the routed answer went out and `check_pathfind.py <workdir> --exit` exits 0.
 
 ## 1. Goal and stop rule
 
@@ -73,9 +73,9 @@ Done when: each shape is a domain-free sentence with its instance, the check has
 
 Run `field-map` on each sub-problem; [references/shapes.md](references/shapes.md) is a starter catalogue.
 
-Write the `## Fields` table with the columns `check_pathfind.py` names; `verdict`: `best fit`, `fit-with-change` or `dead` with a reason. Keep dead rows.
+Write the `## Fields` table with the columns and verdicts `check_pathfind.py --help` names. Keep dead rows.
 
-Done when: `python3 scripts/check_pathfind.py <workdir>` exits 0.
+Done when: `check_pathfind.py <workdir> --step 4` exits 0.
 
 ## 5. Mechanisms and first principle
 
@@ -87,13 +87,13 @@ Done when: `## First principle` holds one sentence and its three test results.
 
 List two to five directions the principle opens that differ in **mechanism**, not parameters: a narrow pool hides the winner (washer: only owner-named brands; 009: one new design tested).
 
-Before scoring, write the **bar** (criteria, pass marks, mandatory ones, **kill signs**, and the shared one: the problem no longer happens today) and keep it with the result (NASA, Keeney, Pugh): a bar written after scores bends to the favourite.
+In `## Options`, write the **bar** first (criteria, pass marks, mandatory ones, **kill signs**, and the shared one: the problem no longer happens today): written after scores, it bends to the favourite (NASA, Keeney, Pugh). Include `status quo`.
 
 Scout each cheaply: tried before, at what cost, where did it fail? Prior art is outside sources cited by URL; a claim that nothing exists states the query and scope.
 
-Write an `## Options` table with a `status quo` row. If all die, return to step 3 with untried shapes; if those die too, the dead-end map is the result.
+If all die, return to step 3 with untried shapes; if those die too, the dead-end map is the result.
 
-Done when: every direction is go or dead with evidence and the gate still holds.
+Done when: `--step 6` exits 0, every direction is go or dead with evidence, and the gate still holds.
 
 ## 7. Research the survivors
 
@@ -103,16 +103,16 @@ Done when: every finding is in a findings file.
 
 ## 8. Design, then stop
 
-Write `design.md` with every section in [references/design.md](references/design.md).
+Write `design.md` with every section in [references/design.md](references/design.md); a long build stage first runs the full `climb`.
 
-**Overturn check**: before approval, test the choice against truth independent of what it checks, on real positive and negative cases. Seeded cases cannot prove coverage; one independently adjudicated real miss vetoes the claim (012/013: GLM 12/12 seeded, inverted the real 323:11).
+**Overturn check**: before approval, test the choice against truth independent of what it checks, on real positive and negative cases. Seeded cases cannot prove coverage; one independently adjudicated real miss vetoes the claim (012/013: GLM 12/12 seeded, inverted the real 323:11). Write the result under `## Overturn`.
 
 Apply the stop rule: if every decision is yours and the goal confirmed, approve with a note; otherwise send its open decisions and meanwhile do the independent work.
 
-Done when: every finding is accounted for, the overturn check has a result, Visibility names each record and view, and the design is approved or with the user.
+Done when: `design.md` has every section, every finding is accounted for, `--step 8` exits 0, and the design is approved or with the user.
 
 ## 9. Review the run
 
-A fresh agent given the run file, this run's session logs and `retrospective` runs that skill, adding steps 3–8 meant against done (a step with no run-file section failed); a finding on this skill is a proposed edit to it. Then `loose-ends` on the run's helpers, files and promises.
+A fresh agent given the run file, this run's session logs and `retrospective` runs that skill, adding steps 3–8 meant against done (a step with no run-file section failed); a finding on this skill is a proposed edit to it.
 
-Done when: the report exists and every loose end has a closed status.
+Done when: the report exists and `check_pathfind.py <workdir>` exits 0, every loose end closed.

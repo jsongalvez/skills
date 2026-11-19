@@ -4,14 +4,31 @@
 Usage:
     python3 check_pathfind.py WORKDIR            # reads WORKDIR/pathfinder.md
     python3 check_pathfind.py path/to/pathfinder.md
+    python3 check_pathfind.py WORKDIR --step 4    # only what steps 1-4 write
+    python3 check_pathfind.py WORKDIR --exit      # a routed or early exit
     python3 check_pathfind.py FILE --min-rows 5 --min-families 3
 
-Exit 0 when the file has the Goal, Problem, Shapes, Fields and First principle
-sections, and the Fields table clears its bar: each shape (sub-problem) has at
-least --min-rows rows from at least --min-families families, every row has a
-source (a URL or "my inference") and the field's own term for its mechanism
+Headings: ## Goal, ## Problem, ## Shapes, ## Fields, ## First principle,
+## Options, ## Overturn (a heading passes when it contains the word).
+
+--step N (default 9, the whole run) requires the sections steps 1..N write:
+Goal (1), Problem (2), Shapes (3), Fields (4), First principle (5), Options (6),
+and at step 9 a loose-ends line. --exit requires only the loose-ends line.
+In every mode, a section that is present is checked, and an Overturn section
+is required once design.md exists beside the run file (step 8).
+
+The Fields table clears its bar: each shape (sub-problem) has at least
+--min-rows rows from at least --min-families families, every row has a source
+(a URL or "my inference") and the field's own term for its mechanism
 (`concept`), and each shape has one "best fit" row with a URL and a non-empty
-"breaks here".
+"breaks here". Verdicts: "best fit", "fit-with-change", or "dead" with a reason.
+
+The Options section holds a bar (a line naming the criteria, bar or kill
+signs) written above the first option, and a "status quo" option.
+
+The loose-ends line is any line or heading that starts with "loose ends" /
+"loose-ends" followed by its status: every exit, routed or early included,
+ends with the loose-ends skill run and its result recorded.
 
 Exit 1 when a check fails (each failure is printed). Exit 2 on a usage error
 or an unreadable file.
@@ -24,14 +41,19 @@ import os
 import re
 import sys
 
-# (label, heading keywords): a section passes when any heading contains a keyword.
+# (label, heading keywords, step that writes it): a section passes when any heading
+# contains a keyword.
 REQUIRED = (
-    ("goal", ("goal",)),
-    ("problem", ("problem",)),
-    ("shapes", ("shape", "reading")),
-    ("fields", ("field", "analog")),
-    ("first principle", ("first principle",)),
+    ("goal", ("goal",), 1),
+    ("problem", ("problem",), 2),
+    ("shapes", ("shape", "reading"), 3),
+    ("fields", ("field", "analog"), 4),
+    ("first principle", ("first principle",), 5),
+    ("options", ("option", "direction"), 6),
 )
+BAR_WORDS = ("bar", "criteri", "kill")
+OPTION_LINE = re.compile(r"^\s*(\||[-*+]\s|\d+[.)]\s)")
+LOOSE_ENDS = re.compile(r"^[\s#>*_`|-]*loose[- ]ends\b\W*(\S.*)?$", re.I)
 
 COLUMNS = ("shape", "family", "field", "concept", "mechanism", "condition", "break", "source", "verdict")
 EMPTY = ("", "-", "n/a", "tbd", "?")
@@ -87,22 +109,60 @@ def find_table(lines):
     return None, None
 
 
-def check(text, min_rows, min_families):
+def check_options(body):
+    """Problems with an Options section: bar above the first option, a status quo option."""
+    problems = []
+    first_option = next((i for i, ln in enumerate(body)
+                         if OPTION_LINE.match(ln) and not any(w in ln.lower() for w in BAR_WORDS)),
+                        len(body))
+    bar = next((i for i, ln in enumerate(body) if any(w in ln.lower() for w in BAR_WORDS)), None)
+    if bar is None:
+        problems.append("the options section has no bar (a line naming the criteria, bar or kill signs)")
+    elif bar > first_option:
+        problems.append("the options bar is written below the first option; write it above, before scoring")
+    if not any(re.search(r"status[- ]quo", ln, re.I) for ln in body):
+        problems.append('the options section has no "status quo" option')
+    return problems
+
+
+def check(text, min_rows, min_families, step=9, exit_=False, design_exists=False):
     lines = text.splitlines()
     heads = headings(lines)
     problems = []
 
-    for label, keywords in REQUIRED:
+    for label, keywords, writer in REQUIRED:
         # "first principle" must not satisfy the "problem"/"field" searches by accident.
         exclude = ("first principle",) if label != "first principle" else ()
         start, level = find_section(heads, keywords, exclude)
+        required = not exit_ and writer <= step
         if start is None:
-            problems.append(f"no heading names the {label} section (e.g. '## {label.capitalize()}')")
+            if required:
+                problems.append(f"no heading names the {label} section (e.g. '## {label.capitalize()}')")
         elif not section_lines(lines, start, level, heads):
             problems.append(f"the {label} section is empty")
+        elif label == "options":
+            problems += check_options(section_lines(lines, start, level, heads))
+
+    if design_exists:
+        start, level = find_section(heads, ("overturn",))
+        if start is None:
+            problems.append("design.md exists but no '## Overturn' section holds the step 8 overturn check result")
+        elif not section_lines(lines, start, level, heads):
+            problems.append("the overturn section is empty")
+
+    if exit_ or step >= 9:
+        found = [m for m in map(LOOSE_ENDS.match, lines) if m]
+        if not found:
+            problems.append("no loose-ends line (e.g. 'Loose ends: <status of each>'); "
+                            "every exit, routed or early, records the loose-ends result")
+        elif not any(m.group(1) for m in found) and find_section(heads, ("loose",))[0] is None:
+            problems.append("the loose-ends line has no status after it")
 
     rows = []
     start, level = find_section(heads, ("field", "analog"), ("first principle",))
+    if start is not None and (exit_ or step < 4) and not any(
+            ln.strip().startswith("|") for ln in section_lines(lines, start, level, heads)):
+        start = None  # a Fields heading with no table yet is not checked before step 4
     if start is not None:
         header, raw = find_table(section_lines(lines, start, level, heads))
         if header is None:
@@ -140,10 +200,14 @@ def check(text, min_rows, min_families):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Check a pathfinder run file (pathfinder.md).")
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("path", help="the run file, or the work directory that holds pathfinder.md")
     ap.add_argument("--min-rows", type=int, default=5, help="rows per shape in the fields table (default 5)")
     ap.add_argument("--min-families", type=int, default=3, help="distinct families per shape (default 3)")
+    ap.add_argument("--step", type=int, default=9, choices=range(0, 10), metavar="N",
+                    help="require only the sections steps 1..N write (default 9, the whole run)")
+    ap.add_argument("--exit", action="store_true", dest="exit_",
+                    help="a routed or early exit: require the loose-ends line, check what is present")
     args = ap.parse_args()
 
     path = args.path
@@ -156,7 +220,8 @@ def main():
         print(f"error: cannot read {path}: {exc.strerror}", file=sys.stderr)
         sys.exit(2)
 
-    problems, rows = check(text, args.min_rows, args.min_families)
+    design_exists = os.path.exists(os.path.join(os.path.dirname(os.path.abspath(path)), "design.md"))
+    problems, rows = check(text, args.min_rows, args.min_families, args.step, args.exit_, design_exists)
     if problems:
         print(f"FAIL: {path}")
         for p in problems:
