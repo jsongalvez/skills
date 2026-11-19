@@ -67,24 +67,30 @@ Columns: **idea** | **origin** (field or author with URL, an owner ruling, or a 
 | "analogies, mechanisms and sources are your job, not the user's" | my inference | a8cf560 | cut d22fd9f -> dropped (field-map owns the job) | owner supplying the analogies |
 | case "unstopped research wasted ~$6.5" | retrospective 2026-11-18 | a845c0c | cut d22fd9f -> dropped (the rule stays in step 7/field-map) | — |
 | owner catch is the strongest signal; log it, compare with past catches, dig unprompted | owner (CATCH log, 2026-11-16) | bf5ede6 | cut ce11147 -> description trigger "the user points out something your last output missed"; the log/compare step dropped | the owner as the only detector |
-| lead correction of subagent output is a signal; second same-cause correction opens a pathfind | deepseek-arch review RV, F-059 | c74f6d6 | cut ce11147 -> dropped | the same brief defect corrected by hand repeatedly |
+| lead correction of subagent output is a signal; second same-cause correction opens a pathfind | deepseek-arch review RV, F-059 | c74f6d6 | cut ce11147 -> dropped; covered by gate route "same kind of failure needs its second fix" -> eliminate-the-class | the same brief defect corrected by hand repeatedly |
 | gate signal list; a signal that fires falsely twice is sharpened or retired | company-app history | 5aea826, 5ca1b4c, 1c2ca25 | cut ce11147 -> description triggers; false-fire retirement dropped | triggers that fire wrongly forever |
 | never relay a risk as "to watch": gate-check it first | my inference | 5ca1b4c | cut ce11147 -> description trigger "a report you pass on names a risk with no plan" | risks relayed with no design |
 | correction given twice goes into a mechanism, not notes | owner corrections | 5aea826 | cut ce11147 -> description trigger "same kind of failure needs its second fix" (eliminate-the-class) | notes that never change behaviour |
 | owner.md: turnover (answer every owner message first), reports (no attribution without a message id; fix every sibling artefact) | owner corrections about the lead's messages | 5aea826, c1c482d | cut ce11147 -> dropped (questions/readbacks/scenes folded into steps 1–3) | owner questions waiting behind the lead's thread |
-| goal audit "measured right?" (who produces the data, outside number, known cases) | my inference | c1c482d | cut ce11147 -> dropped | a measure nobody tested |
+| goal audit "measured right?" (who produces the data, outside number, known cases) | my inference; restored by run `~/Work/tries/pathfinder-restore/pathfinder.md` (MSA/Gage R&R, criterion validity) | c1c482d | cut ce11147 -> restored COMMIT step 1 | a measure nobody tested; job 009 spent 680 calls scored by judges that flagged the real 323:11 error 0/8 |
 | while the reading is open, only a mapping probe may scout | my inference | c0e451a | cut ce11147 -> dropped (doubt -> steps 2–3 stays in step 0) | travel on an unconfirmed reading |
 | an analogy is the shape's reference, not a fix | my inference | 1c2ca25 | cut ce11147 -> dropped | an analogy read as the direction to build |
-| step 4 (who has this shape) and step 6 (was this direction tried) are different questions; one scout cannot answer both | overview pathfind 2026-11-16 | 1c2ca25 | cut ce11147 -> dropped | one scout doing both and answering neither |
+| step 4 (who has this shape) and step 6 (was this direction tried) are different questions; one scout cannot answer both | overview pathfind 2026-11-16 | 1c2ca25 | cut ce11147 -> dropped; covered by steps 4 and 6 being separate steps with separate done-when | one scout doing both and answering neither |
 | options carry `from`, `writes`, `removes`, plus an underived row | OM-096, review 991c4ca6 | 55778d2 | cut ce11147 -> status quo row only | options that are copies of one path |
 | reviewer prints the file each option would not create; pastes each kept constraint's removal test | review 991c4ca6 | 55778d2 | cut ce11147 -> dropped (design.md §8 links test results, 9fc14ed) | options and constraints nobody can distinguish |
-| each component passes the watcher test; a per-case fix is labelled a stopgap | my inference | 5aea826 | cut ce11147 -> dropped (eliminate-the-class names class fixes) | a patch passed off as the fix |
+| each component passes the watcher test; a per-case fix is labelled a stopgap | my inference | 5aea826 | cut ce11147 -> dropped; covered by eliminate-the-class (names class fixes) | a patch passed off as the fix |
 | step 9 review ships its skill diff in the same commit; a class seen twice must change a sentence | my inference | 5aea826 | cut ce11147 -> step 9 "a finding on this skill is a proposed edit" | lessons recorded and never applied |
-| a capped search supports only "not in the first N" | my inference | 5aea826 | cut ce11147 -> step 6 "states the query and scope" | "nothing exists" from a capped search |
+| a capped search supports only "not in the first N" | my inference | 5aea826 | cut ce11147 -> step 6 "states the query and scope"; covered by step 6 query+scope | "nothing exists" from a capped search |
 | research briefs: files are the deliverable, report gives paths and counts; ask for dead ends, contradictions, open questions | my inference | c1c482d | cut ce11147 -> dropped (step 7 keeps "every finding") | findings lost in a chat summary |
 | field families list; search with each field's own term (triage, write-audit-publish, andon) | a8cf560; owner catch 2026-11-18 | a8cf560, ce11147 | cut 7840b8f -> field-map | near-field-only analogies |
 | /better owner text verbatim | owner 2026-11-16 | 50a846b | cut ce11147 -> references/deepen.md (rewritten; owner retired /better 2026-11-18 "fuck better, i dont use it", 99df43c) | — |
 | rules register (kit/rules.json one author) and per-rule cases K-01..K-27 | design-v2 (f049251), SL-2/3 (8741a9b) | f049251, 8741a9b | cut f58aca8 -> dropped (owner 2026-11-18: gates false-fired 3/3, "just keep the skills") | rule text drifting between copies |
+| loop-back citations "(Dorst & Cross; C-K)" and case "(012→013 reopened the claim)" in SKILL.md | d22fd9f | d22fd9f | cut COMMIT -> this file, Loop back row (origin and guards columns) | — |
+| direction-pool cases "(washer: only owner-named brands; 009: one new design tested)" in step 6 | d22fd9f | d22fd9f | cut COMMIT -> this file, "directions differ in mechanism" row (guards) | — |
+| bar citations "(NASA, Keeney, Pugh)" in step 6 | d22fd9f | d22fd9f | cut COMMIT -> this file, "bar written before scoring" row (origin) | — |
+| overturn case "(012/013: GLM 12/12 seeded, inverted the real 323:11)" in step 8 | d22fd9f | d22fd9f | cut COMMIT -> this file, overturn row (guards) | — |
+| intro "Input: a feeling ("I'm blind to what this does"); output: an approved design, not its build" | a8cf560 | a8cf560 | cut COMMIT -> description ("a feeling, complaint or wish ... into an approved design before any build") | — |
+| "if those die too" (step 6) | e4bc95a | e4bc95a | reworded COMMIT -> "if those die" (same rule) | — |
 
 ## Catalogue
 
@@ -126,7 +132,7 @@ Entries live in [shapes.md](shapes.md) (step 4 starter; verify against a primary
 
 Ideas the history points at that no step carries yet. Each needs a real recorded failure before it earns a SKILL.md line (a rule names the failure it prevents).
 
-- **Set-based design (Toyota SBCE)**: carry several designs to evidence before committing to one. Backed by a recorded failure: job 009 tested one new design (arm C); its tie killed the only candidate and the search with it. Step 6's "differ in mechanism" widens directions, but step 8 still converges on one design.
+- **Set-based design (Toyota SBCE)**: carry several designs to evidence before committing to one. Backed by a recorded failure: job 009 tested one new design (arm C); its tie killed the only candidate and the search with it. Step 6's "differ in mechanism" widens directions, but step 8 still converges on one design. 2026-11-19 (`~/Work/tries/pathfinder-restore/pathfinder.md`): 009's tie traced to the blind instrument (the judges, now step 1 "measured right"), not to testing one design: more arms scored by the same judges tie the same way. So 009 does not back this; it stays open with no recorded failure.
 - **Satisficing / good-enough bar (Simon)**: write the level at which search stops, not only pass marks. No recorded failure backs it; the run-cost side is covered by the research cap (a845c0c).
 - **Cheapest separating test (differential diagnosis; analysis of competing hypotheses)**: before scouting, pick the test that splits the rival readings fastest. Both sit in shapes.md only. No recorded failure backs it.
 - **Pre-mortem (Klein, https://hbr.org/2007/09/performing-a-project-premortem)**: before approval, assume the design failed and list why. No recorded failure backs it; kill signs and the overturn check cover part of it.

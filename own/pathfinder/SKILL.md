@@ -5,13 +5,13 @@ description: Turns a vague problem (a feeling, complaint or wish) into an approv
 
 # Pathfinder
 
-Input: a feeling ("I'm blind to what this does"); output: an approved design, not its build. It prevents **premature travel**: spending on a direction before knowing it leads to the real problem. A worked run: [references/example.md](references/example.md).
+Pathfinder prevents **premature travel**: spending on a direction before knowing it leads to the real problem. A worked run: [references/example.md](references/example.md).
 
 **Run file.** Write each step's section into a scratch-directory `pathfinder.md` before the next, so it survives compaction, under the headings `scripts/check_pathfind.py --help` names. Every exit, routed or early, runs `loose-ends` and records its `Loose ends:` line.
 
 **Helpers.** Run the independent checks (3, 9) in a fresh subagent given only what the step names. Other briefs give the run file's path first and the step's skill; the helper does that step only and returns framing and design decisions to you.
 
-**Loop back.** When evidence breaks an assumption, return to the step that made it, revise it there, and keep the original bar and result on record (Dorst & Cross; C-K): a downstream patch leaves later steps on the broken one (012→013 reopened the claim).
+**Loop back.** When evidence breaks an assumption, return to the step that made it, revise it there, and keep the original bar and result on record: a downstream patch leaves later steps on the broken one.
 
 ## 0. Gate
 
@@ -36,7 +36,7 @@ Done when: the run file holds (a), (b) and the rigour, or the routed answer went
 
 ## 1. Goal and stop rule
 
-**Goal**: what the user wants, how success is measured, and the hard constraints, quoted with source and date. Audit it: **fresh** (newer user words win), **complete** (what does it make you ignore?), an **end**, not a method, **checkable** (which observation shows it met)? A failing goal is **provisional**: send the user the failed check and one proposed fix; approve nothing until settled.
+**Goal**: what the user wants, how success is measured, and the hard constraints, quoted with source and date. Audit it: **fresh** (newer user words win), **complete** (what does it make you ignore?), an **end**, not a method, **checkable** (which observation shows it met)? **Measured right**: has the instrument producing that number been shown, on real known cases including the targeted failure, to see it? If not, validate it first or name the blind spot out of scope (009: judges flagged the real 323:11 error 0/8, yet scored the job). A failing goal is **provisional**: send the user the failed check and one proposed fix; approve nothing until settled.
 
 Write the **resources** (what the user has, will not spend, this run spends; "unknown" means find out) and the **standing rules** touching the problem, each with its fact re-checked.
 
@@ -85,13 +85,13 @@ Done when: `## First principle` holds one sentence and its three test results.
 
 ## 6. Scout before you travel
 
-List two to five directions the principle opens that differ in **mechanism**, not parameters: a narrow pool hides the winner (washer: only owner-named brands; 009: one new design tested).
+List two to five directions the principle opens that differ in **mechanism**, not parameters: a narrow pool hides the winner.
 
-In `## Options`, write the **bar** first (criteria, pass marks, mandatory ones, **kill signs**, and the shared one: the problem no longer happens today): written after scores, it bends to the favourite (NASA, Keeney, Pugh). Include `status quo`.
+In `## Options`, write the **bar** first (criteria, pass marks, mandatory ones, **kill signs**, and the shared one: the problem no longer happens today): written after scores, it bends to the favourite. Include `status quo`.
 
 Scout each cheaply: tried before, at what cost, where did it fail? Prior art is outside sources cited by URL; a claim that nothing exists states the query and scope.
 
-If all die, return to step 3 with untried shapes; if those die too, the dead-end map is the result.
+If all die, return to step 3 with untried shapes; if those die, the dead-end map is the result.
 
 Done when: `--step 6` exits 0, every direction is go or dead with evidence, and the gate still holds.
 
@@ -105,7 +105,7 @@ Done when: every finding is in a findings file.
 
 Write `design.md` with every section in [references/design.md](references/design.md); a long build stage first runs the full `climb`.
 
-**Overturn check**: before approval, test the choice against truth independent of what it checks, on real positive and negative cases. Seeded cases cannot prove coverage; one independently adjudicated real miss vetoes the claim (012/013: GLM 12/12 seeded, inverted the real 323:11). Write the result under `## Overturn`.
+**Overturn check**: before approval, test the choice against truth independent of what it checks, on real positive and negative cases. Seeded cases cannot prove coverage; one independently adjudicated real miss vetoes the claim. Write the result under `## Overturn`.
 
 Apply the stop rule: if every decision is yours and the goal confirmed, approve with a note; otherwise send its open decisions and meanwhile do the independent work.
 
