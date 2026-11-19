@@ -34,7 +34,7 @@ Done when: the run file holds (a), (b) and the rigour, or the routed answer went
 
 ## 1. Goal and stop rule
 
-**Goal**: what the user ultimately wants, how success is measured, and the hard constraints, quoted with source and date. Audit it: **fresh** (newer user words win), **complete** (what does it make you ignore?), an **end**, not a method, **checkable** (which observation shows it met)? A failing goal is **provisional**: send the user the failed check with one proposed fix, and approve nothing until settled.
+**Goal**: what the user ultimately wants, how success is measured, and the hard constraints, quoted with source and date. Audit it: **fresh** (newer user words win), **complete** (what does it make you ignore?), an **end**, not a method, **checkable** (which observation shows it met)? A failing goal is **provisional**: send the user the failed check and one proposed fix; approve nothing until settled.
 
 Write the **resources** (what the user has, will not spend, this run spends; "unknown" means find out) and the **standing rules** touching the problem, each with its fact re-checked.
 
@@ -46,7 +46,7 @@ Done when: the run file opens with the audited goal, resources, stop rule and id
 
 ## 2. Problem and facts
 
-Write the complaint verbatim with its source (or, if yours, the symptom and its evidence); read back in one line any sentence that could be a requirement or a bug report.
+Write the complaint verbatim with its source (or, if yours, the symptom and its evidence); read back in one line any sentence that could be a requirement or bug report.
 
 - Sort its solution words: **taste** is spec; a named **mechanism** is a clue: write the outcome it buys.
 - Re-derive its facts and numbers.
@@ -59,7 +59,7 @@ Done when: the section holds all six and proposes no solution of yours.
 
 ## 3. Shapes
 
-A **shape** is the problem with domain nouns stripped: who suffers, what they cannot do, when. Write two or three rival readings, not fixes: shapes implying one artefact are one shape. For each, write what the user would see if true and one concrete instance of solving it. Send the user the chosen shape and instance in one line; wait only if it is taste and hard to undo.
+A **shape** is the problem with domain nouns stripped: who suffers, what they cannot do, when. Write two or three rival readings, not fixes: shapes implying one artefact are one shape. For each, write what the user would see if true and one instance of solving it. Send the user the chosen shape and instance in one line; wait only if it is taste and hard to undo.
 
 Independent check: a helper given only the verbatim complaint and your shapes names the best-supported one and any words pointing elsewhere.
 
@@ -93,7 +93,7 @@ Done when: every direction is go or dead with evidence and the gate still holds.
 
 ## 7. Research the survivors
 
-One helper or pass per surviving direction, on primary sources. Each brief gives the first principle, the direction and the user's real numbers, and asks for every finding as an entry (claim, URL, strength, applies here?, inferences marked), uncapped: a "top 5" drops the design-changing one.
+One helper or pass per survivor, on primary sources. Each brief gives the first principle, the direction, the user's real numbers and `field-map`'s cap and no-answer exit (unstopped research wasted ~$6.5), and asks for every finding (claim, URL, strength, applies here?, inferences marked), not a "top 5", which drops the design-changing one.
 
 Done when: every finding is in a findings file.
 
@@ -101,9 +101,9 @@ Done when: every finding is in a findings file.
 
 Write `design.md` with every section in [references/design.md](references/design.md); its Visibility section comes from `make-it-visible` on the design. A long build stage starts only after the full `climb` writes its route file.
 
-Apply the stop rule: every decision yours and the goal confirmed, approve it with a short note; otherwise send it with its open decisions and meanwhile do what does not depend on them.
+Apply the stop rule: every decision yours and the goal confirmed, approve with a short note; otherwise send it with its open decisions and meanwhile do what does not depend on them.
 
-Done when: every finding is accounted for, Visibility names each record and view, and the design is approved or in front of the user.
+Done when: every finding is accounted for, Visibility names each record and view, and the design is approved or with the user.
 
 ## 9. Review the run
 
