@@ -31,7 +31,7 @@ The loose-ends line is any line or heading that starts with "loose ends" /
 ends with the loose-ends skill run and its result recorded.
 
 Exit 1 when a check fails (each failure is printed). Exit 2 on a usage error
-or an unreadable file.
+or an unreadable or empty file (one still being written).
 
 The check is structural: it cannot tell whether an analogy is faithful to its
 source. It catches a step that left nothing on disk. Python 3.8+, stdlib only.
@@ -218,6 +218,14 @@ def main():
             text = fh.read()
     except OSError as exc:
         print(f"error: cannot read {path}: {exc.strerror}", file=sys.stderr)
+        sys.exit(2)
+    # An empty file is not a run file missing every section: it is one still being
+    # written (2026-11-19: a check started in parallel with the Write that created
+    # the file read it truncated and reported "no Goal/Problem/... heading", which
+    # read as a path bug in "check_pathfind.py ."). Say so, and do not grade it.
+    if not text.strip():
+        print(f"error: {path} is empty; run the check after the write that fills it finishes",
+              file=sys.stderr)
         sys.exit(2)
 
     design_exists = os.path.exists(os.path.join(os.path.dirname(os.path.abspath(path)), "design.md"))
