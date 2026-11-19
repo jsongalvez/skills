@@ -72,12 +72,12 @@ for day in "${days[@]}"; do
 
   digest="$RETRO_STATE_DIR/$day.digest.md"
   rec_args=(); for g in "${RETRO_RECORD_GLOBS[@]}"; do rec_args+=(--records "$g"); done
-  python3 "$HERE/digest.py" --since "$since" --until "$until" --max-chars "$RETRO_MAX_DIGEST_CHARS" \
+  python3 "$HERE/digest.py" --since "$since" --until "$until" --max-chars "$RETRO_MAX_DIGEST_CHARS" --links "$RETRO_STATE_DIR/logs/$day" \
     "${rec_args[@]}" "${RETRO_LOG_GLOBS[@]}" > "$digest"
   prev="$(ls "$RETRO_REPORT_DIR"/????-??-??.md 2>/dev/null | grep -v "/$day.md" | sort | awk -v d="$RETRO_REPORT_DIR/$day.md" '$0 < d' | tail -1 || true)"
 
   prompt="$RETRO_ENTRY daily retrospective of the past 24h of agent sessions: $since to $until.
-Unattended scheduled run: nobody is present to answer, and you have read-only tools.
+Scheduled run: nobody reviews your result before it lands, nobody is present to answer, and you have read-only tools.
 Session digest (already extracted and redacted): $digest
 Previous report: ${prev:-none}
 Session logs, read-only, open only the lines the digest cites: ${RETRO_LOG_GLOBS[*]}

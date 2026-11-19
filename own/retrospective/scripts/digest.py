@@ -190,6 +190,7 @@ def main():
     ap.add_argument("--until")
     ap.add_argument("--records", action="append", default=[], help="glob of helper-run JSON records")
     ap.add_argument("--max-chars", type=int, default=60000, help="cap on digest size (the model's input budget)")
+    ap.add_argument("--links", help="dir for short P<n>.jsonl symlinks the digest cites instead of long log paths")
     ap.add_argument("globs", nargs="*")
     a = ap.parse_args()
     if a.scrub:
@@ -213,6 +214,18 @@ def main():
             procs.append(p)
     procs.sort(key=lambda p: -p.tokens)  # truncation drops the smallest spenders
     total = sum(p.tokens for p in procs)
+    # Long uuid paths get mistyped by the reviewing model (ENOENT on 11-18 and 11-19 runs),
+    # so each process is cited by a short symlink when --links is given.
+    show = {}
+    if a.links:
+        os.makedirs(a.links, exist_ok=True)
+        for old in glob.glob(os.path.join(a.links, "P*.jsonl")):
+            os.remove(old)
+        for i, p in enumerate(procs, 1):
+            link = os.path.join(a.links, f"P{i}.jsonl")
+            os.symlink(os.path.realpath(p.path), link)
+            show[p.path] = link
+    cite = lambda p: show.get(p.path) or short(p.path)
 
     out = [f"# Process digest {a.since} → {a.until}", "",
            f"{len(procs)} processes from {len(paths)} log files, {len(bg)} background commands, "
@@ -226,12 +239,12 @@ def main():
             model += " (" + "/".join(sorted(p.thinking)) + ")"
         tools = ", ".join(f"{k} {v}" for k, v in p.tools.most_common(6)) or "none"
         if p.tokens < total / 200:
-            out.append(f"- P{i} {p.kind} `{short(p.path)}` {p.first:%H:%M}–{p.last:%H:%M}, {wall:.0f} min, "
+            out.append(f"- P{i} {p.kind} `{cite(p)}` {p.first:%H:%M}–{p.last:%H:%M}, {wall:.0f} min, "
                        f"{p.turns} turns, {p.tokens:,} tokens, ${p.cost:.2f}, {model}; commits {p.commits}, "
                        f"files {len({w for _, w in p.writes})}; final `:{p.final[0] if p.final else '-'}`: "
                        f"{scrub(p.final[1], 120) if p.final else '-'}")
             continue
-        out.append(f"## P{i} {p.kind}: `{short(p.path)}`")
+        out.append(f"## P{i} {p.kind}: `{cite(p)}`")
         out.append(f"{p.first:%m-%d %H:%M}–{p.last:%H:%M} UTC, {wall:.0f} min; cwd {short(p.cwd or '-')}; {model}")
         out.append(f"turns {p.turns}, tokens {p.tokens:,} ({100 * p.tokens / (total or 1):.1f}%), logged ${p.cost:.2f}; "
                    f"tool calls: {tools}; errored {p.errors}; messages after the brief {p.human}")
@@ -248,7 +261,7 @@ def main():
     if bg:
         out += ["## Background commands", ""]
         for p, n, t, what in bg:
-            out.append(f"- `{short(p.path)}:{n}` {t:%H:%M} {scrub(what, 120)}")
+            out.append(f"- `{cite(p)}:{n}` {t:%H:%M} {scrub(what, 120)}")
     text = "\n".join(out) + "\n"
     if len(text) > a.max_chars:
         text = text[: a.max_chars].rsplit("\n", 1)[0] + "\n… truncated at --max-chars\n"
