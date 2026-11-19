@@ -58,7 +58,7 @@ note() { printf '| %s | %s | %s | %s | %s | %s | %s |\n' "$(date -u +%FT%TZ)" "$
 if [ -n "$ONLY" ]; then days=("$ONLY")
 else
   days=()
-  for i in $(seq "$RETRO_CATCHUP_DAYS" -1 1); do
+  for i in $(seq 1 "$RETRO_CATCHUP_DAYS"); do   # newest first: a backlog cut short by the quota gate still covers the recent days
     d="$(date -u -d "-$i day" +%F)"
     [ -n "$RETRO_FIRST_DAY" ] && [[ "$d" < "$RETRO_FIRST_DAY" ]] && continue
     [ -f "$RETRO_REPORT_DIR/$d.md" ] || days+=("$d")
