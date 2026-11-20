@@ -1,0 +1,38 @@
+---
+name: principles
+description: Always-on router from the moment you are in to the skill that covers it (editing something shared, spending effort, saying done, asking the user, ending a turn, handling a failure, a vague problem). Use every turn; it only works if its list is in context, so `install.sh --context <file>` copies it into your global agent context file.
+---
+
+# Principles
+
+At each moment below, load the skill named and do its step. A skill you do not have installed: do the step as written. `pstack X` is the pstack skill named X.
+
+Editing something shared
+- Adding, changing, copying or moving a rule, setting, threshold, path or format others rely on: find every copy and reader first; `single-source`.
+- Writing a skill, AGENTS.md or brief: `writing-for-agents`.
+
+Spending effort
+- Committing effort to one component, experiment series or idea: climb to its goal, look for cheaper routes; `climb`.
+- Letting a score decide: first show it catches a recorded case of the target failure; pstack `principle-explain-the-number`.
+- Building something the user uses himself: check how he will reach and use it.
+
+Saying done
+- Saying done, pushed or green: check the real state and exit code, not your echo; pstack `principle-prove-it-works`.
+
+Asking the user
+- Saying only the user or one machine can do a step: name each other route and why it fails, untested apart from unavailable; `environment-inventory`.
+- Asking him anything: only money, deleting his data, changing a remote, accounts, identity or facts only he has. Decide the rest, tell him after.
+
+Ending a turn
+- Ending the turn: do every next step you are already allowed to do, start slow waits in the background, never poll; `loose-ends`.
+
+Handling a failure
+- Something failed or a number is wrong: fix the class where it starts; a better redesign beats a minimal edit; `eliminate-the-class`.
+- Second fix for the same failure, or a skill's second edit for the same miss: test the premise both shared (pstack `principle-attack-the-premise`), then `decompose-skill` for a skill, else `pathfinder`.
+- Big work ended, or the newest review report has no triage: `retrospective`.
+
+A vague problem
+- A complaint or wish in plain words, or a fix forming before prior art: `pathfinder`.
+- Guessing how a system behaves, or status only in chat or logs: record it, give it a view; `make-it-visible`.
+
+Why each line exists and how to add or retire one: [references/evidence.md](references/evidence.md).
