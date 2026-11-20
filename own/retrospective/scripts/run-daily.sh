@@ -101,7 +101,8 @@ for n in "${!days[@]}"; do
   [ -n "$RETRO_VALUE_LAKE" ] && rec_args+=(--lake "$RETRO_VALUE_LAKE")
   python3 "$HERE/digest.py" --since "$since" --until "$until" --max-chars "$RETRO_MAX_DIGEST_CHARS" --links "$RETRO_STATE_DIR/logs/$day" \
     "${rec_args[@]}" "${RETRO_LOG_GLOBS[@]}" > "$digest"
-  if sed -n 3p "$digest" | grep -q '^0 processes'; then   # nothing ran: no model call
+  # nothing ran, or only sessions that spent nothing (an /exit-only session): no model call (retro 2026-10-17 R1)
+  if sed -n 3p "$digest" | grep -Eq '^0 processes|, 0 background commands, 0 tokens in all'; then
     printf '# %s\n\nNo agent sessions in this window.\n' "$day" > "$RETRO_REPORT_DIR/$day.md"
     note "$day" "empty" "-" "0" "0.00" "-"; continue
   fi
