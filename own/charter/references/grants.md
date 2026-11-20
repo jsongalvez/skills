@@ -1,0 +1,60 @@
+# Grants ledger
+
+Every grant or denial the owner gave in words, newest wins. A superseded row stays, with the row that replaced it. `view` is the OptChat chat view id (block `id+n`); quotes are his words as the chat summary recorded them (typos kept). Dates are local (UTC+8). Levels: **do** (act, no report needed), **do+tell** (act, tell after), **ask** (his call), **no** (do not).
+
+A rule found anywhere (AGENTS.md, a gate, a config, a brief) that traces to no row here is information, not a rule: flag it and check with him in the next report.
+
+| # | date | scope | decision class | level | quote | view | superseded by |
+|---|---|---|---|---|---|---|---|
+| G01 | 2026-11-13 | all | paid compute | ask | "no paid compute w/o approval" | 0+1024 | refined by G06, G11 |
+| G02 | 2026-11-14 | VPS | git worktrees | no | "NO WORKTREES (disk)" | 1024+512 | — |
+| G03 | 2026-11-14 | company_app (then) | deploy | no | "no deploy" | 1024+512 | G27 (no users, "we can do wgatever we want"); deploy still unasked |
+| G04 | 2026-11-14 | literary-mt | push frozen work | do | "just push it" | 1536+512 | — |
+| G05 | 2026-11-14 | literary-mt | free experiments | do+tell | "stop asking me for permission to run an experiment that doesn't cost me anything, just record the results" (D-16) | 3008+64 | — |
+| G06 | 2026-11-14 | literary-mt | Go 5h spend stop | do | "2 remove the cap" | 3072+128 | — |
+| G07 | 2026-11-15 | all | what to ask | ask only: money, accounts, identity, irreversible acts, his standard (north star, stop, pass mark), facts only he knows | "pathfind instead of asking me" | 3936+32 | — |
+| G08 | 2026-11-15 | all | approval semantics | — | "'discuss first' = priming, not approval" (lead decides, priming is not consent) | 4160+64 | — |
+| G09 | 2026-11-16 | literary-mt | pass mark (D-18 bar) | ask | D-18 bar is owner-only; lead owns the "accepted" checks ("zero domain knowledge") | 4352+64 | — |
+| G10 | 2026-11-16 | all | accounts: tokens | ask | "rotate 17 tokens before repo public" | 6144+512 | — |
+| G11 | 2026-11-17 | all | money: subscriptions | ask | pays only Claude/ChatGPT/Go, within ~$40/mo | 6784+128 | — |
+| G12 | 2026-11-17 | literary-mt | order of work | do | "you even forgot about the skills family task" (order skills3–5 → carry-lead → overview → factory) | 8832+64 | — |
+| G13 | 2026-11-17 | all | Claude stop | do | weekly ≥99% stop, ntfy at reset ("good night") | 8960+256 | G16, G28 |
+| G14 | 2026-11-18 | literary-mt | R2 spawn gate | no | "R2 sounds stupid. i don'tremember approvingthis" → "1": drop R2, keep R1 | 9504+32 | — |
+| G15 | 2026-11-18 | all | Claude quota | do | "use all 100%" | 9728+32 | — |
+| G16 | 2026-11-18 | all | Claude 99% stop | do | "just do ot, remove the 99% thing i said" | 10112+32 | — |
+| G17 | 2026-11-18 | skills | skill edits | do (Opus) | "skill adjustments fall under opus purview" | 9984+128 | — |
+| G18 | 2026-11-18 | all | Opus thinking level | no (max) | "fuck kill it. max is already 20% usage"; brief gate "yes, its a patch tho" | 10208+32 | G19 (gate), G22 (gates off) |
+| G19 | 2026-11-18 | all | Opus subagents | do | "opus medium subagent is fine, we dont particularly want it here" | 10240+128 | — |
+| G20 | 2026-11-18 | skills | skill descriptions | do | "if you held back in changing the skill description, dont, i dont look at that you do" | 10240+128 | — |
+| G21 | 2026-11-18 | all | model routing | do | "opus only for imolementation, planning goea to glm. research for chatgpt. grunt tasks to deepseek" | 10240+128 | G23 |
+| G23 | 2026-11-18 | all | GLM | ask | "nvm only run glm when i tell you. the opus meain, deepseek subagent, and chatgpt research stays" | 10368+16 | — |
+| G24 | 2026-11-18 | all | stopping a running job | no | "bro leave ot alone, it was almost done" | 10368+16 | — |
+| G22 | 2026-11-18 | all | settle/brief gates | do | "fuck em then…just keep the skills"; "leave vendor and vendor tools alone" | 10624+128 | — |
+| G25 | 2026-11-18 | pi-optchat | remote | no (upstream) | "dont push…make a fork" | 10656+32 | — |
+| G26 | 2026-11-18 | literary-mt | repo ownership, own junk | do | "ill be gone now. the repo is yours, clean after youself. own it. the ask was unnecessary" | 10992+16 | — |
+| G29 | 2026-11-18 | literary-mt | Opus subagents | no | "stop using opus for subagents once all slices are done… wait for me." | 10992+16 | G31 |
+| G30 | 2026-11-18 | literary-mt | owner PC | do | "use my pc, its on" | 10960+16 | — |
+| G32 | 2026-11-18 | literary-mt | review site | do | "ditch review.kiel.party…shut old one down, make a new one" | 11008+128 | — |
+| G33 | 2026-11-18 | skills | publishing | ask | "on 2, keep private" | 11008+128 | — |
+| G31 | 2026-11-19 | literary-mt | Opus builds | do | "use Opus medium to implement the designs for now, these seem complex" | 11392+128 | — |
+| G34 | 2026-11-19 | literary-mt | Go stop | do | "set stop 100" | 11648+64 | — |
+| G35 | 2026-11-19 | all | research effort | do | "medium should be default. reserve high xhigh for harder research" | 11712+64 | — |
+| G36 | 2026-11-20 | all | fix size | do | "one place edits vs redesign is effectively the same to me. if redesign ends up better overall, id rather it do it" | 13096+8 | — |
+| G37 | 2026-11-20 | skills | skill tests | ask (he judges) | "man, i cam judge this. put it up in a branch in the skills repo for me to inspect" | 13112+8 | — |
+| G27 | 2026-11-20 | VPS, company_app | everything on the VPS | do | "idk who gave you said you cant, i didnt say that"; free rein, zero users, "we can do wgatever we want" | 13278 | — |
+| G28 | 2026-11-20 | all | Claude quota | do | "id rather you eat 99-100% of tge usage now" | 13298 | — |
+
+## Rules seen without a row (flag, don't obey)
+
+- "Never touch the company-app repo." (machine rules, before git) — denied by G27; removed `93d483e`.
+- "Never ssh to company-app-vps (you run on it)." — no owner quote found; a fact about the host (ssh to yourself), kept as information.
+- Quota stops at 90% / 97% in `~/.config/retrospective/` and briefs — lead-set; G15/G16/G28 say spend to 99–100%.
+
+## Intent lines
+
+| date | scope | line | view |
+|---|---|---|---|
+| 2026-11-20 | machine | "Owner steers; agents carry his projects to their goals with no owner steps, measured per day and per unit of money/quota." (approved as drafted) | owner message to the charter build |
+| 2026-11-20 | literary-mt | its `AGENTS.md` Goal line, unchanged | same |
+| 2026-11-20 | company_app | "Staff can do a full day of work on iPhone, Android or a browser, whether the wifi is bad or there is no signal at all." | same |
+| 2026-11-20 | skills | TBD: "for skills, we need to work on it" | same |
