@@ -10,10 +10,10 @@ A process is a session, a helper run, a compactor, or a background command a ses
 started. The digest counts what a script can count without judgement; the reviewing
 model judges. Sections: spend (usage ledgers reconciled with their sum, by role and
 provider/model), plan quota readings, the user's messages, value records, errors by
-kind, then one row per process (spend, quota points, value, repeats, waits, errors, how
+kind, SKILL.md opens per skill and pathfinder cues, then one row per process (spend, quota points, value, repeats, waits, errors, how
 it ended, brief and final words), each with `path:line`. Logs are read in place,
 read-only. Modules: digest_logs (scan), digest_spend (usage, quota), digest_value (lake),
-digest_render (rows). Shapes understood: Claude Code logs (type user/assistant, converted by from_claude); message logs ({"type": "message", "message":
+digest_render (rows), digest_skills (SKILL.md opens, pathfinder cues). Shapes understood: Claude Code logs (type user/assistant, converted by from_claude); message logs ({"type": "message", "message":
 {"role", "content", "usage"}}), chat logs ({"kind", "text", "date"?, "i"?}; they give
 the user's messages only), helper records (JSON with "task" and "state").
 Python 3.8+, stdlib only.
@@ -27,6 +27,7 @@ import sys
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the skill
 import digest_render as R  # noqa: E402
+import digest_skills as K  # noqa: E402
 import digest_spend as S  # noqa: E402
 import digest_value as V  # noqa: E402
 from digest_logs import SECRET, scan, short, ts_of
@@ -58,6 +59,8 @@ def main():
     ap.add_argument("--usage", action="append", default=[], help="glob of usage ledgers (one row per model call)")
     ap.add_argument("--quota", help="plan quota readings JSONL (quota-ntfy)")
     ap.add_argument("--lake", help="litmt lake dir (records/jobs, runs) for value records")
+    ap.add_argument("--settings", help="pi settings.json whose 'skills' list is the installed skills")
+    ap.add_argument("--cue-log", help="pathfinder cue firings JSONL (own/pathfinder/hooks/pi-cue.ts)")
     ap.add_argument("--max-chars", type=int, default=60000, help="cap on digest size (the model's input budget)")
     ap.add_argument("--links", help="dir for short P<n>.jsonl symlinks the digest cites instead of long log paths")
     ap.add_argument("globs", nargs="*")
@@ -123,6 +126,7 @@ def main():
     head += R.users_section(users) + [""]
     head += R.value_section(items, a.lake, names, cite) + [""]
     head += R.errors_section(procs, names) + [""]
+    head += K.section(procs, names, a.settings, a.cue_log, since, until) + [""]
     blocks = [R.proc_block(p, i, total, cite, quota, prov_cost, value.get(id(p)))
               for i, p in enumerate(procs, 1)]
     tail = ["## Background commands", ""] + [f"- `{cite(p)}:{n}` {t:%H:%M} {R.scrub(w, 120)}" for p, n, t, w in bg]

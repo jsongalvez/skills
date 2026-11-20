@@ -20,6 +20,8 @@ RETRO_RECORD_GLOBS=()        # helper-run JSON records (task/state/report), opti
 RETRO_USAGE_GLOBS=("$HOME/.optchat/profiles/*/usage.jsonl")  # per-call usage ledgers: the spend source
 RETRO_QUOTA_READINGS="$HOME/.local/state/quota-ntfy/readings.jsonl"  # plan quota readings; missing = not recorded
 RETRO_VALUE_LAKE=/mnt/data/lake  # litmt lake (job records, runs) for value; missing = not recorded
+RETRO_SKILLS_SETTINGS="$HOME/.pi/agent/settings.json"  # its 'skills' list = installed skills; missing = opens only
+RETRO_CUE_LOG="$HOME/.local/state/pathfinder-cue.jsonl"  # written by own/pathfinder/hooks/pi-cue.ts; missing = not recorded
 RETRO_REPORT_DIR="$HOME/retrospectives"
 RETRO_STATE_DIR="$HOME/.local/state/retrospective"
 RETRO_CATCHUP_DAYS=7
@@ -99,6 +101,8 @@ for n in "${!days[@]}"; do
   for g in "${RETRO_USAGE_GLOBS[@]}"; do rec_args+=(--usage "$g"); done
   [ -n "$RETRO_QUOTA_READINGS" ] && rec_args+=(--quota "$RETRO_QUOTA_READINGS")
   [ -n "$RETRO_VALUE_LAKE" ] && rec_args+=(--lake "$RETRO_VALUE_LAKE")
+  [ -n "$RETRO_SKILLS_SETTINGS" ] && rec_args+=(--settings "$RETRO_SKILLS_SETTINGS")
+  [ -n "$RETRO_CUE_LOG" ] && rec_args+=(--cue-log "$RETRO_CUE_LOG")
   python3 "$HERE/digest.py" --since "$since" --until "$until" --max-chars "$RETRO_MAX_DIGEST_CHARS" --links "$RETRO_STATE_DIR/logs/$day" \
     "${rec_args[@]}" "${RETRO_LOG_GLOBS[@]}" > "$digest"
   # nothing ran, or only sessions that spent nothing (an /exit-only session): no model call (retro 2026-10-17 R1)

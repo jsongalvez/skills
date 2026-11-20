@@ -21,6 +21,8 @@ SECRET = re.compile(
 HOME = os.path.expanduser("~")
 RUN_ID = re.compile(r"\b\d{8}T\d{6}Z-[0-9a-f]{6}\b")  # litmt lake run ids
 SLEEP = re.compile(r"\bsleep\s+(\d+(?:\.\d+)?)")
+BASH_READ = re.compile(r"\b(?:cat|sed|head|tail|less|nl|bat)\b[^|;&\n]*?([\w./~-]+/SKILL\.md)")  # a bash open
+SKILL_TAG = re.compile(r'<skill name="[^"]+" location="([^"]+)"')  # pi's /skill:<name> expansion
 GAP_S = 120  # a pause between two log entries at least this long is listed
 # Error kinds, first match wins; the text searched is the failed tool result.
 ERROR_KINDS = [
@@ -89,6 +91,8 @@ class Proc:
         self.after = False    # the log goes on past the window
         self.pending = {}
         self.usage = []       # usage.jsonl rows joined to this process (digest_spend)
+        self.skill_reads = [] # (line, t, SKILL.md path, "read" | "bash" | "/skill" | "Skill tool") for digest_skills
+        self.cues = []        # (line, t) of pathfinder-cue messages the pi-cue hook added
 
     def seen(self, t, n):
         if t:
@@ -126,6 +130,11 @@ def on_message(p, n, d, t, bg):
                 if name == "bash" and cmd:
                     p.cmds[" ".join(cmd.split())].append((t, n))
                     p.sleeps += [float(s) for s in SLEEP.findall(cmd)]
+                    p.skill_reads += [(n, t, path, "bash") for path in BASH_READ.findall(cmd)]
+                if name == "read" and str(args.get("path", "")).endswith("SKILL.md"):
+                    p.skill_reads.append((n, t, str(args["path"]), "read"))
+                if name == "skill" and args.get("skill"):  # Claude Code's Skill tool names the skill, not a path
+                    p.skill_reads.append((n, t, f'{args["skill"]}/SKILL.md', "Skill tool"))
                 if name in ("write", "edit") and args.get("path"):
                     p.writes.append((n, args["path"]))
                 if name == "background":
@@ -158,6 +167,7 @@ def on_message(p, n, d, t, bg):
         p.lastline = (n, f"{name} result: {text}")
     elif role == "user":
         text = text_of(m.get("content"))
+        p.skill_reads += [(n, t, loc, "/skill") for loc in SKILL_TAG.findall(text)]
         if p.brief is None:
             p.brief = (n, text)
         else:
@@ -250,6 +260,8 @@ def scan(path, since, until, seen_ids, ranges, bg, users):
                     continue
                 seen_ids.add(key)
             p.seen(t, n)
+            if d.get("type") == "custom_message" and d.get("customType") == "pathfinder-cue":
+                p.cues.append((n, t))
             if d.get("type") == "message":
                 on_message(p, n, d, t, bg)
             elif d.get("type") in ("assistant", "user") and isinstance(d.get("message"), dict):

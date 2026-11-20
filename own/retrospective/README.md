@@ -2,7 +2,7 @@
 
 `SKILL.md` is the method. This file is the machinery for running it unattended once a day; nothing here is loaded into an agent's context.
 
-- `scripts/digest.py` (+ `digest_logs/spend/value/render.py`): reads JSONL session logs, usage ledgers, quota readings and litmt lake records in place and prints redacted counts with `path:line`: spend reconciled with the ledgers, quota, the user's messages, value, errors by kind, one row per process; no detection logic (stdlib Python). `--scrub` redacts a file.
+- `scripts/digest.py` (+ `digest_logs/spend/value/render/skills.py`): reads JSONL session logs, usage ledgers, quota readings and litmt lake records in place and prints redacted counts with `path:line`: spend reconciled with the ledgers, quota, the user's messages, value, errors by kind, SKILL.md opens per installed skill and pathfinder cue firings vs opens, one row per process; no detection logic (stdlib Python). `--scrub` redacts a file.
 - `scripts/run-daily.sh`: for each finished UTC day in the catch-up window without a report: quota gate, digest, then one headless harness run (`pi -p`, tools from `RETRO_TOOLS`, default `read`; bash only for reading, named in `RETRO_ENV_NOTE`) whose prompt enters through the `pathfinder` skill; the answer is scrubbed and saved as `<report dir>/YYYY-MM-DD.md`, with `latest.md` and a `log.md` line (status, model, tokens, logged cost, skills the run read). While a day's run is going, `<state dir>/running.json` holds its day, model, thinking, start time, runner pid, session dir and the days still planned (written atomically before the call, removed after it and on exit; a dead pid means stale). `--dry-run` shows the plan.
 - `scripts/install-timer.sh`: a systemd user timer that calls the runner a few times a day (`--remove` undoes it). Needs lingering (`loginctl enable-linger`) to fire while logged out.
 
@@ -12,6 +12,8 @@
 
 ```bash
 RETRO_LOG_GLOBS=('~/.pi/agent/sessions/**/*.jsonl' '~/.claude/projects/**/*.jsonl')  # every session store
+RETRO_SKILLS_SETTINGS="$HOME/.pi/agent/settings.json"  # 'skills' list = installed skills (skills health)
+RETRO_CUE_LOG="$HOME/.local/state/pathfinder-cue.jsonl"  # pathfinder cue firings (own/pathfinder/hooks/pi-cue.ts)
 RETRO_REPORT_DIR="$HOME/retrospectives"     # the one place reports live; outside any repo
 RETRO_STATE_DIR="$HOME/.local/state/retrospective"
 RETRO_RECORD_GLOBS=()                      # helper-run JSON records, if the harness keeps them

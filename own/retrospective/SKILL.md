@@ -13,9 +13,9 @@ Every process in a session (a tool call, a wait, a helper run, a research pass, 
 - **Session logs for the window**: JSONL transcripts in each harness's store, plus helper-run logs and records; find them by modification time and name every store read. Read in place, read-only; they hold secrets, so quote at most a scrubbed line and never copy log text into a repo.
 - **The last report.**
 
-`scripts/digest.py` only redacts and counts what needs no judgement: spend from the per-call usage ledgers (compactor included, reconciled with the ledger sum, by role and provider/model), plan quota readings at day start and end, the user's messages verbatim, value records (commits, pushes, litmt jobs and accepted words), errors by kind, and one row per process (spend with estimated quota points, value, repeated commands, sleeps and waits, errors, how it ended, brief, final and last words), at `path:line`. You judge:
+`scripts/digest.py` only redacts and counts what needs no judgement: spend from the per-call usage ledgers (compactor included, reconciled with the ledger sum, by role and provider/model), plan quota readings at day start and end, the user's messages verbatim, value records (commits, pushes, litmt jobs and accepted words), errors by kind, SKILL.md opens per installed skill with pathfinder cue firings, and one row per process (spend with estimated quota points, value, repeated commands, sleeps and waits, errors, how it ended, brief, final and last words), at `path:line`. You judge:
 
-    python3 scripts/digest.py --since <ISO> --until <ISO> [--records '<glob>'] [--usage '<glob>'] [--quota <file>] [--lake <dir>] '<log glob>'...
+    python3 scripts/digest.py --since <ISO> --until <ISO> [--records '<glob>'] [--usage '<glob>'] [--quota <file>] [--lake <dir>] [--settings <file>] [--cue-log <file>] '<log glob>'...
 
 The digest points where to look; judge from the logs, the environment's own records and written documents. A check needing code the digest lacks is reported as a tooling gap.
 
@@ -33,43 +33,56 @@ For the processes and activities holding most spend, and every failed or stopped
 
 Done when: the top spenders, covering most of the window's tokens, and every failed or stopped process have a spend, value and gap line citing `path:line`.
 
-### 3. Name the class
+### 3. Skills health
+
+Installed skills (the harness settings' `skills` list, in the digest's Skills section with each SKILL.md open at `P<n>:line`) are fixes already placed; check they fired.
+
+1. Per installed skill: did its **moment** come up (the situation its description names), was its SKILL.md **opened** before acting, were its **steps** followed (each done-when met in the log)? Verdict: **used** (all three), **ignored** (opened, a step skipped or its done-when unmet), **missed** (moment came, never opened) or **idle** (no moment). Cite `path:line` for moment and open; a partial bash open covers only the lines it read.
+2. **Pathfinder cue**: firings in the cue log against pathfinder opens that day, from the digest's cue lines; each cue with no open before the next cue is a miss, cited by its line.
+3. **Owner corrections** (a redo, "no", a rule restated, a step he had to name) that no installed skill covers: name the class and search earlier reports' Skills health for it. First sighting is **strike 1**: record it, propose nothing. A class seen before is **strike 2**: propose one line and its home: `pathfinder` when the fix is unclear, `own/principles/SKILL.md` for a moment-to-skill route, else the own skill whose step it extends. A correction some skill covers is that skill's missed or ignored row.
+
+Each missed or ignored row is a gap for step 4, owned by the skill's description (missed) or its step's wording (ignored).
+
+Done when: every installed skill has a row, the cue count is stated, and every owner correction is a row or a strike.
+
+### 4. Name the class
 
 For each gap, name the **class**: the mechanism that let the spend happen, stated so other members would share it. Group members across processes; a class costs the sum of its members. Name the **owning layer** and any capability there that should already prevent it, and check whether the class continued after it existed.
 
 Done when: every gap has a class with members, total cost and owning layer.
 
-### 4. Place the fix
+### 5. Place the fix
 
 Fix each class at its owning layer: a **check** (test, hook, gate), a **tool** (script, flag, setting), a **skill**, or **AGENTS.md** (pointers and judgement calls only). An instruction to the actor that already failed is a patch (`eliminate-the-class` has the ladder). Each fix gets a **done-when** the next retrospective checks. A class with rival readings or no clear layer goes to `pathfinder`.
 
-### 5. Rank
+### 6. Rank
 
 **S1**: damage reached the user, a commit, data or money, or Recurring. **S2**: a big share of the window's spend, or repeated human attention. **S3**: the rest. Highest cost first within a level.
 
-### 6. Apply or queue
+### 7. Apply or queue
 
 - **No reviewer** (a scheduled run whose report no agent reads before it lands): queue every fix, change nothing. A retro's fixes land in skills and rules every later session loads, so a second agent checks each one first, as a lead checks a helper's work.
 - **Reviewed** (an agent or the user reads your result): apply reversible fixes inside your authority through `eliminate-the-class`; queue the rest with the question the user must answer.
 
-### 7. Write the report
+### 8. Write the report
 
 `YYYY-MM-DD.md` in the setup's single report home, outside any repo:
 
 1. Window, goal and unit, stores read, total spend, this retrospective's own spend.
 2. Last report's fixes: finding, status, evidence.
-3. Classes, most severe first: `id | severity | class | members (path:line) | cost | value lost | owning layer | fix | done-when | status`.
-4. Gaps judged acceptable, a line each.
+3. Skills health: `skill | moment | opened | steps | verdict | path:line`, cue firings against opens, then `class | strike | evidence | proposed home and line`.
+4. Classes, most severe first: `id | severity | class | members (path:line) | cost | value lost | owning layer | fix | done-when | status`.
+5. Gaps judged acceptable, a line each.
 
 Interactive runs end with `loose-ends`.
 
-Done when: every gap sits in section 3 or 4.
+Done when: every gap sits in section 4 or 5.
 
 ## Triage a queued report
 
 A scheduled report only queues; the interactive agent that finds it without `Lead triage` owns it, not the owner.
 
-1. Per class, **apply** its fix (step 6, Interactive) or **close** it with evidence: already fixed (commit or `path:line`), covered elsewhere, or not worth its cost.
+1. Per class, **apply** its fix (step 7, Reviewed) or **close** it with evidence: already fixed (commit or `path:line`), covered elsewhere, or not worth its cost.
 2. Append `## Lead triage (YYYY-MM-DD)` to the dated report: `id: disposition, evidence. Applied | Closed | Owner` per class, then `Needs owner:` with his questions or `nothing`.
 
 Done when: every class has a line.
