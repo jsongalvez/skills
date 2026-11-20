@@ -4,6 +4,7 @@ My agent skills. `own/principles` is the always-on router (moment → skill); ru
 
 - `own/` — skills I wrote: climb, decompose-skill, eliminate-the-class, environment-inventory, field-map, loose-ends, make-it-visible, pathfinder, principles, retrospective, single-source.
 - `machine-AGENTS.md` — this machine's rules plus the installed copy of `principles`; pi loads it via symlink `~/.pi/agent/AGENTS.md`.
+- `own/pathfinder/hooks/pi-cue.ts` — pi extension: hidden "open pathfinder" cue before each lead reply (list it under `extensions` in `~/.pi/agent/settings.json`); logs firings to `~/.local/state/pathfinder-cue.jsonl`.
 - `vendor/` — skills copied from other repos (`mattpocock`, `pstack`); each `UPSTREAM` file names the source repo and commit.
 
 Install (links every skill into `~/.claude/skills` and sets `core.hooksPath` to `.githooks`; safe to rerun):
