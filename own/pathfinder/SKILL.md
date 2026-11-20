@@ -9,9 +9,9 @@ Pathfinder prevents **premature travel**: spending on a direction before knowing
 
 **Run file.** Write each step's section into a scratch-directory `pathfinder.md` before the next under the headings `scripts/check_pathfind.py --help` names. Every exit, routed or early, runs `loose-ends` and records its `Loose ends:` line.
 
-**Helpers.** Run the independent checks (3, 9) in a fresh subagent given only what the step names. Other briefs give the run file's path first and the step's skill; the helper does that step only and returns framing and design decisions to you.
+**Helpers.** Briefs other than the blind checks (3, 9) give the run file's path first and the step's skill; the helper does that step only and returns framing and design decisions to you.
 
-**Loop back.** When evidence breaks an assumption, return to the step that made it, revise it there, and keep the original bar and result on record: a downstream patch leaves later steps on the broken one.
+**Loop back.** When evidence breaks an assumption, return to the step that made it, revise it there, and keep the original bar and result on record.
 
 ## 0. Gate
 
@@ -63,7 +63,7 @@ Done when: the section holds all six.
 
 A **shape** is the problem with domain nouns stripped: who suffers, what they cannot do, when. Write two or three rival readings, not fixes: shapes implying one artefact are one shape. For each, write what the user would see if true and one instance of solving it. Send the user the chosen shape and instance in one line; wait only if it is taste and hard to undo.
 
-Independent check: a helper given only the verbatim complaint and your shapes names the best-supported one and any words pointing elsewhere.
+Independent check: a fresh helper given only the verbatim complaint and your shapes names the best-supported one and any words pointing elsewhere.
 
 Split the chosen shape into sub-problems and carry each through steps 4–6, so the most visible does not hide the rest.
 
@@ -87,7 +87,7 @@ Done when: `## First principle` holds one sentence and its three test results.
 
 List two to five directions the principle opens that differ in **mechanism**, not parameters.
 
-In `## Options`, write the **bar** first (criteria, pass marks, mandatory ones, **kill signs**, and the shared one: the problem no longer happens today), before any score. Include `status quo`.
+In `## Options`, write the **bar** first (criteria, pass marks, mandatory ones, **kill signs**, and the shared one: the problem no longer happens today), before any score. Include `status quo`. Add a **good-enough level**: the result at which you take the first option meeting it, and the spend at which you stop without one and report what died.
 
 Scout each cheaply: tried before, at what cost, where did it fail? Prior art is outside sources cited by URL; a claim that nothing exists states the query and scope.
 
@@ -97,7 +97,7 @@ Done when: `--step 6` exits 0, every direction is go or dead with evidence, and 
 
 ## 7. Research the survivors
 
-One helper or pass per survivor, on primary sources. Each brief gives the first principle, the direction, the user's real numbers and `field-map`'s cap and no-answer exit, and asks for every finding (claim, URL, strength, applies here?, inferences marked), not a "top 5", which drops the design-changing one.
+One helper or pass per survivor, on primary sources. Each brief gives the first principle, the direction, the user's real numbers and `field-map`'s cap and no-answer exit, and asks for every finding, not a "top 5", which drops the design-changing one.
 
 Done when: every finding is in a findings file.
 
@@ -109,7 +109,7 @@ Write `design.md` with every section in [references/design.md](references/design
 
 Apply the stop rule: if every decision is yours and the goal confirmed, approve with a note; otherwise send its open decisions and meanwhile do the independent work.
 
-Done when: `design.md` has every section, `--step 8` exits 0, and the design is approved or with the user.
+Done when: `--step 8` exits 0, and the design is approved or with the user.
 
 ## 9. Review the run
 
