@@ -54,6 +54,24 @@ flock -n 9 || { echo "another run holds the lock" >&2; exit 0; }
 LOG="$RETRO_REPORT_DIR/log.md"
 [ -f "$LOG" ] || printf '| when (UTC) | day | status | model | tokens | logged cost $ | route |\n|---|---|---|---|---|---|---|\n' > "$LOG"
 note() { printf '| %s | %s | %s | %s | %s | %s | %s |\n' "$(date -u +%FT%TZ)" "$@" >> "$LOG"; }
+# running.json: the day under review now, so a status page can show a run before it
+# finishes. Written atomically before each pi call, removed after it and on any exit.
+# pid is this runner's ($$): alive for the whole day, dead = the file is stale.
+RUNNING="$RETRO_STATE_DIR/running.json"
+trap 'rm -f "$RUNNING" "$RUNNING.tmp"' EXIT
+trap 'exit 130' INT; trap 'exit 143' TERM HUP
+running() {  # day model thinking remaining-days...
+  python3 - "$RUNNING" "$$" "$RETRO_STATE_DIR/sessions" "$@" <<'PY'
+import json, os, sys, time
+path, pid, sessions, day, model, thinking, *rest = sys.argv[1:]
+rec = {"day": day, "model": model, "thinking": thinking,
+       "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+       "pid": int(pid), "session_dir": sessions, "remaining_days": rest}
+with open(path + ".tmp", "w") as f:
+    json.dump(rec, f)
+os.replace(path + ".tmp", path)
+PY
+}
 
 if [ -n "$ONLY" ]; then days=("$ONLY")
 else
@@ -66,7 +84,8 @@ else
 fi
 [ ${#days[@]} -gt 0 ] || { echo "nothing to review"; exit 0; }
 
-for day in "${days[@]}"; do
+for n in "${!days[@]}"; do
+  day="${days[$n]}"
   since="${day}T00:00:00Z"; until="$(date -u -d "$day +1 day" +%F)T00:00:00Z"
   if [ -n "$DRY" ]; then echo "would review $day ($since → $until)"; continue; fi
 
@@ -100,9 +119,11 @@ Reply with the report markdown only; it will be saved as $RETRO_REPORT_DIR/$day.
   model_args=(); [ -n "$RETRO_MODEL" ] && model_args=(--model "$RETRO_MODEL")
   out="$RETRO_STATE_DIR/$day.out"
   status=ok
+  running "$day" "${RETRO_MODEL:-default}" "$RETRO_THINKING" "${days[@]:$((n + 1))}"
   (cd "$RETRO_CWD" && timeout "$RETRO_TIMEOUT" pi -p "${model_args[@]}" --thinking "$RETRO_THINKING" \
       --tools "$RETRO_TOOLS" --session-dir "$RETRO_STATE_DIR/sessions" "${RETRO_AGENT_ARGS[@]}" "$prompt") > "$out" 2>"$out.err" \
     || status="failed (exit $?)"
+  rm -f "$RUNNING"
   session="$(ls -t "$RETRO_STATE_DIR/sessions"/*.jsonl 2>/dev/null | head -1 || true)"
   [ "$(basename "${session:-x}")" = "$before" ] && session=
   read -r tokens cost route < <(python3 - "${session:-}" <<'PY'
