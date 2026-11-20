@@ -147,7 +147,9 @@ PY
 )
   if [ "$status" = ok ] && [ -s "$out" ]; then
     python3 "$HERE/digest.py" --scrub < "$out" > "$RETRO_REPORT_DIR/$day.md"
-    ln -sfn "$day.md" "$RETRO_REPORT_DIR/latest.md"
+    # latest = newest day on disk, not the last one processed (backfill runs newest first)
+    newest=$(cd "$RETRO_REPORT_DIR" && ls 20[0-9][0-9]-[0-9][0-9]-[0-9][0-9].md 2>/dev/null | sort | tail -1)
+    [ -n "$newest" ] && ln -sfn "$newest" "$RETRO_REPORT_DIR/latest.md"
   else
     [ "$status" = ok ] && status="failed (empty answer)"
   fi
