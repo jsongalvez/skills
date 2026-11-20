@@ -2,6 +2,8 @@
 
 Apply to every pi session on this machine.
 
+Goal (owner 2026-11-20): the owner steers; agents carry his projects to their goals with no owner steps, measured per day and per unit of money/quota.
+
 - Never ssh to company-app-vps (you run on it).
 - Junk your own work made (temp dirs, scratch copies, test leaks) is yours: delete it and say so.
 - Talk to the owner in plain, short words.
