@@ -2,7 +2,7 @@
 
 Apply to every pi session on this machine.
 
-- Never ssh to company-app-vps (you run on it). Never touch the company-app repo.
+- Never ssh to company-app-vps (you run on it).
 - Junk your own work made (temp dirs, scratch copies, test leaks) is yours: delete it and say so.
 - Talk to the owner in plain, short words.
 - Check free disk and RAM before a long run and put the numbers in the report: a full disk stops work silently.
