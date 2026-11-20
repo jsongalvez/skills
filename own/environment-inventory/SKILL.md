@@ -1,6 +1,6 @@
 ---
 name: environment-inventory
-description: Takes inventory of what the environment exposes to the agent (harness tools, hooks and events, settings, models, host machine, installed libraries, accounts and quotas, data stores, automation) before relying on it. Use when a design or fix you are writing assumes a capability; when a build plan names a tool, library, hook or account; when another skill reaches the point of choosing mechanisms; or when a run failed because a capability was absent or not installed.
+description: Use when you are about to say only the owner, one machine or one account can do a step; when a design, plan or fix assumes a tool, library, hook, model, account or quota; or when a run failed because a capability was missing. Runs the project's stored lookups so you rely on what the environment really exposes, not on memory.
 ---
 
 # Environment inventory

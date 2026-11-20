@@ -1,6 +1,6 @@
 ---
 name: climb
-description: Checks that a line of work is solving the right problem by climbing from it to the goal it serves and looking sideways for other routes to that goal. Use before committing substantial effort to improving one component, experiment series or feature; and while it runs, when its own metric improves but the overall goal does not, gains shrink pass after pass, the same kind of fix is needed twice, a published alternative was never tried, there are no written stop criteria, or the same model both produces and judges the output.
+description: Use when you are about to commit substantial effort or quota to one component, feature or experiment series, and while it runs when its own metric improves but the goal does not, gains shrink pass after pass, no stop rule is written, a published alternative was never tried, or one model both produces and judges the output. Climbs from the work to the goal it serves and looks sideways for cheaper routes.
 ---
 
 # Climb

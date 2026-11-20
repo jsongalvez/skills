@@ -1,6 +1,6 @@
 # skills
 
-My agent skills. Nothing else lives here.
+My agent skills, plus `principles.md`: why each line of the always-loaded Moments list (the one routing list, in `~/.pi/agent/AGENTS.md`) exists.
 
 - `own/` — skills I wrote: climb, decompose-skill, eliminate-the-class, environment-inventory, field-map, loose-ends, make-it-visible, pathfinder, retrospective, single-source.
 - `vendor/` — skills copied from other repos (`mattpocock`, `pstack`); each `UPSTREAM` file names the source repo and commit.

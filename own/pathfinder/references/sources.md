@@ -11,7 +11,7 @@ Columns: **idea** | **origin** (field or author with URL, an owner ruling, or a 
 | premature travel: buy a map before spending on a direction | my inference (owner's "lost traveller" framing) | a8cf560 2026-11-15 | step intro | spending research, code or helpers before knowing the direction leads to the real problem |
 | gate: pathfind only if not a lookup/run question and two rival readings imply different actions | company-app history + scout (commit msg) | 5aea826 | step 0 | running the whole skill on a lookup |
 | scale rigour to the cost of being wrong; doubt words ("idk", "maybe") force steps 2–3 | my inference; owner doubt words | 5aea826, c0e451a | step 0 | a scout briefed on an unconfirmed reading anchors every later step |
-| route smaller problems to the owning skill | pstack `/poteto-mode` router (`vendor/pstack`); owner 2026-11-18 "just use pathfinder for everything. like poteto-mode" | 7840b8f | step 0 | own/ skills nobody reaches |
+| route smaller problems to the owning skill | pstack `/poteto-mode` router (`vendor/pstack`); owner 2026-11-18 "just use pathfinder for everything. like poteto-mode" | 7840b8f | cut (principles) -> machine `AGENTS.md` Moments list, the one routing home; step 0 points there | own/ skills nobody reaches |
 | no fix before prior art | owner 2026-11-16 "should have researched online, jumped the gun" | 98cdf45 | step 0 | an early "likely fix" anchors owner, scouts and lead |
 | goal audit: fresh, complete, an end, checkable; failing goal is provisional | owner's north-star framing (2026-11-15) | e4bc95a, 5aea826 | step 1 | a stale or means-as-goal target steering the run |
 | stop rule: owner decides money, irreversible acts, their standard, what only they know; ends-or-means test | owner "stop asking permission…doesn't cost me anything" (D-16) and the ask-only list | e4bc95a, 3d2ed77 | step 1 | asking the owner what is the lead's, or deciding what is theirs |
@@ -66,7 +66,7 @@ Columns: **idea** | **origin** (field or author with URL, an owner ruling, or a 
 | every exit (routed or early) runs `loose-ends` and records it | `own/loose-ends` | 7840b8f | cut d22fd9f -> restored e98968b (Run file paragraph; checker requires `Loose ends:`) | helpers, files and promises left open after an early exit |
 | inputs that act on the system add injection, cost and data-loss risk | my inference | 5aea826 (step 6 kill signs) | cut d22fd9f -> restored e98968b in references/design.md §4 Components | an agent-read input with no bound |
 | a long build stage first runs the full `climb` | `own/climb` | 7840b8f, d6f863d | cut d22fd9f -> restored e98968b (step 8; also design.md §9) | tuning series that improve their own metric, not the goal |
-| `decompose-skill` when the problem lives in skills | own skill | 7840b8f | cut d22fd9f -> gate route list (step 0) | a skill missing the same step again |
+| `decompose-skill` when the problem lives in skills | own skill | 7840b8f | cut d22fd9f -> gate route list (step 0); cut (principles) -> machine `AGENTS.md` Moments | a skill missing the same step again |
 | design's Visibility section from `make-it-visible` in step 8 | own skill | 7840b8f | cut d22fd9f -> references/design.md §11 | a build nobody can inspect |
 | "analogies, mechanisms and sources are your job, not the user's" | my inference | a8cf560 | cut d22fd9f -> dropped (field-map owns the job) | owner supplying the analogies |
 | case "unstopped research wasted ~$6.5" | retrospective 2026-11-18 | a845c0c | cut d22fd9f -> dropped (the rule stays in step 7/field-map) | — |

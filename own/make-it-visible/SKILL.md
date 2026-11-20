@@ -1,6 +1,6 @@
 ---
 name: make-it-visible
-description: Finds what is invisible (how a system behaves, what a run did, state, outcomes, decisions, progress, where usage and cost go) and makes it visible by recording it as it happens and giving each audience a view they can open. Use when you are guessing how a system or process behaves; when a past run cannot be replayed; when status, a decision or a result lives only in someone's head, chat history or raw logs; when nobody can say where usage or cost went or what to cut; or when you build a process others will need to inspect.
+description: Use when you catch yourself guessing how a system, run or process behaves; when a past run cannot be replayed; when status, a decision or a result lives only in chat, someone's head or raw logs; when nobody can say where usage or cost went; or when you build a process others must inspect. Records it as it happens and gives each audience a view they can open.
 ---
 
 # Make it visible

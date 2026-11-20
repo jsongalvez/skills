@@ -1,6 +1,6 @@
 ---
 name: loose-ends
-description: Finds loose ends (background jobs, helper-agent runs, uncommitted or unpushed work, promises and "next steps" in earlier messages, items on hold) and gives each one a closed status derived from files, git, processes and CI rather than from memory. Use when your turn is about to end after work that spawned jobs, wrote files or made promises; when the user asks what is running, where something landed, or what was forgotten; or when you are about to report work as done.
+description: Use when you are about to end a turn or report work as done after spawning jobs, writing files or making promises, or when the user asks what is running, where something landed or what was forgotten. Gives every background job, helper run, uncommitted or unpushed change, promised next step and held item a closed status read from files, git, processes and CI, not memory.
 ---
 
 # Loose ends: close every one from evidence

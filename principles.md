@@ -1,0 +1,42 @@
+# Principles: why each Moments line exists
+
+The always-loaded routing list lives in `~/.pi/agent/AGENTS.md` under `## Moments`. That file is its only home; this file holds the evidence and the rules for changing it, so the always-on text carries no ids.
+
+## Why the home is the machine AGENTS.md
+
+- It must be in context every turn, for the lead and its subagents. A pointer or a skill description is not enough: the `single-source` draft was opened 0/20 runs from its description (`~/Work/tries/pathfinder-config/placement2`), and 12/20 recorded misses had no skill read at all (`~/Work/tries/pathfinder-hook/positives.csv`).
+- pi loads exactly one global context file, `~/.pi/agent/AGENTS.md`, for every session on this machine whatever its cwd; `~/Work/skills/AGENTS.md` only loads for sessions started inside this repo. pi has no include, so a list kept here and pointed at would be a pointer again.
+- Cost: field studies put the best always-on size at 10–40 instructions (compliance 0.91 → 0.05 when the whole pool is loaded). The list is 14 lines, about 300 words (`~/Work/tries/principles/fields-findings.md`).
+- Known gap: `~/.pi/agent/AGENTS.md` is not in git. Keep this file's entry table in step with it.
+
+Pathfinder step 0's route list, three machine rules (owner-only, fix where it starts, single-source), the `writing-for-agents` line in this repo's `AGENTS.md` and the literary-mt lookups trigger were folded in on 2026-11-20. literary-mt `AGENTS.md` now only names where its inventory lives.
+
+## Entries and their backing misses
+
+Numbers refer to `~/Work/tries/principles/inventory.md` (2eb3cc8). `i=` is the OptChat chat message id.
+
+| Moment line | Inventory # | Backing misses |
+|---|---|---|
+| Changing a shared rule/setting/path/format → `single-source` | 2 | i=11328 tries/AGENTS.md; i=12304/12453 LEAD.md; frozen-repo tooling i=12944–12976; replay.py KeyErrors i=12872–12880 |
+| Writing a skill/AGENTS/brief → `writing-for-agents` | 17 | CATCH-003 (i=6912) |
+| Committing effort → `climb` | 9 | CATCH-097; i=7936; i=11968; digest never climbed i=12720 |
+| Letting a score decide → explain-the-number | 5 | job 009 judges 0/8 on 323:11 (i=12224); EXP-039 .975 (i=12288) |
+| Building for the owner → check his use | 16 | retro 11-13 C2 form rebuilt 3×; keylink command (i=6656); keys page (i=12988). Narrow pre-mortem, untested: retire first if it misfires |
+| Saying done → prove-it-works | 6 | exit 0 hid 2 failing tests (i=12768); wrapper false-green (i=12848); keys page dropped (i=12988–12998) |
+| Only the owner can → `environment-inventory` | 1 | i=12086, i=12116, i=12416; CATCH-080 |
+| Asking the owner → ask list | 8 | D-16 (i=2560+); i=10880; helpers asked approval questions (i=13033) |
+| Ending the turn → `loose-ends` (merges #7, #12, #13) | 7, 12, 13 | CATCH-099 (i=12832–12848); baton rule i=8960, i=11968; CATCH-093; polling i=11712; retro 11-14/15 CI polls; i=11392 |
+| Something failed → `eliminate-the-class` | 3 | FC-021 (i=9216); regex_fallback (i=4096+); redesign ruling i=13097 |
+| Second fix → attack-the-premise, then `decompose-skill`/`pathfinder` (merges #4, #14) | 4, 14 | gates 3/3 false fires (i=10624); hook reminders ×3 (i=12416); FC-020 (i=8704); retro 11-19 C1 pathfinder patched by 7 helpers (i=12704) |
+| Big work ended / untriaged report → `retrospective` | 15 | i=11776; untriaged reports i=13039 |
+| Plain-words complaint / fix before prior art → `pathfinder` | 10 | i=4608; CATCH-069/070/074/076/078/091/096 |
+| Guessing behaviour / status only in chat → `make-it-visible` | 11 | i=3072, i=5120; usage counter i=12784; digest 0 sessions i=12904 |
+
+Left out: #18 cheapest separating test (one weak case) and #19 deepen (no recorded miss; pathfinder step 0 still points to `references/deepen.md`). Vendor ideas used only by path, tied to the misses above: pstack `principle-explain-the-number`, `-prove-it-works`, `-attack-the-premise`. `principle-never-block-on-the-human` and `-redesign-from-first-principles` are folded into the ask and failure lines as words, without a path.
+
+## Changing the list
+
+- Add a line after a second recorded miss of the same moment (k=2), naming the moment as the agent sees it, and a row here with the ids.
+- Retire a line that no review has tied to a catch or a miss for a month, or that misfires; note why here.
+- Keep it near 300 words. Past about 15 lines, split into a short always-on gate plus a loaded list (option C in `~/Work/tries/principles/options.md`).
+- Skill `description:` lines name the same moments; when a moment changes here, check the skill's description says the same.

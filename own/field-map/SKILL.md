@@ -1,6 +1,6 @@
 ---
 name: field-map
-description: Before designing, maps the fields (professions and disciplines) that already do the job a problem describes, in their own terms and mechanisms, from outside sources. Use when a complaint or wish arrives in plain words; when a problem looks like one you already know how to solve; when choosing or ranking options (a purchase, vendor, tool) outside your usual domain; when the user names an analogy, field or idea your last output lacked; or at pathfinder step 4.
+description: Use at pathfinder step 4; when choosing or ranking options (a purchase, vendor, tool) outside your usual domain; or when the user names an analogy, field or idea your last output lacked. Maps the professions and disciplines that already do the job, in their own terms and mechanisms, from outside sources.
 ---
 
 # Field map

@@ -1,6 +1,6 @@
 ---
 name: decompose-skill
-description: Breaks one or more skills into primitives (each one job with its own input, output and done-when check) so parts shared between skills are written once and missing parts show up as gaps. Use when you are about to edit a skill a second time for the same kind of miss, when two skills you load overlap, when a skill has grown past what one read holds, or when a skill fired and the step it was for was still missed.
+description: Use when a skill needs a second edit for the same kind of miss, when two skills you load overlap, when a skill has outgrown one read, or when a skill fired and its step was still missed. Breaks skills into primitives (one job, input, output and done-when check each) so shared parts are written once and missing parts show up as gaps.
 ---
 
 # Decompose a skill into primitives

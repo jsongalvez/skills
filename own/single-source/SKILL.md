@@ -1,6 +1,6 @@
 ---
 name: single-source
-description: Gives a shared fact one home that reaches everyone who acts on it. Use when you are about to add, change, copy or move a rule, instruction, setting, threshold, constant, path, dependency, schema or record format; when you copy a line or path from another file; or when a reader breaks on data another part wrote.
+description: Use when you are about to add, change, copy or move a rule, instruction, setting, threshold, constant, path, dependency, schema or record format another place relies on, or when a reader breaks on data another part wrote. Finds every copy and reader, then gives the fact one home that reaches everyone who acts on it.
 ---
 
 # Single source

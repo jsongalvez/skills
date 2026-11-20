@@ -1,6 +1,6 @@
 ---
 name: pathfinder
-description: Turns a vague problem (a feeling, complaint or wish) into an approved design before any build, and routes smaller problems to their owning skill. Use when the problem cannot yet be written as a question one lookup or run would settle; when you are about to spend on an idea or ask the user a design or direction question; when the same kind of failure needs its second fix; when a report you pass on names a risk with no plan; or when the user points out something your last output missed.
+description: Use when a complaint, feeling or wish arrives in plain words; when a fix is forming before you have read outside sources; when a failure outside a skill needs its second fix; when a report you pass on names a risk with no plan; or when the user points out something your last output missed. Turns the vague problem into an approved design before any build.
 ---
 
 # Pathfinder
@@ -15,16 +15,7 @@ Pathfinder prevents **premature travel**: spending on a direction before knowing
 
 ## 0. Gate
 
-Pathfind only if both hold: (a) the problem cannot yet be written as a question a lookup or a run could settle; (b) two rival readings exist, and the different next action each implies. Otherwise route it; the first match wins:
-
-- a review of finished sessions: `retrospective`;
-- a concrete failure (you can say what ran and saw): `eliminate-the-class`;
-- a capability the work assumes: `environment-inventory`;
-- a behaviour you would guess, or a fact only in chat or raw logs: `make-it-visible`;
-- more effort on one component, feature or experiment series: `climb`;
-- a skill missing the same step again, or two skills overlapping: `decompose-skill`;
-- shallow work (a summary where a mechanism was needed): [references/deepen.md](references/deepen.md);
-- anything else: look it up or measure it, and answer.
+Pathfind only if both hold: (a) the problem cannot yet be written as a question a lookup or a run could settle; (b) two rival readings exist, and the different next action each implies. Otherwise route it by the always-loaded Moments list (machine `AGENTS.md`); shallow work (a summary where a mechanism was needed) goes to [references/deepen.md](references/deepen.md); anything else: look it up or measure it, and answer.
 
 A routed problem that shows rival readings comes back here; a routed measurement still passes step 1's **measured right**.
 

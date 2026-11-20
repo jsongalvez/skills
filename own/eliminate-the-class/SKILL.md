@@ -1,6 +1,6 @@
 ---
 name: eliminate-the-class
-description: Before fixing a concrete failure, finds its class and the field that already eliminated that class, then removes it at the layer that owns the guarantee instead of patching the one case. Use before writing any fix or test: when a tool call fails, a test or CI check fails, you find a wrong number or stale read in your own or a helper's output, or you correct a run's output, whoever made the mistake.
+description: Use the moment something fails, before you write its fix or test (a tool call, test or CI check fails, or you find a wrong number or stale read in your own or a helper's output, whoever made it). Names the failure's class and the field that already eliminated it, then removes the class at the layer that owns the guarantee instead of patching the case.
 ---
 
 # Eliminate the class

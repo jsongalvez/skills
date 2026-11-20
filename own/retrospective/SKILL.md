@@ -1,6 +1,6 @@
 ---
 name: retrospective
-description: Reviews finished agent sessions from their logs (a day's, a run's or one session's), measures what each process spent against what it produced toward the project's goal, reports the largest gaps as failure classes with log-line evidence and a fix at the owning layer, and triages queued reports. Use when a scheduled daily review fires; at turn start, when the newest report (`latest.md`) has no `Lead triage` section; when substantial work has just ended; when the user corrected you or a failure came back after a fix; or at pathfinder step 9.
+description: Use when the daily review fires; at turn start, when the newest report (`latest.md`) has no `Lead triage` section; when substantial work has just ended; or at pathfinder step 9. Reviews finished sessions from their logs, weighs what each process spent against what it produced toward the project's goal, reports the largest gaps as failure classes with log evidence, and triages queued reports.
 ---
 
 # Retrospective
