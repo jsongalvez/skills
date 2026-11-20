@@ -29,7 +29,7 @@ Saying done
 
 Asking the user
 - Saying only the user or one machine can do a step: name each other route and why it fails, untested apart from unavailable; `environment-inventory`.
-- Asking him anything: only money, deleting his data, changing a remote, accounts, identity or facts only he has. Decide the rest, tell him after.
+- Asking him anything: only money, deleting his data, changing a remote, accounts, identity, his standard (goals, pass marks) or facts only he has. Decide the rest, tell him after.
 
 Ending a turn
 - Ending the turn: do every next step you are already allowed to do, start slow waits in the background, never poll; `loose-ends`.

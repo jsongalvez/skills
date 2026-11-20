@@ -24,7 +24,7 @@ Numbers refer to `~/Work/tries/principles/inventory.md` (2eb3cc8). `i=` is the O
 | Building for the owner → check his use | 16 | retro 11-13 C2 form rebuilt 3×; keylink command (i=6656); keys page (i=12988). Narrow pre-mortem, untested: retire first if it misfires |
 | Saying done → prove-it-works | 6 | exit 0 hid 2 failing tests (i=12768); wrapper false-green (i=12848); keys page dropped (i=12988–12998) |
 | Only the owner can → `environment-inventory` | 1 | i=12086, i=12116, i=12416; CATCH-080 |
-| Asking the owner → ask list | 8 | D-16 (i=2560+); i=10880; helpers asked approval questions (i=13033) |
+| Asking the owner → ask list | 8 | D-16 (i=2560+); i=10880; helpers asked approval questions (i=13033). "His standard (goals, pass marks)" added 2026-11-20: "discuss first was priming" (i=4160+8, K05); replay base 1/2 → new 2/2 on K05, guard K08 2/2 → 2/2 (`~/Work/tries/intent-rights/charter/passmark/results.md`) |
 | Ending the turn → `loose-ends` (merges #7, #12, #13) | 7, 12, 13 | CATCH-099 (i=12832–12848); baton rule i=8960, i=11968; CATCH-093; polling i=11712; retro 11-14/15 CI polls; i=11392 |
 | Something failed → `eliminate-the-class` | 3 | FC-021 (i=9216); regex_fallback (i=4096+); redesign ruling i=13097 |
 | Second fix → attack-the-premise, then `decompose-skill`/`pathfinder` (merges #4, #14) | 4, 14 | gates 3/3 false fires (i=10624); hook reminders ×3 (i=12416); FC-020 (i=8704); retro 11-19 C1 pathfinder patched by 7 helpers (i=12704) |
