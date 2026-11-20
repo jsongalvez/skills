@@ -2,8 +2,8 @@
 
 Copied as is, with the local changes listed below. Pin and paths are in `UPSTREAM`. `install.sh` at the repo root links every skill in skills/ into ~/.claude/skills, so Claude Code and opt-chat load them. OpenCode reads the same links through its Claude Code compatibility, so it gets them too. No hook is installed (hooks/ is unused).
 
-- Source: https://github.com/michael-denyer/pstack-claude (Claude Code port), plugins/pstack, commit 2f789d9, version 0.9.129 (updated 2026-11-05; was 36885ea, 0.9.103)
-- Port tracks upstream https://github.com/cursor/plugins pstack at c742dd61706fbacc1b95f1a20b7b988cf096ce6c (see the port's tools/upstream.json)
+- Source: https://github.com/michael-denyer/pstack-claude (Claude Code port), plugins/pstack, commit 412990b, version 0.9.143 (updated 2026-11-20; was 2f789d9, 0.9.129)
+- Port tracks upstream https://github.com/cursor/plugins pstack at 2f87c854fe3e2fcda44ca86b46ede35aad3c46b7 (see the port's tools/upstream.json)
 - upstream-docs/ is the upstream guide and README from cursor/plugins at 190d287
 - Vendored 2026-10-21. License MIT, see LICENSE and NOTICE.md.
 
@@ -11,7 +11,7 @@ To update: `tools/vendor-update.sh pstack [ref]` from the repo root, then read t
 
 ## Local changes
 
-Everything else matches the port at 36885ea. LICENSE, NOTICE*.md and upstream-docs/ sit outside plugins/pstack, so keep them when copying.
+Everything else matches the port at the pin in `UPSTREAM`. LICENSE, NOTICE*.md and upstream-docs/ sit outside plugins/pstack, so keep them when copying.
 
 - `OPT-CHAT.md` (new): how these skills run under opt-chat. No Agent tool: spawn subagents on Opus medium, never Sonnet. One worker commits to master; several work in Rift snapshots (`rift-ws new <branch>`) and open PRs to master. Deploys go through the deploy gate. ~/.opt-chat/AGENTS.md overrides it.
 - `skills/poteto-mode/SKILL.md`: one line under Platform Adaptation that sends opt-chat to OPT-CHAT.md first.

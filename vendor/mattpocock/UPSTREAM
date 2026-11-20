@@ -1,7 +1,7 @@
 # Read by tools/vendor-update.sh and install.sh.
 REPO=https://github.com/mattpocock/skills
 SUBDIR=
-SHA=4ae2317ddb22b046e26455e4f9c9b3aaaf62212d
+SHA=abeeaf95660ba9e8b7c753eb38f441ca707a8823
 # Upstream paths under SUBDIR that we copy; skills/in-progress is left out.
 PATHS="LICENSE skills/engineering skills/misc skills/productivity"
 # Ours, not upstream's: an update never touches these.
