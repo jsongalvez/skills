@@ -41,6 +41,7 @@ A rule found anywhere (AGENTS.md, a gate, a config, a brief) that traces to no r
 | G35 | 2026-11-19 | all | research effort | do | "medium should be default. reserve high xhigh for harder research" | 11712+64 | — |
 | G36 | 2026-11-20 | all | fix size | do | "one place edits vs redesign is effectively the same to me. if redesign ends up better overall, id rather it do it" | 13096+8 | — |
 | G37 | 2026-11-20 | skills | skill tests | ask (he judges) | "man, i cam judge this. put it up in a branch in the skills repo for me to inspect" | 13112+8 | — |
+| G38 | 2026-11-20 | skills | replay of recorded cases | do, on change only | "the replay concerns me in terms of cost but sure": not scheduled; only when a skill, the charter or principles change, only touched cases, cheap model, read-only, tokens + plan % recorded | charter build | — |
 | G27 | 2026-11-20 | VPS, company_app | everything on the VPS | do | "idk who gave you said you cant, i didnt say that"; free rein, zero users, "we can do wgatever we want" | 13278 | — |
 | G28 | 2026-11-20 | all | Claude quota | do | "id rather you eat 99-100% of tge usage now" | 13298 | — |
 
@@ -57,4 +58,4 @@ A rule found anywhere (AGENTS.md, a gate, a config, a brief) that traces to no r
 | 2026-11-20 | machine | "Owner steers; agents carry his projects to their goals with no owner steps, measured per day and per unit of money/quota." (approved as drafted) | owner message to the charter build |
 | 2026-11-20 | literary-mt | its `AGENTS.md` Goal line, unchanged | same |
 | 2026-11-20 | company_app | "Staff can do a full day of work on iPhone, Android or a browser, whether the wifi is bad or there is no signal at all." | same |
-| 2026-11-20 | skills | TBD: "for skills, we need to work on it" | same |
+| 2026-11-20 | skills | "Agents pick up the owner's intent reliably and do a good job; anyone, or the owner on a new setup, can install the skills and get the same behaviour." Why, his words: "i dont really want my corrections to be the score, i want you to pick up my intent reliably and do a good job. all of this is for that. the first rule is so other people or me in a new setup can replicate this." Measure: replayed recorded cases get his intent right, never a count of his corrections. Third clause added same day: "and the agents improve themselves over time" — his words: "ah for the machine yeah, i want you to improve so thats why i set this up." Served by `retrospective` + its skills-health step; measured the same way (replayed cases get intent right more often over time). (Earlier same day: "for skills, we need to work on it".) | same |

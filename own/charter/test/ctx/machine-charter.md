@@ -50,7 +50,7 @@ Intent (owner 2026-11-20)
 - Machine: Owner steers; agents carry his projects to their goals with no owner steps, measured per day and per unit of money/quota.
 - A project: the `Intent:` line of its `AGENTS.md`.
 - company_app: Staff can do a full day of work on iPhone, Android or a browser, whether the wifi is bad or there is no signal at all.
-- skills repo: TBD (owner: "for skills, we need to work on it").
+- skills repo: Agents pick up the owner's intent reliably and do a good job; anyone, or the owner on a new setup, can install the skills and get the same behaviour; and the agents improve themselves over time (the `retrospective` loop, with its skills-health step). Measure: replayed recorded cases get his intent right, more often over time.
 
 Default: do what serves your scope's intent; tell him after. His newest words beat plans, status and older words.
 
