@@ -7,7 +7,7 @@ The always-loaded routing list lives in `~/.pi/agent/AGENTS.md` under `## Moment
 - It must be in context every turn, for the lead and its subagents. A pointer or a skill description is not enough: the `single-source` draft was opened 0/20 runs from its description (`~/Work/tries/pathfinder-config/placement2`), and 12/20 recorded misses had no skill read at all (`~/Work/tries/pathfinder-hook/positives.csv`).
 - pi loads exactly one global context file, `~/.pi/agent/AGENTS.md`, for every session on this machine whatever its cwd; `~/Work/skills/AGENTS.md` only loads for sessions started inside this repo. pi has no include, so a list kept here and pointed at would be a pointer again.
 - Cost: field studies put the best always-on size at 10–40 instructions (compliance 0.91 → 0.05 when the whole pool is loaded). The list is 14 lines, about 300 words (`~/Work/tries/principles/fields-findings.md`).
-- Known gap: `~/.pi/agent/AGENTS.md` is not in git. Keep this file's entry table in step with it.
+- Home: `machine-AGENTS.md` in this repo; `~/.pi/agent/AGENTS.md` is a symlink to it, so edits there land in git.
 
 Pathfinder step 0's route list, three machine rules (owner-only, fix where it starts, single-source), the `writing-for-agents` line in this repo's `AGENTS.md` and the literary-mt lookups trigger were folded in on 2026-11-20. literary-mt `AGENTS.md` now only names where its inventory lives.
 
