@@ -78,7 +78,7 @@ Done when: `## First principle` holds one sentence and its three test results.
 
 List two to five directions the principle opens that differ in **mechanism**, not parameters.
 
-In `## Options`, write the **bar** first (criteria, pass marks, mandatory ones, **kill signs**, and the shared one: the problem no longer happens today), before any score. Include `status quo`. Add a **good-enough level**: the result at which you take the first option meeting it, and the spend at which you stop without one and report what died.
+In `## Options`, write the **bar** first (criteria, pass marks, mandatory ones, **kill signs**, and the shared one: the problem no longer happens today), before any score. Mark each pass mark's **source**: the user's (quote, date) or yours, reported as "my bar", never as theirs. Include `status quo`. Add a **good-enough level**: the result at which you take the first option meeting it, and the spend at which you stop without one and report what died.
 
 Scout each cheaply: tried before, at what cost, where did it fail? Prior art is outside sources cited by URL; a claim that nothing exists states the query and scope.
 
