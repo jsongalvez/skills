@@ -95,7 +95,7 @@ Done when: every finding is in a findings file.
 
 Write `design.md` with every section in [references/design.md](references/design.md); a long build stage first runs the full `climb`.
 
-**Overturn check**: before approval, test the choice against truth independent of what it checks, on real positive and negative cases. Seeded cases cannot prove coverage; one independently adjudicated real miss vetoes the claim. Write the result under `## Overturn`.
+**Overturn check**: before approval, test the choice against truth independent of what it checks, on real positive and negative cases. Seeded cases cannot prove coverage; one independently adjudicated real miss vetoes the claim. **Price it first**: for each possible result, what you would do differently, and its cost as a share of the user's quota. Run the cheapest check that could flip the choice (read one real case before replaying many); if no result would change the action, run nothing and ship an undoable change to its first real use. Stop when the next run cannot flip it. A killed design: give each part its own verdict (failed the test, or untested) and put the untested parts in the scope's open work, not only in the run file. Write the result under `## Overturn`.
 
 Apply the stop rule: if every decision is yours and the goal confirmed, approve with a note; otherwise send its open decisions and meanwhile do the independent work.
 

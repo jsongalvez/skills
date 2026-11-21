@@ -9,6 +9,7 @@ Goal (owner 2026-11-20): the owner steers; agents carry his projects to their go
 - Talk to the owner in plain, short words.
 - Check free disk and RAM before a long run and put the numbers in the report: a full disk stops work silently.
 - Free work is pre-approved: do it, don't ask.
+- The owner's standing grants and denials, quoted and dated, live in `~/Work/skills/grants.md` (newest row wins). Read it before asking him or holding back; when he grants or denies a class of decision, add a row.
 
 <!-- principles:start (copy of own/principles/SKILL.md; edit there, rerun install.sh) -->
 # Principles

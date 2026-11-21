@@ -4,6 +4,7 @@ My agent skills. `own/principles` is the always-on router (moment → skill); ru
 
 - `own/` — skills I wrote: climb, decompose-skill, eliminate-the-class, environment-inventory, field-map, loose-ends, make-it-visible, pathfinder, principles, retrospective, single-source.
 - `machine-AGENTS.md` — this machine's rules plus the installed copy of `principles`; pi loads it via symlink `~/.pi/agent/AGENTS.md`.
+- `grants.md` — the owner's standing grants and denials (quote, date, chat id); machine-AGENTS.md points here.
 - `own/pathfinder/hooks/pi-cue.ts` — pi extension: hidden "open pathfinder" cue before each lead reply (list it under `extensions` in `~/.pi/agent/settings.json`); logs firings to `~/.local/state/pathfinder-cue.jsonl`.
 - `tools/paste-bundle/build.py` — builds one paste-in file of everything pi loads (context files + installed skills, list read from `~/.pi/agent/settings.json`); cron reruns it every 15 min into `/mnt/data/lake/views/briefs/skills-bundle.txt` (mt.kiel.party/briefs/skills-bundle.txt).
 - Antigravity (`agy`): `~/.gemini/AGENTS.md` links to `~/.pi/agent/AGENTS.md`; `~/.gemini/config/skills.json` lists `own/` and writing-for-agents, so new own skills load with no edit.
