@@ -53,7 +53,7 @@ def blobs(tree: str | None) -> dict[str, str]:
         if b"\0" in body[:8000]:
             continue
         text = body.decode("utf-8", "replace")
-        out[path] = BLOCK.sub(" ", text) if path == "machine-AGENTS.md" else text
+        out[path] = BLOCK.sub(" ", text) if BLOCK.search(text) else text
     return out
 
 
