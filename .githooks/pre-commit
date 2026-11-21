@@ -33,3 +33,9 @@ python3 tools/owners/owners.py
 # Reverse warn: a cut from own/X/SKILL.md lists lines elsewhere that name X and may now be false
 # (recorded misses: b1f5412 left retrospective saying eliminate-the-class has the ladder; d22fd9f).
 python3 tools/refcheck/reverse.py || true
+
+# Carrying-cost ratchet: blocks regressions above .maintain-ratchet.json ceilings (e.g. principles word/bullet count).
+python3 tools/maintain/ratchet.py
+
+# Drift warn: surfaces stale decompose maps or unlanded GO designs at commit time (non-blocking).
+python3 tools/drift/drift.py line || true

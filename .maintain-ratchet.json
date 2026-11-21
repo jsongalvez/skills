@@ -1,0 +1,18 @@
+{
+  "metrics": {
+    "principles_words": {
+      "kind": "file_words",
+      "path": "own/principles/SKILL.md",
+      "max": 587,
+      "target": 300,
+      "note": "keep always-on principles from growing further; tighten toward ~300 words (own/principles/references/evidence.md)"
+    },
+    "principles_bullets": {
+      "kind": "file_bullets",
+      "path": "own/principles/SKILL.md",
+      "max": 19,
+      "target": 15,
+      "note": "evidence.md says split past ~15 lines; tighten with ratchet.py --update as entries are merged or split"
+    }
+  }
+}

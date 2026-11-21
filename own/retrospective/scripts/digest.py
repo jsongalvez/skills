@@ -61,6 +61,7 @@ def main():
     ap.add_argument("--lake", help="litmt lake dir (records/jobs, runs) for value records")
     ap.add_argument("--settings", help="pi settings.json whose 'skills' list is the installed skills")
     ap.add_argument("--cue-log", help="pathfinder cue firings JSONL (own/pathfinder/hooks/pi-cue.ts)")
+    ap.add_argument("--repo", action="append", default=[], help="git repo to scan for rework and Bypass/Cuts commits (repeatable)")
     ap.add_argument("--max-chars", type=int, default=60000, help="cap on digest size (the model's input budget)")
     ap.add_argument("--links", help="dir for short P<n>.jsonl symlinks the digest cites instead of long log paths")
     ap.add_argument("globs", nargs="*")
@@ -127,6 +128,12 @@ def main():
     head += R.value_section(items, a.lake, names, cite) + [""]
     head += R.errors_section(procs, names) + [""]
     head += K.section(procs, names, a.settings, a.cue_log, since, until) + [""]
+    if a.repo:
+        maintain_dir = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tools", "maintain"))
+        if maintain_dir not in sys.path:
+            sys.path.insert(0, maintain_dir)
+        import rework as RW  # noqa: E402
+        head += RW.render_section(a.repo, since=a.since, until=a.until, scrub_fn=R.scrub) + [""]
     blocks = [R.proc_block(p, i, total, cite, quota, prov_cost, value.get(id(p)))
               for i, p in enumerate(procs, 1)]
     tail = ["## Background commands", ""] + [f"- `{cite(p)}:{n}` {t:%H:%M} {R.scrub(w, 120)}" for p, n, t, w in bg]

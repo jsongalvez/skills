@@ -50,6 +50,9 @@ for f in $(git diff --cached --name-only --diff-filter=AM -- 'own/*/SKILL.md'); 
   fi
 done
 
+# Safeguard-bypass guard on code/test/guard diffs (requires Bypass:/Cuts: line >=15 chars on silent weakening).
+python3 tools/maintain/guard_diff.py --msg-file "$msg_file" || status=1
+
 removed="$(removed_from 'own/*/SKILL.md')"
 [ -n "$removed" ] || exit "$status"
 if ! grep -v '^#' "$msg_file" | grep -qE '^Cuts:[[:space:]]*[^[:space:]]'; then

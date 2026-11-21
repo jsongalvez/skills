@@ -20,11 +20,13 @@
 # collision and left alone. Links into this repo whose skill is gone are removed.
 #
 # Env: CLAUDE_SKILLS_DIR (default ~/.claude/skills), AGENTS_SKILLS_DIR (default ~/.agents/skills;
-#      set to "none" to skip), SKILLS_NO_PULL=1 to skip the pull.
+#      set to "none" to skip), BIN_DIR (default ~/.local/bin for `skills-maintain`; "none" to skip),
+#      SKILLS_NO_PULL=1 to skip the pull.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 DEST="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"
 AGENTS_DEST="${AGENTS_SKILLS_DIR:-$HOME/.agents/skills}"
+BIN_DEST="${BIN_DIR:-$HOME/.local/bin}"
 
 CTX_LIST="${XDG_CONFIG_HOME:-$HOME/.config}/skills/context-files"
 new_ctx=()
@@ -93,6 +95,22 @@ link_into() {
 link_into "$DEST"
 if [ "$AGENTS_DEST" != "none" ] && [ "$(realpath -m "$AGENTS_DEST")" != "$(realpath -m "$DEST")" ]; then
   link_into "$AGENTS_DEST"
+fi
+
+# Portable CLI (`skills-maintain`) for running guard/ratchet/rework/install-hooks in any target repo.
+if [ "$BIN_DEST" != "none" ] && [ -f "$ROOT/tools/maintain/maintain.py" ]; then
+  mkdir -p "$BIN_DEST"
+  chmod +x "$ROOT/tools/maintain/maintain.py"
+  bin_target="$BIN_DEST/skills-maintain"
+  if [ ! -e "$bin_target" ] && [ ! -L "$bin_target" ]; then
+    ln -s "$ROOT/tools/maintain/maintain.py" "$bin_target"
+    echo "cli: linked skills-maintain -> $bin_target"
+  elif [ -L "$bin_target" ] && [ "$(readlink "$bin_target")" = "$ROOT/tools/maintain/maintain.py" ]; then
+    echo "cli: skills-maintain unchanged -> $bin_target"
+  else
+    collisions=$((collisions + 1))
+    echo "COLLISION skills-maintain: $bin_target differs from $ROOT/tools/maintain/maintain.py, left alone"
+  fi
 fi
 
 # pi loads skills from the "skills" list in its settings; its own/ entries are derived from the
