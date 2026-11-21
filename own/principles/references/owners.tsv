@@ -13,4 +13,5 @@ price-check	pathfinder	step 8 "Price it first"	\bprice (it|them|the check|each c
 judge-family	climb	"The rule under every step"	\b(same|another|other|different) model family\b
 explicit-states	explicit-states	"Tighten representation to 1-to-1"	\b(implicit state machines?|illegal states? unrepresentable|closed.{0,12}state (set|model)|total transition table)\b
 limit-authority	orient	audit "limit authority"	\b(unauthoritative limits?|never invent a (cap|limit|threshold|pass mark))\b
+locate	locate	"Define the sighting and calibrate the probe (Detection)"	\b(containment\s*[×x]\s*detection|calibrate (the|a) probe|coarse mass attribution|diagnostic(ity)? (splitting|elimination)|cheapest separating test)\b
 exempt	own/pathfinder/references/sources.md	pathfinder's idea ledger: each row quotes a rule with its origin and home

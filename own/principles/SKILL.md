@@ -5,7 +5,7 @@ description: Always-on router from the moment you are in to the skill that cover
 
 # Principles
 
-At each moment below, load the skill named and do its step. A skill you do not have installed: do the step as written, with the local skill named beside it where there is one. `pstack X` is the pstack skill named X.
+At each moment, load the named skill and follow it (if uninstalled, do the step as written or use the local skill beside it; `pstack X` = pstack skill X).
 
 Editing something shared
 - Adding, changing, copying, moving or removing a rule, setting, threshold, path or format others rely on: find every copy and reader first; `single-source`. A shared topic has one owner ([references/owners.tsv](references/owners.tsv)); elsewhere, point to it.
@@ -32,7 +32,7 @@ Ending a turn
 - Ending the turn: do every next step you are already allowed to do, start slow waits in the background, never poll; `loose-ends`.
 
 Handling a failure
-- Something failed or a number is wrong: fix the class where it starts; a better redesign beats a minimal edit; `eliminate-the-class`.
+- Something failed, slowed down or looks elusive: if the cause or bottleneck is unknown, calibrate a probe and narrow first (`locate`); once concrete, fix the class where it starts (redesign beats minimal edit; `eliminate-the-class`).
 - Second fix for the same failure, or a skill's second edit for the same miss: test the premise both shared (pstack `principle-attack-the-premise`), then `decompose` for a process, plan or skill, else `pathfinder`.
 - Big work ended, or the newest review report has no triage: `retrospective`.
 

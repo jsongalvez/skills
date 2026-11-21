@@ -58,7 +58,7 @@ Done when: the file lists at least two rival routes, each with its source or the
 
 ### 3. Find the constraint and rank the line
 
-Name what limits the whole system's output right now: work away from that constraint cannot move the goal's metric. Rank this line against the rivals by expected goal-value per unit of the scarce resource, ignoring what has already been spent. When two routes are close and cheap to sample, run both on the same small sample and cut the loser early instead of arguing.
+Name what limits the whole system's output right now: work away from that constraint cannot move the goal's metric. If the bottleneck is unknown or guessed, run `locate` to measure where mass concentrates first. Rank this line against the rivals by expected goal-value per unit of the scarce resource, ignoring what has already been spent. When two routes are close and cheap to sample, run both on the same small sample and cut the loser early instead of arguing.
 
 Done when: the constraint is named with its evidence, and the line has a rank among its rivals.
 
