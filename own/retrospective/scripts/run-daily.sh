@@ -21,7 +21,7 @@ RETRO_USAGE_GLOBS=("$HOME/.optchat/profiles/*/usage.jsonl")  # per-call usage le
 RETRO_QUOTA_READINGS="$HOME/.local/state/quota-ntfy/readings.jsonl"  # plan quota readings; missing = not recorded
 RETRO_VALUE_LAKE=/mnt/data/lake  # litmt lake (job records, runs) for value; missing = not recorded
 RETRO_SKILLS_SETTINGS="$HOME/.pi/agent/settings.json"  # its 'skills' list = installed skills; missing = opens only
-RETRO_CUE_LOG="$HOME/.local/state/pathfinder-cue.jsonl"  # written by own/pathfinder/hooks/pi-cue.ts; missing = not recorded
+RETRO_CUE_LOG="$HOME/.local/state/pathfinder-cue.jsonl"  # optional / legacy cue log; missing = not recorded
 RETRO_REPORT_DIR="$HOME/retrospectives"
 RETRO_STATE_DIR="$HOME/.local/state/retrospective"
 RETRO_CATCHUP_DAYS=7

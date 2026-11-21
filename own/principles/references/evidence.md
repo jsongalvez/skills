@@ -7,7 +7,7 @@ The list's only home is `../SKILL.md`. It must be in context every turn, so `ins
 - A pointer or a skill description is not enough: the `single-source` draft was opened 0/20 runs from its description (`~/Work/tries/pathfinder-config/placement2`), and 12/20 recorded misses had no skill read at all (`~/Work/tries/pathfinder-hook/positives.csv`).
 - pi and Claude Code each load one global context file whatever the cwd, with no include, so the text itself has to be there. pstack solves the same need with a session-start hook.
 - Being a skill makes it installable elsewhere: clone, `./install.sh --context ~/.claude/CLAUDE.md`. Lines naming a skill you lack still say the step in words.
-- Cost: field studies put the best always-on size at 10–40 instructions (compliance 0.91 → 0.05 when the whole pool is loaded). The list is 14 lines, about 300 words (`~/Work/tries/principles/fields-findings.md`).
+- Cost: field studies put the best always-on size at 10–40 instructions (compliance 0.91 → 0.05 when the whole pool is loaded). Refactored on 2026-11-22 from 19 bullets / 587 words to 6 phase-transition gates (418 words total, ~355 body) with a silent-on-none read-before-acting gate (`~/Work/tries/skill-forcing-action/design.md`; zero-contamination Haiku replay 4/4 vs 1/4 base, 2/2 clean negatives in `~/Work/tries/skill-forcing-action/replay/results.md`), retiring the `pi-cue.ts` hook (117 live firings -> 80 redundant `pathfinder` reads vs 4 reads across all other 16 skills).
 
 Pathfinder step 0's route list, three machine rules (owner-only, fix where it starts, single-source), the `writing-for-agents` line in this repo's `AGENTS.md` and the literary-mt lookups trigger were folded in on 2026-11-20. literary-mt `AGENTS.md` now only names where its inventory lives.
 

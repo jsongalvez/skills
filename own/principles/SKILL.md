@@ -1,43 +1,17 @@
 ---
 name: principles
-description: Always-on router from the moment you are in to the skill that covers it (editing something shared, spending effort, saying done, asking the user, ending a turn, handling a failure, a vague problem). Use every turn; it only works if its list is in context, so `install.sh --context <file>` copies it into your global agent context file.
+description: Always-on router from the phase transition you are in to the skill that covers it (intake/vague problem, editing shared state or rules, spending or scoping effort, handling a failure, blocked or asking the user, reporting or ending a turn). Use every turn; it only works in context, so `install.sh --context <file>` copies it into your global agent context file.
 ---
 
 # Principles
 
-At each moment, load the named skill and follow it (if uninstalled, do the step as written or use the local skill beside it; `pstack X` = pstack skill X).
+**Phase-transition gate:** At any transition below, **read the matching `SKILL.md` in your next tool call BEFORE drafting, editing, proposing, or answering** — naming a skill without opening it does not count; once read, satisfy its `Done when`. Skip silently on trivial reads or lookups. (If uninstalled, do the step as written; `pstack X` = pstack skill X.)
 
-Editing something shared
-- Adding, changing, copying, moving or removing a rule, setting, threshold, path or format others rely on: find every copy and reader first; `single-source`. A shared topic has one owner ([references/owners.tsv](references/owners.tsv)); elsewhere, point to it.
-- Adding a rule, check or guarantee, failure or not: text decays; put it where a machine can sense the error (derive > block > warn > text); `strongest-layer`.
-- Modelling or changing flags, statuses, lifecycles or conditional phases: replace implicit state with one closed, 1-to-1 state and transition model; `explicit-states`.
-- Writing a skill, AGENTS.md or brief: `writing-for-agents`. A brief retells nothing the helper already loads or can open: point to the file (goal, plan, run file, `grants.md`) and name the step.
+- **Intake & vague problems:** Taking on a goal, task or metric that decides -> `orient` (purpose, avoid, measured-right; pstack `principle-explain-the-number`). Plain-words complaint, or fix forming before prior art -> `pathfinder`. Guessing system behaviour, or status only in chat/logs -> `make-it-visible`.
+- **Before editing shared state or rules:** Adding, changing, copying, moving or removing a shared rule, setting, threshold, path or format -> `single-source` (one owner per topic: [references/owners.tsv](references/owners.tsv)). Adding a rule, check or guarantee -> `strongest-layer` (derive > block > warn > text). Flags, statuses or lifecycles -> `explicit-states`. Writing a skill, AGENTS.md or brief -> `writing-for-agents` (point to files, don't retell).
+- **Before spending or scoping:** Committing effort to one component, series or idea -> `climb`. Scoping code, guards, tests, cleanup or findings -> `minimum-work`. Building something the user uses himself -> check how he reaches and uses it.
+- **On failure or repeat fix:** Unknown, slow or elusive cause/bottleneck -> `locate`; concrete failure -> `eliminate-the-class` (redesign beats patch). **Second fix for the same failure** (or skill's 2nd edit for the same miss) -> challenge shared premise (pstack `principle-attack-the-premise`), then `decompose` (process/plan/skill) else `pathfinder`.
+- **When blocked or asking:** Saying only the user or one machine can do it -> `environment-inventory`. **Asking him anything**: only money, deleting data, changing remotes, accounts, identity, his standard (goals, pass marks) or facts only he has; decide the rest, tell after.
+- **Before reporting, claiming done or ending a turn:** Status update, closeout, PR note or decision request -> `plain-report` (plain words, no raw IDs/jargon). Saying done/pushed/green or ending a turn -> `loose-ends` (verify real state/exit code — pstack `principle-prove-it-works`; finish allowed steps, background slow waits, never poll). Big work ended or untriaged report -> `retrospective`.
 
-Spending effort
-- Taking on a goal, task or target, before planning or spending on it: read it with its purpose and what to avoid, and check it serves the purpose; `orient`.
-- Committing effort to one component, experiment series or idea: climb to its goal, look for cheaper routes; `climb`.
-- Scoping implementation, guards, tests, cleanup or review findings: admit only work whose deletion leaves the contract unmet or unproven; `minimum-work`.
-- Letting a score decide: first show it catches a recorded case of the target failure; pstack `principle-explain-the-number`, locally `orient`'s measured-right line.
-- Building something the user uses himself: check how he will reach and use it.
-
-Saying done
-- Saying done, pushed or green: check the real state and exit code, not your echo; pstack `principle-prove-it-works`, locally `loose-ends` (derive, don't recall).
-- Writing an update, closeout, PR note or decision request: drop internal machinery and unexplained IDs before drafting; `plain-report`.
-
-Asking the user
-- Saying only the user or one machine can do a step: name each other route and why it fails, untested apart from unavailable; `environment-inventory`.
-- Asking him anything: only money, deleting his data, changing a remote, accounts, identity, his standard (goals, pass marks) or facts only he has. Decide the rest, tell him after.
-
-Ending a turn
-- Ending the turn: do every next step you are already allowed to do, start slow waits in the background, never poll; `loose-ends`.
-
-Handling a failure
-- Something failed, slowed down or looks elusive: if the cause or bottleneck is unknown, calibrate a probe and narrow first (`locate`); once concrete, fix the class where it starts (redesign beats minimal edit; `eliminate-the-class`).
-- Second fix for the same failure, or a skill's second edit for the same miss: test the premise both shared (pstack `principle-attack-the-premise`), then `decompose` for a process, plan or skill, else `pathfinder`.
-- Big work ended, or the newest review report has no triage: `retrospective`.
-
-A vague problem
-- A complaint or wish in plain words, or a fix forming before prior art: `pathfinder`.
-- Guessing how a system behaves, or status only in chat or logs: record it, give it a view; `make-it-visible`.
-
-Why each line exists and how to add or retire one: [references/evidence.md](references/evidence.md).
+Why each line exists and how to change this list: [references/evidence.md](references/evidence.md).

@@ -60,7 +60,7 @@ def main():
     ap.add_argument("--quota", help="plan quota readings JSONL (quota-ntfy)")
     ap.add_argument("--lake", help="litmt lake dir (records/jobs, runs) for value records")
     ap.add_argument("--settings", help="pi settings.json whose 'skills' list is the installed skills")
-    ap.add_argument("--cue-log", help="pathfinder cue firings JSONL (own/pathfinder/hooks/pi-cue.ts)")
+    ap.add_argument("--cue-log", help="pathfinder cue firings JSONL (optional / legacy pi-cue log)")
     ap.add_argument("--repo", action="append", default=[], help="git repo to scan for rework and Bypass/Cuts commits (repeatable)")
     ap.add_argument("--max-chars", type=int, default=60000, help="cap on digest size (the model's input budget)")
     ap.add_argument("--links", help="dir for short P<n>.jsonl symlinks the digest cites instead of long log paths")

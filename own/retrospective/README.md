@@ -13,7 +13,7 @@
 ```bash
 RETRO_LOG_GLOBS=('~/.pi/agent/sessions/**/*.jsonl' '~/.claude/projects/**/*.jsonl')  # every session store
 RETRO_SKILLS_SETTINGS="$HOME/.pi/agent/settings.json"  # 'skills' list = installed skills (skills health)
-RETRO_CUE_LOG="$HOME/.local/state/pathfinder-cue.jsonl"  # pathfinder cue firings (own/pathfinder/hooks/pi-cue.ts)
+RETRO_CUE_LOG="$HOME/.local/state/pathfinder-cue.jsonl"  # optional / legacy pathfinder cue log
 RETRO_REPORT_DIR="$HOME/retrospectives"     # the one place reports live; outside any repo
 RETRO_STATE_DIR="$HOME/.local/state/retrospective"
 RETRO_RECORD_GLOBS=()                      # helper-run JSON records, if the harness keeps them
