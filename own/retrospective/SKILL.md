@@ -55,7 +55,7 @@ Done when: every gap has a class with members, total cost and owning layer.
 
 ### 5. Place the fix
 
-Fix each class at its owning layer: a **check** (test, hook, gate), a **tool** (script, flag, setting), a **skill**, or **AGENTS.md** (pointers and judgement calls only). An instruction to the actor that already failed is a patch (`eliminate-the-class` has the ladder). Each fix gets a **done-when** the next retrospective checks. A class with rival readings or no clear layer goes to `pathfinder`.
+Fix each class at its owning layer: a **check** (test, hook, gate), a **tool** (script, flag, setting), a **skill**, or **AGENTS.md** (pointers and judgement calls only). Pick the rung with `strongest-layer` (derive > block > warn > text; a check must be able to see the error); an instruction to the actor that already failed is a patch. Each fix gets a **done-when** the next retrospective checks. A class with rival readings or no clear layer goes to `pathfinder`.
 
 ### 6. Rank
 
