@@ -4,7 +4,7 @@
  * Owner 2026-11-21 approved the inventory in ~/Work/tries/layer-principle/pathfinder.md
  * ("you can go with all and the cheap fixes with no recorded failure"). Each rule below was
  * text the agent had to remember; here the command itself is the sensor, and the call is
- * refused before it runs (eliminate-the-class step 5: a block on a sensed condition).
+ * refused before it runs (strongest-layer: a block on a sensed condition).
  *
  *  1. ssh/scp/sftp/rsync/mosh to this machine (company-app-vps, localhost, any own address):
  *     the agent runs on it. (machine AGENTS.md)
