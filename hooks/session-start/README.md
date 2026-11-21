@@ -1,6 +1,6 @@
 # skills-session-hook
 
-Optional `SessionStart` plugin that echoes one compact reminder pointing to `own/principles/SKILL.md` when a Claude Code or Codex session starts, resumes, clears, or compacts.
+Optional `SessionStart` plugin that echoes one compact reminder pointing to the `principles` phase-transition gate when a Claude Code or Codex session starts, resumes, clears, or compacts.
 
 - Base skills under `own/` stay 100% hook-free; install this plugin only if you want automatic session-boundary reinforcement.
 - No per-turn hooks, no state files, no daemons.

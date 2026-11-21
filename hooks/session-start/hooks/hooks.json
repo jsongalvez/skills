@@ -1,12 +1,12 @@
 {
-  "description": "Reinforce the principles router once at each session context boundary.",
+  "description": "Reinforce the principles phase-transition gate once at each session context boundary.",
   "hooks": {
     "SessionStart": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "echo \"Principles active: match each moment (shared edit, effort, done, asking, turn end, failure, vague problem) to its owning skill in own/principles/SKILL.md before acting.\""
+            "command": "echo \"Principles active: at any phase transition (intake, shared edit, spending/scoping, failure, blocked/asking, reporting/turn end), open and read the matching skill via the principles router BEFORE drafting, editing, or answering; skip silently on trivial lookups.\""
           }
         ]
       }
