@@ -1,0 +1,14 @@
+# Shared topics, one owner each; this file is the one list. tools/owners/owners.py reads it at pre-commit
+# and says what it blocks. Sources: ~/Work/tries/decompose-own/report.md (P-ask G3, P-second G4, P-fallback,
+# P-cost, P-stop, P-goal, P-price, P-indep).
+# Rows: topic<TAB>owner skill<TAB>owner's line<TAB>trigger regex (case-insensitive), or
+# exempt<TAB>path glob<TAB>reason for a file that records rules (a ledger) and never instructs.
+ask	principles	"Asking him anything"	\bask(s|ed)? (the user|the owner|them|first|before|only)\b|\bask him (first|before|only)\b|\bbefore asking\b|\b(his|their|the user's) standard\b
+second-failure	principles	"Second fix for the same failure"	\bsecond (time|fix|edit|occurrence)\b|\bstrike 2\b|\bsame kind of (fix|miss|failure)\b
+fallback	strongest-layer	"A fallback that hides the error is a defect"	\bfallbacks? (that |which )?hides?\b|\bhides? the (error|failure)\b|\bloud failure\b
+cost	strongest-layer	step 5 "State the cost"	\bstate (the|its) cost\b|\bwhat the fix costs\b|\bcost to the cases\b
+cap	field-map	"Budget and exit"	\bno[- ]answer exit\b|\bno defensible answer\b|\bmax(imum)? rounds\b|\bstop on spend\b
+goal-end	orient	audit "end"	\ban end, not a method\b|\bnames no (tool or )?method\b
+price-check	pathfinder	step 8 "Price it first"	\bprice (it|them|the check|each check) first\b|\bcheapest check that could\b
+judge-family	climb	"The rule under every step"	\b(same|another|other|different) model family\b
+exempt	own/pathfinder/references/sources.md	pathfinder's idea ledger: each row quotes a rule with its origin and home

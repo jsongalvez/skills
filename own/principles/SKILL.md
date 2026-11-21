@@ -8,7 +8,7 @@ description: Always-on router from the moment you are in to the skill that cover
 At each moment below, load the skill named and do its step. A skill you do not have installed: do the step as written, with the local skill named beside it where there is one. `pstack X` is the pstack skill named X.
 
 Editing something shared
-- Adding, changing, copying or moving a rule, setting, threshold, path or format others rely on: find every copy and reader first; `single-source`.
+- Adding, changing, copying or moving a rule, setting, threshold, path or format others rely on: find every copy and reader first; `single-source`. A shared topic has one owner ([references/owners.tsv](references/owners.tsv)); elsewhere, point to it.
 - Adding a rule, check or guarantee, failure or not: text decays; put it where a machine can sense the error (derive > block > warn > text); `strongest-layer`.
 - Writing a skill, AGENTS.md or brief: `writing-for-agents`. A brief retells nothing the helper already loads or can open: point to the file (goal, plan, run file, `grants.md`) and name the step.
 

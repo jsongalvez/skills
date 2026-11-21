@@ -22,6 +22,12 @@ python3 tools/derive/derive.py readme
 # commit aa71e7a cited harness/brief-gate, a path that repo never had).
 python3 tools/refcheck/refcheck.py
 
+# Topic owners: an added own/ skill line that restates a shared topic without naming its owner
+# blocks; the topics are in own/principles/references/owners.tsv
+# (recorded misses: ce11147 and ae60e57 added ask rules to environment-inventory and
+# eliminate-the-class that contradicted principles until 60d427e).
+python3 tools/owners/owners.py
+
 # Reverse warn: a cut from own/X/SKILL.md lists lines elsewhere that name X and may now be false
 # (recorded misses: b1f5412 left retrospective saying eliminate-the-class has the ladder; d22fd9f).
 python3 tools/refcheck/reverse.py || true
