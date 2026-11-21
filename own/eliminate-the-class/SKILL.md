@@ -55,7 +55,7 @@ Done when: a rung is chosen and its cost is stated.
 
 ### 6. Prove it, or mark it unproven
 
-Write the smallest test that shows the class gone: reproduce the original failure, apply the fix, run it again, and also run one other member of the class. Until that test passes, mark every claim about the fix "not verified" and name the open question. Run the test when it is free; ask the user first when it costs money or touches shared state.
+Write the smallest test that shows the class gone: reproduce the original failure, apply the fix, run it again, and also run one other member of the class. Until that test passes, mark every claim about the fix "not verified" and name the open question. Run the test when it is free; whether to ask first is the `principles` line "Asking him anything".
 
 Done when: the test passed, or its exact steps and who will run it are written down.
 

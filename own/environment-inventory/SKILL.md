@@ -20,7 +20,7 @@ If the snapshot shows the problem has rival readings, hand back to pathfinder.
 
 ### 1. Derive the snapshot
 
-Use the inventory directory the project's instructions name. If none is named, create one where the project keeps agent notes (for example `.agent/environment/`), holding `lookups.md` (one runnable command per entry, grouped by layer, with the version each layer was enumerated at) and `notes.md`. In a shared repository, ask the user before adding it and before pointing the project's `AGENTS.md` at it. Run the lookups for the layers this task touches.
+Use the inventory directory the project's instructions name. If none is named, create one where the project keeps agent notes (for example `.agent/environment/`), holding `lookups.md` (one runnable command per entry, grouped by layer, with the version each layer was enumerated at) and `notes.md`. Whether to ask first is the `principles` line "Asking him anything", not this skill. Run the lookups for the layers this task touches.
 
 Done when: a fresh snapshot exists for those layers, and every new capability and orphaned note is listed.
 
