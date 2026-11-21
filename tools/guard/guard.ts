@@ -15,10 +15,16 @@
  *     ancestor of it: the owner's data. (litmt AGENTS: ask before deleting data.)
  *  4. `git remote add|set-url|remove|rm|rename` and `git config remote.*.url`: changing a
  *     remote is the owner's call. (principles: asking the user)
+ *  5. A `spawn` task whose text names no stop on spend (a cap on calls, tokens, rounds, time or
+ *     quota %, or "stop if/when ...") and no exit for "no answer". Recorded misses: retro
+ *     2026-11-18 C1 (variant series, ~80M tok) and C3 (washer research, ~29M tok); triage left
+ *     both as "Practice: ..." (~/Work/tries/decompose-own/proposals.md B1). `$0` and "don't spend
+ *     money" alone do not count: they bar cash, not quota. A lookup says `Cap: none (lookup)`.
  *
- * Only the `bash` tool is inspected; the background tool is the way out for rule 2.
+ * Rules 1-4 inspect the `bash` tool, rule 5 the `spawn` tool; the background tool is the way out for rule 2.
  * What it cannot see: a path or host hidden in a variable, a script file that does the act,
- * a python/node one-liner. Cases and their expected verdicts: cases.mjs (run `node cases.mjs`).
+ * a python/node one-liner; a stop written only in a file the brief points to (put it in the task);
+ * stop words that describe rather than set a stop ("every brief needs a cap" passes). Cases and their expected verdicts: cases.mjs (run `node cases.mjs`).
  * Install: list this file under `extensions` in ~/.pi/agent/settings.json, then /reload.
  * Every refusal is logged to ~/.local/state/guard.jsonl.
  */
@@ -203,8 +209,46 @@ const REASON = {
   ssh: "guard: this command connects to company-app-vps, the machine you run on (machine AGENTS.md: never ssh to it). Run the command here directly.",
   sleep: "guard: this waits in the foreground (sleep >= 30s, or sleep in a while/until loop). Start the slow thing with the background tool and end your turn; its exit report arrives as your next message. Never poll.",
   lake: "guard: this deletes, moves or overwrites data under /mnt/data/lake, the owner's data. Ask the owner first, naming the exact paths; write new results to a new path instead.",
+  spawn: "guard: this brief names no stop on spend and no exit for 'no answer' (retro 2026-11-18 C1, C3: a series and a research pass ran ~80M and ~29M tokens with neither). Add to each task: the decision it feeds, a cap on spend (e.g. 'Cap: 3 rounds' / '20 searches' / 'stop if Claude weekly >35%'; a cap on spend, not on findings), and the no-answer exit (e.g. 'No answer: if no source settles it, say so and stop'). A plain lookup may say 'Cap: none (lookup)'.",
   remote: "guard: this changes a git remote, which is the owner's call. Ask the owner first, naming the repo and the new URL; push and fetch to the existing remotes are fine.",
 };
+
+// 5. spawn briefs: a stop on spend, or a "no answer" exit
+const NUM = String.raw`~?\$?\d[\d.,]*\s*[kKmM]?`;
+const UNIT = String.raw`(?:%|tokens?|tok|calls?|rounds?|searches|passes|runs?|attempts?|tries|iterations?|min(?:ute)?s?|h(?:ou)?rs?|h|spawns?|helpers?|agents?|quer(?:y|ies)|fetch(?:es)?|requests?|turns?|cycles?|arms?|variants?|replays?|dollars?|USD)\b`;
+const STOP = [
+  // "Cap: 40 tool calls", "capped at 750 calls", "Cap: none (lookup)", `--cap-hours 12`; a word or file cap is not one
+  new RegExp(String.raw`\bcap(?:s|ped)?\b\s*(?::|at|of|is|to)?\s*(?:none\b|${NUM}\s*(?:[A-Za-z-]+\s+){0,2}${UNIT})|--cap-[a-z]+`, "i"),
+  /\b(?:stop|halt|give up|abort|bail out|kill it)\b[^.\n]{0,60}?(?:\bif\b|\bwhen\b|\bonce\b|\bafter\b|\bat\b\s*\d|\d+\s*%)/i,
+  new RegExp(String.raw`(?:\bat most|\bno more than|\bmax(?:imum)?(?: of)?|\bup to|≤|<=|\bwithin|\blimit(?:ed)? to|\bbudget(?: of)?)\s*${NUM}\s*(?:[A-Za-z-]+\s+){0,2}${UNIT}`, "i"),
+  new RegExp(String.raw`${NUM}\s*(?:[A-Za-z-]+\s+){0,2}${UNIT}\s*(?:max(?:imum)?|total|at most|cap|budget)\b`, "i"),
+  /\b(?:weekly|quota|usage|limit)\b[^.\n]{0,30}?(?:>=?|≥|\bover|\babove|\bpast|\breach(?:es)?|\bhits?)\s*\d+\s*%/i,
+  /\bquota\b[^\n]{0,120}?(?:>=?|≥)\s*\d+\s*%/i, // "quota-claude.sh; if rc=1 (>=99%), ... stopped"
+  /\b(?:time-?box(?:ed)?|wall[- ]?time|deadline|stop rule|kill (?:if|when|rule|clause))/i,
+];
+const NO_ANSWER = [
+  /\bno (?:defensible |clear |good |firm |single |real )?(?:answer|pick|winner|verdict)\b/i,
+  /\b(?:if|when)\b[^.\n]{0,60}?\b(?:not found|no evidence|nothing (?:is )?found|(?:can(?:'|no)?t|cannot|could not) be (?:found|answered|settled|decided|shown)|unanswerable|is unknown|does not exist)/i,
+  /\bsay (?:so|that)\b[^.\n]{0,20}\band stop\b/i,
+  /\breport (?:it |that )?(?:as )?(?:unknown|open|unsettled|unanswered)\b/i,
+];
+/** The words in a brief that name its stop or no-answer exit, or undefined when it has none. */
+export function briefStop(text: string): string | undefined {
+  // "stop if the ChatGPT limit hits" is the provider's wall, which stops the run anyway; not a cap (washer v2, retro C3)
+  text = text.replace(/[^.\n]*\blimit\s+(?:hits|is hit|is reached|stops you)[^.\n]*/gi, "");
+  for (const r of [...STOP, ...NO_ANSWER]) { const m = r.exec(text); if (m) return m[0]; }
+  return undefined;
+}
+/** The refusal reason for a spawn call, or undefined when every task names a stop or a no-answer exit. */
+export function checkSpawn(input: unknown): string | undefined {
+  const tasks = (input as { tasks?: unknown })?.tasks;
+  if (!Array.isArray(tasks)) return undefined;
+  const bare = tasks.map((t, i) => ({ t: t as { task?: unknown; title?: unknown }, i }))
+    .filter(({ t }) => briefStop(`${t?.task ?? ""}`) === undefined)
+    .map(({ t, i }) => `${t?.title ?? `task ${i + 1}`}`);
+  if (!bare.length) return undefined;
+  return `${REASON.spawn} (no stop in: ${bare.map((t) => JSON.stringify(t)).join(", ")})`;
+}
 
 /** The refusal reason for a command, or undefined when it may run. */
 export function check(command: string, cwd = process.cwd(), depth = 0): string | undefined {
@@ -239,11 +283,12 @@ export function check(command: string, cwd = process.cwd(), depth = 0): string |
 
 export default function (pi: ExtensionAPI) {
   pi.on("tool_call", async (event, ctx) => {
-    if (event.toolName !== "bash") return;
-    const command = String((event.input as { command?: unknown }).command ?? "");
+    if (event.toolName !== "bash" && event.toolName !== "spawn") return;
+    const spawn = event.toolName === "spawn";
+    const command = spawn ? JSON.stringify(event.input) : String((event.input as { command?: unknown }).command ?? "");
     let reason: string | undefined;
     try {
-      reason = check(command, ctx?.cwd ?? process.cwd());
+      reason = spawn ? checkSpawn(event.input) : check(command, ctx?.cwd ?? process.cwd());
     } catch (error) {
       // A parser bug must not stop ordinary work, but it must be seen: log it as unchecked.
       try { mkdirSync(dirname(LOG), { recursive: true }); appendFileSync(LOG, JSON.stringify({ ts: new Date().toISOString(), event: "unchecked", command: command.slice(0, 500), error: String(error).slice(0, 200) }) + "\n"); } catch { /* nothing more to do */ }
