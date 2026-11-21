@@ -9,7 +9,7 @@ A **primitive** is the smallest step that still does a whole job for a named exe
 
 Decomposition is analysis, not packaging. A primitive may stay inside its original document; one primitive does not mean one file, tool or agent. The deliverable is the decomposition report; leave the skills unchanged unless asked.
 
-`pathfinder` routes a single skill miss or overlap here from its gate, and runs this at its step 3 when the problem lives in skills. If the gaps show the problem has rival readings, hand back to pathfinder.
+The always-loaded `principles` list routes a skill's second edit for the same miss here. If the gaps show the problem has rival readings, hand back to pathfinder.
 
 ## Steps
 
