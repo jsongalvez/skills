@@ -16,6 +16,7 @@ A goal arrives as a target; it serves a purpose and must not harm some things. W
    - **complete**: what does it ignore that the purpose or avoid list needs?
    - an **end**: what does meeting it change in the user's goal metric? If nothing, it is a method or an artefact asked for ("a retrospective skill"), so climb to the end it serves;
    - **checkable**: which observation shows it met?
+   - **limit authority**: every cap, threshold, pass mark, round count or target cites its source (owner quote + date, platform/technical contract, project policy, or measured derivation); never invent a limit or report a proposed bar as the owner's (`2026-11-19 R4`).
    - **measured right**: has the instrument behind that number been shown catching a recorded case (by id) of the targeted failure and passing a real clean one? Aggregate agreement (EXP-039's .975) is not that. If not, validate first (009: judges caught 323:11 0/8, yet scored it). A declared blind spot goes into the result's claim ("says nothing about X") and is never the failure that motivated the work.
 3. **A failing goal is provisional**: send the user the failed check and one proposed fix; approve nothing until settled. The goal, purpose and pass marks are his standard; you may only propose.
 
