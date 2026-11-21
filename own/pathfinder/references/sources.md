@@ -2,7 +2,7 @@
 
 A ledger of every idea pathfinder borrowed or was taught: its origin, the commit that brought it in, and its fate today. Read it before trimming SKILL.md (a cut rule needs a row here: the commit-msg hook refuses a SKILL.md cut without this file staged), and when asking "did we ever consider X?" or "what did we drop?".
 
-**At the cap, cut by evidence, not ease**: first move detail to a reference, or split the skill (`decompose-skill`) if it does two jobs; if a cut is still needed, cut the rule with the weakest evidence (origin `my inference`, no recorded case under **guards**), never an example tied to a real failure. The commit-msg hook blocks a SKILL.md over 1,500 words and says this.
+**At the cap:** `.githooks/commit-msg` blocks the commit and prints how to make room (its one home); the weakest evidence it names is a row here with origin `my inference` and nothing under **guards**.
 
 Columns: **idea** | **origin** (field or author with URL, an owner ruling, or a run file under `~/Work/tries/`) | **entered** (commit or date) | **status** (`step N`, `catalogue (<file>)`, `not adopted: why`, `cut <commit> -> <new home or dropped>`) | **guards** (the failure or recorded case it answers). "my inference" marks an origin nobody researched. Built 2026-11-19 from SKILL.md and references, `git log -p -- own/pathfinder` (35 commits), and the run files named below.
 
