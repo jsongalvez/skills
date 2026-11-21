@@ -95,6 +95,8 @@ Done when: every finding is in a findings file.
 
 Write `design.md` with every section in [references/design.md](references/design.md); a long build stage first runs the full `climb`.
 
+A design that adds, moves or copies a rule, setting, path or format others rely on runs `single-source` there: one home, every reader found.
+
 **Overturn check**: before approval, test the choice against truth independent of what it checks, on real positive and negative cases. Seeded cases cannot prove coverage; one independently adjudicated real miss vetoes the claim. **Price it first**: what each result would change, at what share of quota; run the cheapest check that could flip the choice, none if no result would, and stop once none can. A killed design's untested parts go to open work. Write the result under `## Overturn`.
 
 Apply the stop rule: if every decision is yours and the goal confirmed, approve with a note; otherwise send its open decisions and meanwhile do the independent work.
