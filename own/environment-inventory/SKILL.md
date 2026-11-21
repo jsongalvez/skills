@@ -14,7 +14,7 @@ A file of facts about the environment goes **stale** the day something is instal
 - **Snapshot** is never stored as truth: run the lookups when needed; it is as old as the task.
 
 Staleness then shows up by construction. A capability in the snapshot with no note is **new**: read it. A note whose key the snapshot no longer returns is **orphaned**: the capability left, so remove the note. A version that differs from the one recorded beside the lookups means re-walk that layer.
-`pathfinder` runs this at its step 2 and routes a single assumed capability here from its gate; if the snapshot shows the problem has rival readings, hand back to pathfinder.
+`pathfinder` runs this at its step 1 and routes a single assumed capability here from its gate; if the snapshot shows the problem has rival readings, hand back to pathfinder.
 
 ## Steps
 

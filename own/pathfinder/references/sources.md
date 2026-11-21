@@ -25,7 +25,7 @@ Columns: **idea** | **origin** (field or author with URL, an owner ruling, or a 
 | sort solution words: taste is spec, a mechanism is a clue to an outcome | my inference | 5aea826 | step 2 | building the owner's named means instead of its outcome |
 | re-derive facts and numbers (vouching) | my inference; "vouching skipped 3×" (2026-11-16) | 5aea826 | step 2 | repeating an unchecked number |
 | check each earlier fix runs (installed, enabled, on the real path) | my inference | 7bb833c | step 2 | a fix that exists but never runs |
-| capability prior art via `environment-inventory` | own skill | 641a07f, d09727a | step 2 | designing what the environment already has |
+| capability prior art via `environment-inventory` | own skill | 641a07f, d09727a | step 1 | designing what the environment already has |
 | concrete failure -> `eliminate-the-class`; guessed fact -> `make-it-visible` | own skills | 7840b8f | step 2 | patching one case; guessing behaviour |
 | shape = problem minus domain nouns; 2–3 rival readings, not fixes | first version my inference; sharpened by owner catch 2026-11-18 ("our analogy is missing a fundamental idea…key ideas from abstract thinking", after medallion and triage were "never brought up during pathfinding") | a8cf560, c0e451a, 6ae7145 (K-13) | step 3 | first reading of a feeling taken as the problem; medallion/triage miss 2026-11-18 |
 | split the chosen shape into sub-problems, each through steps 4–6 | owner catch 2026-11-18 (K-13, R1–R5) | 6ae7145 | step 3 | the most visible sub-problem hiding the rest (medallion = sourcing, triage = deciding) |

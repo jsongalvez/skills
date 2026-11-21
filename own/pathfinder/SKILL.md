@@ -29,7 +29,7 @@ Done when: the run file holds (a), (b) and the rigour, or the routed answer went
 
 **Goal**: what the user wants, how success is measured, and the hard constraints, quoted with source and date. Audit it: **fresh** (newer user words win), **complete** (what does it make you ignore?), an **end**, not a method, **checkable** (which observation shows it met)? **Measured right**: has the instrument behind that number been shown catching a recorded case (by id) of the targeted failure and passing a real clean one? Aggregate agreement (EXP-039's .975) is not that. If not, validate first (009: judges caught the real 323:11 error 0/8, yet scored the job). A declared blind spot goes into the result's claim ("says nothing about X") and is never the failure that motivated the work. A failing goal is **provisional**: send the user the failed check and one proposed fix; approve nothing until settled.
 
-Write the **resources** (what the user has, will not spend, this run spends; "unknown" means find out) and the **standing rules** touching the problem, each with its fact re-checked.
+Orient first. **Resources**: run `environment-inventory` on the layers the problem touches (a capability already present is prior art, and may make it a lookup: back to the gate), then write what the user has, will not spend, this run spends ("unknown" means find out). Then the **standing rules** touching the problem, each with its fact re-checked.
 
 **Stop rule.** The user decides money and accounts; irreversible acts (deleting data, publishing, changing a remote); their standard (goal, pass marks); and what only they know (taste, risk appetite, schedule). A tool inside a condition they approved is a means, yours to change on evidence; its bar is theirs. The rest, if free and inside the goal, is yours. Ask only what is theirs, as "if you answer X, I do Y" with one recommendation.
 
@@ -44,11 +44,10 @@ Write the complaint verbatim with its source (or, if yours, the symptom and its 
 - Sort its solution words: **taste** is spec; a named **mechanism** is a clue: write the outcome it buys.
 - Re-derive its facts and numbers.
 - Check each earlier fix runs (installed, enabled, on the real path): one that does not is the first suspect.
-- Run `environment-inventory` on the layers it touches: a capability already present is prior art.
 - Each concrete failure: `eliminate-the-class` names its class and owning layer; the fix waits for step 6.
 - Each fact you would guess, or only in chat or logs: `make-it-visible`; one it cannot yet record is a sub-problem.
 
-Done when: the section holds all six.
+Done when: the section holds all five.
 
 ## 3. Shapes
 
