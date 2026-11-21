@@ -91,9 +91,9 @@ Done when: every injected fault shows as abnormal, and none shows as blank or as
 
 ### 6. Hand over
 
-Give the user one line per view saying where it is and what it answers. Commit the pointer where future agents start.
+Each audience has one front door (the user's: his status page). Link every view from it, with what it answers, and build that list from what exists (the views directory, the route table), never by hand: a chat line scrolls away and a hand-kept list drops pages. Chat only announces. Commit the pointer where future agents start.
 
-Done when: the pointer is committed and the user has the list.
+Done when: the pointer is committed and every view is one click from its audience's front door.
 
 ## Example: a pipeline whose runs you couldn't replay and whose spend nobody could see
 
