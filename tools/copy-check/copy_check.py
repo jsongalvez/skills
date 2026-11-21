@@ -7,7 +7,7 @@ own/pathfinder/references/sources.md; it drifted until 19b4ba1 replaced one copy
 A copy is a run of N=6 words (lowercased, punctuation dropped) that a staged file gains and
 another tracked file already holds or gains in the same commit. It is a ratchet: a run two
 files already shared before the commit never warns, so old overlaps (vendor copies, quotes)
-stay quiet and only new copies show. The generated principles block in machine-AGENTS.md
+stay quiet and only new copies show. The generated principles block in ~/Work/owner/machine-AGENTS.md
 (between `principles:start` and `principles:end`) is a copy by design and is skipped.
 
 It warns and never blocks: two files may rightly share a phrase; the author judges.
