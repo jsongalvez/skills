@@ -1,0 +1,8 @@
+{
+  "name": "skills-session-hook",
+  "version": "0.1.0",
+  "description": "Optional SessionStart boundary reminder for the skills principles router.",
+  "author": {
+    "name": "jsongalvez"
+  }
+}

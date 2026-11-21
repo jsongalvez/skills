@@ -1,0 +1,22 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "jsongalvez-skills",
+  "description": "Personal agent skills and optional session-boundary hook.",
+  "owner": {
+    "name": "jsongalvez"
+  },
+  "plugins": [
+    {
+      "name": "skills",
+      "description": "Portable personal agent skills (14 skills: climb, decompose, eliminate-the-class, environment-inventory, explicit-states, field-map, loose-ends, make-it-visible, orient, pathfinder, principles, retrospective, single-source, strongest-layer).",
+      "source": "./",
+      "category": "productivity"
+    },
+    {
+      "name": "skills-session-hook",
+      "description": "Optional SessionStart boundary reminder for the skills principles router.",
+      "source": "./hooks/session-start",
+      "category": "productivity"
+    }
+  ]
+}

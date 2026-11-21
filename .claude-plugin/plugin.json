@@ -1,0 +1,9 @@
+{
+  "name": "skills",
+  "version": "0.1.0",
+  "description": "Portable personal agent skills (14 skills: climb, decompose, eliminate-the-class, environment-inventory, explicit-states, field-map, loose-ends, make-it-visible, orient, pathfinder, principles, retrospective, single-source, strongest-layer).",
+  "author": {
+    "name": "jsongalvez"
+  },
+  "skills": "./own"
+}
