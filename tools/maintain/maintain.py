@@ -30,14 +30,16 @@ MARKER_START = "# skills-maintain:start"
 MARKER_END = "# skills-maintain:end"
 
 PRE_COMMIT_BLOCK = f"""{MARKER_START}
-if command -v skills-maintain >/dev/null 2>&1; then
-  skills-maintain ratchet
+SM="$(command -v skills-maintain 2>/dev/null || echo "$HOME/.local/bin/skills-maintain")"
+if [ -x "$SM" ]; then
+  "$SM" ratchet
 fi
 {MARKER_END}"""
 
 COMMIT_MSG_BLOCK = f"""{MARKER_START}
-if command -v skills-maintain >/dev/null 2>&1; then
-  skills-maintain guard --msg-file "$1"
+SM="$(command -v skills-maintain 2>/dev/null || echo "$HOME/.local/bin/skills-maintain")"
+if [ -x "$SM" ]; then
+  "$SM" guard --msg-file "$1"
 fi
 {MARKER_END}"""
 

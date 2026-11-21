@@ -215,7 +215,7 @@ class ReworkAndHooksTests(unittest.TestCase):
             self.assertIn("echo existing-check", pre_txt)
             self.assertEqual(pre_txt.count(maintain.MARKER_START), 1)
             self.assertIn("command -v skills-maintain", pre_txt)
-            self.assertIn("skills-maintain guard --msg-file", msg_txt)
+            self.assertIn('"$SM" guard --msg-file', msg_txt)
             # Zero personal paths leaked into target repo hooks
             self.assertNotIn("/home/", pre_txt)
             self.assertNotIn("/home/", msg_txt)
@@ -232,7 +232,7 @@ class ReworkAndHooksTests(unittest.TestCase):
             with open(local_pre, encoding="utf-8") as fh:
                 pre_txt = fh.read()
             self.assertIn("echo local-gitleaks", pre_txt)
-            self.assertIn("skills-maintain ratchet", pre_txt)
+            self.assertIn('"$SM" ratchet', pre_txt)
             self.assertTrue(os.path.isfile(os.path.join(td, ".git", "hooks", "commit-msg")))
             # Must NOT shadow .git/hooks by setting core.hooksPath
             res = subprocess.run(["git", "-C", td, "config", "--get", "core.hooksPath"], capture_output=True)
