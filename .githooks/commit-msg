@@ -26,10 +26,29 @@ removed_from() {
     | grep -E '^-[^-]|^-$' | grep -vE '^-[[:space:]]*$' || true
 }
 
-removed="$(removed_from 'own/*/SKILL.md')"
-[ -n "$removed" ] || exit 0
-
 status=0
+# Word cap (owner-approved 1,500 for pathfinder; applied to every own/ skill,
+# all under it on 2026-11-21). b7f9e0f got under the cap by cutting the two
+# real-failure examples because they were easiest to cut; this block says how
+# to cut instead, at the moment the cap is hit.
+cap=1500
+for f in $(git diff --cached --name-only --diff-filter=AM -- 'own/*/SKILL.md'); do
+  n="$(git show ":$f" | wc -w)"
+  if [ "$n" -gt "$cap" ]; then
+    {
+      echo "commit-msg: $f is $n words, over the $cap-word cap. To make room:"
+      echo "  1. move detail (examples lists, formats, tables) to a reference file one level deep;"
+      echo "  2. if the skill now does two jobs, split it (decompose-skill);"
+      echo "  3. else cut the rule with the weakest evidence (origin 'my inference',"
+      echo "     no recorded case behind it; pathfinder's ledger is references/sources.md), never an example"
+      echo "     tied to a real failure. Do not cut the easiest words."
+    } >&2
+    status=1
+  fi
+done
+
+removed="$(removed_from 'own/*/SKILL.md')"
+[ -n "$removed" ] || exit "$status"
 if ! grep -v '^#' "$msg_file" | grep -qE '^Cuts:[[:space:]]*[^[:space:]]'; then
   files="$(git diff --cached --numstat -- 'own/*/SKILL.md' | awk '$2 > 0 {print $3}')"
   {

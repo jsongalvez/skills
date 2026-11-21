@@ -27,7 +27,7 @@ Done when: the run file holds (a), (b) and the rigour, or the routed answer went
 
 ## 1. Goal and stop rule
 
-**Goal**, read as commander's intent: what the user wants, how success is measured, its **purpose** (why, one level up: the scope's `Goal:` line, else ask) and what to **avoid** (what must not be harmed), quoted with source and date. Audit it: **fresh** (newer user words win), **right** (does meeting it serve the purpose, or would another goal serve it better?), **complete** (what does it ignore that the purpose or avoid list needs?), an **end**, not a method, **checkable** (which observation shows it met)? **Measured right**: has the instrument behind that number been shown catching a recorded case (by id) of the targeted failure and passing a real clean one? If not, validate first. A declared blind spot goes into the result's claim ("says nothing about X") and is never the failure that motivated the work. A failing goal is **provisional**: send the user the failed check and one proposed fix; approve nothing until settled.
+**Goal**, read as commander's intent: what the user wants, how success is measured, its **purpose** (why, one level up: the scope's `Goal:` line, else ask) and what to **avoid** (what must not be harmed), quoted with source and date. Audit it: **fresh** (newer user words win), **right** (does meeting it serve the purpose, or would another goal serve it better?), **complete** (what does it ignore that the purpose or avoid list needs?), an **end**, not a method, **checkable** (which observation shows it met)? **Measured right**: has the instrument behind that number been shown catching a recorded case (by id) of the targeted failure and passing a real clean one? Aggregate agreement (EXP-039's .975) is not that. If not, validate first (009: judges caught 323:11 0/8, yet scored it). A declared blind spot goes into the result's claim ("says nothing about X") and is never the failure that motivated the work. A failing goal is **provisional**: send the user the failed check and one proposed fix; approve nothing until settled.
 
 Orient first. **Resources**: run `environment-inventory` on the layers the problem touches (a capability already present is prior art, and may make it a lookup: back to the gate), then write what the user has, will not spend, this run spends ("unknown" means find out). Then the **standing rules** touching the problem, each with its fact re-checked.
 
@@ -87,7 +87,7 @@ Done when: `--step 6` exits 0, every direction is go or dead with evidence, and 
 
 ## 7. Research the survivors
 
-One helper or pass per survivor, on primary sources. Each brief gives the first principle, the direction, the user's real numbers and `field-map`'s cap and no-answer exit, and asks for every finding, not a "top 5", which drops the design-changing one.
+One helper or pass per survivor, on primary sources. Each brief gives the first principle, the direction, the user's real numbers and `field-map`'s cap and no-answer exit.
 
 Done when: every finding is in a findings file.
 
