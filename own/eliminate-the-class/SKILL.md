@@ -45,6 +45,8 @@ Take the highest rung that holds:
 
 An instruction to the actor ("remember to…", a line in a prompt or a checklist) is a rung-3 patch however it is worded, because it depends on the actor that already failed. A fallback that hides the failure is a defect, not a rung: it turns a loud failure into a silent one.
 
+**Excuse text** is part of the failure: a comment, note or doc line that licenses the shortcut (a fallback, "temporary", "hack", "until X", "for robustness"). Fix the source, delete the excuse, and add a check that fails while the shortcut is still in use. Keep a dated owner decision or permission; correct it only from a newer dated source.
+
 A test or check kept in the suite earns its place only when the failure costs resources (money, quota, paid compute, CI minutes) or record integrity (identity, order, append-only, complete scores) and no structure can make it impossible; it names what it protects. Otherwise prefer structure. For quality (prose, fluency, how a page reads), use an independent judge or reader, not a test.
 
 State what the fix costs, and keep that cost to the cases exposed (serialise only batches with a write).
