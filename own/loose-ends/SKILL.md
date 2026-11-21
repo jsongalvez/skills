@@ -47,6 +47,7 @@ Name the window (since session start, since a commit, the last N hours) and the 
 - **Repos:** `git status --porcelain`, `git stash list`, `git log --branches --not --remotes --oneline` (unpushed), `git worktree list`, `git log --since=<window> --name-only`.
 - **Processes and jobs:** `ps -eo pid,etime,cmd` filtered to what you started; your harness's background-job list; job output files and their modification times.
 - **Helper-agent runs:** wherever your setup writes their reports. In pi, sessions live under `~/.pi/agent/sessions/` (or the configured session directory).
+- **Scratch:** temp dirs, scratch copies and test leaks your work made in the window (`find /tmp /mnt/data/scratch -maxdepth 1 -newermt <window start> -user "$USER"`, the run's work dir): each is yours to delete in step 3; say so in the report.
 - **CI:** `gh run list --limit 20` if GitHub CLI is installed; skip and say so otherwise.
 - **Promises:** your own earlier messages and reports in this session, and any notes or task files the project keeps. Search for "next", "TODO", "later", "pending", "still", "will", "rerun", "waiting".
 
