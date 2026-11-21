@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# pre-commit: gitleaks on the staged diff blocks a key before it reaches a commit
+# (owner 2026-11-21; ~/Work/tries/layer-principle/pathfinder.md, inventory row "No secrets").
+# Wired by install.sh (git config core.hooksPath .githooks).
+set -euo pipefail
+GITLEAKS="$(command -v gitleaks || echo "$HOME/.local/bin/gitleaks")"
+[ -x "$GITLEAKS" ] || { echo "pre-commit: gitleaks not found; install v8.30+ to ~/.local/bin" >&2; exit 1; }
+"$GITLEAKS" git --staged --no-banner --redact --log-level warn \
+  || { echo "pre-commit: gitleaks found a secret in the staged diff; remove it before committing" >&2; exit 1; }
