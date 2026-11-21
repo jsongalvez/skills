@@ -93,8 +93,6 @@ def report(new: dict[str, str], old: dict[str, str], changed: list[str], ratchet
             if g == f:
                 continue
             shared = gained & gg
-            if ratchet and g in old:
-                shared -= grams(words(old[g]))
             if shared:
                 key = tuple(sorted((f, g)))
                 pairs.setdefault(key, set()).update(shared)

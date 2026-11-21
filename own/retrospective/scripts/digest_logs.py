@@ -153,6 +153,8 @@ def on_message(p, n, d, t, bg):
         text = text_of(m.get("content"))
         p.mention(text, t)
         ms = int(m.get("durationMs") or 0)
+        if not ms and t0 and t:
+            ms = max(0, int((t - t0).total_seconds() * 1000))
         p.blocked_ms += ms
         if ms > p.longest[0]:
             p.longest = (ms, n, name)
@@ -231,6 +233,7 @@ def scan(path, since, until, seen_ids, ranges, bg, users):
     p = Proc(path, "log")
     profile = os.path.dirname(os.path.dirname(path))
     in_window = False
+    claude_cost = 0.0
     with open(path, encoding="utf-8", errors="replace") as fh:
         for n, raw in enumerate(fh, 1):
             try:
@@ -243,6 +246,12 @@ def scan(path, since, until, seen_ids, ranges, bg, users):
                 p.cwd, p.sid = d.get("cwd"), d.get("id")
             if d.get("type") == "thinking_level_change":
                 p.thinking.add(str(d.get("thinkingLevel")))
+            if d.get("type") == "cost-state" and d.get("totalCostUSD") is not None:
+                try:
+                    claude_cost = float(d["totalCostUSD"])
+                except (TypeError, ValueError):
+                    pass
+                continue
             t = ts_of(d.get("timestamp") or d.get("date") or (d.get("message") or {}).get("timestamp"))
             if t is not None:
                 in_window = since <= t < until
@@ -271,4 +280,9 @@ def scan(path, since, until, seen_ids, ranges, bg, users):
                     on_message(p, n, {"message": m}, t, bg)
             elif "text" in d:
                 on_chat(p, n, d, t, users)
+    if p.cost == 0.0 and claude_cost > 0.0 and (p.turns or p.human or p.brief):
+        p.cost = claude_cost
+        if p.log_spend:
+            top = max(p.log_spend, key=lambda k: p.log_spend[k][0])
+            p.log_spend[top][1] = claude_cost
     return p if (p.turns or p.human or p.brief) else None
