@@ -40,6 +40,7 @@ Done when: the switch is found with its location, or its absence is stated with 
 Which layer can hold a guarantee (derive > block > warn > text, and only where a machine senses the error) is the `strongest-layer` skill; here it maps onto three rungs. Take the highest that holds:
 
 1. **Eliminate**: the owning layer enforces the guarantee, so the failure cannot be expressed (a sequential mode, a type, a declared dependency, a generated file, a constraint).
+   For collapsed statuses, representable invalid combinations or illegal lifecycle transitions, use `explicit-states`.
 2. **Narrow**: make the class impossible on the common path and loud on the rest (a check that blocks, not one that warns).
 3. **Patch**: fix this case only, labelled as a stopgap, with the rung 1 or 2 fix recorded as a follow-up.
 

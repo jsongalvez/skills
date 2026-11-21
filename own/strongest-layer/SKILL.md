@@ -16,6 +16,7 @@ Anything that depends on someone remembering decays. A guarantee is only as stro
    3. **Warn** on a sensed condition (a status-line flag, a non-blocking check).
    4. **Text**: a short line in the skill or AGENTS.md, for judgment only.
 3. **Check the sensor**: a hook or check that fires without seeing the error is a nag, not a guard (the skill-firing hooks, 0/8 and 1/8). If nothing can sense it, change the work so the error leaves a mark a check can read (a required section, a recorded field); else keep it as short text.
+   When the error hides across scattered flags, collapsed statuses or implicit lifecycle transitions, run `explicit-states` first so a machine can sense illegal states and moves.
 4. **Ratchet** where the bad pattern is already common: block only what a change adds, not what exists.
 5. **State the cost** (quota, CI minutes, false blocks) and keep it to the cases exposed.
 

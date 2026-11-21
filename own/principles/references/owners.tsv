@@ -11,4 +11,5 @@ cap	field-map	"Budget and exit"	\bno[- ]answer exit\b|\bno defensible answer\b|\
 goal-end	orient	audit "end"	\ban end, not a method\b|\bnames no (tool or )?method\b
 price-check	pathfinder	step 8 "Price it first"	\bprice (it|them|the check|each check) first\b|\bcheapest check that could\b
 judge-family	climb	"The rule under every step"	\b(same|another|other|different) model family\b
+explicit-states	explicit-states	"Tighten representation to 1-to-1"	\b(implicit state machines?|illegal states? unrepresentable|closed.{0,12}state (set|model)|total transition table)\b
 exempt	own/pathfinder/references/sources.md	pathfinder's idea ledger: each row quotes a rule with its origin and home

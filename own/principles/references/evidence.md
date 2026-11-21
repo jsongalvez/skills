@@ -31,6 +31,7 @@ Numbers refer to `~/Work/tries/principles/inventory.md` (2eb3cc8). `i=` is the O
 | Big work ended / untriaged report → `retrospective` | 15 | i=11776; untriaged reports i=13039 |
 | Plain-words complaint / fix before prior art → `pathfinder` | 10 | i=4608; CATCH-069/070/074/076/078/091/096 |
 | Guessing behaviour / status only in chat → `make-it-visible` | 11 | i=3072, i=5120; usage counter i=12784; digest 0 sessions i=12904 |
+| Modelling flags, statuses, lifecycles → `explicit-states` | — | retro 11-15 R15-04 (missing judge collapsed to clean); 11-16 R02 & 11-18 C3 (draft vs finished); 11-17 R17-01 (stale/projected quota stop); 11-17 R17-10 (wait vs died); 11-18 C1/C2/C4 (pending CI red; cancel woke ended helper; exhaustion retried); 11-19 R5 (unhandled event shape). Replay 3/4 vs 0/4 SQ, N1 1/1 (`~/Work/tries/state-machine-principle/replay/results.md`) |
 
 Left out: #18 cheapest separating test (one weak case) and #19 deepen (no recorded miss; pathfinder step 0 still points to `own/pathfinder/references/deepen.md`). Vendor ideas used only by path, tied to the misses above: pstack `principle-explain-the-number`, `-prove-it-works`, `-attack-the-premise`. `principle-never-block-on-the-human` and `-redesign-from-first-principles` are folded into the ask and failure lines as words, without a path.
 

@@ -10,6 +10,7 @@ At each moment below, load the skill named and do its step. A skill you do not h
 Editing something shared
 - Adding, changing, copying, moving or removing a rule, setting, threshold, path or format others rely on: find every copy and reader first; `single-source`. A shared topic has one owner ([references/owners.tsv](references/owners.tsv)); elsewhere, point to it.
 - Adding a rule, check or guarantee, failure or not: text decays; put it where a machine can sense the error (derive > block > warn > text); `strongest-layer`.
+- Modelling or changing flags, statuses, lifecycles or conditional phases: replace implicit state with one closed, 1-to-1 state and transition model; `explicit-states`.
 - Writing a skill, AGENTS.md or brief: `writing-for-agents`. A brief retells nothing the helper already loads or can open: point to the file (goal, plan, run file, `grants.md`) and name the step.
 
 Spending effort
