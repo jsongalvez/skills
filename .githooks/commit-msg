@@ -37,10 +37,12 @@ for f in $(git diff --cached --name-only --diff-filter=AM -- 'own/*/SKILL.md'); 
   if [ "$n" -gt "$cap" ]; then
     {
       echo "commit-msg: $f is $n words, over the $cap-word cap. To make room:"
-      echo "  1. move detail (examples lists, formats, tables) to a reference file one level deep;"
+      echo "  1. cut duplicates first (the copy check can see them; zero loss):"
+      echo "     python3 tools/copy-check/copy_check.py --file $f"
+      echo "  2. move detail (examples lists, formats, tables) to a reference file one level deep;"
       echo "     moving is single-source: the text lives in one place, the skill keeps only a pointer;"
-      echo "  2. if the skill now does two jobs, split it (decompose-skill);"
-      echo "  3. else cut the rule with the weakest evidence (origin 'my inference',"
+      echo "  3. if the skill now does two jobs, split it (decompose-skill);"
+      echo "  4. else cut the rule with the weakest evidence (origin 'my inference',"
       echo "     no recorded case behind it; pathfinder's ledger is references/sources.md), never an example"
       echo "     tied to a real failure. Do not cut the easiest words."
     } >&2
