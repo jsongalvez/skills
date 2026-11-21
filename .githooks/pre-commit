@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# pre-commit: gitleaks on the staged diff blocks a key before it reaches a commit
+# pre-commit: gitleaks on the staged diff blocks a key before it reaches a commit;
+# the copy check below only warns
 # (owner 2026-11-21; ~/Work/tries/layer-principle/pathfinder.md, inventory row "No secrets").
 # Wired by install.sh (git config core.hooksPath .githooks).
 set -euo pipefail
@@ -7,3 +8,7 @@ GITLEAKS="$(command -v gitleaks || echo "$HOME/.local/bin/gitleaks")"
 [ -x "$GITLEAKS" ] || { echo "pre-commit: gitleaks not found; install v8.30+ to ~/.local/bin" >&2; exit 1; }
 "$GITLEAKS" git --staged --no-banner --redact --log-level warn \
   || { echo "pre-commit: gitleaks found a secret in the staged diff; remove it before committing" >&2; exit 1; }
+
+# Copy check: warns (never blocks) when staged lines share a 6-word run with another tracked
+# file that they did not share before (single-source; recorded miss 09124b4, fixed 19b4ba1).
+python3 tools/copy-check/copy_check.py || true
