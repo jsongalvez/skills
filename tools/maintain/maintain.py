@@ -67,9 +67,20 @@ def upsert_hook(path: str, block: str, dry_run: bool) -> str:
     return action
 
 
+def has_custom_git_hooks(root: str) -> bool:
+    hooks_dir = os.path.join(root, ".git", "hooks")
+    if not os.path.isdir(hooks_dir):
+        return False
+    return any(
+        os.path.isfile(os.path.join(hooks_dir, name)) and not name.endswith(".sample")
+        for name in os.listdir(hooks_dir)
+    )
+
+
 def cmd_install_hooks(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="skills-maintain install-hooks")
     ap.add_argument("target", nargs="?", default=".", help="target git repo (default: current directory)")
+    ap.add_argument("--local", action="store_true", help="install into .git/hooks (untracked) instead of .githooks")
     ap.add_argument("--dry-run", action="store_true", help="show what would change without writing")
     args = ap.parse_args(argv)
 
@@ -84,13 +95,31 @@ def cmd_install_hooks(argv: list[str]) -> int:
         capture_output=True,
         text=True,
     ).stdout.strip()
-    hooks_dir = os.path.join(root, cur_hooks) if cur_hooks else os.path.join(root, ".githooks")
+    tracked_dir = os.path.join(root, ".githooks")
+
+    if args.local:
+        hooks_dir = os.path.join(root, ".git", "hooks")
+        hooks_cfg = "local .git/hooks"
+        set_path = False
+    elif cur_hooks:
+        hooks_dir = cur_hooks if os.path.isabs(cur_hooks) else os.path.join(root, cur_hooks)
+        hooks_cfg = f"kept ({cur_hooks})"
+        set_path = False
+    elif not os.path.isdir(tracked_dir) and has_custom_git_hooks(root):
+        # Do not set core.hooksPath=.githooks when custom .git/hooks/* already exist,
+        # which would silently disable them (e.g. local gitleaks pre-commit).
+        hooks_dir = os.path.join(root, ".git", "hooks")
+        hooks_cfg = "preserved existing .git/hooks"
+        set_path = False
+    else:
+        hooks_dir = tracked_dir
+        hooks_cfg = "set core.hooksPath=.githooks"
+        set_path = True
 
     pre = upsert_hook(os.path.join(hooks_dir, "pre-commit"), PRE_COMMIT_BLOCK, args.dry_run)
     msg = upsert_hook(os.path.join(hooks_dir, "commit-msg"), COMMIT_MSG_BLOCK, args.dry_run)
 
-    hooks_cfg = f"kept ({cur_hooks})" if cur_hooks else "set core.hooksPath=.githooks"
-    if not cur_hooks and not args.dry_run:
+    if set_path and not args.dry_run:
         subprocess.run(["git", "-C", root, "config", "core.hooksPath", ".githooks"], check=True)
 
     prefix = "[dry-run] " if args.dry_run else ""

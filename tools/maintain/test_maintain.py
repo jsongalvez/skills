@@ -221,6 +221,23 @@ class ReworkAndHooksTests(unittest.TestCase):
             self.assertNotIn("/home/", msg_txt)
             self.assertEqual(git(td, "config", "--get", "core.hooksPath").strip(), ".githooks")
 
+    def test_install_hooks_preserves_existing_local_git_hooks(self):
+        with tempfile.TemporaryDirectory() as td:
+            init_repo(td)
+            local_pre = os.path.join(td, ".git", "hooks", "pre-commit")
+            with open(local_pre, "w", encoding="utf-8") as fh:
+                fh.write("#!/bin/sh\necho local-gitleaks\n")
+
+            self.assertEqual(maintain.main(["install-hooks", td]), 0)
+            with open(local_pre, encoding="utf-8") as fh:
+                pre_txt = fh.read()
+            self.assertIn("echo local-gitleaks", pre_txt)
+            self.assertIn("skills-maintain ratchet", pre_txt)
+            self.assertTrue(os.path.isfile(os.path.join(td, ".git", "hooks", "commit-msg")))
+            # Must NOT shadow .git/hooks by setting core.hooksPath
+            res = subprocess.run(["git", "-C", td, "config", "--get", "core.hooksPath"], capture_output=True)
+            self.assertNotEqual(res.returncode, 0)
+
 
 if __name__ == "__main__":
     unittest.main()
