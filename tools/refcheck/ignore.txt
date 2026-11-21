@@ -1,0 +1,12 @@
+# refcheck markers: glob<TAB>regex on the finding<TAB>reason. Every run prints how many each row hid.
+# A row is a decision someone can read and delete; add one only when the pointer is right as written.
+vendor/*	.	upstream copies (UPSTREAM names the source); their links point into the upstream repo
+own/*/test/*	.	frozen fixtures: skill test cases and runs quote other repos' files as they were
+archive/*	.	retired text kept as history
+own/eliminate-the-class/SKILL.md	`docs/extensions\.md`	example: a path in pi's own docs
+own/loose-ends/SKILL.md	`(bench/out\.log|notes/caching\.md)`	example paths in a made-up project
+own/environment-inventory/SKILL.md	`\.agent/environment`	example: project-relative path in the target repo
+own/pathfinder/references/sources.md	`dev/LOG\.md`	a file in karpathy/nanochat (URL beside it)
+own/retrospective/README.md	`digest_logs/spend/value/render/skills\.py`	shorthand for five sibling scripts in scripts/
+own/loose-ends/SKILL.md	sha: a1b2c3d	made-up id in the example
+own/principles/references/evidence.md	sha: 2eb3cc8 is a commit in tries	the line names ~/Work/tries as its repo

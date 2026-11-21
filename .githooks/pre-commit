@@ -16,3 +16,8 @@ python3 tools/copy-check/copy_check.py || true
 # Derived lists: README's own/ line must match the staged own/*/SKILL.md; blocks and rewrites it
 # (recorded miss b1f5412: strongest-layer added, README list left without it until c8388e0).
 python3 tools/derive/derive.py readme
+
+# Dead pointers: a path, skill or step the staged change leaves pointing at nothing blocks
+# (recorded misses: d22fd9f left decompose-skill saying pathfinder step 3 runs it; the literary-mt
+# commit aa71e7a cited harness/brief-gate, a path that repo never had).
+python3 tools/refcheck/refcheck.py

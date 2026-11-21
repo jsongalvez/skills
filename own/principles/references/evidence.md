@@ -32,7 +32,7 @@ Numbers refer to `~/Work/tries/principles/inventory.md` (2eb3cc8). `i=` is the O
 | Plain-words complaint / fix before prior art → `pathfinder` | 10 | i=4608; CATCH-069/070/074/076/078/091/096 |
 | Guessing behaviour / status only in chat → `make-it-visible` | 11 | i=3072, i=5120; usage counter i=12784; digest 0 sessions i=12904 |
 
-Left out: #18 cheapest separating test (one weak case) and #19 deepen (no recorded miss; pathfinder step 0 still points to `references/deepen.md`). Vendor ideas used only by path, tied to the misses above: pstack `principle-explain-the-number`, `-prove-it-works`, `-attack-the-premise`. `principle-never-block-on-the-human` and `-redesign-from-first-principles` are folded into the ask and failure lines as words, without a path.
+Left out: #18 cheapest separating test (one weak case) and #19 deepen (no recorded miss; pathfinder step 0 still points to `own/pathfinder/references/deepen.md`). Vendor ideas used only by path, tied to the misses above: pstack `principle-explain-the-number`, `-prove-it-works`, `-attack-the-premise`. `principle-never-block-on-the-human` and `-redesign-from-first-principles` are folded into the ask and failure lines as words, without a path.
 
 ## Changing the list
 
