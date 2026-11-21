@@ -4,7 +4,7 @@ may now be false. Prose claims cannot be resolved, so this lists them; it never 
 
 Recorded misses (~/Work/tries/skills-staleness/pathfinder.md): b1f5412 moved the ladder out
 of eliminate-the-class while retrospective still said "`eliminate-the-class` has the ladder"
-(miss 1, fixed 25582fd); d22fd9f cut "run `decompose-skill`" from pathfinder step 3 while
+(miss 1, fixed 25582fd); d22fd9f cut "run decompose-skill" (now decompose) from pathfinder step 3 while
 decompose-skill still said pathfinder runs it there (miss 3, fixed c8388e0).
 
 A line elsewhere is listed when it names X and either

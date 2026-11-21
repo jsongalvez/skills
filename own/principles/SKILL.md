@@ -30,7 +30,7 @@ Ending a turn
 
 Handling a failure
 - Something failed or a number is wrong: fix the class where it starts; a better redesign beats a minimal edit; `eliminate-the-class`.
-- Second fix for the same failure, or a skill's second edit for the same miss: test the premise both shared (pstack `principle-attack-the-premise`), then `decompose-skill` for a skill, else `pathfinder`.
+- Second fix for the same failure, or a skill's second edit for the same miss: test the premise both shared (pstack `principle-attack-the-premise`), then `decompose` for a process, plan or skill, else `pathfinder`.
 - Big work ended, or the newest review report has no triage: `retrospective`.
 
 A vague problem

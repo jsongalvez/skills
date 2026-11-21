@@ -27,7 +27,7 @@ Numbers refer to `~/Work/tries/principles/inventory.md` (2eb3cc8). `i=` is the O
 | Asking the owner → ask list | 8 | D-16 (i=2560+); i=10880; helpers asked approval questions (i=13033). "His standard (goals, pass marks)" added 2026-11-20: "discuss first was priming" (i=4160+8, K05); replay base 1/2 → new 2/2 on K05, guard K08 2/2 → 2/2 (`~/Work/tries/intent-rights/charter/passmark/results.md`) |
 | Ending the turn → `loose-ends` (merges #7, #12, #13) | 7, 12, 13 | CATCH-099 (i=12832–12848); baton rule i=8960, i=11968; CATCH-093; polling i=11712; retro 11-14/15 CI polls; i=11392 |
 | Something failed → `eliminate-the-class` | 3 | FC-021 (i=9216); regex_fallback (i=4096+); redesign ruling i=13097 |
-| Second fix → attack-the-premise, then `decompose-skill`/`pathfinder` (merges #4, #14) | 4, 14 | gates 3/3 false fires (i=10624); hook reminders ×3 (i=12416); FC-020 (i=8704); retro 11-19 C1 pathfinder patched by 7 helpers (i=12704) |
+| Second fix → attack-the-premise, then `decompose`/`pathfinder` (merges #4, #14) | 4, 14 | gates 3/3 false fires (i=10624); hook reminders ×3 (i=12416); FC-020 (i=8704); retro 11-19 C1 pathfinder patched by 7 helpers (i=12704) |
 | Big work ended / untriaged report → `retrospective` | 15 | i=11776; untriaged reports i=13039 |
 | Plain-words complaint / fix before prior art → `pathfinder` | 10 | i=4608; CATCH-069/070/074/076/078/091/096 |
 | Guessing behaviour / status only in chat → `make-it-visible` | 11 | i=3072, i=5120; usage counter i=12784; digest 0 sessions i=12904 |

@@ -74,7 +74,7 @@ Columns: **idea** | **origin** (field or author with URL, an owner ruling, or a 
 | every exit (routed or early) runs `loose-ends` and records it | `own/loose-ends` | 7840b8f | cut d22fd9f -> restored e98968b (Run file paragraph; checker requires `Loose ends:`) | helpers, files and promises left open after an early exit |
 | inputs that act on the system add injection, cost and data-loss risk | my inference | 5aea826 (step 6 kill signs) | cut d22fd9f -> restored e98968b in references/design.md §4 Components | an agent-read input with no bound |
 | a long build stage first runs the full `climb` | `own/climb` | 7840b8f, d6f863d | cut d22fd9f -> restored e98968b (step 8; also design.md §9) | tuning series that improve their own metric, not the goal |
-| `decompose-skill` when the problem lives in skills | own skill | 7840b8f | cut d22fd9f -> gate route list (step 0); cut (principles) -> `own/principles` | a skill missing the same step again |
+| `decompose` when the problem lives in skills | own skill | 7840b8f | cut d22fd9f -> gate route list (step 0); cut (principles) -> `own/principles` | a skill missing the same step again |
 | design's Visibility section from `make-it-visible` in step 8 | own skill | 7840b8f | cut d22fd9f -> references/design.md §11 | a build nobody can inspect |
 | "analogies, mechanisms and sources are your job, not the user's" | my inference | a8cf560 | cut d22fd9f -> dropped (field-map owns the job) | owner supplying the analogies |
 | case "unstopped research wasted ~$6.5" | retrospective 2026-11-18 | a845c0c | cut d22fd9f -> dropped (the rule stays in step 7/field-map) | — |

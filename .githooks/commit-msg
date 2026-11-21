@@ -41,7 +41,7 @@ for f in $(git diff --cached --name-only --diff-filter=AM -- 'own/*/SKILL.md'); 
       echo "     python3 tools/copy-check/copy_check.py --file $f"
       echo "  2. move detail (examples lists, formats, tables) to a reference file one level deep;"
       echo "     moving is single-source: the text lives in one place, the skill keeps only a pointer;"
-      echo "  3. if the skill now does two jobs, split it (decompose-skill);"
+      echo "  3. if the skill now does two jobs, split it (decompose);"
       echo "  4. else cut the rule with the weakest evidence (origin 'my inference',"
       echo "     no recorded case behind it; pathfinder's ledger is references/sources.md), never an example"
       echo "     tied to a real failure. Do not cut the easiest words."
