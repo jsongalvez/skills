@@ -13,6 +13,7 @@ Editing something shared
 - Writing a skill, AGENTS.md or brief: `writing-for-agents`. A brief retells nothing the helper already loads or can open: point to the file (goal, plan, run file, `grants.md`) and name the step.
 
 Spending effort
+- Taking on a goal, task or target, before planning or spending on it: read it with its purpose and what to avoid, and check it serves the purpose; `orient`.
 - Committing effort to one component, experiment series or idea: climb to its goal, look for cheaper routes; `climb`.
 - Letting a score decide: first show it catches a recorded case of the target failure; pstack `principle-explain-the-number`.
 - Building something the user uses himself: check how he will reach and use it.

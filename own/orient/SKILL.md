@@ -1,0 +1,22 @@
+---
+name: orient
+description: Use when you take on a goal, task or target (from the user, a plan, a brief or a scope's Goal line) before you plan or spend on it, and when a run's number improves but you can no longer say why it matters. Reads the goal as commander's intent (what, why, what to avoid) and audits it, so the work serves the purpose, not only the stated target.
+---
+
+# Orient
+
+A goal arrives as a target; it serves a purpose and must not harm some things. Work aimed at the bare target can meet it and miss the purpose (D-18's "fewer criticals/1k" scored jobs while the purpose was "readers enjoy"). Military orders carry the same fix as commander's intent: purpose and end state travel with the order, so the actor re-plans when the order stops serving them.
+
+## Steps
+
+1. **Read the goal as commander's intent**, each part quoted with source and date: what the user wants, how success is measured, its **purpose** (why, one level up: the scope's `Goal:` line, else ask) and what to **avoid** (what must not be harmed).
+2. **Audit it**:
+   - **fresh**: newer user words win;
+   - **right**: does meeting it serve the purpose, or would another goal serve it better?
+   - **complete**: what does it ignore that the purpose or avoid list needs?
+   - an **end**, not a method;
+   - **checkable**: which observation shows it met?
+   - **measured right**: has the instrument behind that number been shown catching a recorded case (by id) of the targeted failure and passing a real clean one? Aggregate agreement (EXP-039's .975) is not that. If not, validate first (009: judges caught 323:11 0/8, yet scored it). A declared blind spot goes into the result's claim ("says nothing about X") and is never the failure that motivated the work.
+3. **A failing goal is provisional**: send the user the failed check and one proposed fix; approve nothing until settled. The goal, purpose and pass marks are his standard; you may only propose.
+
+Done when: the goal, purpose and avoid list are written where the work records them (run file, plan, brief), each audit line has an answer, and any failed check went to the user with one fix.
