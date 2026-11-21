@@ -1,6 +1,6 @@
 ---
 name: single-source
-description: Use when you are about to add, change, copy or move a rule, instruction, setting, threshold, constant, path, dependency, schema or record format another place relies on, or when a reader breaks on data another part wrote. Finds every copy and reader, then gives the fact one home that reaches everyone who acts on it.
+description: Use when you are about to add, change, copy, move or remove a rule, instruction, setting, threshold, constant, path, dependency, schema or record format another place relies on, or when a reader breaks on data another part wrote. Finds every copy and reader, then gives the fact one home that reaches everyone who acts on it.
 ---
 
 # Single source
@@ -16,7 +16,7 @@ Your memory of where a fact lives and who reads it is the thing that fails. Look
 
 2. **Pick the home.** The home is the layer whose subject this is (a skill for its method, the project repo for its data, code and tools, the machine file for every session, the writer for its own format) and that reaches every reader from step 1. A frozen, archived or scratch place, or a file only one actor loads while others act on the subject, is not a home: move what lives there to the owner and repoint the references you found.
 
-3. **Make the change at the home.** Remove or repoint the other copies; resolve a contradiction at its owner. In code, writers and readers share one definition, and a record that breaks it fails loudly. Choose the change that is best overall: a larger fix that removes a class of drift beats a one-line edit, and a one-line edit is right when the fact already has one home that reaches everyone. Ask the user only when the choice is his.
+3. **Make the change at the home.** Remove or repoint the other copies (removing the fact itself: first learn why it exists from its history, then drop or repoint every reader from step 1); resolve a contradiction at its owner. In code, writers and readers share one definition, and a record that breaks it fails loudly. Choose the change that is best overall: a larger fix that removes a class of drift beats a one-line edit, and a one-line edit is right when the fact already has one home that reaches everyone. Asking him: per `principles` ("Asking him anything").
    Done when: a search for the meaning finds one statement, and every reader from step 1 reaches it.
 
 Tell the user in one line where the fact lives now and what moved.
