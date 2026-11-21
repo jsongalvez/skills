@@ -81,6 +81,10 @@ for t in "$DEST"/*; do
   rm "$t"; removed=$((removed+1)); echo "removed $(basename "$t") (no longer in the repo)"
 done
 
+# pi loads skills from the "skills" list in its settings; its own/ entries are derived from the
+# tracked own/*/SKILL.md (others kept), so a new or retired skill needs no hand edit there.
+python3 "$ROOT/tools/derive/derive.py" pi-settings "${PI_SETTINGS:-$HOME/.pi/agent/settings.json}"
+
 echo "skills: ${#seen[@]} in repo; $linked linked, $adopted adopted, $kept unchanged, $removed removed, $collisions collisions -> $DEST"
 
 # Always-on skills (CONTEXT_SKILLS, in order) live only in own/<name>/SKILL.md. Each context file

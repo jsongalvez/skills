@@ -7,7 +7,7 @@ description: Use when you are about to end a turn or report work as done after s
 
 Work leaves things behind: a job still running, a helper's report nobody read, a branch never pushed, "I'll fix that next" in a message three hours ago. Memory and summaries lose them, and a summary that says "done" hides them. This skill lists every loose end and gives each a status read from an **artefact** (a file, a commit, a process, a CI run) that anyone can re-read now.
 
-A single question ("what does that ID mean?") is a lookup, not this skill. `pathfinder` runs this at its step 9 and after any routed work that spawned jobs, wrote files or made promises; an open item that needs a design goes back to pathfinder.
+A single question ("what does that ID mean?") is a lookup, not this skill. An open item that needs a design goes back to pathfinder.
 
 ## Three principles
 

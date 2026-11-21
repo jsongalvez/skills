@@ -15,7 +15,7 @@ Three audiences, three views:
 
 You see in order to **debug** (what went wrong in this run) and in order to **improve** (where time, money and failures go across runs, and what to change). Build views that serve both, or they get opened only after a crash.
 
-`pathfinder` runs this at its step 2 (a guessed fact), at step 8 (the design's Visibility section) and routes single blind spots here from its gate; a blind spot with rival readings goes back to pathfinder. `loose-ends` closes items someone already knows are open. This skill finds what nobody can see yet and builds the record and view that keep it visible.
+A blind spot with rival readings goes back to pathfinder. `loose-ends` closes items someone already knows are open. This skill finds what nobody can see yet and builds the record and view that keep it visible.
 
 ## Mechanisms
 
