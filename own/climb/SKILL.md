@@ -52,6 +52,8 @@ Ask "what is this for?" from the line upward until you reach the goal; each answ
 
 Search outside for how the task is done today: the closest field's published approaches with measured results, plus at least one other field with the same shape. Cite URLs; label your own knowledge as such. A route that exists with a measured result and was never tried is **untried**, not rejected.
 
+For a deeper cross-field search, run `field-map`.
+
 Done when: the file lists at least two rival routes, each with its source or the objective it came from.
 
 ### 3. Find the constraint and rank the line
@@ -75,6 +77,8 @@ Done when: the decision and its losing rivals are recorded, and the next action 
 ## Reply
 
 In plain words: the goal, the routes found and where each came from, the constraint, the decision and what would reverse it. If a trigger fired, name it and the record it came from.
+
+Use `plain-report` to keep internal machinery out of the reply.
 
 ## Example
 

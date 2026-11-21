@@ -16,11 +16,13 @@ Editing something shared
 Spending effort
 - Taking on a goal, task or target, before planning or spending on it: read it with its purpose and what to avoid, and check it serves the purpose; `orient`.
 - Committing effort to one component, experiment series or idea: climb to its goal, look for cheaper routes; `climb`.
+- Scoping implementation, guards, tests, cleanup or review findings: admit only work whose deletion leaves the contract unmet or unproven; `minimum-work`.
 - Letting a score decide: first show it catches a recorded case of the target failure; pstack `principle-explain-the-number`, locally `orient`'s measured-right line.
 - Building something the user uses himself: check how he will reach and use it.
 
 Saying done
 - Saying done, pushed or green: check the real state and exit code, not your echo; pstack `principle-prove-it-works`, locally `loose-ends` (derive, don't recall).
+- Writing an update, closeout, PR note or decision request: drop internal machinery and unexplained IDs before drafting; `plain-report`.
 
 Asking the user
 - Saying only the user or one machine can do a step: name each other route and why it fails, untested apart from unavailable; `environment-inventory`.

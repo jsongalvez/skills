@@ -69,6 +69,8 @@ Done when: every open item has exactly one holder and one next action.
 
 One screen, oldest first, "showing N of M" if you cut it. Each line: what (in plain words, no unexplained IDs), age, status, next action. Write the list to a file if the project has a place for notes, so the next session can start from it.
 
+Use `plain-report` so internal codes and tool narration stay out of the reader's view.
+
 ## Example
 
 End of a session that started a benchmark in the background and asked a helper to research caching libraries:

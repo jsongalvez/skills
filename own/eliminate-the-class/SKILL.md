@@ -25,7 +25,7 @@ Done when: one line each for the assumed guarantee, the owning layer and the cla
 
 ### 3. Find who solved it
 
-Search outside: at least two fields that met the same class and how they eliminated it (hardware, build systems, databases, aviation, medicine, manufacturing, compilers, distributed systems), plus the field closest to yours (for agent work: agent harnesses and their issue trackers). Cite URLs; label anything from your own knowledge as such. Look for the move the fields share, usually a **dependency declared and enforced by the owning layer** rather than care asked of the actor.
+Search outside: at least two fields that met the same class and how they eliminated it (hardware, build systems, databases, aviation, medicine, manufacturing, compilers, distributed systems), plus the field closest to yours (for agent work: agent harnesses and their issue trackers). Cite URLs; label anything from your own knowledge as such. Look for the move the fields share, usually a **dependency declared and enforced by the owning layer** rather than care asked of the actor. For unfamiliar domains or multi-job searches, run `field-map`.
 
 Done when: each field has its mechanism in one line with a source, and the shared move is named.
 
@@ -48,6 +48,8 @@ An instruction to the actor is a rung-3 patch however it is worded, because it d
 
 **Excuse text** is part of the failure: a comment, note or doc line that licenses the shortcut (a fallback, "temporary", "hack", "until X", "for robustness"). Fix the source, delete the excuse, and add a check that fails while the shortcut is still in use. Keep a dated owner decision or permission; correct it only from a newer dated source.
 
+When scoping a repair, cleanup, or recheck, apply `minimum-work` (deleting bad code creates no obligation to add replacement code; recheck only claims the edit affects).
+
 A test or check kept in the suite earns its place only when the failure costs resources (money, quota, paid compute, CI minutes) or record integrity (identity, order, append-only, complete scores) and no structure can make it impossible; it names what it protects. Otherwise prefer structure. For quality (prose, fluency, how a page reads), use an independent judge or reader, not a test.
 
 Done when: a rung is chosen and its cost is stated as `strongest-layer`'s "State the cost" item asks (here: serialise only batches with a write).
@@ -61,6 +63,8 @@ Done when: the test passed, or its exact steps and who will run it are written d
 ## Reply
 
 In plain words, in this order: the underlying problem (steps 1–2), whether the class can be eliminated and how (step 5), who solved it and where (step 3, with sources), what the layer already offers (step 4), what is verified and what is not (step 6). If the failure could also belong to a wider pattern, name that reading in one line. Record the class, the rung and the test wherever the project keeps failure notes.
+
+Apply `plain-report` so internal machinery and unexplained IDs stay out of the reader's reply.
 
 ## Example
 
