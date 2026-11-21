@@ -31,7 +31,7 @@ Read each from the records, not from impression. When one fires, climb to the la
 | A second pass pays less than the first, or nothing | component |
 | The bottleneck of the whole system moved since the line started | route |
 | A published alternative with a measured result was never tried on your data | problem, route |
-| The same kind of fix was needed a second time | problem |
+| The same kind of fix was needed a second time | not here: the `principles` line "Second fix for the same failure" routes it |
 | Many changes to one part, and no end-to-end run since | route |
 | No written stop criteria, or they were never re-read | line |
 | The same model family produced and judged the output, or verdicts flip when the order of options is swapped | the check |
