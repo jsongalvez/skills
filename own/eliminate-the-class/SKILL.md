@@ -43,15 +43,13 @@ Which layer can hold a guarantee (derive > block > warn > text, and only where a
 2. **Narrow**: make the class impossible on the common path and loud on the rest (a check that blocks, not one that warns).
 3. **Patch**: fix this case only, labelled as a stopgap, with the rung 1 or 2 fix recorded as a follow-up.
 
-An instruction to the actor is a rung-3 patch however it is worded, because it depends on the actor that already failed. A fallback that hides the failure is a defect, not a rung: it turns a loud failure into a silent one.
+An instruction to the actor is a rung-3 patch however it is worded, because it depends on the actor that already failed. A fallback that hides the failure is not a rung either (`strongest-layer`).
 
 **Excuse text** is part of the failure: a comment, note or doc line that licenses the shortcut (a fallback, "temporary", "hack", "until X", "for robustness"). Fix the source, delete the excuse, and add a check that fails while the shortcut is still in use. Keep a dated owner decision or permission; correct it only from a newer dated source.
 
 A test or check kept in the suite earns its place only when the failure costs resources (money, quota, paid compute, CI minutes) or record integrity (identity, order, append-only, complete scores) and no structure can make it impossible; it names what it protects. Otherwise prefer structure. For quality (prose, fluency, how a page reads), use an independent judge or reader, not a test.
 
-State what the fix costs, and keep that cost to the cases exposed (serialise only batches with a write).
-
-Done when: a rung is chosen and its cost is stated.
+Done when: a rung is chosen and its cost is stated as `strongest-layer`'s "State the cost" item asks (here: serialise only batches with a write).
 
 ### 6. Prove it, or mark it unproven
 
