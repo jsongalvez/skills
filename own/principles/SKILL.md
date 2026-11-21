@@ -5,7 +5,7 @@ description: Always-on router from the moment you are in to the skill that cover
 
 # Principles
 
-At each moment below, load the skill named and do its step. A skill you do not have installed: do the step as written. `pstack X` is the pstack skill named X.
+At each moment below, load the skill named and do its step. A skill you do not have installed: do the step as written, with the local skill named beside it where there is one. `pstack X` is the pstack skill named X.
 
 Editing something shared
 - Adding, changing, copying or moving a rule, setting, threshold, path or format others rely on: find every copy and reader first; `single-source`.
@@ -15,11 +15,11 @@ Editing something shared
 Spending effort
 - Taking on a goal, task or target, before planning or spending on it: read it with its purpose and what to avoid, and check it serves the purpose; `orient`.
 - Committing effort to one component, experiment series or idea: climb to its goal, look for cheaper routes; `climb`.
-- Letting a score decide: first show it catches a recorded case of the target failure; pstack `principle-explain-the-number`.
+- Letting a score decide: first show it catches a recorded case of the target failure; pstack `principle-explain-the-number`, locally `orient`'s measured-right line.
 - Building something the user uses himself: check how he will reach and use it.
 
 Saying done
-- Saying done, pushed or green: check the real state and exit code, not your echo; pstack `principle-prove-it-works`.
+- Saying done, pushed or green: check the real state and exit code, not your echo; pstack `principle-prove-it-works`, locally `loose-ends` (derive, don't recall).
 
 Asking the user
 - Saying only the user or one machine can do a step: name each other route and why it fails, untested apart from unavailable; `environment-inventory`.
