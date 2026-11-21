@@ -44,7 +44,7 @@ Write the complaint verbatim with its source (or, if yours, the symptom and its 
 - Sort its solution words: **taste** is spec; a named **mechanism** is a clue: write the outcome it buys.
 - Re-derive its facts and numbers.
 - Check each earlier fix runs (installed, enabled, on the real path): one that does not is the first suspect.
-- Each concrete failure: `eliminate-the-class` names its class and owning layer; the fix waits for step 6.
+- Each concrete failure: `eliminate-the-class` names its class, layer and rung; the fix waits for step 6.
 - Each fact you would guess, or only in chat or logs: `make-it-visible`; one it cannot yet record is a sub-problem.
 
 Done when: the section holds all five.

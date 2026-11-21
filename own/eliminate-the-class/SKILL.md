@@ -43,6 +43,8 @@ Take the highest rung that holds:
 2. **Narrow**: make the class impossible on the common path and loud on the rest (a check that blocks, not one that warns).
 3. **Patch**: fix this case only, labelled as a stopgap, with the rung 1 or 2 fix recorded as a follow-up.
 
+A rung holds only where the machine can **sense** the error in what it inspects (a command, a staged diff, a file): a block on a sensed condition works, a hook that fires without seeing the error is a nag (the skill-firing hooks, 0/8 and 1/8). If nothing can sense it, make the error leave a mark a check can read, or stay on rung 3. Where the bad pattern is already common, block only what a change adds (a ratchet).
+
 An instruction to the actor ("remember to…", a line in a prompt or a checklist) is a rung-3 patch however it is worded, because it depends on the actor that already failed. A fallback that hides the failure is a defect, not a rung: it turns a loud failure into a silent one.
 
 **Excuse text** is part of the failure: a comment, note or doc line that licenses the shortcut (a fallback, "temporary", "hack", "until X", "for robustness"). Fix the source, delete the excuse, and add a check that fails while the shortcut is still in use. Keep a dated owner decision or permission; correct it only from a newer dated source.
