@@ -18,6 +18,7 @@ At each moment below, load the skill named and do its step. A skill you do not h
 
 Editing something shared
 - Adding, changing, copying or moving a rule, setting, threshold, path or format others rely on: find every copy and reader first; `single-source`.
+- Adding a rule, check or guarantee, failure or not: text decays; put it where a machine can sense the error (derive > block > warn > text); `eliminate-the-class` step 5.
 - Writing a skill, AGENTS.md or brief: `writing-for-agents`. A brief retells nothing the helper already loads or can open: point to the file (goal, plan, run file, `grants.md`) and name the step.
 
 Spending effort

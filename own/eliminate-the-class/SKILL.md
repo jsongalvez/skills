@@ -37,13 +37,13 @@ Done when: the switch is found with its location, or its absence is stated with 
 
 ### 5. Pick the fix on the ladder
 
-Take the highest rung that holds:
+The principle: anything that depends on someone remembering decays, and a guarantee is only as strong as the machine's ability to sense the error. So put each guarantee where the work cannot skip it, and let text carry only the judgment no check can make. Take the highest rung that holds:
 
 1. **Eliminate**: the owning layer enforces the guarantee, so the failure cannot be expressed (a sequential mode, a type, a declared dependency, a generated file, a constraint).
 2. **Narrow**: make the class impossible on the common path and loud on the rest (a check that blocks, not one that warns).
 3. **Patch**: fix this case only, labelled as a stopgap, with the rung 1 or 2 fix recorded as a follow-up.
 
-A rung holds only where the machine can **sense** the error in what it inspects (a command, a staged diff, a file): a block on a sensed condition works, a hook that fires without seeing the error is a nag (the skill-firing hooks, 0/8 and 1/8). If nothing can sense it, make the error leave a mark a check can read, or stay on rung 3. Where the bad pattern is already common, block only what a change adds (a ratchet).
+A rung holds only where the machine can **sense** the error in what it inspects (a command, a staged diff, a file). Order: derive it so the step is gone (the generated front door) > block on a sensed condition (the `Cuts:` hook) > warn on a sensed condition > text. A hook that fires without seeing the error is a nag (the skill-firing hooks, 0/8 and 1/8). If nothing can sense it, change the work so the error leaves a mark a check can read (a required section, a recorded field); else keep it as short text on rung 3. Where the bad pattern is already common, block only what a change adds (a ratchet). Sources: NIOSH hierarchy of controls, Shingo's poka-yoke (control beats warning), arXiv 2611.19549 (runtime contracts 0/104 violations vs 14–50% with prompt rules).
 
 An instruction to the actor ("remember to…", a line in a prompt or a checklist) is a rung-3 patch however it is worded, because it depends on the actor that already failed. A fallback that hides the failure is a defect, not a rung: it turns a loud failure into a silent one.
 
