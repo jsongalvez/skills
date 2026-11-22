@@ -5,7 +5,7 @@ description: Use at pathfinder step 4; when choosing or ranking options (a purch
 
 # Field map
 
-You search with the words you already have, so you find the fields you already know. This skill reaches the fields whose daily work *is* the problem's job and brings back each field's own term and mechanism as a **field map**; whoever reads it designs, usually `pathfinder` (its step 4, `## Fields` table).
+You search with the words you already have, so you find the fields you already know. This skill reaches the fields whose daily work *is* the problem's job and brings back each field's own term and mechanism as a **field map**; whoever reads it designs, usually `pathfinder` (its step 4, `## Fields` table). When choosing or ranking options outside your usual domain (a purchase, vendor or tool), jump straight to `## Choosing among options` below — never rank offered models on label specs alone before practitioner criteria and full-space screening.
 
 ## Budget and exit
 
@@ -62,12 +62,12 @@ Write the map as one table, `job | actor | field | family | concept | mechanism 
 
 ## Choosing among options
 
-Before ranking options (a purchase, vendor, tool) in a domain you do not work in (washer purchase 2026-11-19: ranked the offered models, missed reliability and lifetime cost):
+Withhold any ranking of options (a purchase, vendor, tool) in a domain you do not work in until both steps run (washer purchase 2026-11-19: ranked offered models on label specs, missed reliability and lifetime cost):
 
-1. From practitioner sources (repair technicians, testing reviewers, standards), list the questions they ask: e.g. reliability and repair, cost over the ownership period, real capacity per the manual, not the label. Prevents ranking on label specs alone.
-2. Screen the whole option space (all brands or vendors) on those questions, then add the named options. Prevents choosing only among what was put in front of you.
+1. Search practitioner sources (repair technicians, independent testing reviewers, standards) and list the questions they ask: e.g. reliability and local repairability/parts, total cost over the ownership period, real capacity per the manual rather than label specs.
+2. Screen the full option space (all major brands or models within budget) on those questions before scoring the named options — never rank only the shortlist pasted in front of you.
 
-Done when: every ranked option is scored on every practitioner question, and the shortlist came from the full space.
+Done when: no ranking is issued on label specs alone; practitioner criteria are gathered or queried first and the shortlist comes from screening the full space.
 
 ## Example (one job, condensed)
 

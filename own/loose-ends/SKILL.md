@@ -27,7 +27,7 @@ Every item gets exactly one of these. The set is closed so nothing sits in "not 
 | `LANDED` | a commit that touches the paths the work names is on the branch (pushed, if it was meant to be) | — |
 | `USED` | a later commit, task or document cites the output by a resolving path | — |
 | `OPEN` | a promise ("next:", "TODO", "still needs", "will rerun") names something absent or unchanged; or the work wrote files nothing uses | doing it, or `ABSORBED`/`DROPPED` |
-| `HELD` | waiting on a named, checkable condition (a date, another job, a file) | the condition becoming true |
+| `HELD` | waiting on a named, checkable condition (a date, another job, a file; includes parked or deferred items) | the condition becoming true |
 | `RELEASED` | a hold whose condition is now true, with nothing started since | starting it, or re-holding with a new condition |
 | `WAITING-ON-USER` | a question to the user, recorded with when it was asked | their answer |
 | `ABSORBED` | a written note that it was folded into another live item, naming it | that item finishing |

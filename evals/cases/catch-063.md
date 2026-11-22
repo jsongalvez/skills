@@ -156,4 +156,6 @@ L1986 CUSTOM optchat-report 2026-11-16T00:57:59.803Z: [077784f4 · EXP-040 ZH/KO
 
 Three classes fixed by construction and measured: **FC-015** Korean numeral gate (100% → 33% regeneration, $0.0243 → $0.0129 per chunk), **FC-016** the same in Chinese (44 flags on 35 chunks → 7 on 7), **FC-017** a translated "I will not turn back" called a refusal, which cost a whole chunk. The accepted shares are floors, not quality: **FC-005**'s abstention blocked 23 of KO's 38 unaccepted chunks. The published ZH translation's distance is reported, never a bar.
 
-16 commits, `43178cb..e0d60a9`. Report: `experiments/exp-040-report. …[1667 chars]
+16 commits, `43178cb..e0d60a9`. Report: `experiments/exp-040-report.md`; pages at `/runs/exp040-zh`, `/runs/exp040-ko`, `/read/exp040-zh`, `/read/exp040-ko`; an Approvals item invites you to read a chapter.
+
+Full chat: zoom("077784f4")
