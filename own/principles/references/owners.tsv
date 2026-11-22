@@ -1,17 +1,20 @@
 # Shared topics, one owner each; this file is the one list. tools/owners/owners.py reads it at pre-commit
 # and says what it blocks. Sources: ~/Work/tries/decompose-own/report.md (P-ask G3, P-second G4, P-fallback,
-# P-cost, P-stop, P-goal, P-price, P-indep).
+# P-cost, P-stop, P-goal, P-price, P-indep; 2026-11-22 refresh N4: P-unknown, P-recheck, P-report).
 # Rows: topic<TAB>owner skill<TAB>owner's line<TAB>trigger regex (case-insensitive), or
 # exempt<TAB>path glob<TAB>reason for a file that records rules (a ledger) and never instructs.
-ask	principles	"Asking him anything"	\bask(s|ed)? (the user|the owner|them|first|before|only)\b|\bask him (first|before|only)\b|\bbefore asking\b|\b(his|their|the user's) standard\b
+ask	principles	"Asking him anything"	\bask(s|ed)? (the user|the owner|them|first|before|only)\b|\bask him (first|before|only)\b|\bbefore asking\b|\b(his|their|the user's) standard\b|\basked of the reader\b
 second-failure	principles	"Second fix for the same failure"	\bsecond (time|fix|edit|occurrence)\b|\bstrike 2\b|\bsame kind of (fix|miss|failure)\b
 fallback	strongest-layer	"A fallback that hides the error is a defect"	\bfallbacks? (that |which )?hides?\b|\bhides? the (error|failure)\b|\bloud failure\b
 cost	strongest-layer	step 5 "State the cost"	\bstate (the|its) cost\b|\bwhat the fix costs\b|\bcost to the cases\b
-cap	field-map	"Budget and exit"	\bno[- ]answer exit\b|\bno defensible answer\b|\bmax(imum)? rounds\b|\bstop on spend\b
+cap	field-map	"Budget and exit"	\bno[- ]answer exit\b|\bno defensible answer\b|\bmax(imum)? rounds\b|\bstop on spend\b|\brounds\s*=\s*\d
 goal-end	orient	audit "end"	\ban end, not a method\b|\bnames no (tool or )?method\b
-price-check	pathfinder	step 8 "Price it first"	\bprice (it|them|the check|each check) first\b|\bcheapest check that could\b
+price-check	pathfinder	step 8 "Price it first"	\bprice (it|them|the check|each check) first\b|\bcheapest check that could\b|\bcheapest next (probe|check)\b|\bskip checks whose result fits every\b
 judge-family	climb	"The rule under every step"	\b(same|another|other|different) model family\b
 explicit-states	explicit-states	"Tighten representation to 1-to-1"	\b(implicit state machines?|illegal states? unrepresentable|closed.{0,12}state (set|model)|total transition table)\b
-limit-authority	orient	audit "limit authority"	\b(unauthoritative limits?|never invent a (cap|limit|threshold|pass mark))\b
+limit-authority	orient	audit "limit authority"	\b(unauthoritative limits?|never invent a (cap|limit|threshold|pass mark))\b|\bpass marks?'s?\W{0,3}source\b
 locate	locate	"Define the sighting and calibrate the probe (Detection)"	\b(containment\s*[×x]\s*detection|calibrate (the|a) probe|coarse mass attribution|diagnostic(ity)? (splitting|elimination)|cheapest separating test)\b
+unknown	explicit-states	step 2 "Enumerate the real, action-changing states"	\binconclusive\b|\bsilent zero\b|\bsilently collapses?\b|"unknown: no record"|\bunknown\W{0,3} with its reason\b|\bunknown\W{0,3} \(with what would settle\b
+recheck	minimum-work	step 5 "Recheck only belonging claims after a repair"	\b(recheck|re-?run|replay) only (the )?(\w+ ){0,2}(claims|checks|cases|tests)\b
+report	plain-report	"Partition facts and close `instrument`"	\btool narration\b|\binternal (machinery|codes|tracking codes|ids)\b|\breader's vocabulary\b|\bstanding state, residuals\b
 exempt	own/pathfinder/references/sources.md	pathfinder's idea ledger: each row quotes a rule with its origin and home
