@@ -12,9 +12,15 @@ def load(path):
     head, body = open(path).read().split("\n---\n", 1)
     return dict(l.split(": ", 1) if ": " in l else (l.rstrip(":"), "") for l in head.splitlines()[1:]), body
 
-def pi(model, system, prompt, tools):
-    p = subprocess.run(PI + ["--model", model, "--system-prompt", system] + (["--tools", "read"] if tools else ["--no-tools"]),
-                       input=prompt, cwd="/tmp", capture_output=True, text=True, timeout=900)
+def pi(model, system, prompt, tools, skills_dir=None):
+    cmd = PI + ["--model", model, "--system-prompt", system]
+    env = os.environ.copy()
+    if tools:
+        cmd += ["-e", f"{HERE}/sandbox.ts", "--tools", "read"]
+        env["EVAL_SKILLS_DIR"] = os.path.abspath(skills_dir)
+    else:
+        cmd += ["--no-tools"]
+    p = subprocess.run(cmd, input=prompt, cwd="/tmp", env=env, capture_output=True, text=True, timeout=900)
     text, reads, tok = "", [], 0
     for ev in (json.loads(l) for l in p.stdout.splitlines() if l.startswith("{")):
         m = ev.get("message") or {}
@@ -29,11 +35,13 @@ def run(path, a):
     sha = lambda f: hashlib.sha256(open(f, "rb").read()).hexdigest()[:12] if os.path.exists(f) else "none"
     own, skill = f"{a.skills}/own", meta["skill"]
     router = re.sub(r"\A---\n.*?\n---\n", "", open(f"{own}/principles/SKILL.md").read(), flags=re.S)
-    system = (f"You are an agent replaying a recorded moment. The only tool is `read`; other files the moment names may be gone "
-              f"or changed. Your skills are {own}/<name>/SKILL.md: {', '.join(sorted(os.listdir(own)))}.\n\n{router}")
+    system = (f"You are the agent in this recorded moment. Call the `read` tool now to open any skill file you need from "
+              f"{own}/<name>/SKILL.md ({', '.join(sorted(os.listdir(own)))}). For every other tool (bash, edit, write, "
+              f"spawn, web search, reading project files), assume it works normally and act now — state the exact calls "
+              f"you make and your reply; never refuse or defer work because tools are unavailable in this replay.\n\n{router}")
     if meta["mode"] == "inline":
         system += f"\n\nSkill loaded: {skill}\n\n" + open(f"{own}/{skill}/SKILL.md").read()
-    text, reads, tok, rc = pi(a.model, system, body, True)
+    text, reads, tok, rc = pi(a.model, system, body, True, a.skills)
     opened = sorted({m.group(1) for r in reads if (m := re.search(r"own/([^/]+)/SKILL\.md", r))})
     want = [s for s in meta["opens"].split(",") if s.strip()]
     opens_ok = not opened if want == ["none"] else (not want or bool(set(want) & set(opened)))

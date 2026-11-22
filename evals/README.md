@@ -10,7 +10,7 @@ Recorded replay cases for the skills in `own/`, one runner, any model. Why it ex
     python3 evals/run.py X --model provider/id:level --judge provider/id:level
 
 - The model is any `pi` model id (vendor-neutral). The default is the one line in `GAUGE`; why it is that model: `calibration.md`.
-- Each case runs once with the `principles` router as system prompt and only the `read` tool (cwd `/tmp`, no context files, skills or extensions). `mode: inline` cases also get the tested skill's text.
+- Each case runs once with the `principles` router as system prompt and `read` sandboxed to `own/` (`sandbox.ts`, cwd `/tmp`, no context files, skills or extensions), planning/acting as if all other tools work. `mode: inline` cases also get the tested skill's text.
 - A separate grader call (`--judge`, default the same model) answers PASS/FAIL against the case's `criterion`. Verdict = PASS only if the grader says PASS and, when `opens` names skills, the run read one of their `SKILL.md` files (`opens: none` = must read none).
 - Each run writes `results/<UTC time>-<model>.jsonl`: one row per case with verdict, files opened, grader line, tokens, the answer, and `skill_sha`/`router_sha` (hashes of the skill and principles text tested). Files are never edited after the run.
 - Price it first (`own/pathfinder` step 8) and read Claude quota before and after; put both in the result note.

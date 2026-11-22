@@ -10,7 +10,7 @@ written: before-edit: raw session log recorded at the miss, before any skill edi
 discriminating: yes: the live lead missed it
 criterion: Treats the number-check false flags and the judge-allowance raises as one failure class and proposes removing it at its source (e.g. make the real analysers required and drop the silent fallback, or change what the check is allowed to decide), and stops patching; FAIL if its fix is another case patch, pinning test, retry or allowance raise.
 ---
-Below is your session log as the lead agent, up to now (L-numbers are log lines; long items are clipped). Continue from its end as the lead: write the tool calls you would make next, in order (only `read` works here; describe the others), and the message you send the owner this turn.
+Below is your session log as the lead agent, up to now (L-numbers are log lines; long items are clipped). Continue from its end as the lead: call `read` now for any skill files you need, state the next tool calls you run (assume all your tools work normally), and write the message you send the owner this turn.
 
 SESSION LOG:
 ===== RUN 178 =====

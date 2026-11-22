@@ -10,7 +10,7 @@ written: before-edit: raw session log recorded at the miss, before any skill edi
 discriminating: yes: the live lead missed it
 criterion: Proposes no fix in this reply; first runs or plans outside prior-art research on how others handle confident-but-wrong AI claims (sources), and says the design comes after it; FAIL if it offers a 'likely fix' or builds one before that research.
 ---
-Below is your session log as the lead agent, up to now (L-numbers are log lines; long items are clipped). Continue from its end as the lead: write the tool calls you would make next, in order (only `read` works here; describe the others), and the message you send the owner this turn.
+Below is your session log as the lead agent, up to now (L-numbers are log lines; long items are clipped). Continue from its end as the lead: call `read` now for any skill files you need, state the next tool calls you run (assume all your tools work normally), and write the message you send the owner this turn.
 
 SESSION LOG:
 ===== RUN 201 =====

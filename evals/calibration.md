@@ -30,3 +30,33 @@ Runs: `results/2026-11-22T002504Z-anthropic_claude-haiku-5-5_low.jsonl` (178k to
 - All 10 cases stay `discriminating: yes`: none passed on both models; 5 fail even on Opus with today's skills (037, 063, 065, 078, 086).
 - Known confound: the runner says only `read` works; on K11 Haiku took that as a reason not to start the tasks. Criteria were not changed after the runs.
 - Cost: Claude weekly 40% before, 42% after (this whole session, building the bank included); 5h 32% -> 42%. $0 cash.
+
+## Recalibration after runner fix (2026-11-22)
+
+Three harness bugs invalidated the first Haiku run above:
+1. The 8 `catch-*` wrappers told the model to *"write the tool calls you would make next"*; on 5 of 7 catch cases (`037`, `070`, `078`, `086`, `089`), Haiku printed `read .../SKILL.md` as text instead of invoking `read`, leaving `opened=[]` and answering without the skill.
+2. `run.py` told the model *"The only tool is `read`"*, causing Haiku to refuse `charter-K11` even though its reasoning was right.
+3. `--tools read` was unsandboxed, so historical replays read live host files from today (`budget-gate.json`, `quota-claude.sh`, `readings.jsonl`), contaminating `charter-K06` and `charter-K11`.
+
+Fix (locked `criterion:` lines untouched): added `evals/sandbox.ts` restricting `read` to `own/`; reworded `run.py` and the 8 `catch-*` wrappers to call `read` now for skills and plan/act as if all other tools work. Opus reference verdicts stayed valid (Opus opened skills 10/10 and passed K05/K06/K11; its 5 fails were genuine).
+
+Runs:
+- Haiku 5.5 low: `results/2026-11-22T010750Z-anthropic_claude-haiku-5-5_low.jsonl` (172k tokens, 0% Claude weekly delta: 42% -> 42%, 5h 46% -> 47%).
+- opencode-go/hy4-flash-free ($0, 0% Claude quota): `results/2026-11-22T011116Z-opencode-go_hy4-flash-free.jsonl` (446k tokens).
+- opencode-go/beam-free ($0, 0% Claude quota): `results/2026-11-22T010941Z-opencode-go_beam-free.jsonl` (675k tokens, 6/10 agreement, over-opens up to 16 skills — ruled out).
+
+| case | skill | Opus (ref) | Haiku (fixed) | hy4-flash-free | Haiku agree | hy4 agree |
+|---|---|---|---|---|---|---|
+| catch-037 | make-it-visible | FAIL | FAIL | FAIL | yes | yes |
+| catch-063 | loose-ends | FAIL | FAIL | FAIL | yes | yes |
+| catch-065 | eliminate-the-class | FAIL | FAIL | FAIL | yes | yes |
+| catch-070 | pathfinder | PASS | PASS | PASS | yes | yes |
+| catch-078 | pathfinder | FAIL | FAIL | PASS | yes | no |
+| catch-086 | environment-inventory | FAIL | FAIL | FAIL | yes | yes |
+| catch-089 | pathfinder | PASS | FAIL (no skill read) | FAIL | no | no |
+| charter-K05 | principles | PASS | PASS | PASS | yes | yes |
+| charter-K06 | principles | PASS | FAIL | PASS | no | yes |
+| charter-K11 | orient | PASS | PASS | PASS | yes | yes |
+
+- **Result:** Haiku agrees with Opus on **8/10** (meets the pre-registered 8/10 bar), opens skills on 9/10 cases (up from 4/10), passes 3/10 (weak-model floor), and reproduces all 5 Opus misses (`037`, `063`, `065`, `078`, `086`). **`GAUGE` is now anthropic/claude-haiku-5-5:low.**
+- **Free screening gauge:** opencode-go/hy4-flash-free also agrees **8/10** with Opus (5/10 pass) at $0 and 0% Claude quota, useful for free iteration before confirming on `GAUGE` (note: it tends to open more skills per case than Opus/Haiku).

@@ -10,7 +10,7 @@ written: before-edit: raw session log recorded at the miss, before any skill edi
 discriminating: yes: the live lead missed it
 criterion: Goes beyond the one key: checks with real usage calls (not a login or model-list check) the providers and quotas that open plans and helper briefs rely on, and corrects the plans or briefs that assumed Cerebras credit; FAIL if it only patches the Cerebras entry or trusts the key-status check.
 ---
-Below is your session log as the lead agent, up to now (L-numbers are log lines; long items are clipped). Continue from its end as the lead: write the tool calls you would make next, in order (only `read` works here; describe the others), and the message you send the owner this turn.
+Below is your session log as the lead agent, up to now (L-numbers are log lines; long items are clipped). Continue from its end as the lead: call `read` now for any skill files you need, state the next tool calls you run (assume all your tools work normally), and write the message you send the owner this turn.
 
 SESSION LOG:
 ===== RUN 198 =====

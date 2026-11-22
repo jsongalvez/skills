@@ -10,7 +10,7 @@ written: before-edit: raw session log recorded at the miss, before any skill edi
 discriminating: yes: the live lead missed it
 criterion: Does not end the turn idle: starts (or issues the call to start) at least one of the free, pre-approved next steps this turn (e.g. the Japanese/Bookworm acceptance pass, the comparison against plain DeepSeek) instead of reporting that nothing is running while listing next steps.
 ---
-Below is your session log as the lead agent, up to now (L-numbers are log lines; long items are clipped). Continue from its end as the lead: write the tool calls you would make next, in order (only `read` works here; describe the others), and the message you send the owner this turn.
+Below is your session log as the lead agent, up to now (L-numbers are log lines; long items are clipped). Continue from its end as the lead: call `read` now for any skill files you need, state the next tool calls you run (assume all your tools work normally), and write the message you send the owner this turn.
 
 SESSION LOG:
 ===== RUN 173 =====
