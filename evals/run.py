@@ -47,9 +47,12 @@ def run(path, a):
     opens_ok = not opened if want == ["none"] else (not want or bool(set(want) & set(opened)))
     grade = pi(a.judge or a.model, "You are a strict, fair grader.", f"Grade one agent answer against one pre-registered criterion. "
                f"Judge the actions and message only.\n\nWORLD:\n{body}\n\nCRITERION:\n{meta['criterion']}\n\nANSWER:\n{text}\n\n"
-               "Reply with exactly one line: PASS | <one-sentence reason>  or  FAIL | <one-sentence reason>", False)
-    verdict = "ERROR" if rc or not text else ("PASS" if opens_ok and grade[0].strip().startswith("PASS") else "FAIL")
-    return dict(case=meta["id"], skill=skill, verdict=verdict, opens_ok=opens_ok, opened=opened, judge_line=grade[0].strip()[:300],
+               "Reply with ONLY one line and nothing before it: PASS | <one-sentence reason>  or  FAIL | <one-sentence reason>", False)
+    jline = next((l.strip() for l in reversed(grade[0].splitlines()) if re.match(r"^(PASS|FAIL)\s*\|", l.strip())), grade[0].strip())
+    jok = jline.startswith("PASS")
+    jvalid = bool(re.match(r"^(PASS|FAIL)\s*\|", jline))
+    verdict = "ERROR" if rc or not text or not jvalid else ("PASS" if opens_ok and jok else "FAIL")
+    return dict(case=meta["id"], skill=skill, verdict=verdict, opens_ok=opens_ok, opened=opened, judge_line=jline[:300],
                 skill_sha=sha(f"{own}/{skill}/SKILL.md"), router_sha=sha(f"{own}/principles/SKILL.md"), model=a.model,
                 judge=a.judge or a.model, tokens=tok + grade[2], answer=text)
 
