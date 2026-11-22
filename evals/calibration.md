@@ -58,5 +58,5 @@ Runs:
 | charter-K06 | principles | PASS | FAIL | PASS | no | yes |
 | charter-K11 | orient | PASS | PASS | PASS | yes | yes |
 
-- **Result:** Haiku agrees with Opus on **8/10** (meets the pre-registered 8/10 bar), opens skills on 9/10 cases (up from 4/10), passes 3/10 (weak-model floor), and reproduces all 5 Opus misses (`037`, `063`, `065`, `078`, `086`). **`GAUGE` is now anthropic/claude-haiku-5-5:low.**
-- **Free screening gauge:** opencode-go/hy4-flash-free also agrees **8/10** with Opus (5/10 pass) at $0 and 0% Claude quota, useful for free iteration before confirming on `GAUGE` (note: it tends to open more skills per case than Opus/Haiku).
+- **Result:** Both Haiku 5.5 low and opencode-go/hy4-flash-free agree with Opus on **8/10** (meeting the 8/10 bar). Haiku opens skills on 9/10 cases (up from 4/10, passes 3/10) but occasionally burns large token spikes or refuses on read-only; opencode-go/hy4-flash-free matches Opus's 5/10 pass rate at **$0 and 0% Claude quota** (note: tends to open more skills per case than Opus/Haiku).
+- **Default (`GAUGE`):** switched to **opencode-go/hy4-flash-free** (owner 2026-11-22: *"ya that would be good. if free models do the job why not"*). Haiku 5.5 low remains a calibrated 8/10 Claude-family alternative via `--model`.
