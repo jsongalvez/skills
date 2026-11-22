@@ -9,7 +9,7 @@ What nobody can see is **invisible**, and what is invisible can be neither debug
 
 Three audiences, three views:
 
-- **The user** gets a **status page** they can read at a glance.
+- **The user** gets a **view where they already look** (a page, link or status line in the web app or status page they open — never only a CLI command or repo file they must remember).
 - **You, the agent** get a **replay**: what each run actually did, step by step.
 - **Others** (collaborators, readers, future agents) get a **written record**: decisions, their reasons, and where to look.
 
@@ -78,10 +78,10 @@ Done when: after a fresh run (or a decision made now), every row's question can 
 ### 4. Give each audience a view
 
 - **Replay:** steps through a run from its records with no network, checks that every payload is present, and ends with a verdict: whole, record gap, or no terminal event.
-- **Status page:** built from the records when opened, in a fixed order: what needs the user; outcome against plan; now and next; usage and cost against budget, per stage; changes since their last visit.
+- **User view (web app / status page):** expose it directly in a surface the user already opens (a page, tab or status line in their web app or dashboard — never only a CLI command or hidden file), built from the records when opened, in a fixed order: what needs the user; outcome against plan; now and next; usage and cost against budget, per stage; changes since their last visit.
 - **Written record:** decisions plus a short "how to see this" note, linked from where future readers start (README, agent instructions).
 
-Done when: each row has a view its audience opens with one link or command, built only from records, that answers the row's question.
+Done when: each user row lives in a page, link or status line in a place they already read (one click, no command or file path to remember), and each agent row has one command; every view is built only from records and answers the row's question.
 
 ### 5. Prove it cold
 
