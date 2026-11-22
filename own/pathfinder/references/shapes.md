@@ -26,9 +26,13 @@ A starter catalogue for step 4 of pathfinder and for the `field-map` skill. Each
 
 ## Too slow, too costly, or the cost can't be explained
 
+- **Thermodynamics & process engineering (Linnhoff Pinch Analysis, Exergy):** compute theoretical minimum energy targets (MER) and exergy destruction *before* designing the network; locate the Pinch Point and stop heat transfer across it (`optimize`).
+- **Operations research (*Factory Physics*, Hopp & Spearman; Goldratt TOC):** derive Best-Case and Practical Worst-Case throughput/cycle-time bounds from bottleneck rate ($r_b$), raw process time ($T_0$), critical WIP ($W_0$), and Little's Law; tuning slack stages yields zero (`optimize`).
+- **Computer architecture & systems (Roofline, Gunther USL, Data-Oriented Design):** bound single-node speed by measured bandwidth vs. compute operational intensity, multi-node scaling by contention ($\alpha$) and quadratic coherency ($\beta$), and align contiguous data layouts with physical caches (`optimize`).
+- **Evolutionary physiology (Taylor & Weibel Symmorphosis):** match capacity across every sequential stage to the binding demand so no internal stage pays for idle excess capacity while keeping explicit safety margins at volatile external interfaces (`optimize`).
+- **Industrial statistics & experimentation (Box EVOP, Kohavi A/A & Guardrails, Twyman's Law, Mytkowicz/Kalibera):** calibrate an A/A noise floor, interleave control–candidate–control perturbations, separate warmup/setup bias, verify work ran and outputs stayed valid, and protect hard guardrails (`optimize`).
+- **Evolutionary biology, math & compilers (Shoval-Alon Pareto Archetypes, Wolpert-Macready No Free Lunch, KKT Shadow Prices, Futamura Partial Evaluation, Massalin Superoptimization):** separate lossless movement *to* the Pareto frontier from regime-locked hyperoptimization *along* it — binding static invariants early, collapsing abstraction layers, and spending an explicit fidelity/generality trade-off budget (`optimize`).
 - **Lean (value-stream mapping, seven wastes):** map every step with its time and cost; mark which steps add value; remove waiting, rework and overprocessing.
-- **Theory of constraints (Goldratt):** throughput is set by one bottleneck; improving anything else does nothing.
-- **Performance engineering (profilers, roofline):** measure where time goes; find the limiting resource before optimising.
 - **Triage (emergency medicine, risk-based inspection):** spend effort in proportion to expected harm.
 
 ## Failures keep coming back in new forms

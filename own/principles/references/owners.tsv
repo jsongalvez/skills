@@ -20,4 +20,5 @@ report	plain-report	"Partition facts and close `instrument`"	\btool narration\b|
 safe-step	safe-step	"Verify isolation and exact target at the point of action (Prove-Test-Prove)"	\bprove-test-prove\b|\blive-dead-live\b|\bsentinel (dosing|pilot)\b|\bobserve-only (shadow|mode)\b|\blive escape (route|path)\b
 coordinate	coordinate	"Gate admission against shared capacity and reserves (Fuel Reserve / Admission Control)"	\bi-pass\b|\btrap-carrying (handoff|checkpoint)\b|\bnon-overlapping (file|write) (ownership|scope)\b|\bserialize shared writes\b|\bfuel reserve\b
 reconstruct	reconstruct	"Verify differentially against the original oracle"	\b(bounded extraction\s*[×x]\s*differential proof|negative[- ]corpus|subtract[- ]and[- ]operate|differential (verification|oracle)|unobserved scope.{0,20}absence)\b
+optimize	optimize	"Prove one change at a time under noise control and guardrails"	\b(ceiling\s*[×x]\s*controlled proof|a/a noise floor|twyman'?s law|control[- ]candidate[- ]control|regime[- ]locked (hyper)?optimization|lossless.{0,18}pareto frontier)\b
 exempt	own/pathfinder/references/sources.md	pathfinder's idea ledger: each row quotes a rule with its origin and home
