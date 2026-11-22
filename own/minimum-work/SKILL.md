@@ -14,7 +14,7 @@ while exists claim c: deleting c leaves contract unmet or unproven
 halt ; report
 ```
 
-Fuses (when the evaluator loops): stop at `rounds = 3` and report open items; reject any claim raised in round `n+1` that was already visible in round `n`.
+Fuses (when the evaluator loops): stop at `rounds = 3` (borrowed, unmeasured here: provisional until a replay sets it; caps per `field-map` "Budget and exit") and report open items; reject any claim raised in round `n+1` that was already visible in round `n`.
 
 ## Steps
 
