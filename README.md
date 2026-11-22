@@ -14,7 +14,7 @@ My agent skills. `own/principles` is the always-on router (moment → skill); ru
 - `evals/` — eval bank: recorded replay cases per skill (`evals/cases/`), one runner on any `pi` model (`evals/run.py`, default model in `evals/GAUGE`, chosen by `evals/calibration.md`), one result file per run under evals/results; pre-commit warns when a staged `own/*/SKILL.md` has no result for its exact text. How to run and add cases: `evals/README.md`.
 - `tools/paste-bundle/build.py` — builds one paste-in file of everything pi loads (context files + installed skills, list read from `~/.pi/agent/settings.json`); cron reruns it every 15 min into `/mnt/data/lake/views/briefs/skills-bundle.txt` (mt.kiel.party/briefs/skills-bundle.txt).
 - Antigravity (`agy`): `~/.gemini/AGENTS.md` links to `~/.pi/agent/AGENTS.md`; `~/.gemini/config/skills.json` lists `own/` and writing-for-agents, so new own skills load with no edit.
-- `vendor/` — skills copied from other repos (`mattpocock`, `pstack`); each `UPSTREAM` file names the source repo and commit.
+- `vendor/` — skills copied from other repos (`mattpocock`, `pstack`, `rea`, `hyperframes`); each `UPSTREAM` file names the source repo and commit.
 
 Install (links every skill into `~/.claude/skills` and `~/.agents/skills`, updates pi `settings.json`, and sets `core.hooksPath` to `.githooks`; safe to rerun):
 
