@@ -49,7 +49,7 @@ Name the window (since session start, since a commit, the last N hours) and the 
 - **Helper-agent runs:** wherever your setup writes their reports. In pi, sessions live under `~/.pi/agent/sessions/` (or the configured session directory).
 - **Scratch:** temp dirs, scratch copies and test leaks your work made in the window (`find /tmp /mnt/data/scratch -maxdepth 1 -newermt <window start> -user "$USER"`, the run's work dir): each is yours to delete in step 3; say so in the report.
 - **CI:** `gh run list --limit 20` if GitHub CLI is installed; skip and say so otherwise.
-- **Promises:** your own earlier messages and reports in this session, and any notes or task files the project keeps. Search for "next", "TODO", "later", "pending", "still", "will", "rerun", "waiting".
+- **Promises and queue:** your own earlier messages and reports in this session, and the project's queue, open-jobs list (`litmt status`, `queue.md`), notes or task files (including any free next step unlocked by finishing work). Search for "next", "TODO", "later", "pending", "still", "will", "rerun", "waiting".
 
 Done when: the window and every source are written down, and each unavailable source is listed as skipped with why.
 
@@ -61,9 +61,9 @@ Done when: every item has a status from the closed set and its evidence; every `
 
 ### 3. Close
 
-For every `OPEN`, `RELEASED` and `DIED` item: do it now if it is free and yours; otherwise write the closure that makes it a decision (`ABSORBED` into a named live item, `DROPPED` with a reason, or a question to the user if only they can decide). Ask the user only what they alone can answer; read the rest yourself.
+For every `OPEN`, `RELEASED` and `DIED` item — and any free, pre-approved next step unlocked by finishing a job (a reported defect to fix, or the next ready task in the queue) — **issue the call to start it this turn before sending your report**; never end a turn idle saying nothing is running while ready free work waits. Otherwise write the closure that makes it a decision (`ABSORBED` into a named live item, `DROPPED` with a reason, or a question per `principles` "Asking him anything").
 
-Done when: every open item has exactly one holder and one next action.
+Done when: every open item has exactly one holder and one next action, and at least one ready free pre-approved next step has been started this turn if any exists.
 
 ### 4. Report
 

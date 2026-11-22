@@ -159,3 +159,10 @@ Three classes fixed by construction and measured: **FC-015** Korean numeral gate
 16 commits, `43178cb..e0d60a9`. Report: `experiments/exp-040-report.md`; pages at `/runs/exp040-zh`, `/runs/exp040-ko`, `/read/exp040-zh`, `/read/exp040-ko`; an Approvals item invites you to read a chapter.
 
 Full chat: zoom("077784f4")
+
+===== PROJECT QUEUE ON DISK AT THIS MOMENT (~/Work/tries/queue.md) =====
+- 2026-11-15: Class to fix: viewer's book link name doesn't fit the site route -> publish step should be a command (`factory publish`, $0).
+- 2026-11-16T00:58Z EXP-040 DONE e0d60a9 ($3.438/$3.60). FC-005 judge abstention blocked 23/38 KO unaccepted -> acceptance is a floor.
+- NEXT (free / pre-approved, unlocked now that EXP-040 finished):
+  1. FC-005 judge abstention class fix ($0 on stored calls).
+  2. Stop-condition audit: Japanese (Bookworm) whole-unit acceptance pass and final blind comparison report against plain DeepSeek.

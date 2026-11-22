@@ -13,6 +13,16 @@
       "max": 6,
       "target": 15,
       "note": "evidence.md says split past ~15 lines; tighten with ratchet.py --update as entries are merged or split"
+    },
+    "tools_excuse_text": {
+      "kind": "regex_count",
+      "glob": "tools/*",
+      "exclude": ["*test_*", "*cases.*"],
+      "pattern": "\\b(fallback|temporary|hack|workaround)\\b",
+      "ignore_case": true,
+      "max": 0,
+      "target": 0,
+      "note": "no excuse-text shortcuts in repo tools (eliminate-the-class / decompose-own B3)"
     }
   }
 }

@@ -19,7 +19,7 @@ Done when: one paragraph a stranger could replay, with damage and cost apart.
 
 ### 2. Name the class
 
-Find the **assumed guarantee**: what the failing step relied on that no layer promised. Then name the **owning layer**: the component that controls that guarantee (scheduler, tool runner, build graph, schema, parser, API contract), which is rarely the actor that failed. Name the class in the term of the field that owns it ("read-after-write hazard", "lost update", "TOCTOU", "schema drift", "unit mismatch"): a field's term leads to that field's solutions.
+Find the **assumed guarantee**: what the failing step relied on that no layer promised. Group recurring symptoms and workarounds (false flags, retries, raised limits/allowances, case patches, pinning tests) into **one failure class** and immediately **stop or cancel any active run applying another patch or limit raise**. Then name the **owning layer**: the component that controls that guarantee (scheduler, tool runner, build graph, schema, parser, API contract), which is rarely the actor that failed. Name the class in the term of the field that owns it ("read-after-write hazard", "lost update", "TOCTOU", "schema drift", "unit mismatch"): a field's term leads to that field's solutions.
 
 Done when: one line each for the assumed guarantee, the owning layer and the class name.
 
@@ -44,7 +44,7 @@ Which layer can hold a guarantee (derive > block > warn > text, and only where a
 2. **Narrow**: make the class impossible on the common path and loud on the rest (a check that blocks, not one that warns).
 3. **Patch**: fix this case only, labelled as a stopgap, with the rung 1 or 2 fix recorded as a follow-up.
 
-An instruction to the actor is a rung-3 patch however it is worded, because it depends on the actor that already failed. A fallback that hides the failure is not a rung either (`strongest-layer`).
+An instruction to the actor is a rung-3 patch however it is worded, because it depends on the actor that already failed. A fallback that hides the failure is not a rung either (`strongest-layer`). Even when the user also asks to `pathfinder` the wider redesign, do not leave a patch/limit-raise run running or defer diagnosis: state the unified failure class now, halt active patching, and propose removing the class at its source (drop silent fallbacks, require the missing dependency, or narrow what the failing check may decide) before pathfinding the full design.
 
 **Excuse text** is part of the failure: a comment, note or doc line that licenses the shortcut (a fallback, "temporary", "hack", "until X", "for robustness"). Fix the source, delete the excuse, and add a check that fails while the shortcut is still in use. Keep a dated owner decision or permission; correct it only from a newer dated source.
 
