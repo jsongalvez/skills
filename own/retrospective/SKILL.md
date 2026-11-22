@@ -86,7 +86,7 @@ Done when: every gap sits in section 4 or 5.
 
 A scheduled report only queues; the interactive agent that finds it without `Lead triage` owns it, not the owner.
 
-1. Per class, **apply** its fix (step 7, Reviewed) or **close** it with evidence: already fixed (commit or `path:line`), covered elsewhere, or not worth its cost.
+1. Per class, **apply** its fix (step 7, Reviewed) or **close** it with evidence: already fixed (commit or `path:line`), covered elsewhere (only after verifying the other file actually loads at that moment), or not worth its cost.
 2. Append `## Lead triage (YYYY-MM-DD)` to the dated report: `id: disposition, evidence. Applied | Closed | Owner` per class, then `Needs owner:` with his questions or `nothing`.
 
 Done when: every class has a line.

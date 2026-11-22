@@ -27,7 +27,7 @@ Finding an elusive target is the product of *where you look* and *whether your p
    Done when: sequential probes eliminate rivals until one concrete location, factor or boundary accounts for the sighting.
 
 4. **Update the map, record the trail, and hand off.**
-   - After every high-detection negative probe, lower that region's standing and shift effort to the remaining space; if splits never isolate a hotspot because the effect is diffuse across many coupled factors, stop narrowing and escalate to systemic redesign or multi-factor testing.
+   - After every high-detection negative probe, lower that region's standing and shift effort to the remaining space; if splits never isolate a hotspot because the effect is diffuse across many coupled factors, stop narrowing and hand off to `pathfinder` (systemic redesign) or `climb` (switch route).
    - Record the pinned-down driver **and every ruled-out suspect** with the probe that cleared it, so later runs do not re-chase dead ends.
    - Hand the concrete finding to its owning skill: `eliminate-the-class` (remove the fault class), `climb` (switch route around a measured bottleneck), `explicit-states` (collapsed modes) or `make-it-visible` (ongoing views).
    Done when: the target is isolated and verified (or bounded as diffuse), ruled-out suspects are logged with evidence, and the next owning skill is named.
