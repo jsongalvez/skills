@@ -30,7 +30,7 @@ Do this when a layer has no lookups yet, when its recorded version differs from 
 
 - **Harness:** tools, hooks and events (turn, session, compaction, idle), extension API, settings, skill loading, models and providers, subagent support, caching. In pi: the `docs/` folder of the installed `pi-coding-agent` package (`extensions.md` for events, `settings.md`, `skills.md`), and `pi --help`.
 - **Host:** OS and architecture, free disk per mount, CPU, GPU and RAM, CLIs and libraries. Include every library the code imports optionally, and test that it imports.
-- **Services and accounts:** keys, free tiers, quotas, rate limits, spend caps, expiry, per-call cost, and what each provider does with data sent to it.
+- **Services and accounts:** keys, free tiers, quotas, rate limits, spend caps, expiry, per-call cost, and what each provider does with data sent to it. Verify live usability with a real usage or quota call, not only a login or model-list check.
 - **Data:** stores, run logs, caches, backups, and where each lives.
 - **Automation:** CI, deploys, scheduled jobs, approval and notification channels.
 
@@ -40,9 +40,11 @@ Done when: each re-walked layer's lookups return every capability its sources na
 
 ### 3. Hold the snapshot against the task
 
-List each unused capability that bears on the current problem, naming the problem. List each capability the code or design assumes that the snapshot shows absent, disabled, or off the path real use takes: it is the first suspect, ahead of any new design.
+- **Unused and assumed:** list each unused capability that bears on the problem, and each capability the code or design assumes that the snapshot shows absent, disabled or off the real path (first suspect, ahead of any new design).
+- **Depleted provider, key or quota:** run real usage calls this turn across every other provider and quota that open plans or helper briefs rely on, and update every plan or brief that assumed the failed one.
+- **Before saying only the user or one machine can do it:** if every free route is already recorded unavailable today and only a money, account or user-standard decision remains, ask the owner directly with one recommendation per `principles` ("Asking him anything"); otherwise list each untested free route from the snapshot and try or rule it out first.
 
-Done when: the task's notes carry both lists, each item citing the lookup that produced it.
+Done when: the task's notes carry these lists citing their lookups, real usage calls across open-plan providers ran this turn when a provider failed, and affected plans or briefs are updated.
 
 ## Example
 
