@@ -1,0 +1,10 @@
+# Read by tools/vendor-update.sh and install.sh.
+REPO=https://github.com/sybil-solutions/inference-optimisation-skill
+SUBDIR=
+SHA=fda968e7fc1996aa23c67139c755fe541c9d4be0
+# Upstream paths under SUBDIR that we copy.
+PATHS="LICENSE skills/inference-optimisation"
+# Ours, not upstream's: an update never touches these.
+KEEP="UPSTREAM VENDOR.md"
+# Where the skills sit, as a glob under this dir.
+SKILLS="skills/*"
