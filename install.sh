@@ -13,6 +13,8 @@
 #                                    always-loaded context file (~/.claude/CLAUDE.md,
 #                                    ~/.pi/agent/AGENTS.md, ...). The list only works in context.
 #                                    FILE is remembered; every later run refreshes it.
+#   ~/skills/install.sh --check-tools [name...]   check host CLI tools listed in tools.tsv
+#   ~/skills/install.sh --install-tools [--dry-run] [name...]  install missing tools from tools.tsv
 #
 # Each skill is linked under the `name:` in its SKILL.md. An entry already in
 # the destination is replaced only when it is our link or holds the same files
@@ -34,7 +36,9 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --relink-only) SKILLS_NO_PULL=1 ;;
     --context) [ $# -ge 2 ] || { echo "--context needs a file" >&2; exit 2; }; new_ctx+=("$2"); shift ;;
-    *) echo "unknown argument: $1 (usage: install.sh [--relink-only] [--context FILE])" >&2; exit 2 ;;
+    --check-tools) shift; exec python3 "$ROOT/tools/deps/deps.py" check "$@" ;;
+    --install-tools) shift; exec python3 "$ROOT/tools/deps/deps.py" install "$@" ;;
+    *) echo "unknown argument: $1 (usage: install.sh [--relink-only] [--context FILE] | --check-tools [tool...] | --install-tools [--dry-run] [tool...])" >&2; exit 2 ;;
   esac
   shift
 done

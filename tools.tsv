@@ -1,0 +1,10 @@
+# External host CLI tools used by this repo and its skills (one home).
+# Read by tools/deps/deps.py and ./install.sh (--check-tools / --install-tools).
+# Columns: name<TAB>level<TAB>check<TAB>used_by<TAB>recipes<TAB>notes
+# recipes: ;-separated manager:command pairs tried in order by --install-tools;
+#   managers map to binaries (apt -> apt-get); url:... prints a manual link.
+gitleaks	required	gitleaks	.githooks/pre-commit	brew:brew install gitleaks;url:https://github.com/gitleaks/gitleaks/releases	secret scanner for pre-commit hook (v8.30+)
+node	optional	node	vendor/rea, vendor/hyperframes	brew:brew install node;apt:sudo apt-get install -y nodejs npm;url:https://nodejs.org/	Node.js 22+ runtime for rea-agents and hyperframes launcher
+mitmproxy	optional	mitmproxy	own/reconstruct	uv:uv tool install mitmproxy;pipx:pipx install mitmproxy;brew:brew install mitmproxy;apt:sudo apt-get install -y mitmproxy	HTTPS/HTTP/WebSocket boundary capture, mutation, and replay proxy
+ffmpeg	optional	ffmpeg	own/reconstruct, vendor/hyperframes	brew:brew install ffmpeg;apt:sudo apt-get install -y ffmpeg	media container probe (ffprobe), dense frame extraction, and local rendering
+rea	optional	rea	vendor/rea	npm:npm install -g rea-agents;url:https://github.com/morluto/rea	optional global CLI/MCP for reverse-engineer-anything (also runnable via npx rea-agents@latest)

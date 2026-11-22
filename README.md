@@ -15,10 +15,13 @@ My agent skills. `own/principles` is the always-on router (moment → skill); ru
 - `tools/paste-bundle/build.py` — builds one paste-in file of everything pi loads (context files + installed skills, list read from `~/.pi/agent/settings.json`); cron reruns it every 15 min into `/mnt/data/lake/views/briefs/skills-bundle.txt` (mt.kiel.party/briefs/skills-bundle.txt).
 - Antigravity (`agy`): `~/.gemini/AGENTS.md` links to `~/.pi/agent/AGENTS.md`; `~/.gemini/config/skills.json` lists `own/` and writing-for-agents, so new own skills load with no edit.
 - `vendor/` — skills copied from other repos (`mattpocock`, `pstack`, `rea`, `hyperframes`); each `UPSTREAM` file names the source repo and commit.
+- `tools.tsv` + `tools/deps/deps.py` — single manifest of external host CLI tools (`gitleaks`, `node`, `mitmproxy`, `ffmpeg`, `rea`); run `./install.sh --check-tools` to inspect what is present or missing, and `./install.sh --install-tools [tool...]` (or `--dry-run`) to install missing tools via your available package manager (`uv`, `pipx`, `brew`, `apt`, `npm`).
 
 Install (links every skill into `~/.claude/skills` and `~/.agents/skills`, updates pi `settings.json`, and sets `core.hooksPath` to `.githooks`; safe to rerun):
 
     ./install.sh
+    ./install.sh --check-tools          # optional: check external CLI tools in tools.tsv
+    ./install.sh --install-tools mitmproxy  # optional: install a tracked host tool
 
 Add a skill: make `own/<name>/SKILL.md` with `name:` and `description:` front matter, then run `./install.sh`.
 Retire a skill: delete its directory and rerun `./install.sh`; git history keeps it.
