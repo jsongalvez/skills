@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "skills",
-      "description": "Portable personal agent skills (17 skills: climb, decompose, eliminate-the-class, environment-inventory, explicit-states, field-map, locate, loose-ends, make-it-visible, minimum-work, orient, pathfinder, plain-report, principles, retrospective, single-source, strongest-layer).",
+      "description": "Portable personal agent skills (18 skills: climb, decompose, eliminate-the-class, environment-inventory, explicit-states, field-map, locate, loose-ends, make-it-visible, minimum-work, orient, pathfinder, plain-report, principles, retrospective, safe-step, single-source, strongest-layer).",
       "source": "./",
       "category": "productivity"
     },
