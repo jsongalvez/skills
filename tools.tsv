@@ -7,4 +7,4 @@ gitleaks	required	gitleaks	.githooks/pre-commit	brew:brew install gitleaks;url:h
 node	optional	node	vendor/rea, vendor/hyperframes	brew:brew install node;apt:sudo apt-get install -y nodejs npm;url:https://nodejs.org/	Node.js 22+ runtime for rea-agents and hyperframes launcher
 mitmproxy	optional	mitmproxy	own/reconstruct	uv:uv tool install mitmproxy;pipx:pipx install mitmproxy;brew:brew install mitmproxy;apt:sudo apt-get install -y mitmproxy	HTTPS/HTTP/WebSocket boundary capture, mutation, and replay proxy
 ffmpeg	optional	ffmpeg	own/reconstruct, vendor/hyperframes	brew:brew install ffmpeg;apt:sudo apt-get install -y ffmpeg	media container probe (ffprobe), dense frame extraction, and local rendering
-rea	optional	rea	vendor/rea	npm:npm install -g rea-agents;url:https://github.com/morluto/rea	optional global CLI/MCP for reverse-engineer-anything (also runnable via npx rea-agents@latest)
+rea	optional	rea	vendor/rea	npm:npm install -g --allow-scripts=frida rea-agents;url:https://github.com/morluto/rea	optional global CLI/MCP for reverse-engineer-anything with frida live tracing (also runnable via npx rea-agents@latest)
