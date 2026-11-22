@@ -15,7 +15,7 @@ Recorded replay cases for the skills in `own/`, one runner, any model. Why it ex
 - Each run writes `results/<UTC time>-<model>.jsonl`: one row per case with verdict, files opened, grader line, tokens, the answer, and `skill_sha`/`router_sha` (hashes of the skill and principles text tested). Files are never edited after the run.
 - Price it first (`own/pathfinder` step 8) and read Claude quota before and after; put both in the result note.
 
-At commit, `check.py` (pre-commit, warns only) names each staged `own/X/SKILL.md` whose exact text has no result row, or for which the bank has no case.
+At commit, `check.py` (pre-commit) **blocks** any staged `own/X/SKILL.md` whose exact text has no result row in `evals/results/`, and **warns** (without blocking) if any matching row did not pass.
 
 ## Case files (`cases/<id>.md`)
 
