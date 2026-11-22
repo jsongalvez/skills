@@ -69,3 +69,13 @@ A starter catalogue for step 4 of pathfinder and for the `field-map` skill. Each
 - **Exploration vs exploitation (multi-armed bandits):** spend a little on every option, then shift effort to what pays.
 - **Medicine (differential diagnosis):** list every condition that fits the symptoms; order tests that split the list fastest.
 - **Search (iterative deepening):** go shallow across everything first, then deeper only where the shallow pass showed promise.
+
+## Must understand, interoperate with or rebuild an opaque artefact with no source
+
+- **Forensic engineering (NFPA 921, ASTM E620):** preserve primary evidence non-destructively before invasive tests, separate facts from opinions, ban "negative corpus" claims without affirmative proof, and report *undetermined* where evidence stops (`reconstruct`).
+- **Product design (Otto & Wood teardown & Subtract-and-Operate):** dissect physical BOM and energy/material/signal flows, then remove one part at a time and operate to prove functional necessity (`reconstruct`).
+- **Formal methods (Angluin $L^*$ active automata learning):** pair active Membership Queries (boundary probing) with Equivalence Queries (counterexample-hunting differential oracle), bounding unprobed coverage explicitly (`reconstruct`).
+- **Control theory (Ljung system identification):** apply persistent excitation across modes (passive happy-path data is unidentifiable) and check residuals ($y - \hat{y}$) for leftover structure.
+- **Geophysics & imaging (Hadamard inverse problems):** forward rendering smooths details so inversion is ill-posed; apply explicit structural priors and verify forward-model residuals.
+- **Biology & food science (ablation + reconstitution; ISO 4120 triangle test):** knock out and rescue to prove *necessity*; rebuild from clean parts and test differentially against the original benchmark to prove *sufficiency*.
+- **Archaeology (EXARC experimental replication):** reproduce the hypothesized process and compare manufacturing/use traces against the original artefact.

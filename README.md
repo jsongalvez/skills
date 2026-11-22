@@ -2,7 +2,7 @@
 
 My agent skills. `own/principles` is the always-on router (moment → skill); run `./install.sh --context <your agent's global context file>` to put it there.
 
-- `own/` — skills I wrote: climb, coordinate, decompose, eliminate-the-class, environment-inventory, explicit-states, field-map, locate, loose-ends, make-it-visible, minimum-work, orient, pathfinder, plain-report, principles, retrospective, safe-step, single-source, strongest-layer.
+- `own/` — skills I wrote: climb, coordinate, decompose, eliminate-the-class, environment-inventory, explicit-states, field-map, locate, loose-ends, make-it-visible, minimum-work, orient, pathfinder, plain-report, principles, reconstruct, retrospective, safe-step, single-source, strongest-layer.
 - `templates/grants.md` — empty grants ledger. Your own files (your global context file with your machine rules, your grants ledger) stay out of this repo, in a private place of yours; `install.sh --context <file>` keeps `principles` current inside your context file.
 - `tools/guard/guard.ts` — pi extension: refuses bash commands that ssh to this machine, sleep >= 30s or in a while/until loop, delete/move/overwrite under `/mnt/data/lake`, or change a git remote, and `spawn` calls whose task names no stop on spend and no 'no answer' exit; each refusal names the right action. Listed under `extensions` in `~/.pi/agent/settings.json`; `node tools/guard/cases.mjs` checks its verdicts; refusals log to `~/.local/state/guard.jsonl`.
 - `tools/copy-check/copy_check.py` — warns at commit (pre-commit) when staged lines share a new 6-word run with another tracked file; `--file PATH` lists every run a file shares (duplicates to cut first at a word cap); `--commit REV` replays a past commit.
