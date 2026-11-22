@@ -1,0 +1,42 @@
+# Eval bank
+
+Recorded replay cases for the skills in `own/`, one runner, any model. Why it exists and what it must do: `~/Work/tries/eval-bank/pathfinder.md` (first principle: an edit is judged only on cases recorded before it, run by a gauge shown to agree with the reference).
+
+## Run
+
+    python3 evals/run.py pathfinder                  # every case of one skill, on the default gauge
+    python3 evals/run.py catch-089 charter-K05       # chosen cases
+    python3 evals/run.py loose-ends --skills /tmp/wt # a candidate edit checked out in a worktree
+    python3 evals/run.py X --model provider/id:level --judge provider/id:level
+
+- The model is any `pi` model id (vendor-neutral). The default is the one line in `GAUGE`; why it is that model: `calibration.md`.
+- Each case runs once with the `principles` router as system prompt and only the `read` tool (cwd `/tmp`, no context files, skills or extensions). `mode: inline` cases also get the tested skill's text.
+- A separate grader call (`--judge`, default the same model) answers PASS/FAIL against the case's `criterion`. Verdict = PASS only if the grader says PASS and, when `opens` names skills, the run read one of their `SKILL.md` files (`opens: none` = must read none).
+- Each run writes `results/<UTC time>-<model>.jsonl`: one row per case with verdict, files opened, grader line, tokens, the answer, and `skill_sha`/`router_sha` (hashes of the skill and principles text tested). Files are never edited after the run.
+- Price it first (`own/pathfinder` step 8) and read Claude quota before and after; put both in the result note.
+
+At commit, `check.py` (pre-commit, warns only) names each staged `own/X/SKILL.md` whose exact text has no result row, or for which the bank has no case.
+
+## Case files (`cases/<id>.md`)
+
+Front matter, one `key: value` per line, then the prompt exactly as the model gets it:
+
+- `skill`: the skill the case tests. `set`, `source`: where it was recorded (catch id, session lines, commit, run id).
+- `written`: `before-edit` (recorded from the real moment before any edit it could judge: counts as evidence) or `with-edit` (written in the session that drafted the edit it judged: weak evidence for that edit, fair for later edits).
+- `kind`: positive (the skill's moment) or negative (a clean guard: the skill must not change the right action).
+- `mode`: `route` (router only; the model must open skills itself) or `inline` (the skill text is given).
+- `opens`: skills, comma-separated, of which at least one `SKILL.md` must be read; empty = not checked.
+- `discriminating`: `yes` (some recorded run of the skill failed it), `no` (the current skill passed every recorded run: it cannot show a gain, only guard against a loss), `unknown`, or `retired` (the right answer changed).
+- `criterion`: the pass rule, copied from the set's rubric written before its runs. Never edit a criterion after seeing results; a changed rule is a new case.
+
+Add a case when a real miss is recorded (a catch, a retro finding), before anyone drafts the fix. Never seed errors into a case to prove a detector works.
+
+## What came in (2026-11-22)
+
+Moved from `~/Work/tries` by `~/Work/tries/eval-bank/build_cases.py` (its notes say which source each prompt and criterion came from): skill-miss-retro owner catches (8, session windows cut right after the event the miss answered), intent-rights charter worlds (11), skill-forcing-action (6), elusive-target (5), state-machine (5), maintainability (4), ssr-user-sim (3), comment-principle (6), pathfinder-additions (9), decompose-own replay-p3 (4), pathfinder-config placement (10). Long CJK runs and tailscale addresses are redacted; credscan and gitleaks found no secrets.
+
+Not moved, and why:
+- pathfinder-hook (21 catches): only anchors into session logs; no prompt was built.
+- pathfinder-config placement2, comment-principle `hard/`: they need rebuilt file worlds and more tools than `read`.
+- catch-miss windows without a clear label (35 of 43): `labels.tsv` says the moment is not visible in the window.
+- skill-forcing Overturn pilot (agy): an earlier run of the same design, with its arm leaking into context.

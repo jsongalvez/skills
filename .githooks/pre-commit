@@ -37,5 +37,9 @@ python3 tools/refcheck/reverse.py || true
 # Carrying-cost ratchet: blocks regressions above .maintain-ratchet.json ceilings (e.g. principles word/bullet count).
 python3 tools/maintain/ratchet.py
 
+# Eval bank warn: a staged own/X/SKILL.md whose exact text has no result in evals/results/ (never blocks;
+# design ~/Work/tries/eval-bank/pathfinder.md: an edit is judged on cases recorded before it).
+python3 evals/check.py || true
+
 # Drift warn: surfaces stale decompose maps or unlanded GO designs at commit time (non-blocking).
 python3 tools/drift/drift.py line || true

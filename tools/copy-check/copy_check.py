@@ -26,6 +26,8 @@ import sys
 N = 6
 WORD = re.compile(r"[a-z0-9][a-z0-9'_-]*")
 BLOCK = re.compile(r"<!-- principles:start.*?principles:end -->", re.S)
+# Recorded text (replay prompts, model answers) quotes other files by design.
+SKIP_DIRS = ("evals/cases/", "evals/results/")
 SKIP_SUFFIX = (".png", ".jpg", ".gif", ".pdf", ".lock", ".svg", ".ico", ".woff", ".woff2")
 
 
@@ -41,7 +43,7 @@ def blobs(tree: str | None) -> dict[str, str]:
     else:
         rows = [line.split(b"\t", 1) for line in git("ls-tree", "-r", "-z", tree).split(b"\0") if line]
         entries = [(r[1].decode(), r[0].split()[2].decode()) for r in rows if r[0].split()[1] == b"blob"]
-    entries = [(p, s) for p, s in entries if not p.lower().endswith(SKIP_SUFFIX)]
+    entries = [(p, s) for p, s in entries if not p.lower().endswith(SKIP_SUFFIX) and not p.startswith(SKIP_DIRS)]
     out: dict[str, str] = {}
     raw = git("cat-file", "--batch", data="".join(f"{s}\n" for _, s in entries).encode())
     pos = 0

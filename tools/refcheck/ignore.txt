@@ -11,3 +11,5 @@ own/retrospective/README.md	`digest_logs/spend/value/render/skills\.py`	shorthan
 own/loose-ends/SKILL.md	sha: a1b2c3d	made-up id in the example
 own/principles/references/evidence.md	sha: 2eb3cc8 is a commit in tries	the line names ~/Work/tries as its repo
 README.md	`~/\.agents/skills`	install target created by install.sh on first run
+evals/cases/*	.	recorded replay moments quote paths and files as they were on their day (evals/README.md)
+evals/results/*	.	model answers recorded as given

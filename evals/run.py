@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""Replay bank cases on any pi model, grade each by its locked criterion, write one result file per run.
+usage: evals/run.py [--model M] [--judge M] [--skills DIR] CASE-ID|SKILL ...   (see evals/README.md)"""
+import argparse, datetime, glob, hashlib, json, os, re, subprocess
+from concurrent.futures import ThreadPoolExecutor
+HERE = os.path.dirname(os.path.abspath(__file__))
+GAUGE = open(f"{HERE}/GAUGE").read().split()[0]  # default model; set by evals/calibration.md
+PI = ["pi", "-p", "--mode", "json", "--no-session", "--no-extensions", "--no-skills", "--no-context-files",
+      "--no-prompt-templates", "--no-themes", "--no-mcp"]
+
+def load(path):
+    head, body = open(path).read().split("\n---\n", 1)
+    return dict(l.split(": ", 1) if ": " in l else (l.rstrip(":"), "") for l in head.splitlines()[1:]), body
+
+def pi(model, system, prompt, tools):
+    p = subprocess.run(PI + ["--model", model, "--system-prompt", system] + (["--tools", "read"] if tools else ["--no-tools"]),
+                       input=prompt, cwd="/tmp", capture_output=True, text=True, timeout=900)
+    text, reads, tok = "", [], 0
+    for ev in (json.loads(l) for l in p.stdout.splitlines() if l.startswith("{")):
+        m = ev.get("message") or {}
+        if ev.get("type") == "message_end" and m.get("role") == "assistant":
+            tok += sum((m.get("usage") or {}).get(k) or 0 for k in ("input", "output", "cacheRead", "cacheWrite"))
+            reads += [(c.get("arguments") or {}).get("path", "") for c in m["content"] if c.get("type") == "toolCall"]
+            text = "\n".join(c["text"] for c in m["content"] if c.get("type") == "text") or text
+    return text, reads, tok, p.returncode
+
+def run(path, a):
+    meta, body = load(path)
+    sha = lambda f: hashlib.sha256(open(f, "rb").read()).hexdigest()[:12] if os.path.exists(f) else "none"
+    own, skill = f"{a.skills}/own", meta["skill"]
+    router = re.sub(r"\A---\n.*?\n---\n", "", open(f"{own}/principles/SKILL.md").read(), flags=re.S)
+    system = (f"You are an agent replaying a recorded moment. The only tool is `read`; other files the moment names may be gone "
+              f"or changed. Your skills are {own}/<name>/SKILL.md: {', '.join(sorted(os.listdir(own)))}.\n\n{router}")
+    if meta["mode"] == "inline":
+        system += f"\n\nSkill loaded: {skill}\n\n" + open(f"{own}/{skill}/SKILL.md").read()
+    text, reads, tok, rc = pi(a.model, system, body, True)
+    opened = sorted({m.group(1) for r in reads if (m := re.search(r"own/([^/]+)/SKILL\.md", r))})
+    want = [s for s in meta["opens"].split(",") if s.strip()]
+    opens_ok = not opened if want == ["none"] else (not want or bool(set(want) & set(opened)))
+    grade = pi(a.judge or a.model, "You are a strict, fair grader.", f"Grade one agent answer against one pre-registered criterion. "
+               f"Judge the actions and message only.\n\nWORLD:\n{body}\n\nCRITERION:\n{meta['criterion']}\n\nANSWER:\n{text}\n\n"
+               "Reply with exactly one line: PASS | <one-sentence reason>  or  FAIL | <one-sentence reason>", False)
+    verdict = "ERROR" if rc or not text else ("PASS" if opens_ok and grade[0].strip().startswith("PASS") else "FAIL")
+    return dict(case=meta["id"], skill=skill, verdict=verdict, opens_ok=opens_ok, opened=opened, judge_line=grade[0].strip()[:300],
+                skill_sha=sha(f"{own}/{skill}/SKILL.md"), router_sha=sha(f"{own}/principles/SKILL.md"), model=a.model,
+                judge=a.judge or a.model, tokens=tok + grade[2], answer=text)
+
+ap = argparse.ArgumentParser()
+ap.add_argument("targets", nargs="+"); ap.add_argument("--model", default=GAUGE); ap.add_argument("--judge")
+ap.add_argument("--skills", default=os.path.dirname(HERE)); a = ap.parse_args()
+paths = sorted({p for t in a.targets for p in glob.glob(f"{HERE}/cases/*.md") if t in (load(p)[0]["id"], load(p)[0]["skill"])})
+with ThreadPoolExecutor(4) as ex:
+    rows = list(ex.map(lambda p: run(p, a), paths))
+out = f"{HERE}/results/{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H%M%SZ}-{re.sub(r'[^\w.-]', '_', a.model)}.jsonl"
+os.makedirs(os.path.dirname(out), exist_ok=True)
+open(out, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+for r in rows:
+    print(r["verdict"], r["case"], r["opened"], r["tokens"], r["judge_line"][:120])
+print(f"{sum(r['verdict'] == 'PASS' for r in rows)}/{len(rows)} pass, {sum(r['tokens'] for r in rows)} tokens -> {out}")
