@@ -18,4 +18,5 @@ unknown	explicit-states	step 2 "Enumerate the real, action-changing states"	\bin
 recheck	minimum-work	step 5 "Recheck only belonging claims after a repair"	\b(recheck|re-?run|replay) only (the )?(\w+ ){0,2}(claims|checks|cases|tests)\b
 report	plain-report	"Partition facts and close `instrument`"	\btool narration\b|\binternal (machinery|codes|tracking codes|ids)\b|\breader's vocabulary\b|\bstanding state, residuals\b
 safe-step	safe-step	"Verify isolation and exact target at the point of action (Prove-Test-Prove)"	\bprove-test-prove\b|\blive-dead-live\b|\bsentinel (dosing|pilot)\b|\bobserve-only (shadow|mode)\b|\blive escape (route|path)\b
+coordinate	coordinate	"Gate admission against shared capacity and reserves (Fuel Reserve / Admission Control)"	\bi-pass\b|\btrap-carrying (handoff|checkpoint)\b|\bnon-overlapping (file|write) (ownership|scope)\b|\bserialize shared writes\b|\bfuel reserve\b
 exempt	own/pathfinder/references/sources.md	pathfinder's idea ledger: each row quotes a rule with its origin and home
