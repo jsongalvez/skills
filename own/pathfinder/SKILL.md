@@ -51,13 +51,13 @@ Done when: the section holds all five.
 
 ## 3. Shapes
 
-A **shape** is the problem with domain nouns stripped: who suffers, what they cannot do, when. Write two or three rival readings, not fixes: shapes implying one artefact are one shape. For each, write what the user would see if true and one instance of solving it. Send the user the chosen shape and instance in one line; wait only if it is taste and hard to undo.
+A **shape** is the problem with domain nouns stripped: who suffers, what they cannot do, when. Write two or three rival readings, not fixes: shapes implying one artefact are one shape. For each, write what the user would see if true and one instance of solving it. Send the user the rival shapes and your lean in one line; wait for confirmation when the user expressed doubt ("idk", "maybe") or it is taste and hard to undo.
 
-Independent check: a fresh helper given only the verbatim complaint and your shapes names the best-supported one and any words pointing elsewhere.
+Independent check: before spawning any scout or research on a shape, run a fresh helper given only the verbatim complaint and your shapes to name the best-supported one and any words pointing elsewhere, and wait for its verdict (or the user's confirmation) before starting step 4.
 
 Split the chosen shape into sub-problems and carry each through steps 4–6, so the most visible does not hide the rest.
 
-Done when: each shape is a domain-free sentence with its instance, the check has run, and sub-problems are listed.
+Done when: each shape is a domain-free sentence with its instance, the shape is confirmed (by the independent check's result or the user, before any step-4 scout spawns), and sub-problems are listed.
 
 ## 4. Fields that already have this shape
 
