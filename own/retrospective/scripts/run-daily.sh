@@ -17,6 +17,7 @@ CONFIG="${RETRO_CONFIG:-$HOME/.config/retrospective/config.sh}"
 # Defaults; the config overrides any of these.
 RETRO_LOG_GLOBS=()
 RETRO_RECORD_GLOBS=()        # helper-run JSON records (task/state/report), optional
+RETRO_REPOS=()               # git repos for --repo rework/bypass audit, optional
 RETRO_USAGE_GLOBS=("$HOME/.optchat/profiles/*/usage.jsonl")  # per-call usage ledgers: the spend source
 RETRO_QUOTA_READINGS="$HOME/.local/state/quota-ntfy/readings.jsonl"  # plan quota readings; missing = not recorded
 RETRO_VALUE_LAKE=/mnt/data/lake  # litmt lake (job records, runs) for value; missing = not recorded
@@ -98,6 +99,7 @@ for n in "${!days[@]}"; do
 
   digest="$RETRO_STATE_DIR/$day.digest.md"
   rec_args=(); for g in "${RETRO_RECORD_GLOBS[@]}"; do rec_args+=(--records "$g"); done
+  for r in "${RETRO_REPOS[@]}"; do rec_args+=(--repo "$r"); done
   for g in "${RETRO_USAGE_GLOBS[@]}"; do rec_args+=(--usage "$g"); done
   [ -n "$RETRO_QUOTA_READINGS" ] && rec_args+=(--quota "$RETRO_QUOTA_READINGS")
   [ -n "$RETRO_VALUE_LAKE" ] && rec_args+=(--lake "$RETRO_VALUE_LAKE")

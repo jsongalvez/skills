@@ -17,7 +17,7 @@ Anything that depends on someone remembering decays. A guarantee is only as stro
    4. **Text**: a short line in the skill or AGENTS.md, for judgment only.
 3. **Check the sensor**: a hook or check that fires without seeing the error is a nag, not a guard (the skill-firing hooks, 0/8 and 1/8). If nothing can sense it, change the work so the error leaves a mark a check can read (a required section, a recorded field); else keep it as short text.
    When the error hides across scattered flags, collapsed statuses or implicit lifecycle transitions, run `explicit-states` first so a machine can sense illegal states and moves.
-4. **Ratchet** where the bad pattern is already common: block only what a change adds, not what exists.
+4. **Ratchet** where the bad pattern is already common: block only what a change adds, not what exists. In git repos, `skills-maintain install-hooks <repo>` wires portable `guard` (blocks silent test/guard weakening) and `.maintain-ratchet.json` (`ratchet`) commit hooks out of the box.
 5. **State the cost** (quota, CI minutes, false blocks) and keep it to the cases exposed.
 
 An instruction to the actor ("remember to…", a prompt line, a checklist) is text however it is worded. A fallback that hides the error is a defect, not a layer: it turns a loud failure into a silent one.
