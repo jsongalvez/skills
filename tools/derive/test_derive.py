@@ -1,4 +1,5 @@
-"""Tests for tools/derive/derive.py: protects derived README, pi settings, and plugin manifests."""
+"""Tests for tools/derive/derive.py: protects derived README blocks, pi settings, and plugin manifests."""
+import hashlib
 import json
 import os
 import subprocess
@@ -15,29 +16,92 @@ def _git(cwd: str, *args: str) -> None:
     subprocess.run(["git", "-C", cwd, *args], check=True, capture_output=True, text=True)
 
 
+README_TEMPLATE = """# skills
+
+<!-- derive:tokens:start -->
+stale tokens
+<!-- derive:tokens:end -->
+
+<!-- derive:evals:start -->
+stale evals
+<!-- derive:evals:end -->
+
+<!-- derive:skills:start -->
+stale skills
+<!-- derive:skills:end -->
+
+<!-- derive:vendor:start -->
+stale vendor
+<!-- derive:vendor:end -->
+"""
+
+
 class DeriveTests(unittest.TestCase):
     def _make_repo(self, root: str) -> None:
         _git(root, "init", "-q")
         _git(root, "config", "user.email", "t@example.com")
         _git(root, "config", "user.name", "T")
+        os.makedirs(os.path.join(root, "own", "principles"))
+        p_text = "---\nname: principles\ndescription: router.\n---\n# Principles\n- Route -> `alpha`.\n"
+        with open(os.path.join(root, "own", "principles", "SKILL.md"), "w") as f:
+            f.write(p_text)
         for s in ("alpha", "beta"):
             os.makedirs(os.path.join(root, "own", s))
             with open(os.path.join(root, "own", s, "SKILL.md"), "w") as f:
-                f.write(f"---\nname: {s}\ndescription: {s}.\n---\n# {s}\n")
+                f.write(f"---\nname: {s}\ndescription: {s} skill.\n---\n# {s}\nBody for {s}.\n")
+        os.makedirs(os.path.join(root, "evals", "cases"))
+        os.makedirs(os.path.join(root, "evals", "results"))
+        with open(os.path.join(root, "evals", "GAUGE"), "w") as f:
+            f.write("test/gauge-free\n")
+        with open(os.path.join(root, "evals", "cases", "alpha-P1.md"), "w") as f:
+            f.write("---\nskill: alpha\nkind: positive\n---\nprompt\n")
+        with open(os.path.join(root, "own", "alpha", "SKILL.md"), "rb") as fh:
+            alpha_sha = hashlib.sha256(fh.read()).hexdigest()[:12]
+        with open(os.path.join(root, "evals", "results", "2026-11-23T000000Z-test.jsonl"), "w") as f:
+            f.write(json.dumps({"case": "alpha-P1", "skill": "alpha", "verdict": "PASS", "model": "test/gauge-free", "skill_sha": alpha_sha}) + "\n")
+        os.makedirs(os.path.join(root, "vendor", "vpack", "skills", "v1"))
+        with open(os.path.join(root, "vendor", "vpack", "UPSTREAM"), "w") as f:
+            f.write('REPO=https://github.com/example/vpack\nSHA=1234567890abcdef\nSKILLS="skills/*"\n')
+        with open(os.path.join(root, "vendor", "vpack", "LICENSE"), "w") as f:
+            f.write("MIT License\n")
+        with open(os.path.join(root, "vendor", "vpack", "skills", "v1", "SKILL.md"), "w") as f:
+            f.write("---\nname: v1\ndescription: v1.\n---\n# v1\n")
         with open(os.path.join(root, "README.md"), "w") as f:
-            f.write("# skills\n- `own/` — skills I wrote: alpha.\n")
+            f.write(README_TEMPLATE)
         _git(root, "add", ".")
         _git(root, "commit", "-qm", "init")
 
-    def test_readme_detects_and_rewrites_stale_line(self):
+    def test_readme_detects_and_rewrites_all_derived_blocks(self):
         with tempfile.TemporaryDirectory() as tmp:
             self._make_repo(tmp)
             with mock.patch.object(derive, "ROOT", tmp):
                 self.assertEqual(derive.readme(None), 1)
-                with open(os.path.join(tmp, "README.md")) as fh:
-                    self.assertIn("alpha, beta.", fh.read())
+                with open(os.path.join(tmp, "README.md"), encoding="utf-8") as fh:
+                    text = fh.read()
+                self.assertIn("[alpha](own/alpha/SKILL.md)", text)
+                self.assertIn("Discovered via skill index, not in always-on router (1):** [beta](own/beta/SKILL.md)", text)
+                self.assertIn("1/1 PASS", text)
+                self.assertIn("`vendor/vpack/` | 1 | MIT", text)
                 _git(tmp, "add", "README.md")
                 self.assertEqual(derive.readme(None), 0)
+
+    def test_readme_precommit_reads_staged_index_not_untracked_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._make_repo(tmp)
+            with mock.patch.object(derive, "ROOT", tmp):
+                self.assertEqual(derive.readme(None, write_only=True), 0)
+                _git(tmp, "add", "README.md")
+                self.assertEqual(derive.readme(None), 0)
+                # Untracked skill & eval file must NOT break staged pre-commit check.
+                os.makedirs(os.path.join(tmp, "own", "untracked"))
+                with open(os.path.join(tmp, "own", "untracked", "SKILL.md"), "w") as f:
+                    f.write("---\nname: untracked\ndescription: u.\n---\n# u\n")
+                self.assertEqual(derive.readme(None), 0)
+                # Once staged, pre-commit catches staleness and rewrites README.md.
+                _git(tmp, "add", "own/untracked/SKILL.md")
+                self.assertEqual(derive.readme(None), 1)
+                with open(os.path.join(tmp, "README.md"), encoding="utf-8") as fh:
+                    self.assertIn("[untracked](own/untracked/SKILL.md)", fh.read())
 
     def test_manifests_derive_and_validate_staged_state(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -50,6 +114,8 @@ class DeriveTests(unittest.TestCase):
                     codex = json.load(fh)
                 self.assertEqual(claude["skills"], "./own")
                 self.assertEqual(codex["skills"], "./own/")
+                self.assertEqual(claude["license"], "MIT")
+                self.assertEqual(codex["license"], "MIT")
                 self.assertIn("alpha, beta", claude["description"])
                 _git(tmp, "add", ".claude-plugin", ".codex-plugin", ".agents")
                 self.assertEqual(derive.manifests(None), 0)

@@ -1,27 +1,174 @@
 # skills
 
-My agent skills. `own/principles` is the always-on router (moment → skill); run `./install.sh --context <your agent's global context file>` to put it there.
+> Portable, self-improving agent skills built around a tiny always-on router, an engineering problem-framing spine (`pathfinder`), a meta-layer (`distill`) that evolves the library itself, and commit-gated replay evals.
 
-- `own/` — skills I wrote: charter, climb, coordinate, decompose, distill, eliminate-the-class, environment-inventory, explicit-states, field-map, locate, loose-ends, make-it-visible, minimum-work, optimize, orient, pathfinder, plain-report, principles, reconstruct, retrospective, safe-step, single-source, strongest-layer.
-- `templates/grants.md` — empty grants ledger. Your own files (your global context file with your machine rules, your grants ledger) stay out of this repo, in a private place of yours; `install.sh --context <file>` keeps `principles` current inside your context file.
-- `tools/guard/guard.ts` — pi extension: refuses bash commands that ssh to this machine, sleep >= 30s or in a while/until loop, delete/move/overwrite under `/mnt/data/lake`, or change a git remote, and `spawn` calls whose task names no stop on spend and no 'no answer' exit; each refusal names the right action. Listed under `extensions` in `~/.pi/agent/settings.json`; `node tools/guard/cases.mjs` checks its verdicts; refusals log to `~/.local/state/guard.jsonl`.
-- `tools/copy-check/copy_check.py` — warns at commit (pre-commit) when staged lines share a new 6-word run with another tracked file; `--file PATH` lists every run a file shares (duplicates to cut first at a word cap); `--commit REV` replays a past commit.
-- `tools/derive/derive.py` — derives skill lists from `own/*/SKILL.md`: README's `own/` line, Claude/Codex plugin manifests (`.claude-plugin/`, `.codex-plugin/`, `.agents/plugins/`; pre-commit blocks and rewrites when stale), and the `own/` entries of pi's `settings.json` `skills` (install.sh).
-- `hooks/session-start/` — optional Claude Code / Codex `SessionStart` plugin that echoes one compact principles reminder at session boundaries while keeping all `own/` skills hook-free.
-- `tools/refcheck/refcheck.py` — pre-commit blocks a pointer the change leaves dead: backtick path or link on an added line, a name of a removed file or skill, a `X` step N that X lacks or whose step no longer names the skill; hex ids warn; markers with reasons in `ignore.txt`, counts printed; `--commit REV` replays, `--all` checks the whole tree, `--root DIR` another repo.
-- `tools/refcheck/reverse.py` — warns at commit (pre-commit) when a cut from `own/X/SKILL.md` may leave a line elsewhere that names X false: a back-pointer to a call X dropped, a word of a section X shrank, or 3+ words X cut; `--commit REV` replays.
-- `tools/maintain/` (`skills-maintain`, linked into `~/.local/bin` by `install.sh`) — portable stdlib maintainability toolkit usable in any repo with zero repo-specific assumptions: `guard` (`guard_diff.py`, blocks silent test/assertion drops, unconditional skips, blanket suppressions, error swallowing, or test/budget ceiling raises unless justified via `Bypass:`/`Cuts:`), `ratchet` (`ratchet.py`, enforces optional `.maintain-ratchet.json` monotonic ceilings and auto-tightens with `--update`), `rework` (`rework.py`, attributes git reverts/restores/fix-of-fix commits and `Bypass:`/`Cuts:` trailers; also wired via `digest.py --repo`), and `install-hooks <repo>` (adds guarded portable hook blocks to any target repo).
-- `evals/` — eval bank: recorded replay cases per skill (`evals/cases/`), one runner on any `pi` model (`evals/run.py`, default model in `evals/GAUGE`, chosen by `evals/calibration.md`), one result file per run under evals/results; pre-commit warns when a staged `own/*/SKILL.md` has no result for its exact text. How to run and add cases: `evals/README.md`.
-- `tools/paste-bundle/build.py` — builds one paste-in file of everything pi loads (context files + installed skills, list read from `~/.pi/agent/settings.json`); cron reruns it every 15 min into `/mnt/data/lake/views/briefs/skills-bundle.txt` (mt.kiel.party/briefs/skills-bundle.txt).
-- Antigravity (`agy`): `~/.gemini/AGENTS.md` links to `~/.pi/agent/AGENTS.md`; `~/.gemini/config/skills.json` lists `own/` and writing-for-agents, so new own skills load with no edit.
-- `vendor/` — skills copied from other repos (`mattpocock`, `pstack`, `rea`, `hyperframes`, `inference-optimisation`); each `UPSTREAM` file names the source repo and commit.
-- `tools.tsv` + `tools/deps/deps.py` — single manifest of external host CLI tools (`gitleaks`, `node`, `mitmproxy`, `ffmpeg`, `rea`); run `./install.sh --check-tools` to inspect what is present or missing, and `./install.sh --install-tools [tool...]` (or `--dry-run`) to install missing tools via your available package manager (`uv`, `pipx`, `brew`, `apt`, `npm`).
+Jump to: [Quickstart](#quickstart) · [How it's operated](#how-its-operated) · [Token cost](#token-cost) · [Proof & limits](#proof-and-honest-limits) · [For AI agents](#for-ai-agents) · [Skills & vendor packs](#skills-and-vendor-packs) · [Quality gates & tooling](#quality-gates-and-tooling) · [License](#license)
 
-Install (links every skill into `~/.claude/skills` and `~/.agents/skills`, updates pi `settings.json`, and sets `core.hooksPath` to `.githooks`; safe to rerun):
+---
 
-    ./install.sh
-    ./install.sh --check-tools          # optional: check external CLI tools in tools.tsv
-    ./install.sh --install-tools mitmproxy  # optional: install a tracked host tool
+## Quickstart
 
-Add a skill: make `own/<name>/SKILL.md` with `name:` and `description:` front matter, then run `./install.sh`.
-Retire a skill: delete its directory and rerun `./install.sh`; git history keeps it.
+Install on a fresh machine or refresh an existing one (`install.sh` is idempotent, collision-safe, and never overwrites modified local skills):
+
+```bash
+git clone https://github.com/jsongalvez/skills.git ~/skills
+~/skills/install.sh
+~/skills/install.sh --context ~/.claude/CLAUDE.md   # or ~/.pi/agent/AGENTS.md, etc.
+```
+
+- **What `--context <file>` does:** Syncs the body of [own/principles/SKILL.md](own/principles/SKILL.md) between HTML markers in your agent's global context file and remembers each registered path for future updates (safe to pass once per harness). Edit the skill, never the synced copy.
+- **Supported harnesses (no vendor lock-in):**
+  - **Claude Code & Codex:** Symlinks skills into `~/.claude/skills` and `~/.agents/skills`; repo also ships derived `.claude-plugin/`, `.codex-plugin/`, and `.agents/` manifests (the `skills` plugin loads `./own` only; optional zero-state `SessionStart` reminder in [hooks/session-start/README.md](hooks/session-start/README.md)).
+  - **pi:** Automatically syncs `own/` entries into pi's `settings.json` while preserving other skills.
+  - **Antigravity:** Run `./install.sh --context` on Antigravity's global `AGENTS.md` (or symlink it to an already-synced context file) and add `own/` to Antigravity's `skills.json` so new skills load with no config edits.
+- **Optional host CLI tools:** External tools referenced by skills live in [tools.tsv](tools.tsv):
+  ```bash
+  ~/skills/install.sh --check-tools
+  ~/skills/install.sh --install-tools --dry-run
+  ```
+- **Private state stays outside this repo:** Keep your personal machine rules, standing grants ledger (starter: [templates/grants.md](templates/grants.md)), and retrospective logs in a private folder outside this repo, referenced from your global context file and `RETRO_REPORT_DIR` ([own/retrospective/README.md](own/retrospective/README.md)).
+
+---
+
+## How it's operated
+
+This repository is designed as a **four-layer closed loop** rather than a loose folder of prompt snippets:
+
+```text
+  Layer 2 — Meta-evolution:   distill  (seeds, posts, tools, pain -> strongest form; improves pathfinder & library)
+                                 |
+  Layer 1 — Problem spine:    pathfinder  ("pathfind for everything" -> rival shapes, cross-field prior art, design, overturn)
+                                 |
+  Layer 0 — Always-on gate:   principles  (tiny 6-gate router in global context -> opens the right SKILL.md on demand)
+                                 |
+  Layer 3 — Closed feedback:  charter + retrospective (daily/post-work log audit) + evals/ (commit-gated replays)
+```
+
+1. **Always-on routing (`principles`):** Synced into global context every turn. Instead of remembering skill names, the agent checks 6 phase-transition gates (intake, shared state, acting/scoping, failures, blocked/asking, reporting) and reads the matching `SKILL.md` before acting.
+2. **Pathfind for everything (`pathfinder`):** Any plain-words wish, vague complaint, design before prior art, or repeat failure goes through [own/pathfinder/SKILL.md](own/pathfinder/SKILL.md) — framing rival shapes (blind-checked), mapping outside practitioner fields (`field-map`), distilling a first principle, setting an explicit bar before scoring, and testing whether cheap evidence overturns the design before building.
+3. **Evolve the system above `pathfinder` (`distill`):** [own/distill/SKILL.md](own/distill/SKILL.md) sits above `pathfinder` as the meta-layer used to improve the skills library — including evolving `pathfinder` itself. It treats any concrete seed (post, recurring pain, external skill, tool, maxim) as raw evidence, extracts domain-general principles, audits existing ownership, and chooses the strongest operational form (do nothing → derive → hook or script → edit existing skill → reference → tool → on-demand skill → routed skill) gated on baseline-vs-candidate proof.
+4. **Standing governance & daily self-improvement (`charter` + `retrospective` + `evals/`):**
+   - [own/charter/SKILL.md](own/charter/SKILL.md) mines real repo history and stress-tests edge cases to produce one concise accept/resist project charter.
+   - [own/retrospective/SKILL.md](own/retrospective/SKILL.md) reviews session logs for spend-vs-value waste and verifies whether installed skills fired at their moments (strike 1 records; strike 2 routes a fix). Optional unattended daily setup via systemd user timer and host config lives in [own/retrospective/README.md](own/retrospective/README.md).
+   - Every `own/` skill edit is gated by recorded replay cases in [evals/README.md](evals/README.md).
+
+---
+
+## Token cost
+
+Numbers below are derived automatically from staged `own/*/SKILL.md` files on every commit (`chars / 4` transparent estimate, zero external tokenizer dependencies):
+
+<!-- derive:tokens:start -->
+| Layer | What loads | Size (~chars / 4 est., body-only) |
+|---|---|---|
+| **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 375 body words / 402 file words (~700 tokens) (ratchet cap ≤407 file words / ≤6 bullets) |
+| **Skill index** | YAML frontmatter across 23 `own/` skills (sent in system prompt) | ~2,250 tokens (~98 tokens/skill) |
+| **On-demand skill** | Single `SKILL.md` read only when a gate fires | median ~1,500 tokens (range ~600–~2,200) |
+| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 23 bodies (~30,900 tokens) | ~2,950 tokens (~90% saved) |
+<!-- derive:tokens:end -->
+
+- **Vendor-skill note:** Linking all `vendor/` packs adds their frontmatter metadata to your harness skill index. If you want minimal startup overhead, install only `./own` via the Claude Code / Codex plugin manifest.
+
+---
+
+## Proof and honest limits
+
+All metrics below are derived automatically from `evals/cases/`, `evals/GAUGE`, and `evals/results/` on every commit:
+
+<!-- derive:evals:start -->
+| Metric | Current value | Source |
+|---|---|---|
+| **Recorded cases** | 106 (84 positive, 22 negative) covering 23/23 `own/` skills | [evals/README.md](evals/README.md) |
+| **Exact-text commit coverage** | 23/23 `own/` skills have eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |
+| **Default gauge** | opencode-go/hy4-flash-free (calibrated 8/10 vs. Opus 5.5 medium at $0) | [evals/calibration.md](evals/calibration.md) |
+| **Latest verdicts (all models)** | 76/106 PASS (64/84 positive, 12/22 negative) | `evals/results/` |
+| **Latest verdicts (default gauge)** | 69/94 PASS (remaining 12 recorded on other models) | `evals/results/` |
+<!-- derive:evals:end -->
+
+### Recorded baseline-vs-candidate deltas
+
+Selected controlled replays recorded before shipping skill edits (full ledger in [own/principles/references/evidence.md](own/principles/references/evidence.md); note that deep `~/Work/tries/` links in `evidence.md` point to author-local experiment logs while portable replay prompts live in `evals/cases/`):
+
+| Change tested | Candidate vs. baseline | Clean negatives |
+|---|---|---|
+| `principles` 6-phase router refactor | 4/4 vs. 1/4 on Haiku; retired noisy per-turn cue hook (117 firings → 80 redundant reads) | 2/2 PASS |
+| `optimize` skill + routing | 4/4 vs. 0/4 status quo; 7–22% token reduction on positive cases | 1/1 PASS (0 false-route) |
+| `locate` skill + routing | 4/4 vs. 0/4 status quo | 1/1 PASS |
+| `explicit-states` skill + routing | 3/4 vs. 0/4 status quo | 1/1 PASS |
+| `coordinate` skill + routing | 5/5 vs. 1/5 status quo | 1/1 PASS |
+| `safe-step` skill + routing | 4/4 vs. 0/4 routed (2/4 behavioral) status quo | 1/1 behavioral PASS |
+
+### Known limits
+
+- **Not 100% reliable on hard real failures:** Even on Claude Opus 5.5 medium, 5 of 10 hardest real-session historical catch cases still fail with today's skills ([evals/calibration.md](evals/calibration.md)) — the bank is intentionally discriminating rather than cherry-picked.
+- **Model sensitivity:** Weaker models skip reading skills more often unless the phase-transition router sits directly in global context.
+- **Unattended daily retros:** Scheduled retrospective runs ([own/retrospective/README.md](own/retrospective/README.md)) assume Linux `systemd` user timers and a host-local config file; manual interactive retros work on any OS.
+
+---
+
+## For AI agents
+
+If you are an AI agent inspecting or installing this repository:
+
+- **Entry point:** Read [own/principles/SKILL.md](own/principles/SKILL.md) first; treat its phase-transition table as the router and open individual `own/<name>/SKILL.md` files **only on demand** (do not bulk-load all skills into context).
+- **Installing for a user:** Run `./install.sh` and `./install.sh --context <global-context-file>` (check existing files first; never overwrite a user's private rules).
+- **Working inside this repo:** Read [AGENTS.md](AGENTS.md) before making edits. Never hand-edit blocks between `<!-- derive:...:start -->` and `<!-- derive:...:end -->`; regenerate README and plugin manifests in one command:
+  ```bash
+  python3 tools/derive/derive.py all --write
+  ```
+- **Before committing a skill edit:** Run targeted replay cases with `python3 evals/run.py <skill>` ([evals/README.md](evals/README.md)); pre-commit blocks untested `own/*/SKILL.md` hashes.
+
+---
+
+## Skills and vendor packs
+
+### Own skills (`own/`)
+
+<!-- derive:skills:start -->
+- **Always-on router (1):** [principles](own/principles/SKILL.md)
+- **Routed via `principles` (20):** [climb](own/climb/SKILL.md), [coordinate](own/coordinate/SKILL.md), [decompose](own/decompose/SKILL.md), [eliminate-the-class](own/eliminate-the-class/SKILL.md), [environment-inventory](own/environment-inventory/SKILL.md), [explicit-states](own/explicit-states/SKILL.md), [field-map](own/field-map/SKILL.md), [locate](own/locate/SKILL.md), [loose-ends](own/loose-ends/SKILL.md), [make-it-visible](own/make-it-visible/SKILL.md), [minimum-work](own/minimum-work/SKILL.md), [optimize](own/optimize/SKILL.md), [orient](own/orient/SKILL.md), [pathfinder](own/pathfinder/SKILL.md), [plain-report](own/plain-report/SKILL.md), [reconstruct](own/reconstruct/SKILL.md), [retrospective](own/retrospective/SKILL.md), [safe-step](own/safe-step/SKILL.md), [single-source](own/single-source/SKILL.md), [strongest-layer](own/strongest-layer/SKILL.md).
+- **Discovered via skill index, not in always-on router (2):** [charter](own/charter/SKILL.md), [distill](own/distill/SKILL.md).
+<!-- derive:skills:end -->
+
+- **Add a skill:** Create `own/<name>/SKILL.md` with `name:` and `description:` frontmatter, run `python3 tools/derive/derive.py all --write`, add eval cases, and rerun `./install.sh`.
+- **Retire a skill:** Delete its directory, run `python3 tools/derive/derive.py all --write`, and rerun `./install.sh`; git history keeps it.
+
+### Vendored skills (`vendor/`)
+
+<!-- derive:vendor:start -->
+| Pack | Skills | License | Upstream (pinned) |
+|---|---:|---|---|
+| `vendor/hyperframes/` | 3 | Apache-2.0 | [heygen-com/hyperframes](https://github.com/heygen-com/hyperframes) ([UPSTREAM](vendor/hyperframes/UPSTREAM)) |
+| `vendor/inference-optimisation/` | 1 | MIT | [sybil-solutions/inference-optimisation-skill](https://github.com/sybil-solutions/inference-optimisation-skill) ([UPSTREAM](vendor/inference-optimisation/UPSTREAM)) |
+| `vendor/mattpocock/` | 31 | MIT | [mattpocock/skills](https://github.com/mattpocock/skills) ([UPSTREAM](vendor/mattpocock/UPSTREAM)) |
+| `vendor/pstack/` | 67 | MIT | [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude) ([UPSTREAM](vendor/pstack/UPSTREAM)) |
+| `vendor/rea/` | 1 | MIT | [morluto/rea](https://github.com/morluto/rea) ([UPSTREAM](vendor/rea/UPSTREAM)) |
+| **Total vendored** | **103** | MIT / Apache-2.0 | See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
+<!-- derive:vendor:end -->
+
+Update a pinned vendor pack while preserving local edits with [tools/vendor-update.sh](tools/vendor-update.sh).
+
+---
+
+## Quality gates and tooling
+
+`./install.sh` wires `.githooks/` (`core.hooksPath`) so drift, broken links, secrets, and untested edits are caught automatically at commit time:
+
+| Tool | Purpose |
+|---|---|
+| [tools/derive/derive.py](tools/derive/derive.py) | Derives README tables (`tokens`, `evals`, `skills`, `vendor`), Claude/Codex plugin manifests, and pi `settings.json`; blocks stale commits. |
+| [evals/check.py](evals/check.py) | Blocks committing an `own/*/SKILL.md` whose exact text hash has no replay result in `evals/results/`. |
+| [tools/refcheck/refcheck.py](tools/refcheck/refcheck.py) & [reverse.py](tools/refcheck/reverse.py) | Blocks dead paths/links/skill step references; warns when cuts from a skill may break references elsewhere. |
+| [tools/owners/owners.py](tools/owners/owners.py) & [tools/copy-check/copy_check.py](tools/copy-check/copy_check.py) | Enforces single-owner shared topics ([owners.tsv](own/principles/references/owners.tsv)) and warns on new 6-word duplicate runs across tracked files. |
+| [tools/maintain/maintain.py](tools/maintain/maintain.py) (`skills-maintain`) | Portable stdlib CLI (linked into `~/.local/bin`) for diff guards (`guard`), monotonic metric ceilings (`ratchet`, [.maintain-ratchet.json](.maintain-ratchet.json)), rework attribution (`rework`), and `install-hooks <repo>`. |
+| [tools/drift/drift.py](tools/drift/drift.py) & [tools/deps/deps.py](tools/deps/deps.py) | Surfaces stale decomposition maps / unlanded designs (`drift`) and checks/installs external host CLIs listed in [tools.tsv](tools.tsv). |
+| `gitleaks` (pre-commit) | Blocks secrets in staged diffs before commit. |
+
+**Host-specific extras (optional, author's VPS setup):** [tools/guard/guard.ts](tools/guard/guard.ts) is a personal pi safety extension tailored to the author's server paths, and [tools/paste-bundle/build.py](tools/paste-bundle/build.py) builds a personal single-file paste bundle for web chats; neither is required for portable installs.
+
+---
+
+## License
+
+- **Original code, tooling, and skills:** [MIT License](LICENSE) (`SPDX-License-Identifier: MIT`, Copyright (c) 2026 jsongalvez).
+- **Adapted CC BY 4.0 material & vendored packs:** Adapted sections from [transcendr/slopware-skills](https://github.com/transcendr/slopware-skills) retain [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) attribution and change notices (MIT covers original additions), and each pack under `vendor/` keeps its own upstream MIT or Apache-2.0 license. Full breakdown in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

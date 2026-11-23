@@ -1,44 +1,331 @@
 #!/usr/bin/env python3
-"""Derive hand-kept skill lists from own/*/SKILL.md, so no copy can drift.
+"""Derive volatile README sections, plugin manifests, and pi settings from tracked files.
 
 Recorded miss: b1f5412 added own/strongest-layer but README's own/ list still lacked it
-until c8388e0 (~/Work/tries/skills-staleness/pathfinder.md, miss 2). The list is now
-derived from the skills git tracks; the hand copy is gone as a thing anyone keeps.
+until c8388e0 (~/Work/tries/skills-staleness/pathfinder.md, miss 2). Volatile README blocks
+(token budget, eval bank summary, own/ skill tiers, vendor table) and plugin manifests are
+derived deterministically so no hand copy can drift.
 
-  derive.py readme              pre-commit: README's own/ line must match the staged
-                                own/*/SKILL.md; if not, rewrite README.md, exit 1 (stage it)
-  derive.py readme --rev REV    replay: does README at REV match own/ at REV? (exit 1 if not)
-  derive.py manifests           pre-commit: Claude/Codex plugin manifests must match staged
-                                own/*/SKILL.md; if not, rewrite them, exit 1 (stage them)
-  derive.py manifests --write   write derived plugin manifests from working/staged own/
-  derive.py pi-settings FILE    install.sh: the own/ entries of FILE's "skills" list become
-                                exactly the tracked own skills (others kept, order kept)
+  derive.py readme              pre-commit: staged README.md derived blocks must match staged
+                                files; if stale, rewrite README.md and exit 1 (stage it)
+  derive.py readme --write      write derived blocks into working README.md from working files
+  derive.py readme --rev REV    replay: check README.md at REV against files at REV
+  derive.py manifests           pre-commit: Claude/Codex plugin manifests must match staged own/
+  derive.py manifests --write   write derived plugin manifests from working own/
+  derive.py all --write         write both README.md blocks and plugin manifests
+  derive.py pi-settings FILE    install.sh: sync own/ entries in FILE's "skills" list
 """
 from __future__ import annotations
 
+import fnmatch
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
 
-ROOT = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
-                      check=True, cwd=os.path.dirname(os.path.abspath(__file__))).stdout.strip()
-LINE = re.compile(r"^- `own/` — skills I wrote: .*$", re.M)
+ROOT = subprocess.run(
+    ["git", "rev-parse", "--show-toplevel"],
+    capture_output=True,
+    text=True,
+    check=True,
+    cwd=os.path.dirname(os.path.abspath(__file__)),
+).stdout.strip()
+
+LEGACY_LINE = re.compile(r"^- `own/` — skills I wrote: .*$", re.M)
+BLOCK_NAMES = ("tokens", "evals", "skills", "vendor")
+FM_RE = re.compile(r"\A---\n(.*?)\n---\n?(.*)", re.S)
 
 
 def git(*args: str) -> str:
     return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True, check=True).stdout
 
 
+def _round_tok(chars: int, step: int = 100) -> int:
+    raw = round(chars / 4)
+    if step <= 1 or raw < step:
+        return raw
+    return int(round(raw / step) * step)
+
+
+def _fmt_tok(n: int) -> str:
+    return f"~{n:,}"
+
+
+class TreeSource:
+    """Uniform read-only view over a git rev, the staged index, or the working tree."""
+
+    def __init__(self, mode: str, rev: str | None = None):
+        self.mode = mode  # "rev" | "staged" | "work"
+        self.rev = rev
+        self._files: list[str] | None = None
+
+    def files(self) -> list[str]:
+        if self._files is not None:
+            return self._files
+        if self.mode == "rev":
+            out = git("ls-tree", "-r", "--name-only", self.rev or "HEAD")
+            self._files = sorted(out.splitlines())
+        elif self.mode == "staged":
+            out = git("ls-files")
+            self._files = sorted(out.splitlines())
+        else:
+            found: list[str] = []
+            for base, dirs, fnames in os.walk(ROOT):
+                dirs[:] = sorted(d for d in dirs if d not in (".git", "__pycache__", "node_modules"))
+                for fn in sorted(fnames):
+                    rel = os.path.relpath(os.path.join(base, fn), ROOT).replace(os.sep, "/")
+                    found.append(rel)
+            self._files = sorted(found)
+        return self._files
+
+    def read_bytes(self, rel: str) -> bytes | None:
+        if self.mode == "work":
+            full = os.path.join(ROOT, rel)
+            if not os.path.isfile(full):
+                return None
+            with open(full, "rb") as fh:
+                return fh.read()
+        spec = f"{self.rev or ''}:{rel}"
+        r = subprocess.run(["git", "-C", ROOT, "show", spec], capture_output=True)
+        return r.stdout if r.returncode == 0 else None
+
+    def read_text(self, rel: str) -> str | None:
+        raw = self.read_bytes(rel)
+        return raw.decode("utf-8", errors="replace") if raw is not None else None
+
+
+def own_skills_from(src: TreeSource) -> list[str]:
+    return sorted({p.split("/")[1] for p in src.files() if re.fullmatch(r"own/[^/]+/SKILL\.md", p)})
+
+
 def own_skills(rev: str | None) -> list[str]:
     """Names of own skills (directory names) in the index, or at REV."""
-    files = git("ls-tree", "-r", "--name-only", rev, "own/") if rev else git("ls-files", "own/")
-    return sorted({p.split("/")[1] for p in files.split() if re.fullmatch(r"own/[^/]+/SKILL\.md", p)})
+    src = TreeSource("rev", rev) if rev else TreeSource("staged")
+    return own_skills_from(src)
 
 
-def readme_line(names: list[str]) -> str:
+def legacy_readme_line(names: list[str]) -> str:
     return "- `own/` — skills I wrote: " + ", ".join(names) + "."
+
+
+def _split_frontmatter(text: str) -> tuple[str, str]:
+    m = FM_RE.match(text)
+    if not m:
+        return "", text.strip()
+    return m.group(1), m.group(2).strip()
+
+
+def render_tokens_block(src: TreeSource) -> str:
+    names = own_skills_from(src)
+    p_text = src.read_text("own/principles/SKILL.md") or ""
+    p_fm, p_body = _split_frontmatter(p_text)
+    p_body_words = len(p_body.split())
+    p_file_words = len(p_text.split())
+    p_body_tok = _round_tok(len(p_body), 50)
+
+    ratchet_note = ""
+    ratchet_raw = src.read_text(".maintain-ratchet.json")
+    if ratchet_raw:
+        try:
+            metrics = json.loads(ratchet_raw).get("metrics", {})
+            w_max = metrics.get("principles_words", {}).get("max")
+            b_max = metrics.get("principles_bullets", {}).get("max")
+            if w_max and b_max:
+                ratchet_note = f" (ratchet cap ≤{w_max} file words / ≤{b_max} bullets)"
+        except json.JSONDecodeError:
+            pass
+
+    fm_chars = 0
+    non_router_body_chars: list[int] = []
+    all_body_chars = len(p_body)
+    for name in names:
+        txt = src.read_text(f"own/{name}/SKILL.md") or ""
+        fm, body = _split_frontmatter(txt)
+        fm_chars += len(fm)
+        if name != "principles":
+            non_router_body_chars.append(len(body))
+            all_body_chars += len(body)
+
+    idx_tok = _round_tok(fm_chars, 50)
+    avg_fm = round((fm_chars / 4) / len(names)) if names else 0
+    non_router_body_chars.sort()
+    if non_router_body_chars:
+        med_tok = _round_tok(non_router_body_chars[len(non_router_body_chars) // 2], 100)
+        lo_tok = _round_tok(non_router_body_chars[0], 100)
+        hi_tok = _round_tok(non_router_body_chars[-1], 100)
+    else:
+        med_tok = lo_tok = hi_tok = 0
+    full_tok = _round_tok(all_body_chars, 100)
+    startup_tok = p_body_tok + idx_tok
+    saved_pct = round((1 - (len(p_body) + fm_chars) / all_body_chars) * 100) if all_body_chars else 0
+
+    lines = [
+        "| Layer | What loads | Size (~chars / 4 est., body-only) |",
+        "|---|---|---|",
+        f"| **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | {p_body_words} body words / {p_file_words} file words ({_fmt_tok(p_body_tok)} tokens){ratchet_note} |",
+        f"| **Skill index** | YAML frontmatter across {len(names)} `own/` skills (sent in system prompt) | {_fmt_tok(idx_tok)} tokens (~{avg_fm} tokens/skill) |",
+        f"| **On-demand skill** | Single `SKILL.md` read only when a gate fires | median {_fmt_tok(med_tok)} tokens (range {_fmt_tok(lo_tok)}–{_fmt_tok(hi_tok)}) |",
+        f"| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all {len(names)} bodies ({_fmt_tok(full_tok)} tokens) | {_fmt_tok(startup_tok)} tokens (~{saved_pct}% saved) |",
+    ]
+    return "\n".join(lines)
+
+
+def render_evals_block(src: TreeSource) -> str:
+    own = own_skills_from(src)
+    cases: dict[str, dict[str, str]] = {}
+    for p in src.files():
+        if not re.fullmatch(r"evals/cases/[^/]+\.md", p):
+            continue
+        cid = os.path.splitext(os.path.basename(p))[0]
+        txt = src.read_text(p) or ""
+        fm, _ = _split_frontmatter(txt)
+        meta: dict[str, str] = {}
+        for line in fm.splitlines():
+            if ":" in line:
+                k, v = line.split(":", 1)
+                meta[k.strip()] = v.strip()
+        cases[cid] = meta
+
+    pos_total = sum(1 for m in cases.values() if m.get("kind") == "positive")
+    neg_total = sum(1 for m in cases.values() if m.get("kind") == "negative")
+    skills_with_cases = {m.get("skill", "") for m in cases.values()} & set(own)
+
+    gauge = (src.read_text("evals/GAUGE") or "").strip() or "unknown"
+
+    skill_shas: dict[str, str] = {}
+    for name in own:
+        raw = src.read_bytes(f"own/{name}/SKILL.md")
+        if raw is not None:
+            skill_shas[name] = hashlib.sha256(raw).hexdigest()[:12]
+    router_sha = skill_shas.get("principles", "")
+
+    latest_any: dict[str, dict] = {}
+    latest_gauge: dict[str, dict] = {}
+    sha_matched: set[str] = set()
+    result_files = sorted(p for p in src.files() if re.fullmatch(r"evals/results/[^/]+\.jsonl", p))
+    for rp in result_files:
+        txt = src.read_text(rp) or ""
+        for line in txt.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            cid = row.get("case") or row.get("id")
+            if cid and cid in cases:
+                latest_any[cid] = row
+                if row.get("model") == gauge:
+                    latest_gauge[cid] = row
+            sk = row.get("skill")
+            if sk == "principles" and router_sha and row.get("router_sha") == router_sha:
+                sha_matched.add(sk)
+            elif sk in skill_shas and row.get("skill_sha") == skill_shas[sk]:
+                sha_matched.add(sk)
+
+    any_pass = sum(1 for r in latest_any.values() if r.get("verdict") == "PASS")
+    any_pos = [c for c in latest_any if cases[c].get("kind") == "positive"]
+    any_neg = [c for c in latest_any if cases[c].get("kind") == "negative"]
+    any_pos_pass = sum(1 for c in any_pos if latest_any[c].get("verdict") == "PASS")
+    any_neg_pass = sum(1 for c in any_neg if latest_any[c].get("verdict") == "PASS")
+    gauge_pass = sum(1 for r in latest_gauge.values() if r.get("verdict") == "PASS")
+
+    other_only = len(latest_any) - len(latest_gauge)
+    gauge_note = f" (remaining {other_only} recorded on other models)" if other_only > 0 else ""
+
+    lines = [
+        "| Metric | Current value | Source |",
+        "|---|---|---|",
+        f"| **Recorded cases** | {len(cases)} ({pos_total} positive, {neg_total} negative) covering {len(skills_with_cases)}/{len(own)} `own/` skills | [evals/README.md](evals/README.md) |",
+        f"| **Exact-text commit coverage** | {len(sha_matched)}/{len(own)} `own/` skills have eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |",
+        f"| **Default gauge** | {gauge} (calibrated 8/10 vs. Opus 5.5 medium at $0) | [evals/calibration.md](evals/calibration.md) |",
+        f"| **Latest verdicts (all models)** | {any_pass}/{len(latest_any)} PASS ({any_pos_pass}/{len(any_pos)} positive, {any_neg_pass}/{len(any_neg)} negative) | `evals/results/` |",
+        f"| **Latest verdicts (default gauge)** | {gauge_pass}/{len(latest_gauge)} PASS{gauge_note} | `evals/results/` |",
+    ]
+    return "\n".join(lines)
+
+
+def render_skills_block(src: TreeSource) -> str:
+    own = own_skills_from(src)
+    p_text = src.read_text("own/principles/SKILL.md") or ""
+    routed = [s for s in own if s != "principles" and f"`{s}`" in p_text]
+    on_demand = [s for s in own if s != "principles" and f"`{s}`" not in p_text]
+
+    def link(name: str) -> str:
+        return f"[{name}](own/{name}/SKILL.md)"
+
+    lines = [
+        f"- **Always-on router (1):** {link('principles')}" if "principles" in own else "- **Always-on router (0):** none",
+        f"- **Routed via `principles` ({len(routed)}):** " + (", ".join(link(s) for s in routed) if routed else "none") + ".",
+        f"- **Discovered via skill index, not in always-on router ({len(on_demand)}):** " + (", ".join(link(s) for s in on_demand) if on_demand else "none") + ".",
+    ]
+    return "\n".join(lines)
+
+
+def _detect_license(text: str | None) -> str:
+    if not text:
+        return "see upstream"
+    head = text[:400]
+    if "Apache License" in head and "Version 2.0" in head:
+        return "Apache-2.0"
+    if "MIT License" in head or "free of charge" in text[:800]:
+        return "MIT"
+    return "see LICENSE"
+
+
+def render_vendor_block(src: TreeSource) -> str:
+    files = src.files()
+    upstreams = sorted(p for p in files if re.fullmatch(r"vendor/[^/]+/UPSTREAM", p))
+    rows: list[str] = [
+        "| Pack | Skills | License | Upstream (pinned) |",
+        "|---|---:|---|---|",
+    ]
+    total = 0
+    for u in upstreams:
+        vdir = os.path.dirname(u)
+        vname = os.path.basename(vdir)
+        utxt = src.read_text(u) or ""
+        rm = re.search(r"^REPO=(.+)$", utxt, re.M)
+        gm = re.search(r'^SKILLS="?([^"\n]+)"?$', utxt, re.M)
+        repo = rm.group(1).strip() if rm else ""
+        sk_glob = gm.group(1).strip() if gm else "skills/*"
+        pattern = f"{vdir}/{sk_glob}/SKILL.md"
+        count = sum(1 for f in files if fnmatch.fnmatch(f, pattern))
+        total += count
+        lic = _detect_license(src.read_text(f"{vdir}/LICENSE"))
+        short_repo = repo.replace("https://github.com/", "") if repo else vname
+        up_cell = f"[{short_repo}]({repo}) ([UPSTREAM]({u}))" if repo else f"[UPSTREAM]({u})"
+        rows.append(f"| `{vdir}/` | {count} | {lic} | {up_cell} |")
+    rows.append(f"| **Total vendored** | **{total}** | MIT / Apache-2.0 | See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |")
+    return "\n".join(rows)
+
+
+BLOCK_RENDERERS = {
+    "tokens": render_tokens_block,
+    "evals": render_evals_block,
+    "skills": render_skills_block,
+    "vendor": render_vendor_block,
+}
+
+
+def apply_readme_blocks(text: str, src: TreeSource) -> tuple[str, list[str]]:
+    """Replace every <!-- derive:NAME:start -->...<!-- derive:NAME:end --> block; return (new_text, missing_markers)."""
+    missing: list[str] = []
+    out = text
+    for name in BLOCK_NAMES:
+        start = f"<!-- derive:{name}:start -->"
+        end = f"<!-- derive:{name}:end -->"
+        pat = re.compile(rf"{re.escape(start)}.*?{re.escape(end)}", re.S)
+        if not pat.search(out):
+            missing.append(name)
+            continue
+        rendered = BLOCK_RENDERERS[name](src)
+        block = f"{start}\n{rendered}\n{end}"
+        out = pat.sub(lambda _, b=block: b, out, count=1)
+    return out, missing
 
 
 def manifest_blobs(names: list[str]) -> dict[str, str]:
@@ -50,6 +337,7 @@ def manifest_blobs(names: list[str]) -> dict[str, str]:
             "name": "skills",
             "version": "0.1.0",
             "description": desc,
+            "license": "MIT",
             "author": {"name": "jsongalvez"},
             "skills": "./own",
         },
@@ -77,6 +365,7 @@ def manifest_blobs(names: list[str]) -> dict[str, str]:
             "name": "skills",
             "version": "0.1.0",
             "description": desc,
+            "license": "MIT",
             "author": {"name": "jsongalvez"},
             "skills": "./own/",
         },
@@ -103,7 +392,8 @@ def manifest_blobs(names: list[str]) -> dict[str, str]:
 
 
 def manifests(rev: str | None, write_only: bool = False) -> int:
-    want = manifest_blobs(own_skills(rev))
+    src = TreeSource("work") if write_only else (TreeSource("rev", rev) if rev else TreeSource("staged"))
+    want = manifest_blobs(own_skills_from(src))
     if write_only:
         for rel, body in want.items():
             full = os.path.join(ROOT, rel)
@@ -114,8 +404,7 @@ def manifests(rev: str | None, write_only: bool = False) -> int:
         return 0
     stale = []
     for rel, body in want.items():
-        r = subprocess.run(["git", "-C", ROOT, "show", f"{rev or ''}:{rel}"], capture_output=True, text=True)
-        have = r.stdout if r.returncode == 0 else None
+        have = src.read_text(rel)
         if have != body:
             stale.append(rel)
     if not stale:
@@ -131,24 +420,58 @@ def manifests(rev: str | None, write_only: bool = False) -> int:
     return 1
 
 
-def readme(rev: str | None) -> int:
-    text = git("show", f"{rev or ''}:README.md")
-    want = readme_line(own_skills(rev))
-    m = LINE.search(text)
-    if not m:
-        print("derive: README.md has no '- `own/` — skills I wrote:' line to keep current", file=sys.stderr)
-        return 1
-    if m.group(0) == want:
+def readme(rev: str | None, write_only: bool = False) -> int:
+    if write_only:
+        src = TreeSource("work")
+        path = os.path.join(ROOT, "README.md")
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+        new_text, missing = apply_readme_blocks(text, src)
+        if missing:
+            print(f"derive: README.md missing derive marker(s): {', '.join(missing)}", file=sys.stderr)
+            return 1
+        if new_text != text:
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(new_text)
+            print("derive: wrote README.md")
+        else:
+            print("derive: README.md unchanged")
         return 0
-    print(f"derive: README own/ list is stale{' at ' + rev if rev else ''}.\n  has:  {m.group(0)}\n  want: {want}",
-          file=sys.stderr)
+
+    src = TreeSource("rev", rev) if rev else TreeSource("staged")
+    text = src.read_text("README.md")
+    if text is None:
+        print("derive: README.md not found", file=sys.stderr)
+        return 1
+
+    # Preserve replay compatibility for historical revisions before marker blocks existed.
+    if rev is not None and "<!-- derive:" not in text:
+        want = legacy_readme_line(own_skills_from(src))
+        m = LEGACY_LINE.search(text)
+        if not m:
+            print(f"derive: README.md at {rev} has no legacy own/ line", file=sys.stderr)
+            return 1
+        if m.group(0) == want:
+            return 0
+        print(f"derive: README own/ list is stale at {rev}.\n  has:  {m.group(0)}\n  want: {want}", file=sys.stderr)
+        return 1
+
+    want_text, missing = apply_readme_blocks(text, src)
+    if missing:
+        print(f"derive: README.md missing derive marker(s): {', '.join(missing)}", file=sys.stderr)
+        return 1
+    if want_text == text:
+        return 0
+    print(f"derive: README.md derived blocks are stale{' at ' + rev if rev else ''}.", file=sys.stderr)
     if rev is None:
         path = os.path.join(ROOT, "README.md")
-        work = open(path).read()
+        with open(path, encoding="utf-8") as fh:
+            work = fh.read()
         if work != text:
-            print("derive: README.md has unstaged edits; fix the line by hand, then stage it", file=sys.stderr)
+            print("derive: README.md has unstaged edits; run `python3 tools/derive/derive.py readme --write`, then stage it", file=sys.stderr)
             return 1
-        open(path, "w").write(LINE.sub(lambda _: want, work, count=1))
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(want_text)
         print("derive: rewrote README.md; run `git add README.md` and commit again", file=sys.stderr)
     return 1
 
@@ -157,7 +480,8 @@ def pi_settings(path: str) -> int:
     path = os.path.expanduser(path)
     if not os.path.exists(path):
         return 0
-    data = json.load(open(path))
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
     home = os.path.expanduser("~")
     prefix = os.path.join(ROOT, "own") + "/"
     short = ("~" + prefix[len(home):]) if prefix.startswith(home + "/") else prefix
@@ -180,7 +504,13 @@ def pi_settings(path: str) -> int:
 
 if __name__ == "__main__":
     a = sys.argv[1:]
+    if a[:1] == ["all"] and a[1:2] == ["--write"]:
+        rc1 = readme(None, write_only=True)
+        rc2 = manifests(None, write_only=True)
+        sys.exit(rc1 or rc2)
     if a[:1] == ["readme"]:
+        if a[1:2] == ["--write"]:
+            sys.exit(readme(None, write_only=True))
         sys.exit(readme(a[2] if a[1:2] == ["--rev"] else None))
     if a[:1] == ["manifests"]:
         if a[1:2] == ["--write"]:
