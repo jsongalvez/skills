@@ -21,7 +21,7 @@ A routed problem that shows rival readings comes back here; a routed measurement
 
 Scale rigour to the cost of being wrong: undoable gets steps 1–3 and a cheap probe; irreversible gets everything; doubt in the user's words ("idk", "maybe") means steps 2–3 in full.
 
-**No fix before prior art**: until step 6 checks outside sources, tell the user the reading and what you research, never a "likely fix": it anchors everyone.
+**No fix before outside prior art**: until step 6 checks outside sources, propose **zero** fixes or likely directions in your reply (only halt active patching per `eliminate-the-class` if one is running); state the reading and the specific outside-source prior-art research you will run (how other fields solve it), and say design follows outside sources.
 
 Done when: the run file holds (a), (b) and the rigour, or the routed answer went out and `check_pathfind.py <workdir> --exit` exits 0.
 

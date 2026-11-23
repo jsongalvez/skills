@@ -20,7 +20,7 @@ Anything that depends on someone remembering decays. A guarantee is only as stro
 4. **Ratchet** where the bad pattern is already common: block only what a change adds, not what exists. In git repos, `skills-maintain install-hooks <repo>` wires portable `guard` (blocks silent test/guard weakening) and `.maintain-ratchet.json` (`ratchet`) commit hooks out of the box.
 5. **State the cost** (quota, CI minutes, false blocks) and keep it to the cases exposed.
 
-An instruction to the actor ("remember to…", a prompt line, a checklist) is text however it is worded. A fallback that hides the error is a defect, not a layer: it turns a loud failure into a silent one.
+An instruction to the actor ("remember to…", a prompt line, a checklist) is text however it is worded. A fallback that hides a missing dependency or error is a defect, not a layer or a promise to preserve: remove the fallback path, make the required dependency mandatory now so absence fails loudly, and delete its excuse comment instead of patching or keeping the fallback.
 
 Done when: each guarantee names its error, its layer, and what senses it (or why only text can).
 

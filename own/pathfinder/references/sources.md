@@ -115,6 +115,7 @@ Columns: **idea** | **origin** (field or author with URL, an owner ruling, or a 
 | Helpers "Run the independent checks (3, 9) in a fresh subagent given only what the step names" | 5aea826 | 90598cc | cut 2026-11-20 -> steps 3 and 9 say who the blind helper is and what it gets (step 3 now "a fresh helper"); Helpers keeps "Briefs other than the blind checks (3, 9)" | — |
 | step 8 done-when "`design.md` has every section" | 5aea826 | 5aea826 | cut 2026-11-20 -> step 8's first line ("Write `design.md` with every section") | — |
 | step 3 "wait only if it is taste and hard to undo" + duplicate `minimum-work` pointer in `design.md` §4 | 5aea826 / 2026-11-21 | 5aea826 | cut 2026-11-22 -> step 3 now waits on owner doubt ("idk", "maybe") or independent check verdict before step 4 (fixes `catch-078`); `minimum-work` kept once at step 8:100 | spawning scouts on an unconfirmed reading (`catch-078`) |
+| "No fix before prior art": "tell the user the reading and what you research, never a \"likely fix\"" | 2026-11-21 | — | cut 2026-11-23 -> same line reworded (Neon): zero fixes or likely directions before step 6; state the reading and the outside prior-art research to run | — |
 
 ## Catalogue
 
