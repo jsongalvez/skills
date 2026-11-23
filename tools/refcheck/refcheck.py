@@ -245,6 +245,10 @@ def main(argv: list[str]) -> int:
         or any(re.fullmatch(r"own/[^/]+/SKILL\.md", f) for f in repo.git("diff", "--name-only", *diff_args(repo, rev)).split())
     if touched:
         found += step_findings(repo, files)
+    if full or "own/principles/SKILL.md" in set(lines) or "own/principles/SKILL.md" in set(repo.git("diff", "--name-only", *diff_args(repo, rev)).split()):
+        for n, line in enumerate(repo.show("own/principles/SKILL.md").splitlines(), 1):
+            if re.search(r"\b(pstack|vendor/)", line, re.I):
+                found.append(("own/principles/SKILL.md", n, "portable: own/principles/SKILL.md must stay self-contained (no vendor/pstack reference)"))
 
     # markers: this repo's tools/refcheck/ignore.txt; another repo's own .refcheck-ignore
     own_repo = os.path.realpath(root) == os.path.realpath(os.path.join(HERE, "..", ".."))

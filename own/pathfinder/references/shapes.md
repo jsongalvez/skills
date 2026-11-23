@@ -85,3 +85,10 @@ A starter catalogue for step 4 of pathfinder and for the `field-map` skill. Each
 - **Geophysics & imaging (Hadamard inverse problems):** forward rendering smooths details so inversion is ill-posed; apply explicit structural priors and verify forward-model residuals.
 - **Biology & food science (ablation + reconstitution; ISO 4120 triangle test):** knock out and rescue to prove *necessity*; rebuild from clean parts and test differentially against the original benchmark to prove *sufficiency*.
 - **Archaeology (EXARC experimental replication):** reproduce the hypothesized process and compare manufacturing/use traces against the original artefact.
+
+## High-stakes invariants, concurrency races, blast radius, or stale checks
+
+- **Semiconductor verification (Formal Property Verification, Vacuity Checking, Cover/Witness Traces, RTL Equivalence Checking):** exhaustively check all reachable states against formal assertions, prove assertions can fire rather than pass vacuously, and prove refactored implementations stay equivalent to the golden spec (`prove`).
+- **Avionics (RTCA DO-333 / DO-178C Formal Methods Supplement):** supplement testing with formal proof only when properties, tool assumptions, and bounds are declared upfront and bidirectionally traced to code (`prove`).
+- **Safety-critical systems (GSN Living Assurance Cases & Change Impact Analysis, NASA AdvoCATE / ISO 26262):** pin claims and evidence to exact revisions so any edit flags invalidated sub-claims before a stale green check misleads (`prove`).
+- **Software verification (Mutation Testing & RIP model, Jia & Harman; AWS TLA+/TLC, Newcombe et al.):** prove each check kills a broken variant for the predicted violation rather than an unrelated crash, and replay shortest model counterexamples against real code (`prove`).
