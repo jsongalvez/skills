@@ -1,8 +1,8 @@
+import { resolveHeadChecks } from "./head-checks.ts";
 import { landingRevision } from "./landing.ts";
 import {
   ChecksUnavailable,
   WatcherQueryError,
-  resolveChecks,
   resolveReviewThreads,
 } from "./github.ts";
 import { DeadlineExceeded, type WatchDeadline } from "./deadline.ts";
@@ -88,6 +88,7 @@ const neverConfirms: NoChecksConfirmer = () => false;
 async function noChecksCi(
   reader: T.GitHubReader,
   facts: OpenFacts,
+  queuedWithoutRuns: readonly T.SuiteApp[],
   confirmNoChecks = neverConfirms
 ): Promise<T.CiNone | T.CiUnreported> {
   const merge = await mergeAssessment(reader, facts);
@@ -101,30 +102,8 @@ async function noChecksCi(
     hadPreviousPassingCi: false,
   } as const;
   return confirmNoChecks(facts)
-    ? { ...none, kind: "ci-none", github: merge.github }
+    ? { ...none, kind: "ci-none", github: merge.github, queuedWithoutRuns }
     : { ...none, kind: "ci-unreported" };
-}
-// No check read shows a suite with no runs, such as a fork workflow waiting for
-// maintainer approval, so the head's suites are read before its CI counts as
-// clean or absent.
-async function withUnsettledSuites(
-  reader: T.GitHubReader,
-  facts: OpenFacts,
-  read: T.CheckRead
-): Promise<T.CheckRead> {
-  if (
-    read.checks.some(
-      (check) => check.kind === "failed" || check.kind === "pending"
-    )
-  )
-    return read;
-  const suites = nonEmpty(
-    await reader.unsettledSuites(facts.context, facts.headRefOid, read.kind)
-  );
-  if (suites === null) return read;
-  return read.kind === "reported"
-    ? { ...read, checks: [...read.checks, ...suites] }
-    : { kind: "reported", source: "check-suites", checks: suites };
 }
 const AUTOMATION_TOKENS = [
   "bugbot",
@@ -171,17 +150,17 @@ export async function readSnapshot(args: {
   readonly pendingHistory: "include" | "omit";
   readonly allowDraft: boolean;
   readonly confirmNoChecks?: NoChecksConfirmer;
+  readonly expectedApps?: readonly string[];
 }): Promise<T.PrSnapshot> {
   const facts = await args.reader.pullRequest(args.context);
   if (facts.state === "MERGED" || facts.mergedAt !== null)
     return { kind: "merged", context: args.context, facts };
   if (facts.state === "CLOSED")
     return { kind: "closed", context: args.context, facts };
-  const [threads, read] = await Promise.all([
+  const [threads, checks] = await Promise.all([
     resolveReviewThreads(args.reader, args.context),
-    resolveChecks(args.reader, args.context),
+    resolveHeadChecks(args.reader, facts, args.expectedApps),
   ]);
-  const checks = await withUnsettledSuites(args.reader, facts, read);
   const failed = nonEmpty(
     checks.checks.filter(
       (check): check is T.FailedCheck => check.kind === "failed"
@@ -194,7 +173,12 @@ export async function readSnapshot(args: {
   );
   let ci: T.CiState;
   if (checks.kind === "no-checks")
-    ci = await noChecksCi(args.reader, facts, args.confirmNoChecks);
+    ci = await noChecksCi(
+      args.reader,
+      facts,
+      checks.queuedWithoutRuns,
+      args.confirmNoChecks
+    );
   else if (
     failed === null &&
     pending !== null &&
@@ -240,6 +224,7 @@ export async function readSnapshot(args: {
         failed: [],
         pending: [],
         github: merge.github,
+        queuedWithoutRuns: checks.queuedWithoutRuns,
       };
   }
   const factsAfterChecks = await args.reader.pullRequest(args.context);
@@ -600,6 +585,7 @@ export async function runSimple(args: {
           pendingHistory: "include",
           allowDraft: args.options.allowDraft,
           confirmNoChecks,
+          expectedApps: args.options.expectedApps,
         })
       );
     const complete = nonEmpty(rows);
@@ -891,6 +877,7 @@ export async function runQueued(args: {
       pendingHistory: "omit",
       allowDraft: args.options.allowDraft,
       confirmNoChecks,
+      expectedApps: args.options.expectedApps,
     });
     const applied = applyQueueSnapshot(
       state,

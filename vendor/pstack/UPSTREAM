@@ -1,7 +1,7 @@
 # Read by tools/vendor-update.sh and install.sh.
 REPO=https://github.com/michael-denyer/pstack-claude
 SUBDIR=plugins/pstack
-SHA=412990b837ddb5e41ee589d770ba1bff24144654
+SHA=b26c2b092c6ed9a531baff92d1a17954281e2ecb
 # Upstream paths under SUBDIR that we copy; empty means all of SUBDIR.
 PATHS=
 # Ours, not upstream's: an update never touches these.
