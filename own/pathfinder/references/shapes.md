@@ -45,8 +45,10 @@ A starter catalogue for step 4 of pathfinder and for the `field-map` skill. Each
 ## Work drifts from its goal as it scales
 
 - **Goodhart's law, metrics gaming:** a measure that becomes a target stops measuring; keep held-out checks the optimiser never sees.
-- **Military (commander's intent, mission command):** pass down the purpose, not only the orders, so units adapt correctly.
+- **Military (commander's intent, mission command, borderline ROE vignettes):** pass down the purpose, not only the orders, and stress-test written rules with gray-zone dilemmas before operators face them (`orient`, `charter`).
 - **Software (architecture decision records):** write each decision with its context and reason so later changes can see what they break.
+- **Economics & decision analysis (Samuelson revealed preference; Keeney value-focused thinking + active elicitation):** infer standing priorities from observed constrained choices rather than blank-page surveys, then target maximally informative boundary trade-offs (`charter`).
+- **Medicine, law & philosophy (RAND/UCLA appropriateness vignettes; ALI Restatements black-letter rules; Rawls reflective equilibrium):** pair empirical synthesis with controlled borderline cases to distill scattered precedent into one compact, self-sufficient acceptance rulebook (`charter`).
 
 ## Too much information to keep track of
 
