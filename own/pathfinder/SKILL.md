@@ -15,6 +15,8 @@ Pathfinder prevents **premature travel**: spending on a direction before knowing
 
 ## 0. Gate
 
+First search earlier pathfinds, plans and decision records (`check_pathfind.py --past "<goal>"`, `docs/`, `ROUTE.md`, `design.md`, open job plans); an earlier approved plan found is resumed or updated rather than redone.
+
 Pathfind only if both hold: (a) the problem cannot yet be written as a question a lookup or a run could settle; (b) two rival readings exist, and the different next action each implies. Otherwise route it by the always-loaded `principles` list; shallow work (a summary where a mechanism was needed) goes to [references/deepen.md](references/deepen.md); anything else: look it up or measure it, and answer.
 
 A routed problem that shows rival readings comes back here; a routed measurement still passes step 1's **measured right**.

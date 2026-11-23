@@ -7,6 +7,7 @@ Usage:
     python3 check_pathfind.py WORKDIR --step 4    # only what steps 1-4 write
     python3 check_pathfind.py WORKDIR --exit      # a routed or early exit
     python3 check_pathfind.py FILE --min-rows 5 --min-families 3
+    python3 check_pathfind.py --past "the goal in words"   # earlier runs and plans to read first
 
 Headings: ## Goal, ## Problem, ## Shapes, ## Fields, ## First principle,
 ## Options, ## Overturn (a heading passes when it contains the word).
@@ -25,6 +26,13 @@ The Fields table clears its bar: each shape (sub-problem) has at least
 
 The Options section holds a bar (a line naming the criteria, bar or kill
 signs) written above the first option, and a "status quo" option.
+
+Every mode requires a "Past runs searched:" line naming the earlier pathfinds,
+plans and decisions on this goal that you searched and what they settled (an
+approved plan found there is resumed, not redone). When it is missing, the
+check lists the folders under ~/Work ($PATHFIND_ROOT) holding pathfinder.md,
+ROUTE.md or design.md, most words shared with this run file first, to search (owner catch 2026-11-23: a new run
+redid an approved route the agent never looked for).
 
 The loose-ends line is any line or heading that starts with "loose ends" /
 "loose-ends" followed by its status: every exit, routed or early included,
@@ -53,6 +61,8 @@ REQUIRED = (
 )
 BAR_WORDS = ("bar", "criteri", "kill")
 OPTION_LINE = re.compile(r"^\s*(\||[-*+]\s|\d+[.)]\s)")
+PAST_RUNS = re.compile(r"^[\s#>*_`|-]*past (runs|plans)( searched)?\b\W*\S", re.I)
+PAST_NAMES = ("pathfinder.md", "route.md", "design.md")
 LOOSE_ENDS = re.compile(r"^[\s#>*_`|-]*loose[- ]ends\b\W*(\S.*)?$", re.I)
 
 COLUMNS = ("shape", "family", "field", "concept", "mechanism", "condition", "break", "source", "verdict")
@@ -143,6 +153,10 @@ def check(text, min_rows, min_families, step=9, exit_=False, design_exists=False
         elif label == "options":
             problems += check_options(section_lines(lines, start, level, heads))
 
+    if not any(PAST_RUNS.match(ln) for ln in lines):
+        problems.append("no 'Past runs searched: <runs and plans found on this goal, what they settled>' line; "
+                        "search your earlier pathfinds and plans before the gate (candidates listed below)")
+
     if design_exists:
         start, level = find_section(heads, ("overturn",))
         if start is None:
@@ -199,9 +213,31 @@ def check(text, min_rows, min_families, step=9, exit_=False, design_exists=False
     return problems, rows
 
 
+def words(text):
+    return {w for w in re.findall(r"[a-z]{5,}", text.lower())}
+
+
+def past_runs(root, skip, text):
+    """Folders under root holding earlier run files or plans, most words shared with text first."""
+    mine, found = words(text), {}
+    for d, dirs, files in os.walk(root):
+        dirs[:] = [x for x in dirs if not x.startswith(".") and x not in ("node_modules", "vendor", "own")]
+        for f in files:
+            full = os.path.join(d, f)
+            if f.lower() in PAST_NAMES and os.path.abspath(d) != os.path.dirname(skip):
+                with open(full, encoding="utf-8", errors="replace") as fh:
+                    head = fh.read(6000)
+                title = next((ln.strip() for ln in head.splitlines() if ln.startswith("#")), "")
+                score = len(mine & words(head))
+                if score > found.get(d, (-1,))[0]:
+                    found[d] = (score, title)
+    return sorted(((s, d, t) for d, (s, t) in found.items()), reverse=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("path", help="the run file, or the work directory that holds pathfinder.md")
+    ap.add_argument("path", nargs="?", help="the run file, or the work directory that holds pathfinder.md")
+    ap.add_argument("--past", metavar="TEXT", help="list earlier run and plan folders sharing most words with TEXT")
     ap.add_argument("--min-rows", type=int, default=5, help="rows per shape in the fields table (default 5)")
     ap.add_argument("--min-families", type=int, default=3, help="distinct families per shape (default 3)")
     ap.add_argument("--step", type=int, default=9, choices=range(0, 10), metavar="N",
@@ -210,6 +246,13 @@ def main():
                     help="a routed or early exit: require the loose-ends line, check what is present")
     args = ap.parse_args()
 
+    root = os.environ.get("PATHFIND_ROOT", os.path.expanduser("~/Work"))
+    if args.past:
+        for _s, folder, title in past_runs(root, "", args.past)[:15]:
+            print(f"{folder}: {title[:100]}")
+        return
+    if not args.path:
+        ap.error("give the run file or its work directory, or --past TEXT")
     path = args.path
     if os.path.isdir(path):
         path = os.path.join(path, "pathfinder.md")
@@ -234,6 +277,9 @@ def main():
         print(f"FAIL: {path}")
         for p in problems:
             print(f"  - {p}")
+        if any("Past runs searched" in p for p in problems):
+            for _s, folder, title in past_runs(root, os.path.abspath(path), text)[:15]:
+                print(f"    {folder}: {title[:100]}")
         sys.exit(1)
     shapes = {r["shape"].strip("*` ") for r in rows}
     print(f"OK: {path}: {len(rows)} field rows, {len(shapes)} shapes")
