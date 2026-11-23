@@ -132,6 +132,7 @@ If you are an AI agent inspecting or installing this repository:
 
 - **Add a skill:** Create `own/<name>/SKILL.md` with `name:` and `description:` frontmatter, run `python3 tools/derive/derive.py all --write`, add eval cases, and rerun `./install.sh`.
 - **Retire a skill:** Delete its directory, run `python3 tools/derive/derive.py all --write`, and rerun `./install.sh`; git history keeps it.
+- **Provisional / parked ideas:** Tracked in one place at [own/pathfinder/references/sources.md](own/pathfinder/references/sources.md#open-provisional) with revisit triggers.
 
 ### Vendored skills (`vendor/`)
 
