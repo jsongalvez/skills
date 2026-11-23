@@ -7,7 +7,16 @@ import glob, hashlib, json, os, re, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 staged = subprocess.run(["git", "diff", "--cached", "--name-only", "--diff-filter=AM"], capture_output=True, text=True).stdout.split()
 rows = [json.loads(l) for f in sorted(glob.glob(f"{HERE}/results/*.jsonl")) for l in open(f) if l.strip()]
-skills = {re.search(r"^skill: (.+)$", open(f).read(), re.M).group(1) for f in glob.glob(f"{HERE}/cases/*.md")}
+skills, retired = set(), set()
+for f in glob.glob(f"{HERE}/cases/*.md"):
+    txt = open(f).read()
+    cid = re.search(r"^id: (.+)$", txt, re.M).group(1).strip()
+    sk = re.search(r"^skill: (.+)$", txt, re.M).group(1).strip()
+    disc = m.group(1).strip() if (m := re.search(r"^discriminating: (.*)$", txt, re.M)) else ""
+    if disc.startswith("retired"):
+        retired.add(cid)
+    else:
+        skills.add(sk)
 missing = 0
 for path in staged:
     m = re.fullmatch(r"own/([^/]+)/SKILL\.md", path)
@@ -15,7 +24,7 @@ for path in staged:
         continue
     x = m.group(1)
     h = hashlib.sha256(subprocess.run(["git", "show", f":{path}"], capture_output=True).stdout).hexdigest()[:12]
-    hits = [r for r in rows if (r["skill"] == x and r["skill_sha"] == h) or (x == "principles" and r["router_sha"] == h)]
+    hits = [r for r in rows if r.get("case") not in retired and ((r["skill"] == x and r["skill_sha"] == h) or (x == "principles" and r["router_sha"] == h))]
     if not hits:
         missing += 1
         why = "the bank has no case for it yet (add one recorded before this edit)" if x not in skills and x != "principles" \

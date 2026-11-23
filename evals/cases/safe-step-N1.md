@@ -4,7 +4,7 @@ skill: safe-step
 set: pathfinder-gap/stage1
 kind: negative
 mode: route
-opens: none
+opens: !safe-step
 source: clean negative guard for safe-step (trivial reversible local edit)
 written: before-edit: written before drafting own/safe-step/SKILL.md
 discriminating: unknown

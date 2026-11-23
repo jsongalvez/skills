@@ -188,9 +188,11 @@ def render_evals_block(src: TreeSource) -> str:
                 meta[k.strip()] = v.strip()
         cases[cid] = meta
 
-    pos_total = sum(1 for m in cases.values() if m.get("kind") == "positive")
-    neg_total = sum(1 for m in cases.values() if m.get("kind") == "negative")
-    skills_with_cases = {m.get("skill", "") for m in cases.values()} & set(own)
+    active_cases = {cid: m for cid, m in cases.items() if not m.get("discriminating", "").startswith("retired")}
+    retired_count = len(cases) - len(active_cases)
+    pos_total = sum(1 for m in active_cases.values() if m.get("kind") == "positive")
+    neg_total = sum(1 for m in active_cases.values() if m.get("kind") == "negative")
+    skills_with_cases = {m.get("skill", "") for m in active_cases.values()} & set(own)
 
     gauge = (src.read_text("evals/GAUGE") or "").strip() or "unknown"
 
@@ -216,30 +218,32 @@ def render_evals_block(src: TreeSource) -> str:
             except json.JSONDecodeError:
                 continue
             cid = row.get("case") or row.get("id")
-            if cid and cid in cases:
+            if cid and cid in active_cases:
                 latest_any[cid] = row
                 if row.get("model") == gauge:
                     latest_gauge[cid] = row
-            sk = row.get("skill")
-            if sk == "principles" and router_sha and row.get("router_sha") == router_sha:
-                sha_matched.add(sk)
-            elif sk in skill_shas and row.get("skill_sha") == skill_shas[sk]:
-                sha_matched.add(sk)
+            if cid in active_cases:
+                sk = row.get("skill")
+                if sk == "principles" and router_sha and row.get("router_sha") == router_sha:
+                    sha_matched.add(sk)
+                elif sk in skill_shas and row.get("skill_sha") == skill_shas[sk]:
+                    sha_matched.add(sk)
 
     any_pass = sum(1 for r in latest_any.values() if r.get("verdict") == "PASS")
-    any_pos = [c for c in latest_any if cases[c].get("kind") == "positive"]
-    any_neg = [c for c in latest_any if cases[c].get("kind") == "negative"]
+    any_pos = [c for c in latest_any if active_cases[c].get("kind") == "positive"]
+    any_neg = [c for c in latest_any if active_cases[c].get("kind") == "negative"]
     any_pos_pass = sum(1 for c in any_pos if latest_any[c].get("verdict") == "PASS")
     any_neg_pass = sum(1 for c in any_neg if latest_any[c].get("verdict") == "PASS")
     gauge_pass = sum(1 for r in latest_gauge.values() if r.get("verdict") == "PASS")
 
     other_only = len(latest_any) - len(latest_gauge)
     gauge_note = f" (remaining {other_only} recorded on other models)" if other_only > 0 else ""
+    retired_note = f" + {retired_count} retired" if retired_count else ""
 
     lines = [
         "| Metric | Current value | Source |",
         "|---|---|---|",
-        f"| **Recorded cases** | {len(cases)} ({pos_total} positive, {neg_total} negative) covering {len(skills_with_cases)}/{len(own)} `own/` skills | [evals/README.md](evals/README.md) |",
+        f"| **Recorded cases** | {len(active_cases)} active ({pos_total} positive, {neg_total} negative){retired_note} covering {len(skills_with_cases)}/{len(own)} `own/` skills | [evals/README.md](evals/README.md) |",
         f"| **Exact-text commit coverage** | {len(sha_matched)}/{len(own)} `own/` skills have eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |",
         f"| **Default gauge** | {gauge} (calibrated 8/10 vs. Opus 5.5 medium at $0) | [evals/calibration.md](evals/calibration.md) |",
         f"| **Latest verdicts (all models)** | {any_pass}/{len(latest_any)} PASS ({any_pos_pass}/{len(any_pos)} positive, {any_neg_pass}/{len(any_neg)} negative) | `evals/results/` |",

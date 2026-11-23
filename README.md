@@ -61,10 +61,10 @@ Numbers below are derived automatically from staged `own/*/SKILL.md` files on ev
 <!-- derive:tokens:start -->
 | Layer | What loads | Size (~chars / 4 est., body-only) |
 |---|---|---|
-| **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 376 body words / 403 file words (~700 tokens) (ratchet cap ≤407 file words / ≤6 bullets) |
+| **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 363 body words / 390 file words (~700 tokens) (ratchet cap ≤390 file words / ≤6 bullets) |
 | **Skill index** | YAML frontmatter across 24 `own/` skills (sent in system prompt) | ~2,350 tokens (~98 tokens/skill) |
 | **On-demand skill** | Single `SKILL.md` read only when a gate fires | median ~1,500 tokens (range ~600–~2,200) |
-| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 24 bodies (~32,900 tokens) | ~3,050 tokens (~91% saved) |
+| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 24 bodies (~33,000 tokens) | ~3,050 tokens (~91% saved) |
 <!-- derive:tokens:end -->
 
 - **Vendor-skill note:** Linking all `vendor/` packs adds their frontmatter metadata to your harness skill index. If you want minimal startup overhead, install only `./own` via the Claude Code / Codex plugin manifest.
@@ -78,11 +78,11 @@ All metrics below are derived automatically from `evals/cases/`, `evals/GAUGE`, 
 <!-- derive:evals:start -->
 | Metric | Current value | Source |
 |---|---|---|
-| **Recorded cases** | 111 (88 positive, 23 negative) covering 24/24 `own/` skills | [evals/README.md](evals/README.md) |
+| **Recorded cases** | 108 active (88 positive, 20 negative) + 3 retired covering 24/24 `own/` skills | [evals/README.md](evals/README.md) |
 | **Exact-text commit coverage** | 24/24 `own/` skills have eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |
 | **Default gauge** | opencode-go/hy4-flash-free (calibrated 8/10 vs. Opus 5.5 medium at $0) | [evals/calibration.md](evals/calibration.md) |
-| **Latest verdicts (all models)** | 80/111 PASS (67/88 positive, 13/23 negative) | `evals/results/` |
-| **Latest verdicts (default gauge)** | 73/99 PASS (remaining 12 recorded on other models) | `evals/results/` |
+| **Latest verdicts (all models)** | 97/108 PASS (80/88 positive, 17/20 negative) | `evals/results/` |
+| **Latest verdicts (default gauge)** | 90/101 PASS (remaining 7 recorded on other models) | `evals/results/` |
 <!-- derive:evals:end -->
 
 ### Recorded baseline-vs-candidate deltas

@@ -1,6 +1,6 @@
 ---
 name: make-it-visible
-description: Use when you catch yourself guessing how a system, run or process behaves; when a past run cannot be replayed; when status, a decision or a result lives only in chat, someone's head or raw logs; when nobody can say where usage or cost went; or when you build a process others must inspect. Records it as it happens and gives each audience a view they can open.
+description: Use when you catch yourself guessing how a system, run or process behaves; when a past run cannot be replayed; when tracking ongoing status, expiry or usage; when status, a decision or a finished output lives only in chat, CLI, repo files or raw logs with no view the user can open; or when you build a process others must inspect. Records it as it happens and gives each audience a view they can open.
 ---
 
 # Make it visible

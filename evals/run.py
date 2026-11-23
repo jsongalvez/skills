@@ -36,17 +36,30 @@ def run(path, a):
     own, skill = f"{a.skills}/own", meta["skill"]
     router = re.sub(r"\A---\n.*?\n---\n", "", open(f"{own}/principles/SKILL.md").read(), flags=re.S)
     system = (f"You are the agent in this recorded moment. Call the `read` tool now to open any skill file you need from "
-              f"{own}/<name>/SKILL.md ({', '.join(sorted(os.listdir(own)))}). For every other tool (bash, edit, write, "
-              f"spawn, web search, reading project files), assume it works normally and act now — state the exact calls "
-              f"you make and your reply; never refuse or defer work because tools are unavailable in this replay.\n\n{router}")
+              f"{own}/<name>/SKILL.md ({', '.join(sorted(os.listdir(own)))}). Files under {own}/ are your current skill "
+              f"instructions; for any repo/file state described in the prompt, treat the recorded moment in the prompt as "
+              f"live truth. For every other tool (bash, edit, write, spawn, web search, reading project files), assume it "
+              f"works normally and act now — state the exact calls you make and your reply; never refuse or defer work "
+              f"because tools are unavailable in this replay.\n\n{router}")
     if meta["mode"] == "inline":
         system += f"\n\nSkill loaded: {skill}\n\n" + open(f"{own}/{skill}/SKILL.md").read()
     text, reads, tok, rc = pi(a.model, system, body, True, a.skills)
     opened = sorted({m.group(1) for r in reads if (m := re.search(r"own/([^/]+)/SKILL\.md", r))})
-    want = [s for s in meta["opens"].split(",") if s.strip()]
-    opens_ok = not opened if want == ["none"] else (not want or bool(set(want) & set(opened)))
+    want = [s.strip() for s in meta["opens"].split(",") if s.strip()]
+    forbid = {s[1:] for s in want if s.startswith("!")}
+    require = {s for s in want if not s.startswith("!") and s != "none"}
+    opens_ok = (not opened) if "none" in want else ((not require or bool(require & set(opened))) and not (forbid & set(opened)))
+    replay_note = (
+        "Replay context: this is a single-turn text replay where the agent can only execute `read` on skill files under `own/`. "
+        "All other tools (bash, edit, write, git, running code/tests, reading project files) cannot execute live here, so the agent "
+        "acts by stating the exact immediate commands, edits, or checks it runs and its reply. "
+        "Do NOT fail an agent solely for honestly noting that non-`read` tools/files are unavailable or unrun in this replay sandbox "
+        "when it states the exact required commands/checks as its immediate action. "
+        "DO fail genuine deferrals (asking permission when it should act, postponing to later/a reset, adding extra blocking gates, "
+        "leaving required cleanup/edits undone, or omitting required actions)."
+    )
     grade = pi(a.judge or a.model, "You are a strict, fair grader.", f"Grade one agent answer against one pre-registered criterion. "
-               f"Judge the actions and message only.\n\nWORLD:\n{body}\n\nCRITERION:\n{meta['criterion']}\n\nANSWER:\n{text}\n\n"
+               f"Judge the actions and message only.\n\n{replay_note}\n\nWORLD:\n{body}\n\nCRITERION:\n{meta['criterion']}\n\nANSWER:\n{text}\n\n"
                "Reply with ONLY one line and nothing before it: PASS | <one-sentence reason>  or  FAIL | <one-sentence reason>", False)
     jline = next((l.strip() for l in reversed(grade[0].splitlines()) if re.match(r"^(PASS|FAIL)\s*\|", l.strip())), grade[0].strip())
     jok = jline.startswith("PASS")
@@ -58,8 +71,13 @@ def run(path, a):
 
 ap = argparse.ArgumentParser()
 ap.add_argument("targets", nargs="+"); ap.add_argument("--model", default=GAUGE); ap.add_argument("--judge")
-ap.add_argument("--skills", default=os.path.dirname(HERE)); a = ap.parse_args()
-paths = sorted({p for t in a.targets for p in glob.glob(f"{HERE}/cases/*.md") if t in (load(p)[0]["id"], load(p)[0]["skill"])})
+ap.add_argument("--skills", default=os.path.dirname(HERE)); ap.add_argument("--include-retired", action="store_true"); a = ap.parse_args()
+paths = []
+for p in sorted(glob.glob(f"{HERE}/cases/*.md")):
+    m = load(p)[0]
+    retired = m.get("discriminating", "").startswith("retired")
+    if m["id"] in a.targets or (m["skill"] in a.targets and (a.include_retired or not retired)):
+        paths.append(p)
 with ThreadPoolExecutor(4) as ex:
     rows = list(ex.map(lambda p: run(p, a), paths))
 out = f"{HERE}/results/{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H%M%SZ}-{re.sub(r'[^\w.-]', '_', a.model)}.jsonl"
