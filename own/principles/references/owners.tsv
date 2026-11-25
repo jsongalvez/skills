@@ -24,4 +24,5 @@ optimize	optimize	"Prove one change at a time under noise control and guardrails
 distill	distill	"Select the strongest operational form (never default to prose)"	\b(form-agnostic (selection|operationalization)|raw evidence,? never a blueprint|distill(ing)? (a |any )?concrete seed)\b
 charter	charter	"Revealed Grounding × Boundary Stress-Testing"	\b(revealed[- ]preference mining|revealed grounding|fault[- ]line (cases?|hypotheticals?)|single alignment surface|steelmanned? (borderline|fault[- ]line) (cases?|hypotheticals?)|author[- ]approved \d{4}-\d{2}-\d{2})\b
 prove	prove	"Prove every check is non-vacuous (Mutation / Falsifiability control)"	\b(bounded[- ]universal proof|non[- ]vacuous (check|proof)|red is a colou?r,? not a measurement|living proof[- ]code sync|sync commit|vacuity checking)\b
+formulate	formulate	"Start from raw artifacts and disambiguate rival problem classes"	\b(differential naming|empirical[- ]preference partitioning|experiment[- ]settleable choices|four practitioner lenses|leverage[- ]ranked expert vocabulary)\b
 exempt	own/pathfinder/references/sources.md	pathfinder's idea ledger: each row quotes a rule with its origin and home
