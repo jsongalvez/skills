@@ -75,6 +75,7 @@ class Proc:
         self.path, self.kind = path, kind
         self.cwd = self.sid = self.rec = None
         self.claude_ids = set()  # Claude Code message ids already counted
+        self.agy_steps = set()   # Antigravity (step_index, type) already counted
         self.models, self.tools = collections.Counter(), collections.Counter()
         self.log_spend = collections.defaultdict(lambda: [0, 0.0, 0])  # provider/model -> tokens, $, calls
         self.thinking = set()
@@ -213,6 +214,97 @@ def from_claude(d, seen_msg):
     return out
 
 
+def _agy_session_id(path):
+    parts = os.path.normpath(path).split(os.sep)
+    if "brain" in parts:
+        idx = parts.index("brain")
+        if idx + 1 < len(parts):
+            return parts[idx + 1]
+    return os.path.basename(os.path.dirname(path))
+
+
+def _strip_user_request(text):
+    m = re.search(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", text, re.S)
+    return m.group(1).strip() if m else text.strip()
+
+
+def _is_automated_agy_prompt(text):
+    return text.startswith("Do not call any tools, read files, or run commands.")
+
+
+def on_antigravity(p, n, d, t, users):
+    """Consume one Antigravity transcript_full.jsonl row; dedupe by (step_index, type)."""
+    p.cwd = p.cwd or "antigravity"
+    p.sid = p.sid or _agy_session_id(p.path)
+    tp = d.get("type") or ""
+    si = d.get("step_index")
+    if si is not None:
+        key = (si, tp)
+        if key in p.agy_steps:
+            return
+        p.agy_steps.add(key)
+    content = d.get("content") if isinstance(d.get("content"), str) else ""
+    if tp == "USER_INPUT":
+        text = _strip_user_request(content)
+        if text:
+            if p.brief is None:
+                p.brief = (n, text)
+            else:
+                p.human += 1
+            p.lastline = (n, "user: " + text)
+            if t and not _is_automated_agy_prompt(text):
+                users.append((t, p.path, n, text))
+    elif tp == "PLANNER_RESPONSE":
+        p.turns += 1
+        inp = int(d.get("input_tokens") or 0)
+        cr = int(d.get("cache_read_tokens") or 0)
+        out = int(d.get("output_tokens") or 0)
+        tok = inp + cr + out
+        p.tokens += tok
+        model = d.get("model") or "unknown"
+        mkey = f"antigravity/{model}"
+        p.models[mkey] += 1
+        s = p.log_spend[mkey]
+        s[0] += tok
+        s[2] += 1
+        tcs = d.get("tool_calls") or []
+        if isinstance(tcs, list):
+            for tc in tcs:
+                if not isinstance(tc, dict):
+                    continue
+                name = str(tc.get("name") or "?")
+                args = tc.get("args") if isinstance(tc.get("args"), dict) else {}
+                p.tools[name] += 1
+                fpath = str(args.get("Path") or "")
+                cmd = str(args.get("CommandLine") or "")
+                if name == "read_file" and fpath.endswith("SKILL.md"):
+                    p.skill_reads.append((n, t, fpath, "read"))
+                if name in ("write_file", "edit_file") and fpath:
+                    p.writes.append((n, fpath))
+                if name == "run_command" and cmd:
+                    p.cmds[" ".join(cmd.split())].append((t, n))
+                    p.sleeps += [float(sv) for sv in SLEEP.findall(cmd)]
+                    p.skill_reads += [(n, t, sp, "bash") for sp in BASH_READ.findall(cmd)]
+                    p.mention(cmd, t)
+                    p.commits += "git commit" in cmd
+                    p.pushes += "git push" in cmd
+                    if "litmt" in cmd and t:
+                        p.litmt.append((t, t, cmd))
+        if content.strip():
+            p.mention(content, t)
+            p.final = (n, content)
+            p.lastline = (n, "assistant: " + content)
+    elif tp in ("GENERIC", "ERROR_MESSAGE"):
+        if content:
+            p.mention(content, t)
+        if d.get("status") == "ERROR" or tp == "ERROR_MESSAGE" or d.get("error"):
+            err_msg = str(d.get("error") or content)
+            p.errors += 1
+            p.errs.append((t, n, error_kind(err_msg, ""), err_msg[:120]))
+        if content.strip():
+            p.lastline = (n, f"{tp.lower()}: {content}")
+
+
 def on_chat(p, n, d, t, users):
     kind, text = d.get("kind") or "", d.get("text") or ""
     if not kind and d.get("l") == 0 and ":" in text:
@@ -252,7 +344,7 @@ def scan(path, since, until, seen_ids, ranges, bg, users):
                 except (TypeError, ValueError):
                     pass
                 continue
-            t = ts_of(d.get("timestamp") or d.get("date") or (d.get("message") or {}).get("timestamp"))
+            t = ts_of(d.get("timestamp") or d.get("date") or d.get("created_at") or (d.get("message") or {}).get("timestamp"))
             if t is not None:
                 in_window = since <= t < until
                 p.after |= t >= until
@@ -273,6 +365,8 @@ def scan(path, since, until, seen_ids, ranges, bg, users):
                 p.cues.append((n, t))
             if d.get("type") == "message":
                 on_message(p, n, d, t, bg)
+            elif d.get("type") in ("USER_INPUT", "PLANNER_RESPONSE", "GENERIC", "ERROR_MESSAGE", "SYSTEM_MESSAGE") and "step_index" in d:
+                on_antigravity(p, n, d, t, users)
             elif d.get("type") in ("assistant", "user") and isinstance(d.get("message"), dict):
                 p.cwd = p.cwd or d.get("cwd")
                 p.sid = p.sid or d.get("sessionId")

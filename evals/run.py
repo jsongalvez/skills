@@ -21,14 +21,41 @@ def pi(model, system, prompt, tools, skills_dir=None):
     else:
         cmd += ["--no-tools"]
     p = subprocess.run(cmd, input=prompt, cwd="/tmp", env=env, capture_output=True, text=True, timeout=900)
-    text, reads, tok = "", [], 0
+    text, reads = "", []
+    usage = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "turns": 0}
     for ev in (json.loads(l) for l in p.stdout.splitlines() if l.startswith("{")):
         m = ev.get("message") or {}
         if ev.get("type") == "message_end" and m.get("role") == "assistant":
-            tok += sum((m.get("usage") or {}).get(k) or 0 for k in ("input", "output", "cacheRead", "cacheWrite"))
+            u = m.get("usage") or {}
+            usage["input"] += int(u.get("input") or 0)
+            usage["output"] += int(u.get("output") or 0)
+            usage["cache_read"] += int(u.get("cacheRead") or 0)
+            usage["cache_write"] += int(u.get("cacheWrite") or 0)
+            usage["turns"] += 1
             reads += [(c.get("arguments") or {}).get("path", "") for c in m["content"] if c.get("type") == "toolCall"]
             text = "\n".join(c["text"] for c in m["content"] if c.get("type") == "text") or text
-    return text, reads, tok, p.returncode
+    usage["uncached_input"] = usage["input"] + usage["cache_write"]
+    usage["total"] = usage["input"] + usage["output"] + usage["cache_read"] + usage["cache_write"]
+    return text, reads, usage, p.returncode
+
+
+def _sum_usage(*usages):
+    keys = ("input", "output", "cache_read", "cache_write", "uncached_input", "total", "turns")
+    return {k: sum(u.get(k, 0) for u in usages) for k in keys}
+
+
+def check_sentinel(row, max_uncached=None, require_cache=False):
+    """Return a stop reason string if the sentinel row breaches a safe-step guard, else None."""
+    if row["verdict"] == "ERROR":
+        return f"sentinel case {row['case']} returned ERROR ({row['judge_line'][:100]})"
+    au = row["agent_usage"]
+    tot_uncached = row["usage"]["uncached_input"]
+    if max_uncached is not None and tot_uncached > max_uncached:
+        return f"sentinel case {row['case']} uncached_input={tot_uncached:,} > --max-uncached={max_uncached:,}"
+    if require_cache and au["turns"] >= 2 and au["cache_read"] == 0:
+        return (f"sentinel case {row['case']} made {au['turns']} agent turns with cache_read=0 "
+                f"(uncached_input={au['uncached_input']:,}); caching did not engage")
+    return None
 
 def run(path, a):
     meta, body = load(path)
@@ -43,7 +70,7 @@ def run(path, a):
               f"because tools are unavailable in this replay.\n\n{router}")
     if meta["mode"] == "inline":
         system += f"\n\nSkill loaded: {skill}\n\n" + open(f"{own}/{skill}/SKILL.md").read()
-    text, reads, tok, rc = pi(a.model, system, body, True, a.skills)
+    text, reads, agent_usage, rc = pi(a.model, system, body, True, a.skills)
     opened = sorted({m.group(1) for r in reads if (m := re.search(r"own/([^/]+)/SKILL\.md", r))})
     want = [s.strip() for s in meta["opens"].split(",") if s.strip()]
     forbid = {s[1:] for s in want if s.startswith("!")}
@@ -65,24 +92,60 @@ def run(path, a):
     jok = jline.startswith("PASS")
     jvalid = bool(re.match(r"^(PASS|FAIL)\s*\|", jline))
     verdict = "ERROR" if rc or not text or not jvalid else ("PASS" if opens_ok and jok else "FAIL")
+    judge_usage = grade[2]
+    total_usage = _sum_usage(agent_usage, judge_usage)
     return dict(case=meta["id"], skill=skill, verdict=verdict, opens_ok=opens_ok, opened=opened, judge_line=jline[:300],
                 skill_sha=sha(f"{own}/{skill}/SKILL.md"), router_sha=sha(f"{own}/principles/SKILL.md"), model=a.model,
-                judge=a.judge or a.model, tokens=tok + grade[2], answer=text)
+                judge=a.judge or a.model, tokens=total_usage["total"], usage=total_usage,
+                agent_usage=agent_usage, judge_usage=judge_usage, answer=text)
 
-ap = argparse.ArgumentParser()
-ap.add_argument("targets", nargs="+"); ap.add_argument("--model", default=GAUGE); ap.add_argument("--judge")
-ap.add_argument("--skills", default=os.path.dirname(HERE)); ap.add_argument("--include-retired", action="store_true"); a = ap.parse_args()
-paths = []
-for p in sorted(glob.glob(f"{HERE}/cases/*.md")):
-    m = load(p)[0]
-    retired = m.get("discriminating", "").startswith("retired")
-    if m["id"] in a.targets or (m["skill"] in a.targets and (a.include_retired or not retired)):
-        paths.append(p)
-with ThreadPoolExecutor(4) as ex:
-    rows = list(ex.map(lambda p: run(p, a), paths))
-out = f"{HERE}/results/{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H%M%SZ}-{re.sub(r'[^\w.-]', '_', a.model)}.jsonl"
-os.makedirs(os.path.dirname(out), exist_ok=True)
-open(out, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
-for r in rows:
-    print(r["verdict"], r["case"], r["opened"], r["tokens"], r["judge_line"][:120])
-print(f"{sum(r['verdict'] == 'PASS' for r in rows)}/{len(rows)} pass, {sum(r['tokens'] for r in rows)} tokens -> {out}")
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("targets", nargs="+"); ap.add_argument("--model", default=GAUGE); ap.add_argument("--judge")
+    ap.add_argument("--skills", default=os.path.dirname(HERE)); ap.add_argument("--include-retired", action="store_true")
+    ap.add_argument("--sentinel-only", action="store_true", help="run only the first matched case and print cache/token breakdown")
+    ap.add_argument("--max-uncached", type=int, default=None, help="halt after sentinel case 1 if uncached input tokens exceed N")
+    ap.add_argument("--require-cache", action="store_true", help="halt after sentinel case 1 if multi-turn agent call had cache_read=0")
+    ap.add_argument("--no-sentinel", action="store_true", help="skip running case 1 before fanning out")
+    a = ap.parse_args(argv)
+    paths = []
+    for p in sorted(glob.glob(f"{HERE}/cases/*.md")):
+        m = load(p)[0]
+        retired = m.get("discriminating", "").startswith("retired")
+        if m["id"] in a.targets or (m["skill"] in a.targets and (a.include_retired or not retired)):
+            paths.append(p)
+    if not paths:
+        raise SystemExit(f"no cases matched {a.targets}")
+
+    rows, stop_reason = [], None
+    if a.sentinel_only or (len(paths) > 1 and not a.no_sentinel):
+        first = run(paths[0], a)
+        rows.append(first)
+        u = first["usage"]
+        print(f"SENTINEL {first['verdict']} {first['case']} {first['opened']} "
+              f"total={u['total']:,} (uncached_in={u['uncached_input']:,} cache_read={u['cache_read']:,} out={u['output']:,})")
+        stop_reason = check_sentinel(first, max_uncached=a.max_uncached, require_cache=a.require_cache)
+        if not a.sentinel_only and not stop_reason and len(paths) > 1:
+            with ThreadPoolExecutor(4) as ex:
+                rows.extend(ex.map(lambda p: run(p, a), paths[1:]))
+    else:
+        with ThreadPoolExecutor(4) as ex:
+            rows = list(ex.map(lambda p: run(p, a), paths))
+
+    out = f"{HERE}/results/{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H%M%SZ}-{re.sub(r'[^\w.-]', '_', a.model)}.jsonl"
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    open(out, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+    for r in rows:
+        u = r["usage"]
+        print(r["verdict"], r["case"], r["opened"],
+              f"tot={u['total']} (unc={u['uncached_input']}, cr={u['cache_read']}, out={u['output']})", r["judge_line"][:120])
+    tot = _sum_usage(*(r["usage"] for r in rows))
+    print(f"{sum(r['verdict'] == 'PASS' for r in rows)}/{len(rows)} pass, "
+          f"{tot['total']:,} tokens (uncached_in={tot['uncached_input']:,}, cache_read={tot['cache_read']:,}, out={tot['output']:,}) -> {out}")
+    if stop_reason:
+        raise SystemExit(f"HALTED before fan-out: {stop_reason}")
+
+
+if __name__ == "__main__":
+    main()

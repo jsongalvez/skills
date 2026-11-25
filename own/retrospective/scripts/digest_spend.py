@@ -137,8 +137,11 @@ def quota_lines(quota, path, provider_cost):
         svc = SERVICE.get(prov)
         q = quota.get(svc) if svc else None
         if not q:
-            lines.append(f"- {prov}: no readings in the window" + ("" if svc else " (no plan service mapped)")
-                         + f"; list ${cost:.2f}.")
+            if prov == "antigravity" and cost == 0.0:
+                lines.append("- antigravity: no plan quota or $ cost reconciled (reported tokens only).")
+            else:
+                lines.append(f"- {prov}: no readings in the window" + ("" if svc else " (no plan service mapped)")
+                             + f"; list ${cost:.2f}.")
             continue
         (t0, w0), (t1, w1) = q["start"], q["end"]
         wins = ", ".join(f"{k} {(w0.get(k) or {}).get('percent', '?')}→{(w1.get(k) or {}).get('percent', '?')}%"

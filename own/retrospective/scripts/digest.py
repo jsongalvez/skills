@@ -30,6 +30,7 @@ import digest_render as R  # noqa: E402
 import digest_skills as K  # noqa: E402
 import digest_spend as S  # noqa: E402
 import digest_value as V  # noqa: E402
+import task_cost_trend as T  # noqa: E402
 from digest_logs import SECRET, scan, short, ts_of
 
 
@@ -123,6 +124,9 @@ def main():
             "largest first; under 0.5% of the window and finished cleanly = one line. Joins and counts are "
             "mechanical; judge them.", ""]
     head += R.spend_section(procs, rows, ufiles, names) + [""]
+    agy_globs = [g for g in a.globs if "transcript_full.jsonl" in g or "antigravity" in g]
+    if a.usage or agy_globs:
+        head += T.render_section(a.usage, agy_globs, until) + [""]
     head += ["## Quota", ""] + S.quota_lines(quota, a.quota, prov_cost) + [""]
     head += R.users_section(users) + [""]
     head += R.value_section(items, a.lake, names, cite) + [""]
