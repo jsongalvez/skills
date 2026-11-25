@@ -67,6 +67,7 @@ Columns: **idea** | **origin** (field or author with URL, an owner ruling, or a 
 | deepen, not enlarge: four questions (top professional, rawest material, methods, outside check) | owner's /better text (2026-11-16) | 50a846b | gate route -> references/deepen.md | shallow work answered with more of the same |
 | worked example: write-audit-publish, jidoka, flight recorder | lakeFS https://lakefs.io/blog/data-engineering-patterns-write-audit-publish/ | ce11147 | references/example.md | a step read in the abstract and misapplied |
 | good-enough level in the step-6 bar: the result at which you take the first option meeting it, and the spend at which you stop without one and report what died | Simon, satisficing https://arl.human.cornell.edu/linked%20docs/Simon_Sciences_of_the_Artificial.pdf ; test `~/Work/tries/pathfinder-additions/pathfinder.md` | 2026-11-20 | step 6 | washer research with no pick (retro 2026-11-18 C3, ~29M tok); Q4a2/Q4c3 test rounds with no stop (retro 2026-11-18 C1, ~80M tok). Blind replay: 4/4 catches vs base 1.5/4, negatives unchanged 4/4 |
+| outside-inspiration structure-mapping against step 1 Goal/Avoid (drop incompatible host medium/UI in one line; rival shapes strictly inside transferable mechanism) | Gentner 1983 Structure-Mapping; owner catch 2026-11-26 (`agy 832a0bfa`, `~/Work/tries/radial-emotion-litmt/`) | 2026-11-26 | step 2 + step 3 | spending shapes, research, and owner asks on a human editing UI / radial tagger when target repo Avoid bans human translators (`surface-P1`, `surface-N1`) |
 
 ## Cut
 
@@ -117,6 +118,7 @@ Columns: **idea** | **origin** (field or author with URL, an owner ruling, or a 
 | step 8 done-when "`design.md` has every section" | 5aea826 | 5aea826 | cut 2026-11-20 -> step 8's first line ("Write `design.md` with every section") | — |
 | step 3 "wait only if it is taste and hard to undo" + duplicate `minimum-work` pointer in `design.md` §4 | 5aea826 / 2026-11-21 | 5aea826 | cut 2026-11-22 -> step 3 now waits on owner doubt ("idk", "maybe") or independent check verdict before step 4 (fixes `catch-078`); `minimum-work` kept once at step 8:100 | spawning scouts on an unconfirmed reading (`catch-078`) |
 | "No fix before prior art": "tell the user the reading and what you research, never a \"likely fix\"" | 2026-11-21 | — | cut 2026-11-23 -> same line reworded (Neon): zero fixes or likely directions before step 6; state the reading and the outside prior-art research to run | — |
+| verbose step-1 stop-rule ask list + step-0/2/3/8 phrasing tightened to fit 1,500-word cap | `own/principles` ("Asking him anything"), `own/single-source`, `own/minimum-work` | 2026-11-26 | cut 2026-11-26 -> pointed to `own/principles` ("Asking him anything") + tightened wording in steps 0/1/2/3/8 (zero rules dropped) | keeping SKILL.md under 1,500 words while adding structure-mapping rule |
 
 ## Catalogue
 
