@@ -1,11 +1,13 @@
 ---
 name: field-map
-description: Use at pathfinder step 4; when choosing or ranking options (a purchase, vendor, tool) outside your usual domain; or when the user names an analogy, field or idea your last output lacked. Maps the professions and disciplines that already do the job, in their own terms and mechanisms, from outside sources.
+description: Use at pathfinder step 4; when researching prior art or RRL for a non-trivial technical problem; when choosing or ranking options (a purchase, vendor, tool) outside your usual domain; or when the user names an analogy, field or idea your last output lacked. Maps the professions, sibling disciplines, contrasting paradigms, foundational eras and practitioner custodians that already do the job, in their own terms and mechanisms, from outside sources.
 ---
 
 # Field map
 
-You search with the words you already have, so you find the fields you already know. This skill reaches the fields whose daily work *is* the problem's job and brings back each field's own term and mechanism as a **field map**; whoever reads it designs, usually `pathfinder` (its step 4, `## Fields` table). When choosing or ranking options outside your usual domain (a purchase, vendor or tool), jump straight to `## Choosing among options` below — never rank offered models on label specs alone before practitioner criteria and full-space screening.
+You search with the words you already have, so you find the fields and venues you already know. This skill reaches the disciplines, eras and practitioner custodians whose daily work *is* the problem's job and brings back each one's own term, mechanism and coverage boundary as a **field map**; whoever reads it designs, usually `pathfinder` (its step 4, `## Fields` table). When choosing or ranking options outside your usual domain (a purchase, vendor or tool), jump straight to `## Choosing among options` below — never rank offered models on label specs alone before practitioner criteria and full-space screening.
+
+**When to skip:** Skip for narrow factual lookups a single doc read, `--help` check or one targeted query settles (e.g., a CLI flag or API signature).
 
 ## Budget and exit
 
@@ -21,21 +23,30 @@ Done when: the list has the asker and a builder or maintainer.
 
 ### 2. Strip the complaint to jobs, per actor
 
-For each actor, rewrite each complaint sentence as solution-neutral jobs: what must be kept, transformed, judged, ordered, shown or re-checked; for whom; triggered by what; how often. Write verbs and objects, without product nouns (page, dashboard, tool). Analogies in the complaint are clues: write what the analogy does.
+For each actor, rewrite each complaint sentence as solution-neutral jobs: what must be kept, transformed, judged, ordered, shown or re-checked; for whom; triggered by what; how often. Write verbs, objects and binding constraints (scale, latency, invariants), without product or home-domain nouns (page, dashboard, tool). Analogies in the complaint are clues: write what the analogy does.
 
 Done when: 3–8 job lines per actor, each traceable to complaint words or to that actor's role, and every complaint sentence feeds at least one job.
 
-### 3. Guess, then search outward
+### 3. Guess, then search outward across orthogonal axes
 
-Write down the fields you would name now, unaided: your **first guess**. Then, for each job, search from the job line for at least three professions or disciplines whose daily work is that job, from different families (manufacturing, medicine, aviation, logistics, law, libraries). Follow what you read: each source's own terms seed the next search.
+Write down the fields and venues you would name now, unaided: your **first guess**. Then, from each domain-free job + constraint sheet (Function-Oriented / analogous-arts search), escape your home venue and recency bias across **four orthogonal axes**:
 
-Done when: every job has three or more candidate fields, and the map holds at least one field absent from the first guess.
+1. **Unrelated practitioner families** (manufacturing, medicine, aviation, logistics, law, libraries) where the function is mission-critical — at least three candidate fields per job, including at least one absent from your first guess.
+2. **Sibling task domains** solving the same structural job under another name.
+3. **Contrasting technical paradigms & older foundational eras** — pair recent dominant methods with formal, symbolic, classical or foundational literature beyond the last 1–2 years.
+4. **Direct practitioner & grey-literature custodians** — search standards, code repos, issues, tool docs, blogs and forums directly rather than waiting for one academic index.
 
-### 4. Read practitioners and take their term
+See [references/rrl-channels.md](references/rrl-channels.md) for concrete custodian types, citation-chaining tactics and local research channels. Never declare "no prior art exists" from zero hits in one academic index: translate out of home-domain buzzwords and query practitioner custodians first.
 
-For each candidate, read a primary practitioner source: a standard, guideline, vendor documentation or textbook. Record the field's own name for its mechanism (medallion layers, triage, andon) as practitioners write it, and search with that term too. Drop a field with no practitioner source and list it as dropped.
+Done when: every job has three or more candidate fields across distinct families, technical jobs span sibling domains + contrasting paradigms/eras + practitioner channels, and the map holds at least one field absent from the first guess.
 
-Done when: each kept field has its named concept and at least one source you actually read, with its URL.
+### 4. Read practitioners, chain leads and take their term
+
+For each candidate, read a primary source (standard, guideline, paper, docs, repo or textbook) and record the field's own name for its mechanism (`medallion layers`, `triage`, `andon`) as practitioners write it.
+
+**Pearl growing & bidirectional citation chaining:** Never stop at an abstract or drop a passing mechanism clue (a named property, cited survey or linked repo). From each verified seed and clue, mine its vocabulary and chase **backward citations** to foundations and **forward citations / implementations** until a screened round adds no new mechanism or the budget cap hits. Drop any candidate with no primary source and list it as dropped.
+
+Done when: each kept field has its named concept and at least one primary source you actually read (with URL), and surfaced seeds/clues were chained backward and forward within budget.
 
 ### 5. Extract the mechanism
 
@@ -56,9 +67,13 @@ For each field, quote the complaint words it answers and the actor it serves, an
 
 Done when: each field has a quote, actor and limit, and every step-2 job is answered by a field or listed unanswered.
 
-### 7. Hand over
+### 7. Challenge gaps and hand over with a coverage boundary
 
-Write the map as one table, `job | actor | field | family | concept | mechanism | limit | source`, then the dropped fields, the unanswered jobs, and the first guess beside what the search added. The map ranks nothing; the reader chooses and designs from it.
+Before closing, run one **Devil's Advocacy gap probe**: name the strongest unsearched sibling domain, older term, contrasting paradigm or practitioner channel that could hold a better mechanism, and run one targeted probe if budget remains.
+
+Write the map as one table, `job | actor | field | family | concept | mechanism | limit | source`, then the dropped fields, the unanswered jobs, the first guess beside what the search added, and a **`Coverage boundary:`** section (per `explicit-states`, never collapsing unsearched or inaccessible channels into "nothing exists") using four statuses: `searched-hits`, `searched-empty` (with query/scope), `not-searched` (outside cap), and `unindexed` (inaccessible channels such as login-walled social feeds or private docs).
+
+The map ranks nothing; the reader chooses and designs from it.
 
 ## Choosing among options
 
@@ -78,4 +93,4 @@ Complaint: "Our support inbox is chaos; urgent tickets sit behind trivial ones."
 | order by harm-if-delayed | support lead | emergency medicine | medicine | triage (e.g. Manchester Triage System) | a trained nurse assigns one of five urgency levels from fixed discriminators, each with a maximum wait (e.g. 10 or 60 minutes); patients are re-triaged in case they worsen | assumes trained triagers and fixed discriminators per complaint | https://en.wikipedia.org/wiki/Manchester_Triage_System |
 | order by harm-if-delayed | support lead | IT service management | software | ITIL incident priority matrix | priority = impact × urgency, each from a short fixed scale | needs agreed definitions of impact | https://www.pagerduty.com/resources/learn/incident-priority-matrix/ |
 
-Added beyond the first guess: *re-triage while waiting*.
+Added beyond the first guess: *re-triage while waiting*. `Coverage boundary:` `searched-hits` medicine (triage), ITSM (ITIL); `searched-empty` none; `not-searched` air-traffic flow management (cap); `unindexed` proprietary support vendor playbooks.

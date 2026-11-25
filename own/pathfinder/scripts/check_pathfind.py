@@ -67,6 +67,48 @@ LOOSE_ENDS = re.compile(r"^[\s#>*_`|-]*loose[- ]ends\b\W*(\S.*)?$", re.I)
 
 COLUMNS = ("shape", "family", "field", "concept", "mechanism", "condition", "break", "source", "verdict")
 EMPTY = ("", "-", "n/a", "tbd", "?")
+COVERAGE_BOUNDARY = re.compile(r"coverage\s+(boundary|matrix)", re.I)
+COVERAGE_STATUS = re.compile(r"\b(searched[- ]hits|searched[- ]empty|not[- ]searched|unindexed|inaccessible)\b", re.I)
+MD_LINK_RE = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
+RAW_URL_RE = re.compile(r"https?://[^\s)\]>]+")
+REDIRECT_HOSTS = {"vertexaisearch.cloud.google.com", "www.google.com", "google.com"}
+ACADEMIC_MONOCULTURE_HOSTS = {"aclanthology.org", "arxiv.org"}
+# Provisional heuristic calibrated against 2026-11-21 literary-mt (4/6 = 66.7% and 13/17 = 76.5% ACL/arXiv)
+# vs clean 3-family tables where any single venue holds <= 60% (<= 3/5).
+DEFAULT_MAX_HOST_SHARE = 0.65
+
+
+def extract_hosts(cell):
+    """Return normalized effective source hosts from a Fields source cell.
+
+    When a markdown link wraps a search redirect (e.g. vertexaisearch.cloud.google.com),
+    prefer a domain-like label (`[fda.gov](https://vertexaisearch...)`); if the label has
+    no dotted domain (e.g. `[FDA Guidance](https://vertexaisearch...)`), omit the redirect
+    proxy so distinct title-labeled grounded links are not miscounted as one host.
+    """
+    hosts = []
+    seen_urls = set()
+    for label, url in MD_LINK_RE.findall(cell):
+        seen_urls.add(url)
+        m = re.match(r"https?://([^/:?#]+)", url, re.I)
+        host = m.group(1).lower().removeprefix("www.") if m else ""
+        if host in REDIRECT_HOSTS:
+            lm = re.search(r"\b([a-z0-9-]+(?:\.[a-z0-9-]+)+)\b", label.lower())
+            if lm:
+                host = lm.group(1).removeprefix("www.")
+            else:
+                host = ""
+        if host:
+            hosts.append(host)
+    for url in RAW_URL_RE.findall(cell):
+        if url in seen_urls:
+            continue
+        m = re.match(r"https?://([^/:?#]+)", url, re.I)
+        if m:
+            h = m.group(1).lower().removeprefix("www.")
+            if h not in REDIRECT_HOSTS:
+                hosts.append(h)
+    return hosts
 
 
 def headings(lines):
@@ -135,7 +177,7 @@ def check_options(body):
     return problems
 
 
-def check(text, min_rows, min_families, step=9, exit_=False, design_exists=False):
+def check(text, min_rows, min_families, step=9, exit_=False, design_exists=False, max_host_share=DEFAULT_MAX_HOST_SHARE):
     lines = text.splitlines()
     heads = headings(lines)
     problems = []
@@ -210,6 +252,30 @@ def check(text, min_rows, min_families, step=9, exit_=False, design_exists=False
                     if "http" not in r["source"]:
                         problems.append(f'shape "{shape}": best fit "{r["field"]}" needs a URL source '
                                         "(\"my inference\" cannot be the best fit)")
+                # Per-shape venue monoculture guard (rrl-blindspots 2026-11-25):
+                # catches a shape whose URL rows come mostly from one host or aclanthology/arxiv
+                # even when another shape in the same table has diverse URLs.
+                shape_hosts = [hs[0] for r in rs if (hs := extract_hosts(r["source"]))]
+                if len(shape_hosts) >= 3:
+                    counts = {}
+                    for h in shape_hosts:
+                        counts[h] = counts.get(h, 0) + 1
+                    top_host, top_n = max(counts.items(), key=lambda kv: kv[1])
+                    if top_n / len(shape_hosts) > max_host_share:
+                        problems.append(f'shape "{shape}": venue monoculture ({top_n}/{len(shape_hosts)} URL rows, '
+                                        f'{top_n / len(shape_hosts):.0%} > {max_host_share:.0%}, from \'{top_host}\'); '
+                                        "search sibling domains, contrasting paradigms, or practitioner custodians")
+                    acad_n = sum(1 for h in shape_hosts if h in ACADEMIC_MONOCULTURE_HOSTS)
+                    if acad_n / len(shape_hosts) > max_host_share:
+                        problems.append(f'shape "{shape}": academic venue monoculture ({acad_n}/{len(shape_hosts)} URL rows, '
+                                        f'{acad_n / len(shape_hosts):.0%} > {max_host_share:.0%}, from aclanthology.org/arxiv.org); '
+                                        "broaden to sibling disciplines, standards, or practitioner/code sources")
+            fields_body = section_lines(lines, start, level, heads)
+            fields_text = "\n".join(fields_body)
+            has_coverage = bool(COVERAGE_BOUNDARY.search(fields_text) and COVERAGE_STATUS.search(fields_text))
+            if not has_coverage:
+                problems.append("the fields section has no populated 'Coverage boundary:' "
+                                "(record at least one explicit status: searched-hits, searched-empty, not-searched, or unindexed/inaccessible)")
     return problems, rows
 
 
@@ -240,6 +306,8 @@ def main():
     ap.add_argument("--past", metavar="TEXT", help="list earlier run and plan folders sharing most words with TEXT")
     ap.add_argument("--min-rows", type=int, default=5, help="rows per shape in the fields table (default 5)")
     ap.add_argument("--min-families", type=int, default=3, help="distinct families per shape (default 3)")
+    ap.add_argument("--max-host-share", type=float, default=DEFAULT_MAX_HOST_SHARE,
+                    help=f"max fraction of per-shape Fields URL rows from one host or aclanthology/arxiv (default {DEFAULT_MAX_HOST_SHARE}; provisional heuristic)")
     ap.add_argument("--step", type=int, default=9, choices=range(0, 10), metavar="N",
                     help="require only the sections steps 1..N write (default 9, the whole run)")
     ap.add_argument("--exit", action="store_true", dest="exit_",
@@ -272,7 +340,7 @@ def main():
         sys.exit(2)
 
     design_exists = os.path.exists(os.path.join(os.path.dirname(os.path.abspath(path)), "design.md"))
-    problems, rows = check(text, args.min_rows, args.min_families, args.step, args.exit_, design_exists)
+    problems, rows = check(text, args.min_rows, args.min_families, args.step, args.exit_, design_exists, args.max_host_share)
     if problems:
         print(f"FAIL: {path}")
         for p in problems:

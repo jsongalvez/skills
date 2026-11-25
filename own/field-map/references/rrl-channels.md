@@ -1,0 +1,20 @@
+# RRL Channels, Custodian Lookup & Chaining Tactics
+
+Disclosed lookup for `field-map` Steps 3, 4 and 7 (channel specifics live here so `SKILL.md` stays short and domain-general).
+
+## Custodian roster by tier (Adams 3-tier / CADTH Grey Matters)
+
+- **Tier 1 (high outlet control):** Peer-reviewed venues across *sibling* disciplines (e.g., ACL/EMNLP + AIIDE/CHI/PLDI/POPL/COLING/formal-logic journals), standards bodies (ISO, IEEE, NIST, RFCs, USPTO/EPO classifications, FDA/EMA guidelines), and foundational pre-LLM textbooks/monographs (1980s–2010s).
+- **Tier 2 (practitioner / institutional):** Official tool documentation, engineering postmortems, game-dev/localization craft interviews, open-source repositories, issue trackers, release notes and package registries (GitHub, PyPI, npm, crates.io).
+- **Tier 3 (informal leads — verify before trusting):** Niche forums (HN, Reddit, domain wikis), personal blogs and public social threads. Treat Tier 3 hits as *leads* to verify against code, papers or local tests.
+
+## Concrete chaining tactics (Pearl Growing / TARCiS / Swanson A–B–C)
+
+- **Backward:** Open the seed's References / Related Work to find the original formalism or dataset it builds on.
+- **Forward:** Query `"<exact paper title>"` or Semantic Scholar / OpenAlex / GitHub code search to find later critiques, benchmarks and open implementations.
+- **Bridge terms (A–B–C):** When a retrieved source mentions an abstract property in passing (e.g., *defeasible*, *right frontier*, *presupposition projection*, *exophora*, *epistemic planning*), query that exact term paired with formal/sibling fields rather than with the original task label.
+
+## Access & environment boundaries
+
+- **Check `environment-inventory` first:** Use available stronger research models and multi-provider search backends within caps instead of defaulting to one narrow web search.
+- **Login-walled channels (e.g., X/Twitter, private wikis, paywalled journals):** Never use ToS-risky logged-in scraping to bypass login walls; unless an authorized public/API route exists, record them as `unindexed` (inaccessible) in `Coverage boundary:`.
