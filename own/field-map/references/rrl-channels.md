@@ -17,4 +17,4 @@ Disclosed lookup for `field-map` Steps 3, 4 and 7 (channel specifics live here s
 ## Access & environment boundaries
 
 - **Check `environment-inventory` first:** Use available stronger research models and multi-provider search backends within caps instead of defaulting to one narrow web search.
-- **Login-walled channels (e.g., X/Twitter, private wikis, paywalled journals):** Never use ToS-risky logged-in scraping to bypass login walls; unless an authorized public/API route exists, record them as `unindexed` (inaccessible) in `Coverage boundary:`.
+- **Login-walled channels (e.g., X/Twitter, private wikis, paywalled journals):** Never use ToS-risky logged-in scraping to bypass login walls; check `environment-inventory` for any authorized non-first-party API route first, and if none exists, record the channel as `unindexed` (inaccessible) in `Coverage boundary:`.

@@ -29,8 +29,8 @@ Done when: a fresh snapshot exists for those layers, and every new capability an
 Do this when a layer has no lookups yet, when its recorded version differs from the live one, or when step 1 found a new capability. Walk its sources: installed code, docs and type definitions, config, `--help`, and the upstream project's docs on the web (cite URLs).
 
 - **Harness:** tools, hooks and events (turn, session, compaction, idle), extension API, settings, skill loading, models and providers, subagent support, caching. In pi: the `docs/` folder of the installed `pi-coding-agent` package (`extensions.md` for events, `settings.md`, `skills.md`), and `pi --help`.
-- **Host:** OS and architecture, free disk per mount, CPU, GPU and RAM, CLIs and libraries. Include every library the code imports optionally, and test that it imports.
-- **Services and accounts:** keys, free tiers, quotas, rate limits, spend caps, expiry, per-call cost, and what each provider does with data sent to it. Verify live usability with a real usage or quota call, not only a login or model-list check.
+- **Host:** OS and architecture, free disk per mount, CPU, GPU and RAM, user-installed local CLIs (such as secret-intake or bridge tools), and libraries. Include every library the code imports optionally, and test that it imports.
+- **Services and accounts:** first-party accounts and authorized third-party free-tier APIs or data gateways — keys, free allowances, quotas, rate limits, spend caps, auto-charge risk, expiry, per-call cost, and what each provider does with data sent to it. Verify live usability with a real usage or quota call, not only a login or model-list check.
 - **Data:** stores, run logs, caches, backups, and where each lives.
 - **Automation:** CI, deploys, scheduled jobs, approval and notification channels.
 
@@ -42,7 +42,7 @@ Done when: each re-walked layer's lookups return every capability its sources na
 
 - **Unused and assumed:** list each unused capability that bears on the problem, and each capability the code or design assumes that the snapshot shows absent, disabled or off the real path (first suspect, ahead of any new design).
 - **Depleted provider, key or quota:** run real usage calls this turn across every other provider and quota that open plans or helper briefs rely on, and update every plan or brief that assumed the failed one.
-- **Before saying only the user or one machine can do it:** if every free route is already recorded unavailable today and only a money, account or user-standard decision remains, ask the owner directly with one recommendation per `principles` ("Asking him anything"); otherwise list each untested free route from the snapshot and try or rule it out first.
+- **Before saying only the user, paid spend, or one machine can do it:** if every free route is already recorded unavailable today and only a money, account or user-standard decision remains, ask the owner directly with one recommendation per `principles` ("Asking him anything") without re-probing already-ruled-out routes (even if `notes.md` is empty); otherwise list each untested free route from the snapshot (including local helper CLIs such as secret-intake tools so secrets never pass through chat) and try or rule it out first. When a first-party vendor lacks a free tier or blocks access, search for authorized third-party free-tier APIs or commercial data gateways (checking free monthly or daily allowance, no-auto-charge risk, and ToS rules against logged-in scraping) before declaring the capability paid-only or inaccessible.
 
 Done when: the task's notes carry these lists citing their lookups, real usage calls across open-plan providers ran this turn when a provider failed, and affected plans or briefs are updated.
 
