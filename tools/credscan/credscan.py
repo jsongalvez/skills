@@ -18,6 +18,13 @@ Live values are read at run time from HOMES and kept in memory only; output name
                       recheck old hits, write STATE. Cron, every 10 minutes.
   credscan.py line    one status token for plan_line.py `checks_show`, empty when clean.
   credscan.py         full list of hits.
+  credscan.py patterns [PATH...]
+                      a second sensor for keys that never had a home (2026-11-25 N25-2: a Google
+                      `AIza...` key pasted into Antigravity chat; the value pass above cannot see a
+                      value it was never given). Matches well-known key prefixes under PATH (default
+                      PATTERN_ROOTS, the chat and log stores) and prints `pattern<TAB>file:line`
+                      only, never the match. Exit 1 when anything matched. On demand, not in cron:
+                      a prefix hit cannot tell a revoked key from a live one, so it would never clear.
 
 A hit clears when its file is deleted or no longer holds the value. Rotated keys drop out by
 themselves: a stale copy of a dead key is not live, so it is not a hit. Stdlib only.
@@ -43,6 +50,23 @@ SKIP_DIRS = {".git", "node_modules", ".venv", "restic", "uv", "pip", "lost+found
 MAX_BYTES = 20_000_000
 MIN_LEN = 20          # shorter strings in auth.json are types and ids, not secrets
 STATE = f"{H}/.local/state/credscan.json"
+# Where pasted text lands: agent transcripts, chat memory, retro logs.
+PATTERN_ROOTS = [f"{H}/.gemini/antigravity-cli", f"{H}/.optchat/profiles", f"{H}/.local/state/retrospective/logs",
+                 f"{H}/.claude/projects", f"{H}/.pi/agent/sessions", f"{H}/.t3/userdata/providers"]
+_B = rb"(?<![A-Za-z0-9_-])"   # the prefix starts a token
+PATTERNS = {name: re.compile(_B + rx) for name, rx in {
+    "google_api_key": rb"AIza[0-9A-Za-z_-]{35}",
+    "anthropic_key": rb"sk-ant-[A-Za-z0-9_-]{20,}",
+    "openai_project_key": rb"sk-proj-[A-Za-z0-9_-]{20,}",
+    "openai_key": rb"sk-(?!ant-|proj-)[A-Za-z0-9_-]{32,}",
+    "github_token": rb"gh[pousr]_[A-Za-z0-9]{36}",
+    "github_fine_pat": rb"github_pat_[A-Za-z0-9_]{60,}",
+    "slack_token": rb"xox[baprs]-[A-Za-z0-9-]{10,}",
+    "aws_access_key": rb"(?:AKIA|ASIA)[0-9A-Z]{16}",
+    "huggingface_token": rb"hf_[A-Za-z0-9]{34,}",
+    "nvidia_key": rb"nvapi-[A-Za-z0-9_-]{40,}",
+    "private_key": rb"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----",
+}.items()}
 os.makedirs(os.path.dirname(STATE), exist_ok=True)
 
 
@@ -81,8 +105,8 @@ def hits_in(path: str, values: dict[str, str]) -> list[str]:
     return sorted({name for v, name in values.items() if v.encode() in data})
 
 
-def files_since(since: float):
-    for root in ROOTS:
+def files_since(since: float, roots: list[str] = ROOTS):
+    for root in roots:
         for d, dirs, files in os.walk(root):
             dirs[:] = [x for x in dirs if x not in SKIP_DIRS]
             for f in files:
@@ -93,6 +117,28 @@ def files_since(since: float):
                     continue
                 if st.st_mtime >= since and os.path.isfile(p) and not os.path.islink(p):
                     yield p
+
+
+def pattern_hits(path: str) -> list[tuple[str, int]]:
+    """(pattern name, line number) for each prefix match in path; the matched bytes are dropped here."""
+    out = []
+    try:
+        with open(path, "rb") as f:
+            for n, line in enumerate(f, 1):
+                out += [(name, n) for name, rx in PATTERNS.items() if rx.search(line)]
+    except OSError:
+        pass
+    return out
+
+
+def patterns(paths: list[str]) -> int:
+    found = 0
+    files = [p for p in paths if os.path.isfile(p)]
+    for p in [*files, *files_since(0, [p for p in paths or PATTERN_ROOTS if p not in files])]:
+        for name, n in pattern_hits(p):
+            print(f"{name}\t{p}:{n}")
+            found += 1
+    return 1 if found else 0
 
 
 def load() -> dict:
@@ -133,6 +179,8 @@ def scan() -> dict:
 
 def main(argv: list[str]) -> int:
     mode = argv[1] if len(argv) > 1 else ""
+    if mode == "patterns":
+        return patterns(argv[2:])
     state = scan() if mode == "scan" else load()
     hits = state.get("hits", {})
     if mode == "line":
