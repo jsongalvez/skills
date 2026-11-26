@@ -83,6 +83,33 @@ def join(procs, rows, recs_by_id):
     return extra
 
 
+def link_children(procs):
+    """Join each child to the process that started it, from its helper record's parentSession.
+    Metadata only: each row keeps its own usage rows, so no token or $ is counted twice."""
+    by_sid = {p.sid: p for p in procs if p.sid}
+    for p in procs:
+        p.parent_sid = (p.rec or {}).get("parentSession") or p.parent_sid
+        parent = by_sid.get(p.parent_sid)
+        if parent is not None and parent is not p:
+            p.parent = parent
+            parent.children.append(p)
+
+
+def unmetered(p):
+    """True when a process produced turns or an answer but no usage was recorded for it: its cost
+    is unknown, not zero (N25-6: Sol and Antigravity child outputs printed as $0)."""
+    return p.spend[0] == 0 and bool(p.turns or (p.final and str(p.final[1]).strip()))
+
+
+def disposition(p):
+    """'stopped/no-outcome' for a session or helper with a brief but no final answer, else None."""
+    if p.cwd is None and not p.rec:
+        return None  # usage-only ledger rows (compactor) have no brief to answer
+    if (p.final and str(p.final[1]).strip()) or p.after or (p.rec or {}).get("state") == "running":
+        return None  # answered, or still going past the window: no disposition yet
+    return "stopped/no-outcome"
+
+
 def spend(p):
     """(tokens, $, {provider/model: [tokens, $, calls]}, source) of one process."""
     if p.usage:

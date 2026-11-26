@@ -7,6 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import digest_logs as L  # noqa: E402
+import digest_render as R  # noqa: E402
 import digest_spend as S  # noqa: E402
 import digest_value as V  # noqa: E402
 import task_cost_trend as T  # noqa: E402
@@ -224,6 +225,76 @@ class DigestTests(unittest.TestCase):
         after = mk(bg_litmt=[(L.ts_of("2026-11-23T00:21:30Z"), "litmt other &")])
         V.attribute(items, [after], since)
         self.assertIsNone(items[0]["proc"])
+
+    # N25-6 (retrospectives/2026-11-25.md): child runs must keep identity, a disposition and an honest cost.
+    def _pi_log(self, tmp, name, sid, entries):
+        path = os.path.join(tmp, name)
+        with open(path, "w") as fh:
+            fh.write(json.dumps({"type": "session", "id": sid, "cwd": "/w", "timestamp": "2026-11-25T10:00:00Z"}) + "\n")
+            for i, m in enumerate(entries):
+                fh.write(json.dumps({"type": "message", "timestamp": f"2026-11-25T10:0{i + 1}:00Z", "message": m}) + "\n")
+        return path
+
+    def _procs(self, tmp, logs):
+        since, until = L.ts_of("2026-11-25T09:00:00Z"), L.ts_of("2026-11-25T11:00:00Z")
+        procs = [L.scan(self._pi_log(tmp, *a), since, until, set(), {}, [], []) for a in logs]
+        for p in procs:
+            p.kind = "session"
+        return procs
+
+    def _render(self, p, names):
+        p.spend = S.spend(p)
+        return R.proc_block(p, 1, 1000, lambda q: q.path, None, {}, None, names)
+
+    def test_brief_only_child_is_stopped_no_outcome(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (p,) = self._procs(tmp, [("c.jsonl", "c1", [{"role": "user", "content": "Parse the file."}])])
+            full, line = self._render(p, {id(p): "P1"})
+        self.assertEqual(S.disposition(p), "stopped/no-outcome")
+        self.assertIn("stopped/no-outcome", line)
+        self.assertIn("stopped/no-outcome", full)
+        self.assertIn("brief", full)  # forced to a full row so the brief shows
+
+    def test_output_with_no_usage_is_unmetered_not_zero_dollars(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (p,) = self._procs(tmp, [("s.jsonl", "s1", [
+                {"role": "user", "content": "Research X."},
+                {"role": "assistant", "model": "gpt-6.2-sol", "content": [{"type": "text", "text": "Found 17 methods."}]}])])
+            full, line = self._render(p, {id(p): "P1"})
+        self.assertTrue(S.unmetered(p))
+        self.assertIsNone(S.disposition(p))
+        for text in (full, line):
+            self.assertIn("unmetered", text)
+            self.assertNotIn("$0.00", text)
+            self.assertNotIn(" 0 tokens", text)
+
+    def test_child_joins_parent_once_without_double_counting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lead, child, orphan = self._procs(tmp, [
+                ("l.jsonl", "lead-sid", [{"role": "user", "content": "Lead."},
+                                         {"role": "assistant", "usage": {"totalTokens": 900, "cost": {"total": 0.9}},
+                                          "content": [{"type": "text", "text": "done"}]}]),
+                ("k.jsonl", "kid-sid", [{"role": "user", "content": "Child."},
+                                        {"role": "assistant", "usage": {"totalTokens": 100, "cost": {"total": 0.1}},
+                                         "content": [{"type": "text", "text": "ok"}]}]),
+                ("o.jsonl", "orph-sid", [{"role": "user", "content": "Orphan."},
+                                         {"role": "assistant", "usage": {"totalTokens": 5, "cost": {"total": 0.0}},
+                                          "content": [{"type": "text", "text": "ok"}]}])])
+        child.rec = {"id": "r1", "state": "completed", "parentSession": "lead-sid"}
+        orphan.rec = {"id": "r2", "state": "completed", "parentSession": "gone-sid"}
+        procs = [lead, child, orphan]
+        for p in procs:
+            p.spend = S.spend(p)
+        S.link_children(procs)
+        names = {id(lead): "P1", id(child): "P2", id(orphan): "P3"}
+        self.assertIs(child.parent, lead)
+        self.assertEqual(lead.children, [child])
+        self.assertIsNone(orphan.parent)
+        self.assertEqual(sum(p.spend[0] for p in procs), 1005)  # each process's tokens once
+        self.assertIn("children P2", R.proc_block(lead, 1, 1005, lambda q: q.path, None, {}, None, names)[0])
+        self.assertIn("child of P1", R.proc_block(child, 2, 1005, lambda q: q.path, None, {}, None, names)[0])
+        self.assertIn("not in window", R.proc_block(orphan, 3, 1005, lambda q: q.path, None, {}, None, names)[0])
+        self.assertIn("Child processes 2: 1 joined", " ".join(R.child_lines(procs, names)))
 
 
 if __name__ == "__main__":

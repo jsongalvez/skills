@@ -3,7 +3,7 @@ import collections
 import statistics
 
 from digest_logs import scrub, short
-from digest_spend import quota_points
+from digest_spend import disposition, quota_points, unmetered
 
 MSG_CHARS = 1200  # per user message; longer ones are cut with …
 
@@ -27,13 +27,41 @@ def spend_section(procs, rows, ufiles, names):
         m = model[r["key"]]; m[0] += r["tokens"]; m[1] += r["cost"]; m[2] += 1; m[3].add(r["role"])
     for p in logonly:
         for key, (t, c, n) in p.spend[2].items():
-            m = model[key]; m[0] += t; m[1] += c; m[2] += n; m[3].add("log-only")
+            m = model[key]; m[0] += t; m[1] += c; m[2] += n; m[3].add("unmetered" if unmetered(p) else "log-only")
     out.append("By role (ledger): " + "; ".join(f"{k} {v[0]:,} tokens ${v[1]:.2f} {v[2]:,} calls"
                                                 for k, v in sorted(role.items(), key=lambda kv: -kv[1][0])))
     out += ["", "| provider/model | roles | calls | tokens | list $ |", "|---|---|---|---|---|"]
     for k, v in sorted(model.items(), key=lambda kv: -kv[1][0]):
         out.append(f"| {k} | {'/'.join(sorted(v[3]))} | {v[2]:,} | {v[0]:,} | {v[1]:.2f} |")
     return out
+
+
+def child_lines(procs, names):
+    """Unmetered and no-outcome processes, named once so a zero is never read as free or done."""
+    um = [names[id(p)] for p in procs if unmetered(p)]
+    no = [names[id(p)] for p in procs if disposition(p)]
+    kids = [p for p in procs if p.parent_sid]
+    out = []
+    if um:
+        out.append(f"Unmetered (turns or an answer, no usage recorded; cost unknown, not $0): {', '.join(um)}.")
+    if no:
+        out.append(f"Stopped/no-outcome (brief, no final answer): {', '.join(no)}.")
+    if kids:
+        joined = sum(p.parent is not None for p in kids)
+        out.append(f"Child processes {len(kids)}: {joined} joined to their parent's row, {len(kids) - joined} "
+                   "with a parent outside the window; each child's spend is on its own row only.")
+    return ([""] + out) if out else []
+
+
+def joins(p, names):
+    bits = []
+    if p.parent is not None:
+        bits.append(f"child of {names[id(p.parent)]}")
+    elif p.parent_sid:
+        bits.append(f"child of session {str(p.parent_sid)[:8]} (not in window)")
+    if p.children:
+        bits.append("children " + ", ".join(names[id(c)] for c in p.children) + " (spend on their rows)")
+    return bits
 
 
 def users_section(users):
@@ -110,8 +138,12 @@ def ending(p):
     return ", ".join(bits) + (f", last entry {p.last:%H:%M}" if p.last else "") + last
 
 
-def proc_block(p, i, total, cite, quota, prov_cost, val):
+def proc_block(p, i, total, cite, quota, prov_cost, val, names=None):
     tokens, cost, by, src = p.spend
+    flags = (["unmetered"] if unmetered(p) else []) + ([disposition(p)] if disposition(p) else [])
+    flags += joins(p, names or {})
+    tag = f" [{'; '.join(flags)}]" if flags else ""
+    money = "unmetered (no usage recorded; cost unknown)" if unmetered(p) else f"{tokens:,} tokens ({src}), ${cost:.2f}"
     pts = quota_points(by, prov_cost, quota)
     qp = "; ".join(f"≈{v:.1f} {k} weekly pts" for k, v in pts.items()) or "no quota estimate"
     state = (p.rec or {}).get("state")
@@ -123,17 +155,21 @@ def proc_block(p, i, total, cite, quota, prov_cost, val):
     litmt = (f"; litmt: opened {', '.join(v['opened']) or '-'}; closed {', '.join(v['closed']) or '-'}; runs {v['runs']} "
              f"(judged {v['judged']}, accepted words {v['words']:,})" if val else "")
     files = len({w for _, w in p.writes})
-    line = (f"- P{i} {p.kind} `{cite(p)}` {p.first:%H:%M}–{p.last:%H:%M}, {wall:.0f} min, {tokens:,} tokens "
-            f"({src}), ${cost:.2f}, {qp}, {model}; commits {p.commits}, pushed {p.pushes}, files {files}{litmt}; "
+    span = f"{p.first:%H:%M}–{p.last:%H:%M}" if p.first else "no timestamps"
+    line = (f"- P{i} {p.kind}{tag} `{cite(p)}` {span}, {wall:.0f} min, {money}, {qp}, {model}; commits {p.commits}, pushed {p.pushes}, files {files}{litmt}; "
             f"errors {len(p.errs)}; "
             f"ended: {ending(p)}")
-    if tokens < total / 200 and state in (None, "completed") and not p.errs:
+    if tokens < total / 200 and state in (None, "completed") and not p.errs and not flags:
         return line, line
     ms, ln, tool = p.longest
-    out = [f"## P{i} {p.kind}: `{cite(p)}`",
-           f"{p.first:%m-%d %H:%M}–{p.last:%H:%M} UTC, {wall:.0f} min; cwd {short(p.cwd or '-')}; {model}",
-           f"spend ({src}): {tokens:,} tokens ({100 * tokens / (total or 1):.1f}%), ${cost:.2f} list; {qp}; by model: "
-           + "; ".join(f"{k} {t:,} tok ${c:.2f} {n} calls" for k, (t, c, n) in by.items())
+    when = f"{p.first:%m-%d %H:%M}–{p.last:%H:%M} UTC" if p.first else "no timestamps"
+    spent = ("unmetered: turns or an answer but no usage recorded, cost unknown (not $0)" if unmetered(p) else
+             f"{tokens:,} tokens ({100 * tokens / (total or 1):.1f}%), ${cost:.2f} list")
+    out = [f"## P{i} {p.kind}{tag}: `{cite(p)}`",
+           f"{when}, {wall:.0f} min; cwd {short(p.cwd or '-')}; {model}",
+           f"spend ({src}): {spent}; {qp}; by model: "
+           + "; ".join(f"{k} {n} calls" if unmetered(p) else f"{k} {t:,} tok ${c:.2f} {n} calls"
+                       for k, (t, c, n) in by.items())
            + (f"; session log itself says {p.tokens:,} tokens" if p.usage and p.cwd and p.tokens != tokens else "")]
     if p.cwd is not None:
         tools = ", ".join(f"{k} {n}" for k, n in p.tools.most_common(6)) or "none"

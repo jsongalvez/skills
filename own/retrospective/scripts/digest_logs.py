@@ -94,6 +94,8 @@ class Proc:
         self.usage = []       # usage.jsonl rows joined to this process (digest_spend)
         self.skill_reads = [] # (line, t, SKILL.md path, "read" | "bash" | "/skill" | "Skill tool") for digest_skills
         self.cues = []        # (line, t) of pathfinder-cue messages the pi-cue hook added
+        self.parent_sid = None  # session id of the process that started this one (helper record parentSession)
+        self.parent, self.children = None, []  # joined Procs (digest_spend.link_children); spend stays per row
 
     def seen(self, t, n):
         if t:

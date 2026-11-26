@@ -45,7 +45,9 @@ def load_records(globs, since):
             except (OSError, ValueError):
                 continue
             if isinstance(d, dict) and "task" in d and "state" in d:
-                sf = os.path.realpath(os.path.expanduser(str(d.get("sessionFile", path))))
+                # A running helper names its log only under window.session (sessionFile comes at the end).
+                win = d.get("window") if isinstance(d.get("window"), dict) else {}
+                sf = os.path.realpath(os.path.expanduser(str(d.get("sessionFile") or win.get("session") or path)))
                 recs[sf] = d
                 recs[os.path.basename(sf)] = d  # a log moved hosts keeps its name, not its path
     return recs
@@ -90,6 +92,7 @@ def main():
     procs += S.join(procs, rows, {r.get("id"): r for r in recs.values()})
     for p in procs:
         p.spend = S.spend(p)
+    S.link_children(procs)
     procs.sort(key=lambda p: -p.spend[0])  # truncation drops the smallest spenders
     quota = S.load_quota(a.quota, since, until) if a.quota else None
     prov_cost = collections.Counter()
@@ -123,7 +126,7 @@ def main():
             "price the harness recorded (a fixed plan bills quota, not $). Processes are listed by tokens, "
             "largest first; under 0.5% of the window and finished cleanly = one line. Joins and counts are "
             "mechanical; judge them.", ""]
-    head += R.spend_section(procs, rows, ufiles, names) + [""]
+    head += R.spend_section(procs, rows, ufiles, names) + R.child_lines(procs, names) + [""]
     agy_globs = [g for g in a.globs if "transcript_full.jsonl" in g or "antigravity" in g]
     if a.usage or agy_globs:
         head += T.render_section(a.usage, agy_globs, until) + [""]
@@ -138,7 +141,7 @@ def main():
             sys.path.insert(0, maintain_dir)
         import rework as RW  # noqa: E402
         head += RW.render_section(a.repo, since=a.since, until=a.until, scrub_fn=R.scrub) + [""]
-    blocks = [R.proc_block(p, i, total, cite, quota, prov_cost, value.get(id(p)))
+    blocks = [R.proc_block(p, i, total, cite, quota, prov_cost, value.get(id(p)), names)
               for i, p in enumerate(procs, 1)]
     tail = ["## Background commands", ""] + [f"- `{cite(p)}:{n}` {t:%H:%M} {R.scrub(w, 120)}" for p, n, t, w in bg]
     sys.stdout.write(R.fit("\n".join(head), blocks, "\n".join(tail) if bg else "", a.max_chars))
