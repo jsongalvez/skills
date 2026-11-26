@@ -8,6 +8,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import digest_logs as L  # noqa: E402
 import digest_spend as S  # noqa: E402
+import digest_value as V  # noqa: E402
 import task_cost_trend as T  # noqa: E402
 
 
@@ -174,6 +175,55 @@ class DigestTests(unittest.TestCase):
         self.assertAlmostEqual(by_day["2026-11-20"]["median"], 15.0)
         self.assertEqual(by_day["2026-11-20"]["n"], 2)
         self.assertTrue(len(T.sparkline([r["median"] for r in ser])) == 11)
+
+    def _lake(self, tmp):
+        """Run 20261121T041651Z-17dcac's shape: judge run failed on 11-21, resumed and accepted on 11-23."""
+        rid = "20261121T041651Z-17dcac"
+        rdir = os.path.join(tmp, "runs", rid, "events")
+        os.makedirs(rdir)
+        json.dump({"run_id": rid, "job": "014", "purpose": "judge", "started_utc": "2026-11-21T04:16:51Z"},
+                  open(os.path.join(tmp, "runs", rid, "run.json"), "w"))
+        for i, (kind, utc, extra) in enumerate([
+                ("run_start", "2026-11-21T04:16:51Z", {}),
+                ("run_failed", "2026-11-21T04:16:52Z", {}),
+                ("run_resumed", "2026-11-23T00:20:54Z", {}),
+                ("run_complete", "2026-11-23T00:23:07Z", {"accepted_words": 5680, "words": 6000})], 1):
+            json.dump(dict(kind=kind, utc=utc, **extra), open(os.path.join(rdir, f"{i:06d}.json"), "w"))
+        return rid
+
+    def test_lake_credits_resumed_acceptance_on_its_completion_day_only(self):
+        day = lambda d: (L.ts_of(f"2026-11-{d}T00:00:00Z"), L.ts_of(f"2026-11-{d + 1}T00:00:00Z"))
+        with tempfile.TemporaryDirectory() as tmp:
+            rid = self._lake(tmp)
+            d1, d2, d3, d4 = (V.load_lake(tmp, *day(d)) for d in (21, 22, 23, 24))
+        self.assertEqual([(it["id"], it["detail"], it["words"], it["started"]) for it in d1], [(rid, "failed", None, True)])
+        self.assertEqual(d2, [])
+        self.assertEqual([(it["detail"], it["words"], it["started"]) for it in d3], [("complete", 5680, False)])
+        self.assertEqual(d3[0]["t"], L.ts_of("2026-11-23T00:23:07Z"))
+        self.assertEqual(d3[0]["anchor"], L.ts_of("2026-11-23T00:20:54Z"))
+        self.assertEqual(d4, [])
+        self.assertEqual(sum(it["words"] or 0 for d in (d1, d2, d3, d4) for it in d), 5680)
+
+    def test_attribute_prefers_call_window_and_leaves_pre_window_segments_unattributed(self):
+        mk = lambda **kw: type("P", (), dict({"litmt": [], "bg_litmt": [], "mentions": {}}, **kw))()
+        since = L.ts_of("2026-11-23T00:00:00Z")
+        with tempfile.TemporaryDirectory() as tmp:
+            self._lake(tmp)
+            items = V.load_lake(tmp, since, L.ts_of("2026-11-24T00:00:00Z"))
+        unrelated = mk(bg_litmt=[(L.ts_of("2026-11-23T00:10:00Z"), "litmt translate &")])
+        resumer = mk(litmt=[(L.ts_of("2026-11-23T00:20:50Z"), L.ts_of("2026-11-23T00:20:56Z"), "litmt resume")])
+        V.attribute(items, [unrelated, resumer], since)
+        self.assertIs(items[0]["proc"], resumer)
+        self.assertEqual(items[0]["how"], "inside its litmt call")
+        # A run whose segment began before the window, with no call-window or run-id evidence: unattributed.
+        late = [dict(items[0], anchor=L.ts_of("2026-11-22T23:00:00Z"))]
+        V.attribute(late, [unrelated], since)
+        self.assertIsNone(late[0]["proc"])
+        self.assertEqual(late[0]["how"], "unattributed")
+        # Background commands started after the segment began cannot claim it.
+        after = mk(bg_litmt=[(L.ts_of("2026-11-23T00:21:30Z"), "litmt other &")])
+        V.attribute(items, [after], since)
+        self.assertIsNone(items[0]["proc"])
 
 
 if __name__ == "__main__":

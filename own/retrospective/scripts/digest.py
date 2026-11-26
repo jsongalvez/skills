@@ -98,7 +98,7 @@ def main():
             prov_cost[key.split("/", 1)[0]] += cost
     items = V.load_lake(a.lake, since, until)
     if items is not None:
-        V.attribute(items, procs)
+        V.attribute(items, procs, since)
     value = V.summary(items or [])
 
     # Long uuid paths get mistyped by the reviewing model (ENOENT on 11-18 and 11-19 runs),

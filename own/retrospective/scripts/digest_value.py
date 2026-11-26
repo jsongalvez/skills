@@ -2,12 +2,16 @@
 
 Lake layout (read-only): records/jobs/<job>/<seq>-<event>.json with "utc" (open/close;
 close has "disposition"), and runs/<run_id>/run.json ("job", "purpose", "started_utc")
-with events/NNNNNN.json, the last one "run_complete" with "accepted_words" for a judge run.
+with events/NNNNNN.json, each with "kind" and "utc"; "run_complete" carries "accepted_words"
+for a judge run. Event time decides the day: a run's state is read only from events before
+`until`, and its words count on the day its run_complete falls (a run failed on day 1 and
+resumed and accepted on day 3 shows as failed on day 1 and complete, with its words, on day 3).
 
-Join, mechanical, first rule that matches: (1) the record's time falls inside a litmt
-shell call of the process (call to result, +5 s); (2) the process's commands or tool
-output mention the run id (earliest mention wins); (3) the latest litmt background
-command started before it. Each line says which rule joined it.
+Join, mechanical, first rule that matches: (1) the record's time, or the start of the run
+segment it closes, falls inside a litmt shell call of the process (call to result, +5 s);
+(2) the process's commands or tool output mention the run id (earliest mention wins);
+(3) the latest litmt background command started at or before that segment's start, when the
+segment started inside the window (else it stays unattributed). Each line says which rule joined it.
 """
 import datetime as dt
 import glob
@@ -36,41 +40,67 @@ def load_lake(lake, since, until):
             out.append({"t": t, "what": f"job {ev}", "id": d.get("job"), "job": d.get("job"),
                         "detail": d.get("disposition") or d.get("kind") or "", "words": None})
     for path in sorted(glob.glob(os.path.join(lake, "runs/*/run.json"))):
-        try:
-            d = json.load(open(path))
-        except (OSError, ValueError):
-            continue
-        t = ts_of(d.get("started_utc"))
-        if not t or not since <= t < until:
-            continue
-        evs = sorted(glob.glob(os.path.join(os.path.dirname(path), "events/*.json")))
-        end = {}
-        if evs:
-            try:
-                end = json.load(open(evs[-1]))
-            except (OSError, ValueError):
-                end = {}
-        done = end.get("kind") == "run_complete"
-        out.append({"t": t, "what": f"run {d.get('purpose')}", "id": d.get("run_id"), "job": d.get("job"),
-                    "detail": "complete" if done else "incomplete", "words": end.get("accepted_words") if done else None,
-                    "all_words": end.get("words") if done else None})
+        it = run_item(path, since, until)
+        if it:
+            out.append(it)
     out.sort(key=lambda x: x["t"])
     return out
 
 
-def attribute(items, procs):
+def run_item(path, since, until):
+    """One item for a run active in [since, until), from its events before `until` only."""
+    try:
+        d = json.load(open(path))
+    except (OSError, ValueError):
+        return None
+    t0 = ts_of(d.get("started_utc"))
+    if not t0 or t0 >= until:
+        return None
+    seg, last, done = t0, None, None  # seg: start of the latest (resumed) segment
+    for e in sorted(glob.glob(os.path.join(os.path.dirname(path), "events/*.json"))):
+        try:
+            ev = json.load(open(e))
+        except (OSError, ValueError):
+            continue
+        t = ts_of(ev.get("utc"))
+        if not t or t >= until:
+            continue
+        last = (t, ev)
+        if ev.get("kind") == "run_resumed":
+            seg = t
+        if ev.get("kind") == "run_complete":
+            done = (t, ev)
+    started = since <= t0
+    if done and done[0] < since:
+        return None  # completed before this window: its day already counted it
+    if not started and not done and not (last and last[0] >= since):
+        return None  # no event in this window
+    if done:
+        state = "complete"
+    else:
+        kind = str((last[1] if last else {}).get("kind") or "")
+        state = "failed" if kind.endswith("failed") else "incomplete"
+    end = done[1] if done else {}
+    t = t0 if started else (done or last)[0]
+    return {"t": t, "anchor": seg, "started": started, "what": f"run {d.get('purpose')}", "id": d.get("run_id"),
+            "job": d.get("job"), "detail": state, "words": end.get("accepted_words") if done else None,
+            "all_words": end.get("words") if done else None}
+
+
+def attribute(items, procs, since=None):
     for it in items:
         it["proc"], it["how"] = None, "unattributed"
         for p in procs:
-            if any(t0 - SLACK <= it["t"] <= t1 + SLACK for t0, t1, _ in p.litmt):
+            if any(t0 - SLACK <= x <= t1 + SLACK for t0, t1, _ in p.litmt for x in {it["t"], it.get("anchor", it["t"])}):
                 it["proc"], it["how"] = p, "inside its litmt call"
                 break
         if it["proc"] is None:
             seen = [(p.mentions[it["id"]], i, p) for i, p in enumerate(procs) if it["id"] in p.mentions]
             if seen:
                 it["proc"], it["how"] = min(seen, key=lambda x: (x[0] or it["t"], x[1]))[2], "mentions the run id"
-        if it["proc"] is None:
-            bgs = [(t, i, p) for i, p in enumerate(procs) for t, _ in p.bg_litmt if t <= it["t"]]
+        anchor = it.get("anchor", it["t"])
+        if it["proc"] is None and (since is None or anchor >= since):
+            bgs = [(t, i, p) for i, p in enumerate(procs) for t, _ in p.bg_litmt if t <= anchor + SLACK]
             if bgs:
                 it["proc"], it["how"] = max(bgs, key=lambda x: (x[0], -x[1]))[2], "latest litmt background cmd"
     return items

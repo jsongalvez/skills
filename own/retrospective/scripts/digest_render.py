@@ -51,9 +51,10 @@ def value_section(items, lake, names, cite):
     runs = [it for it in items if it["what"].startswith("run")]
     out = ["## Value records (litmt lake)", "",
            f"Jobs opened {sum(it['what'] == 'job open' for it in items)}, closed {len(closed)}"
-           f"{' (' + ', '.join(closed) + ')' if closed else ''}; runs started {len(runs)}, complete "
-           f"{sum(it['detail'] == 'complete' for it in runs)}; accepted English words {words:,} (sum over judge "
-           "runs; a re-judged chapter counts again).", ""]
+           f"{' (' + ', '.join(closed) + ')' if closed else ''}; runs started {sum(it.get('started', True) for it in runs)}, "
+           f"complete {sum(it['detail'] == 'complete' for it in runs)} (by completion time; "
+           f"{sum(it['detail'] == 'complete' and not it.get('started', True) for it in runs)} started before the window); "
+           f"accepted English words {words:,} (sum over judge runs completed in the window; a re-judged chapter counts again).", ""]
     groups = {}
     for it in items:
         who = f"{names[id(it['proc'])]} ({it['how']})" if it["proc"] else "no process (unattributed)"
