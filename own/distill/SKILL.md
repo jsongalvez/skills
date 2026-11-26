@@ -1,6 +1,8 @@
 ---
 name: distill
 description: Use when turning a concrete seed (a tweet, post, aphorism, toolset, external skill, domain practice, or recurring prompt/pain) into domain-general first principle(s) and landing them in whatever operational form fits best (do nothing, derive, script/hook, amend an existing skill, reference note, external tool, or new skill). Strips surface specifics across unrelated fields, audits overlap and evidence, evaluates forms across the full enforcement spectrum, and gates shipping on baseline-vs-candidate proof.
+metadata:
+  discovery: index-only
 ---
 
 # Distill

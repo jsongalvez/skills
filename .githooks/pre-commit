@@ -41,6 +41,16 @@ if git diff --cached --name-only | grep -q '^tools/guard/'; then
     || { echo "pre-commit: tools/guard tests fail; run node cases.mjs, hook-cases.mjs and prop.test.mjs in tools/guard" >&2; exit 1; }
 fi
 
+# Installer contract: a staged install.sh must stay idempotent and leave a user's own files alone
+# (tools/test_install.sh, throwaway HOME, no network); refcheck's own tests run when it changes.
+staged="$(git diff --cached --name-only)"
+if grep -qE '^(install\.sh|tools/test_install\.sh)$' <<<"$staged"; then
+  bash tools/test_install.sh >/dev/null || { echo "pre-commit: install.sh contract broken; run bash tools/test_install.sh" >&2; exit 1; }
+fi
+if grep -q '^tools/refcheck/' <<<"$staged"; then
+  python3 tools/refcheck/test_refcheck.py -q 2>/dev/null || { echo "pre-commit: refcheck tests fail; run python3 tools/refcheck/test_refcheck.py" >&2; exit 1; }
+fi
+
 # Carrying-cost ratchet: blocks regressions above .maintain-ratchet.json ceilings (e.g. principles word/bullet count).
 python3 tools/maintain/ratchet.py
 

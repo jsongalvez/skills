@@ -14,6 +14,9 @@ in that repo (miss 5, fixed 7048604). Each pointer is resolved against the tree,
   step   in own/*/SKILL.md, "`X` step N" / "`X` ... its step N": X has step N and that
          step names this skill (a back-pointer is a claim about X); a bare "step N" exists here
          (checked over all of own/ whenever an own/*/SKILL.md changes)
+  reach  every own/X/SKILL.md is linked from another own/*/SKILL.md (`X`, own/X/ or ../X/), or its
+         frontmatter declares `discovery: index-only` (under `metadata:`): found only by its description
+         in the skill index, on purpose (same trigger as step; design ~/Work/tries/formalize-skills/design.md)
 
 Ratchet: only lines a commit adds, paths it removes and steps of skills it touches; --all
 checks everything. Findings matching a row of ignore.txt are counted and printed, never hidden.
@@ -165,6 +168,23 @@ def step_findings(repo: Repo, files: list[str]) -> list[tuple[str, int, str]]:
     return found
 
 
+INDEX_ONLY = re.compile(r"^\s*discovery:\s*index-only\s*$", re.M)
+
+
+def unreachable(texts: dict[str, str]) -> list[str]:
+    """Skills (name -> SKILL.md text) no other skill links to and that do not declare discovery: index-only."""
+    out = []
+    for name in sorted(texts):
+        n = re.escape(name)
+        link = re.compile(rf"`{n}(?:`|\s[^`]*`)|(?<![\w-])own/{n}/|\.\./{n}/")
+        if any(link.search(t) for other, t in texts.items() if other != name):
+            continue
+        fm = re.match(r"---\n(.*?)\n---", texts[name], re.S)
+        if not (fm and INDEX_ONLY.search(fm.group(1))):
+            out.append(name)
+    return out
+
+
 HEX = re.compile(r"(?<![\w/.-])([0-9a-f]{7,40})(?![\w/-])")
 
 
@@ -245,6 +265,10 @@ def main(argv: list[str]) -> int:
         or any(re.fullmatch(r"own/[^/]+/SKILL\.md", f) for f in repo.git("diff", "--name-only", *diff_args(repo, rev)).split())
     if touched:
         found += step_findings(repo, files)
+        own_texts = {m.group(1): repo.show(f) for f in files if (m := re.fullmatch(r"own/([^/]+)/SKILL\.md", f))}
+        for name in unreachable(own_texts):
+            found.append((f"own/{name}/SKILL.md", 1, f"reach: no other own/*/SKILL.md links `{name}`; link it where it "
+                          "should fire, or declare `discovery: index-only` under `metadata:` in its frontmatter"))
     if full or "own/principles/SKILL.md" in set(lines) or "own/principles/SKILL.md" in set(repo.git("diff", "--name-only", *diff_args(repo, rev)).split()):
         for n, line in enumerate(repo.show("own/principles/SKILL.md").splitlines(), 1):
             if re.search(r"\b(pstack|vendor/)", line, re.I):

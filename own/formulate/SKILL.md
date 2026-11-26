@@ -1,6 +1,8 @@
 ---
 name: formulate
 description: Use when the user asks to reframe, sharpen, or deepen a vague, naive-vocabulary, or shallow build description, task, or prompt (or asks for the expert words for what they are building) before execution, or when in-progress work came back shallow. Disambiguates rival problem classes by discriminating signs, transfers leverage-ranked verified expert vocabulary and neighboring-field terms, applies the four practitioner deepening lenses, partitions experiment-settleable choices from preference choices, and rewrites the description or prompt.
+metadata:
+  discovery: index-only
 ---
 
 # Formulate

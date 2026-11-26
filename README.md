@@ -62,7 +62,7 @@ Numbers below are derived automatically from staged `own/*/SKILL.md` files on ev
 | Layer | What loads | Size (~chars / 4 est., body-only) |
 |---|---|---|
 | **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 357 body words / 384 file words (~700 tokens) (ratchet cap ≤384 file words / ≤6 bullets) |
-| **Skill index** | YAML frontmatter across 25 `own/` skills (sent in system prompt) | ~2,550 tokens (~102 tokens/skill) |
+| **Skill index** | YAML frontmatter across 25 `own/` skills (sent in system prompt) | ~2,550 tokens (~103 tokens/skill) |
 | **On-demand skill** | Single `SKILL.md` read only when a gate fires | median ~1,500 tokens (range ~600–~2,200) |
 | **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 25 bodies (~35,600 tokens) | ~3,250 tokens (~91% saved) |
 <!-- derive:tokens:end -->
@@ -159,13 +159,14 @@ Update a pinned vendor pack while preserving local edits with [tools/vendor-upda
 |---|---|
 | [tools/derive/derive.py](tools/derive/derive.py) | Derives README tables (`tokens`, `evals`, `skills`, `vendor`), Claude/Codex plugin manifests, and pi `settings.json`; blocks stale commits. |
 | [evals/check.py](evals/check.py) | Blocks committing an `own/*/SKILL.md` whose exact text hash has no replay result in `evals/results/`. |
-| [tools/refcheck/refcheck.py](tools/refcheck/refcheck.py) & [reverse.py](tools/refcheck/reverse.py) | Blocks dead paths/links/skill step references; warns when cuts from a skill may break references elsewhere. |
+| [tools/refcheck/refcheck.py](tools/refcheck/refcheck.py) & [reverse.py](tools/refcheck/reverse.py) | Blocks dead paths/links/skill step references and an `own/` skill no other skill links (unless its frontmatter says `discovery: index-only`); warns when cuts from a skill may break references elsewhere. |
 | [tools/owners/owners.py](tools/owners/owners.py) & [tools/copy-check/copy_check.py](tools/copy-check/copy_check.py) | Enforces single-owner shared topics ([owners.tsv](own/principles/references/owners.tsv)) and warns on new 6-word duplicate runs across tracked files. |
 | [tools/maintain/maintain.py](tools/maintain/maintain.py) (`skills-maintain`) | Portable stdlib CLI (linked into `~/.local/bin`) for diff guards (`guard`), monotonic metric ceilings (`ratchet`, [.maintain-ratchet.json](.maintain-ratchet.json)), rework attribution (`rework`), and `install-hooks <repo>`. |
 | [tools/drift/drift.py](tools/drift/drift.py) & [tools/deps/deps.py](tools/deps/deps.py) | Surfaces stale decomposition maps / unlanded designs (`drift`) and checks/installs external host CLIs listed in [tools.tsv](tools.tsv). |
 | `gitleaks` (pre-commit) | Blocks secrets in staged diffs before commit. |
+| [tools/test_install.sh](tools/test_install.sh) | When `install.sh` is staged: reruns it twice in a throwaway HOME and blocks on drift or on a user's own files changed. |
 
-**Host-specific extras (optional, author's VPS setup):** [tools/guard/guard.ts](tools/guard/guard.ts) is a personal pi safety extension tailored to the author's server paths, and [tools/paste-bundle/build.py](tools/paste-bundle/build.py) builds a personal single-file paste bundle for web chats; neither is required for portable installs.
+**Host-specific extras (optional, author's VPS setup):** [tools/guard/guard.ts](tools/guard/guard.ts) is a personal pi safety extension tailored to the author's server paths, and [tools/paste-bundle/build.py](tools/paste-bundle/build.py) builds a personal single-file paste bundle for web chats; neither is required for portable installs. When `tools/guard/` is staged, pre-commit runs its recorded cases and the wrapper × act property suite ([prop.test.mjs](tools/guard/prop.test.mjs)).
 
 ---
 
