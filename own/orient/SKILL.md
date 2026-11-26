@@ -1,6 +1,6 @@
 ---
 name: orient
-description: Use when you take on a goal, task or target (from the user, a plan, a brief or a scope's Goal line) before you plan or spend on it, and when a run's number improves but you can no longer say why it matters. Reads the goal as commander's intent (what, why, what to avoid) and audits it, so the work serves the purpose, not only the stated target.
+description: Use when you take on a goal, task, target or method-framed ask ("is there a plugin/extension/tool for X?") before you plan, spend or answer, and when a run's number improves but you can no longer say why it matters. Reads the goal as commander's intent (what, why, what to avoid) and audits it, so the work serves the purpose, not only the stated target or asked-for mechanism.
 ---
 
 # Orient
@@ -15,6 +15,7 @@ A goal arrives as a target; it serves a purpose and must not harm some things. W
    - **right**: does meeting it serve the purpose, or would another goal serve it better?
    - **complete**: what does it ignore that the purpose or avoid list needs?
    - an **end**: what does meeting it change in the user's goal metric? If nothing, it is a method or an artefact asked for ("a retrospective skill"), so climb to the end it serves;
+   - **method-framed asks** ("is there a plugin/extension/flag for X to do Y?"): answer the literal ask, then climb one rung to the end (Y) and check both the owning tool's native switches/config and sibling layers above or beside it (control planes, harnesses, wrappers) before concluding nothing exists or listing only third-party workarounds;
    - **checkable**: which observation shows it met?
    - **limit authority**: every cap, threshold, pass mark, round count or target cites its source (owner quote + date, platform/technical contract, project policy, or measured derivation; a default borrowed from an outside project is unsourced until measured here, owner 2026-11-22); never invent a limit or report a proposed bar as the owner's (`2026-11-19 R4`).
    - **measured right**: has the instrument behind that number been shown catching a recorded case (by id) of the targeted failure and passing a real clean one? Aggregate agreement (EXP-039's .975) is not that. If not, validate first (009: judges caught 323:11 0/8, yet scored it). A declared blind spot goes into the result's claim ("says nothing about X") and is never the failure that motivated the work.
