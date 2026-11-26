@@ -13,7 +13,7 @@ const optchatMod = rel => import(pathToFileURL(join(optchatRoot, rel)).href);
 const [
   { Memory, readMemory },
   { describeOwner, holdProfile, lastProfile, loadConfig, memoryDirectory, profilePath, ProfileBusyError },
-  { flat, head, start },
+  { bytes, flat, head, mostDue, start },
   { searchPage, runPage },
   { readRun, runMessages },
   { runTranscript },
@@ -245,9 +245,36 @@ function isAutomatedSession(input) {
   return false;
 }
 
-/** Render OptChat view, expanding any trailing unsummarized leaf lines inline up to `tailBudget` bytes so new chats never wait on the compactor. */
-function renderWithLiveTail(mem, tailBudget) {
-  const parts = mem.view;
+const DEFAULT_VIEW_MAX_KB = 16;
+
+function resolveViewMaxBytes(opts = {}) {
+  const raw = opts['max-kb'] ?? process.env.OPTCHAT_VIEW_MAX_KB;
+  if (raw === '0' || raw === 'full' || raw === 'off') return Infinity;
+  const kb = raw !== undefined ? Number(raw) : DEFAULT_VIEW_MAX_KB;
+  if (!Number.isFinite(kb) || kb <= 0) return DEFAULT_VIEW_MAX_KB * 1024;
+  return Math.floor(kb * 1024);
+}
+
+/** Fold older sibling pairs using OptChat's own `mostDue` rule until the rendered view fits within `maxBytes` (read-only; never mutates stored view.json). */
+function foldPartsToBudget(mem, maxBytes) {
+  const parts = mem.view.map(p => ({ ...p }));
+  if (!Number.isFinite(maxBytes) || maxBytes <= 0) return parts;
+  const total = mem.entries().length;
+  const lineSize = p => bytes(`${start(p)}+${2 ** p.l}|\n`) + (mem.node(p)?.size ?? 29);
+  let size = 14 + parts.reduce((acc, p) => acc + lineSize(p), 0);
+  while (size > maxBytes) {
+    const best = mostDue(parts, total, p => !!mem.node(p));
+    if (best < 0) break;
+    const a = parts[best], b = parts[best + 1], parent = { l: a.l + 1, i: a.i / 2 };
+    size += lineSize(parent) - lineSize(a) - lineSize(b);
+    parts.splice(best, 2, parent);
+  }
+  return parts;
+}
+
+/** Render OptChat view folded to `maxBytes`, expanding any trailing unsummarized leaf lines inline up to `tailBudget` bytes so new chats never wait on the compactor. */
+function renderWithLiveTail(mem, tailBudget, maxBytes = DEFAULT_VIEW_MAX_KB * 1024) {
+  const parts = foldPartsToBudget(mem, maxBytes);
   const unbuiltLeafIndices = [];
   for (let idx = parts.length - 1; idx >= 0; idx--) {
     const p = parts[idx];
@@ -271,7 +298,7 @@ function renderWithLiveTail(mem, tailBudget) {
     const body = inlineText.get(idx) ?? flat(mem.summary(p) ?? '(not summarized yet: zoom it)');
     return `${start(p)}+${2 ** p.l}|${body}`;
   });
-  return { view: `<chat>\n${lines.join('\n')}\n</chat>`, remainingBudget: Math.max(0, tailBudget - used) };
+  return { view: `<chat>\n${lines.join('\n')}\n</chat>`, remainingBudget: Math.max(0, tailBudget - used), partsCount: parts.length };
 }
 
 /** Read any queued agy turns that haven't landed in OptChat memory yet (e.g. opened right after Stop, or while Pi holds the lock). */
@@ -316,7 +343,7 @@ async function renderQueuedTail(dir, mem, budget) {
   return `\n[Recent agy turns still syncing to OptChat in background]\n${kept.join('\n')}\n`;
 }
 
-async function runSessionStartHook(explicitProfile) {
+async function runSessionStartHook(explicitProfile, opts = {}) {
   if (process.env.OPTCHAT_AGY_HOOK === '0' || process.env.OPTCHAT_AGY_HOOK === 'false') {
     process.stdout.write('{}\n');
     return;
@@ -336,9 +363,10 @@ async function runSessionStartHook(explicitProfile) {
   try {
     const { name, dir } = resolveProfile(explicitProfile);
     const config = loadConfig(dir);
-    const tailBudget = Math.max(4096, (config.previousExchangeKB ?? 16) * 1024);
+    const maxBytes = resolveViewMaxBytes(opts);
+    const tailBudget = Math.min(Math.max(4096, (config.previousExchangeKB ?? 16) * 1024), Number.isFinite(maxBytes) ? Math.max(4096, Math.floor(maxBytes / 2)) : Infinity);
     const mem = await readMemory(memoryDirectory(dir));
-    const { view, remainingBudget } = renderWithLiveTail(mem, tailBudget);
+    const { view, remainingBudget } = renderWithLiveTail(mem, tailBudget, maxBytes);
     const queuedTail = await renderQueuedTail(dir, mem, remainingBudget);
     const entries = mem.entries();
     const last = entries.at(-1);
@@ -536,7 +564,7 @@ const { pos, opts } = parseArgs(process.argv.slice(2));
 const cmd = pos[0];
 
 if (cmd === 'hook') {
-  await runSessionStartHook(opts.profile);
+  await runSessionStartHook(opts.profile, opts);
 } else if (cmd === 'stop-hook') {
   runStopHook(opts.profile);
 } else if (cmd === 'sync') {
@@ -544,13 +572,17 @@ if (cmd === 'hook') {
 } else if (cmd === 'view') {
   const { dir } = resolveProfile(opts.profile);
   const mem = await readMemory(memoryDirectory(dir));
-  process.stdout.write(mem.render() + '\n');
+  const maxBytes = opts['max-kb'] !== undefined ? resolveViewMaxBytes(opts) : Infinity;
+  const { view } = renderWithLiveTail(mem, 0, maxBytes);
+  process.stdout.write(view + '\n');
 } else if (cmd === 'status') {
   const { name, dir } = resolveProfile(opts.profile);
   const memDir = memoryDirectory(dir);
   const mem = await readMemory(memDir);
   const entries = mem.entries();
   const view = mem.render();
+  const maxBytes = resolveViewMaxBytes(opts);
+  const folded = renderWithLiveTail(mem, 0, maxBytes);
   const queue = readQueue(dir);
   console.log(JSON.stringify({
     profile: name,
@@ -559,6 +591,9 @@ if (cmd === 'hook') {
     latestDate: entries.at(-1)?.date ?? null,
     viewBytes: Buffer.byteLength(view),
     viewLines: view.split('\n').length,
+    injectedMaxBytes: Number.isFinite(maxBytes) ? maxBytes : null,
+    injectedBytes: Buffer.byteLength(folded.view),
+    injectedLines: folded.view.split('\n').length,
     queuedSync: queue.length,
   }, null, 2));
 } else if (cmd === 'zoom') {
