@@ -208,6 +208,8 @@ def render_evals_block(src: TreeSource) -> str:
 
     latest_any: dict[str, dict] = {}
     latest_gauge: dict[str, dict] = {}
+    latest_any_matched: set[str] = set()
+    latest_gauge_matched: set[str] = set()
     sha_matched: set[str] = set()
     result_files = sorted(p for p in src.files() if re.fullmatch(r"evals/results/[^/]+\.jsonl", p))
     for rp in result_files:
@@ -221,12 +223,26 @@ def render_evals_block(src: TreeSource) -> str:
             except json.JSONDecodeError:
                 continue
             cid = row.get("case") or row.get("id")
+            sk = row.get("skill")
+            row_matches_shipped = (
+                (sk == "principles" and bool(router_sha) and row.get("router_sha") == router_sha)
+                or (
+                    sk in skill_shas
+                    and row.get("skill_sha") == skill_shas[sk]
+                    and (not row.get("router_sha") or not router_sha or row.get("router_sha") == router_sha)
+                )
+            )
             if cid and cid in active_cases:
-                latest_any[cid] = row
+                if row_matches_shipped or cid not in latest_any_matched:
+                    latest_any[cid] = row
+                    if row_matches_shipped:
+                        latest_any_matched.add(cid)
                 if row.get("model") == gauge:
-                    latest_gauge[cid] = row
+                    if row_matches_shipped or cid not in latest_gauge_matched:
+                        latest_gauge[cid] = row
+                        if row_matches_shipped:
+                            latest_gauge_matched.add(cid)
             if cid in active_cases and completed(row):
-                sk = row.get("skill")
                 if sk == "principles" and router_sha and row.get("router_sha") == router_sha:
                     sha_matched.add(sk)
                 elif sk in skill_shas and row.get("skill_sha") == skill_shas[sk]:

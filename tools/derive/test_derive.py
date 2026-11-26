@@ -134,6 +134,25 @@ class DeriveTests(unittest.TestCase):
             self.assertTrue(any(p.endswith("/own/beta") for p in out))
             self.assertFalse(any(p.endswith("/own/gone") for p in out))
 
+    def test_unshipped_candidate_row_does_not_override_shipped_verdict(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._make_repo(tmp)
+            # Append a newer result from an unshipped candidate skill_sha that flipped to FAIL.
+            with open(os.path.join(tmp, "evals", "results", "2026-11-26T000000Z-cand.jsonl"), "w") as f:
+                f.write(json.dumps({
+                    "case": "alpha-P1",
+                    "skill": "alpha",
+                    "verdict": "FAIL",
+                    "model": "test/gauge-free",
+                    "skill_sha": "deadbeef0000",
+                }) + "\n")
+            _git(tmp, "add", "evals/results")
+            with mock.patch.object(derive, "ROOT", tmp):
+                derive.readme(None, write_only=True)
+                with open(os.path.join(tmp, "README.md"), encoding="utf-8") as fh:
+                    text = fh.read()
+                self.assertIn("1/1 PASS", text)
+
 
 if __name__ == "__main__":
     unittest.main()
