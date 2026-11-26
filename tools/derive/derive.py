@@ -25,6 +25,9 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "evals"))
+from check import completed  # noqa: E402  one home for "this row is a result" (ERROR is not)
+
 ROOT = subprocess.run(
     ["git", "rev-parse", "--show-toplevel"],
     capture_output=True,
@@ -222,7 +225,7 @@ def render_evals_block(src: TreeSource) -> str:
                 latest_any[cid] = row
                 if row.get("model") == gauge:
                     latest_gauge[cid] = row
-            if cid in active_cases:
+            if cid in active_cases and completed(row):
                 sk = row.get("skill")
                 if sk == "principles" and router_sha and row.get("router_sha") == router_sha:
                     sha_matched.add(sk)
@@ -244,7 +247,7 @@ def render_evals_block(src: TreeSource) -> str:
         "| Metric | Current value | Source |",
         "|---|---|---|",
         f"| **Recorded cases** | {len(active_cases)} active ({pos_total} positive, {neg_total} negative){retired_note} covering {len(skills_with_cases)}/{len(own)} `own/` skills | [evals/README.md](evals/README.md) |",
-        f"| **Exact-text commit coverage** | {len(sha_matched)}/{len(own)} `own/` skills have eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |",
+        f"| **Exact-text commit coverage** | {len(sha_matched)}/{len(own)} `own/` skills have completed (PASS/FAIL) eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |",
         f"| **Default gauge** | {gauge} (calibrated 8/10 vs. Opus 5.5 medium at $0) | [evals/calibration.md](evals/calibration.md) |",
         f"| **Latest verdicts (all models)** | {any_pass}/{len(latest_any)} PASS ({any_pos_pass}/{len(any_pos)} positive, {any_neg_pass}/{len(any_neg)} negative) | `evals/results/` |",
         f"| **Latest verdicts (default gauge)** | {gauge_pass}/{len(latest_gauge)} PASS{gauge_note} | `evals/results/` |",

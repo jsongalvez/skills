@@ -16,7 +16,7 @@ Recorded replay cases for the skills in `own/`, one runner, any model. Why it ex
 - Safe-step sentinel: multi-case runs execute case 1 synchronously first, printing its uncached vs. cached token breakdown, and halt before fanning out if case 1 returns `ERROR`, exceeds `--max-uncached N`, or fails `--require-cache` (multi-turn agent call with `cache_read=0`). Use `--sentinel-only` to probe 1 case only.
 - Price it first (`own/pathfinder` step 8) and read Claude quota before and after; put both in the result note.
 
-At commit, `check.py` (pre-commit) **blocks** any staged `own/X/SKILL.md` whose exact text has no result row in `evals/results/`, and **warns** (without blocking) if any matching row did not pass.
+At commit, `check.py` (pre-commit) **blocks** any staged `own/X/SKILL.md` whose exact text has no completed (`PASS`/`FAIL`) row in `evals/results/` (an `ERROR` row is a broken run, not a result), and **warns** (without blocking) on `FAIL`. `python3 evals/check.py --status` (read-only) shows per skill which active cases are `CURRENT:PASS`, `CURRENT:FAIL`, `ERROR`, `STALE` (rows only for other skill or router text) or `UNRUN`.
 
 ## Case files (`cases/<id>.md`)
 
