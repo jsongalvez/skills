@@ -22,8 +22,8 @@ trap 'rm -rf "$T"' EXIT
 git clone -q --filter=blob:none "$REPO" "$T/src"
 
 tree() { # sha dest: the upstream paths we vendor, at sha
-  rm -rf "$T/wt"
-  git -C "$T/src" worktree add -q --detach "$T/wt" "$1"
+  rm -rf "$T/wt"; mkdir -p "$T/wt"   # git archive, not a worktree (owner grant G02: no worktrees)
+  git -C "$T/src" archive "$1" | tar -x -C "$T/wt"
   local base="$T/wt${SUBDIR:+/$SUBDIR}"
   mkdir -p "$2"
   if [ -z "$PATHS" ]; then
@@ -31,7 +31,7 @@ tree() { # sha dest: the upstream paths we vendor, at sha
   else
     for p in $PATHS; do mkdir -p "$2/$(dirname "$p")"; cp -a "$base/$p" "$2/$p"; done
   fi
-  git -C "$T/src" worktree remove --force "$T/wt"
+  rm -rf "$T/wt"
 }
 
 excludes=()

@@ -6,7 +6,7 @@ Recorded replay cases for the skills in `own/`, one runner, any model. Why it ex
 
     python3 evals/run.py pathfinder                  # every case of one skill, on the default gauge
     python3 evals/run.py catch-089 charter-K05       # chosen cases
-    python3 evals/run.py loose-ends --skills /tmp/wt # a candidate edit checked out in a worktree
+    python3 evals/run.py loose-ends --skills /tmp/cand # a candidate edit in a scratch clone (git clone -q --shared . /tmp/cand), never a git worktree (owner grant G02)
     python3 evals/run.py X --model provider/id:level --judge provider/id:level
 
 - The model is any `pi` model id (vendor-neutral). The default is the one line in `GAUGE`; why it is that model: `calibration.md`.
