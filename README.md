@@ -81,8 +81,8 @@ All metrics below are derived automatically from `evals/cases/`, `evals/GAUGE`, 
 | **Recorded cases** | 128 active (103 positive, 25 negative) + 3 retired covering 25/25 `own/` skills | [evals/README.md](evals/README.md) |
 | **Exact-text commit coverage** | 25/25 `own/` skills have eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |
 | **Default gauge** | opencode-go/hy4-flash-free (calibrated 8/10 vs. Opus 5.5 medium at $0) | [evals/calibration.md](evals/calibration.md) |
-| **Latest verdicts (all models)** | 118/128 PASS (96/103 positive, 22/25 negative) | `evals/results/` |
-| **Latest verdicts (default gauge)** | 116/126 PASS (remaining 2 recorded on other models) | `evals/results/` |
+| **Latest verdicts (all models)** | 117/128 PASS (95/103 positive, 22/25 negative) | `evals/results/` |
+| **Latest verdicts (default gauge)** | 115/126 PASS (remaining 2 recorded on other models) | `evals/results/` |
 <!-- derive:evals:end -->
 
 ### Recorded baseline-vs-candidate deltas
