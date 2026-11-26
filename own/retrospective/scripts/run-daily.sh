@@ -6,7 +6,10 @@
 #   run-daily.sh --day YYYY-MM-DD   review that day even if a report exists (overwrites it)
 #
 # Idempotent: a day with a report is skipped; a day missed (machine off, quota gate) is
-# picked up by the next run. Settings come from $RETRO_CONFIG (default
+# picked up by the next run. Days run oldest first, so each report's "Previous report" is the
+# day before it, not a stale one (2026-11-24 retro: a newest-first backfill compared Nov 20-23
+# all against Nov 19). A quota refusal writes one log row per pending day and keeps
+# $RETRO_STATE_DIR/pending.json (day, reason, attempts, backlog) until that day is reviewed. Settings come from $RETRO_CONFIG (default
 # ~/.config/retrospective/config.sh); see ../README.md. Log text stays out of git: the
 # digest lives in the state dir and the report in the report dir, both outside any repo.
 set -euo pipefail
@@ -79,13 +82,40 @@ PY
 if [ -n "$ONLY" ]; then days=("$ONLY")
 else
   days=()
-  for i in $(seq 1 "$RETRO_CATCHUP_DAYS"); do   # newest first: a backlog cut short by the quota gate still covers the recent days
+  for i in $(seq "$RETRO_CATCHUP_DAYS" -1 1); do   # oldest first: each day's previous report exists before it runs
     d="$(date -u -d "-$i day" +%F)"
     [ -n "$RETRO_FIRST_DAY" ] && [[ "$d" < "$RETRO_FIRST_DAY" ]] && continue
     [ -f "$RETRO_REPORT_DIR/$d.md" ] || days+=("$d")
   done
 fi
-[ ${#days[@]} -gt 0 ] || { echo "nothing to review"; exit 0; }
+PENDING="$RETRO_STATE_DIR/pending.json"
+# pending DAY REASON BACKLOG...: record a refusal; prints "new" the first time DAY is pending.
+pending() {
+  python3 - "$PENDING" "$@" <<'PY'
+import json, os, sys, time
+path, day, reason, *backlog = sys.argv[1:]
+now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+try:
+    rec = json.load(open(path))
+except (OSError, ValueError):
+    rec = {}
+new = rec.get("day") != day
+if new:
+    rec = {"day": day, "first_utc": now, "attempts": 0}
+rec.update(reason=reason, last_utc=now, attempts=rec["attempts"] + 1, backlog=backlog,
+           disposition="pending: quota gate refused; the next scheduled run retries, oldest day first")
+with open(path + ".tmp", "w") as f:
+    json.dump(rec, f, indent=1)
+os.replace(path + ".tmp", path)
+print("new" if new else f"attempt {rec['attempts']}")
+PY
+}
+[ ${#days[@]} -gt 0 ] || { rm -f "$PENDING"; echo "nothing to review"; exit 0; }
+
+clear_pending() {  # DAY: its report exists, so a refusal recorded for it is settled
+  [ -f "$PENDING" ] && grep -q "\"day\": \"$1\"" "$PENDING" && rm -f "$PENDING"
+  return 0
+}
 
 for n in "${!days[@]}"; do
   day="${days[$n]}"
@@ -93,8 +123,9 @@ for n in "${!days[@]}"; do
   if [ -n "$DRY" ]; then echo "would review $day ($since → $until)"; continue; fi
 
   if [ -n "$RETRO_QUOTA_CMD" ] && ! reason="$(bash -c "$RETRO_QUOTA_CMD")"; then
-    note "$day" "skipped: ${reason:-quota gate}" "-" "-" "-" "-"
-    echo "skipped $day: $reason"; exit 0   # later runs retry; nothing else today
+    seen="$(pending "$day" "${reason:-quota gate}" "${days[@]:$n}")"
+    [ "$seen" = new ] && note "$day" "pending: ${reason:-quota gate} (retried by later runs)" "-" "-" "-" "-"
+    echo "pending $day ($seen): ${reason:-quota gate}"; exit 0   # later runs retry; nothing else today
   fi
 
   digest="$RETRO_STATE_DIR/$day.digest.md"
@@ -110,7 +141,7 @@ for n in "${!days[@]}"; do
   # nothing ran, or only sessions that spent nothing (an /exit-only session): no model call (retro 2026-10-17 R1)
   if sed -n 3p "$digest" | grep -Eq '^0 processes|, 0 background commands, 0 tokens in all'; then
     printf '# %s\n\nNo agent sessions in this window.\n' "$day" > "$RETRO_REPORT_DIR/$day.md"
-    note "$day" "empty" "-" "0" "0.00" "-"; continue
+    clear_pending "$day"; note "$day" "empty" "-" "0" "0.00" "-"; continue
   fi
   prev="$(ls "$RETRO_REPORT_DIR"/????-??-??.md 2>/dev/null | grep -v "/$day.md" | sort | awk -v d="$RETRO_REPORT_DIR/$day.md" '$0 < d' | tail -1 || true)"
 
@@ -154,7 +185,8 @@ PY
 )
   if [ "$status" = ok ] && [ -s "$out" ]; then
     python3 "$HERE/digest.py" --scrub < "$out" > "$RETRO_REPORT_DIR/$day.md"
-    # latest = newest day on disk, not the last one processed (backfill runs newest first)
+    clear_pending "$day"
+    # latest = newest day on disk, not the last one processed (--day can rerun an old day)
     newest=$(cd "$RETRO_REPORT_DIR" && ls 20[0-9][0-9]-[0-9][0-9]-[0-9][0-9].md 2>/dev/null | sort | tail -1)
     [ -n "$newest" ] && ln -sfn "$newest" "$RETRO_REPORT_DIR/latest.md"
   else
