@@ -18,3 +18,8 @@ Disclosed lookup for `field-map` Steps 3, 4 and 7 (channel specifics live here s
 
 - **Check `environment-inventory` first:** Use available stronger research models and multi-provider search backends within caps instead of defaulting to one narrow web search.
 - **Login-walled channels (e.g., X/Twitter, private wikis, paywalled journals):** Never use ToS-risky logged-in scraping to bypass login walls; check `environment-inventory` for any authorized non-first-party API route first, and if none exists, record the channel as `unindexed` (inaccessible) in `Coverage boundary:`.
+
+## Citation verification hygiene
+
+- **Drop unconfirmed sub-locations:** Never keep a guessed section, theorem, or page number that was not verified in the source text—drop the unconfirmed place instead of preserving false precision (ICD 203; [lsernau/grh-lean](https://github.com/lsernau/grh-lean) `REFERENCES.md`).
+- **Grade verification depth and name unchecked scope:** Distinguish `primary-confirmed` (source text read directly) from `second-hand` (search summary, table of contents, or secondary citation), `work-found-only` (existence verified, no place confirmed), and `unchecked`, and list any unchecked items explicitly instead of implying full audit coverage.
