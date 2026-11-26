@@ -37,7 +37,7 @@ Optimization and hyperoptimization obey three coupled laws (`Ceiling × Controll
    Done when: each planned change names its phase, mechanism, expected ceiling-gap reduction, and (if Phase 2) its trade-off and break boundary.
 
 4. **Prove one change at a time under noise control and guardrails.**
-   - Freeze workload, environment (isolate shared-host contention via `coordinate`; guard live targets via `safe-step`), and harness; verify before and after sides differ **only** in the tested change (code, config, schema/indexes, warm/cold state).
+   - Freeze workload, environment (isolate shared-host contention via `coordinate`; guard live targets via `safe-step`), and harness; verify by diffing each layer (git commit and working tree, config, schema/indexes, warm/cold state) that before and after sides differ **only** in the tested change.
    - Calibrate the **A/A noise floor** (identical baseline vs. baseline) and interleave repeated runs (**control → candidate → control**) across independent invocations/warmups so drift, warmup, and hidden setup bias cannot fake a delta.
    - Apply **Twyman's Law**: treat any dramatic speedup as a probable defect until you verify full work ran inside the timed window, zero errors or skipped routes were hidden, outputs stayed valid/non-degenerate, and every guardrail held.
    - Accept one isolated change only when it clears the noise floor with every guardrail green; else revert in full. Log every trial — wins and rejections — in an append-only ledger (`hypothesis, change, controls vs. candidate, guardrails, verdict, reason`).
