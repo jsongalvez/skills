@@ -6,6 +6,8 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const optchatRoot = resolve(process.env.OPTCHAT_REPO ?? join(homedir(), 'Work/pi-optchat'));
+const { register: registerTsx } = await import(pathToFileURL(join(optchatRoot, 'node_modules/tsx/dist/esm/api/index.mjs')).href);
+registerTsx();
 const optchatMod = rel => import(pathToFileURL(join(optchatRoot, rel)).href);
 
 const [
@@ -411,7 +413,7 @@ function runStopHook(explicitProfile) {
     const project = (Array.isArray(input.workspacePaths) && typeof input.workspacePaths[0] === 'string' ? input.workspacePaths[0] : '') || (typeof input.cwd === 'string' ? input.cwd : '');
     const title = readAgyTitle(roots, id) || (typeof input.lastUserInput === 'string' ? input.lastUserInput.replace(/\s+/g, ' ').trim().slice(0, 110) : id);
     enqueueConversation(dir, { id, file, project, title, queuedAt: new Date().toISOString() });
-    const child = spawn(process.execPath, ['--no-warnings', '--experimental-transform-types', SELF_PATH, 'sync', '--profile', name, '--delay-ms', '300'], {
+    const child = spawn(process.execPath, ['--no-warnings', SELF_PATH, 'sync', '--profile', name, '--delay-ms', '300'], {
       detached: true,
       stdio: 'ignore',
       env: { ...process.env },
