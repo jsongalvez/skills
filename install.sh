@@ -101,21 +101,25 @@ if [ "$AGENTS_DEST" != "none" ] && [ "$(realpath -m "$AGENTS_DEST")" != "$(realp
   link_into "$AGENTS_DEST"
 fi
 
-# Portable CLI (`skills-maintain`) for running guard/ratchet/rework/install-hooks in any target repo.
-if [ "$BIN_DEST" != "none" ] && [ -f "$ROOT/tools/maintain/maintain.py" ]; then
+# Portable CLIs (`skills-maintain`, `optchat-mem`) linked into $BIN_DEST.
+link_bin() {
+  local name="$1" src="$2"
+  [ "$BIN_DEST" != "none" ] && [ -f "$src" ] || return 0
   mkdir -p "$BIN_DEST"
-  chmod +x "$ROOT/tools/maintain/maintain.py"
-  bin_target="$BIN_DEST/skills-maintain"
+  chmod +x "$src"
+  local bin_target="$BIN_DEST/$name"
   if [ ! -e "$bin_target" ] && [ ! -L "$bin_target" ]; then
-    ln -s "$ROOT/tools/maintain/maintain.py" "$bin_target"
-    echo "cli: linked skills-maintain -> $bin_target"
-  elif [ -L "$bin_target" ] && [ "$(readlink "$bin_target")" = "$ROOT/tools/maintain/maintain.py" ]; then
-    echo "cli: skills-maintain unchanged -> $bin_target"
+    ln -s "$src" "$bin_target"
+    echo "cli: linked $name -> $bin_target"
+  elif [ -L "$bin_target" ] && [ "$(readlink "$bin_target")" = "$src" ]; then
+    echo "cli: $name unchanged -> $bin_target"
   else
     collisions=$((collisions + 1))
-    echo "COLLISION skills-maintain: $bin_target differs from $ROOT/tools/maintain/maintain.py, left alone"
+    echo "COLLISION $name: $bin_target differs from $src, left alone"
   fi
-fi
+}
+link_bin skills-maintain "$ROOT/tools/maintain/maintain.py"
+link_bin optchat-mem "$ROOT/tools/optchat-agy/optchat-mem"
 
 # pi loads skills from the "skills" list in its settings; its own/ entries are derived from the
 # tracked own/*/SKILL.md (others kept), so a new or retired skill needs no hand edit there.
