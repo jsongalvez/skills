@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Replay bank cases on any pi model, grade each by its locked criterion, write one result file per run.
-usage: evals/run.py [--model M] [--judge M] [--skills DIR] CASE-ID|SKILL ...   (see evals/README.md)"""
-import argparse, datetime, glob, hashlib, json, os, re, subprocess
+usage: evals/run.py [--model M] [--judge M] [--skills DIR] [--skip-preflight] CASE-ID|SKILL ...   (see evals/README.md)"""
+import argparse, datetime, glob, hashlib, json, os, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAUGE = open(f"{HERE}/GAUGE").read().split()[0]  # default model; set by evals/calibration.md
@@ -57,6 +57,36 @@ def check_sentinel(row, max_uncached=None, require_cache=False):
                 f"(uncached_input={au['uncached_input']:,}); caching did not engage")
     return None
 
+# The pre-commit checks that can reject an own/*/SKILL.md edit on its own text (.githooks/pre-commit).
+PREFLIGHT = (("ratchet", "tools/maintain/ratchet.py", ["--staged"]), ("refcheck", "tools/refcheck/refcheck.py", []),
+             ("owners", "tools/owners/owners.py", []))
+
+
+def preflight(root):
+    """Run PREFLIGHT on the own/*/SKILL.md files modified under root, staged into a scratch index built from
+    HEAD (the real index is untouched). Returns [(check, output)] for each check that would block the
+    commit; [] when root is not a git checkout or no SKILL.md differs from HEAD (nothing to check)."""
+    git = lambda *args, **kw: subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, **kw)
+    if git("rev-parse", "--verify", "-q", "HEAD").returncode:
+        return []
+    changed = [l[3:] for l in git("status", "--porcelain", "--untracked-files=all", "--", "own/*/SKILL.md").stdout.splitlines()
+               if re.fullmatch(r"own/[^/]+/SKILL\.md", l[3:])]
+    if not changed:
+        return []
+    fails = []
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dict(os.environ, GIT_INDEX_FILE=os.path.join(tmp, "index"))
+        git("read-tree", "HEAD", env=env, check=True)
+        git("add", "-A", "--", *changed, env=env, check=True)
+        for name, script, args in PREFLIGHT:
+            if not os.path.exists(os.path.join(root, script)):
+                continue
+            p = subprocess.run([sys.executable, script, *args], cwd=root, env=env, capture_output=True, text=True)
+            if p.returncode:
+                fails.append((name, (p.stdout + p.stderr).strip()))
+    return fails
+
+
 def run(path, a):
     meta, body = load(path)
     sha = lambda f: hashlib.sha256(open(f, "rb").read()).hexdigest()[:12] if os.path.exists(f) else "none"
@@ -108,6 +138,8 @@ def main(argv=None):
     ap.add_argument("--max-uncached", type=int, default=None, help="halt after sentinel case 1 if uncached input tokens exceed N")
     ap.add_argument("--require-cache", action="store_true", help="halt after sentinel case 1 if multi-turn agent call had cache_read=0")
     ap.add_argument("--no-sentinel", action="store_true", help="skip running case 1 before fanning out")
+    ap.add_argument("--skip-preflight", action="store_true",
+                    help="replay even if the commit-time checks (ratchet, refcheck, owners) would reject the edited SKILL.md")
     a = ap.parse_args(argv)
     paths = []
     for p in sorted(glob.glob(f"{HERE}/cases/*.md")):
@@ -117,6 +149,9 @@ def main(argv=None):
             paths.append(p)
     if not paths:
         raise SystemExit(f"no cases matched {a.targets}")
+    if not a.skip_preflight and (fails := preflight(a.skills)):
+        raise SystemExit("PREFLIGHT: the edited own/*/SKILL.md would be rejected at commit; fix it before a paid replay "
+                         "(or pass --skip-preflight):\n" + "\n".join(f"[{n}] {out}" for n, out in fails))
 
     rows, stop_reason = [], None
     if a.sentinel_only or (len(paths) > 1 and not a.no_sentinel):

@@ -1,6 +1,7 @@
 """Tests for evals/run.py: guards split cached/uncached token accounting and 1-case sentinel halt."""
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -89,6 +90,59 @@ class EvalRunTests(unittest.TestCase):
                     eval_run.main(["safe-step", "--max-uncached", "10000"])
             self.assertIn("HALTED before fan-out", str(cm.exception))
             self.assertEqual(seen_cases, ["t01"])
+
+
+class PreflightTests(unittest.TestCase):
+    """A candidate SKILL.md edit the commit hooks would reject stops before any model call."""
+    REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = os.path.join(self.tmp.name, "wt")
+        subprocess.run(["git", "clone", "-q", self.REPO, self.root], check=True)
+        os.makedirs(f"{self.tmp.name}/cases")
+        with open(f"{self.tmp.name}/cases/t01.md", "w") as fh:
+            fh.write("---\nid: t01\nskill: loose-ends\nmode: route\nopens: loose-ends\ncriterion: ok\n---\nPrompt\n")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def append(self, skill, text):
+        with open(f"{self.root}/own/{skill}/SKILL.md", "a") as fh:
+            fh.write(text)
+
+    def main(self, *extra):
+        with mock.patch.object(eval_run, "HERE", self.tmp.name), \
+                mock.patch.object(eval_run, "pi", side_effect=AssertionError("model called")) as pi, \
+                mock.patch.object(eval_run, "run", side_effect=SystemExit("replay reached")) as run:
+            with self.assertRaises(SystemExit) as cm:
+                eval_run.main(["t01", "--skills", self.root, *extra])
+        return str(cm.exception), pi.call_count, run.call_count
+
+    def test_clean_checkout_proceeds(self):
+        self.assertEqual(eval_run.preflight(self.root), [])
+        self.assertEqual(self.main(), ("replay reached", 0, 1))
+
+    def test_dead_reference_fails_with_zero_model_calls(self):
+        self.append("loose-ends", "\nSee `own/loose-ends/references/no-such-file.md` first.\n")
+        msg, pi_calls, run_calls = self.main()
+        self.assertIn("PREFLIGHT", msg)
+        self.assertIn("[refcheck]", msg)
+        self.assertEqual((pi_calls, run_calls), (0, 0))
+        self.assertEqual(subprocess.run(["git", "-C", self.root, "diff", "--cached", "--name-only"],
+                                        capture_output=True, text=True).stdout, "")  # real index untouched
+
+    def test_ratchet_cap_fails_and_skip_flag_bypasses(self):
+        self.append("principles", "\n" + "".join(f"- extra rule {i} keeps going on.\n" for i in range(40)))
+        msg, pi_calls, run_calls = self.main()
+        self.assertIn("[ratchet]", msg)
+        self.assertEqual((pi_calls, run_calls), (0, 0))
+        self.assertEqual(self.main("--skip-preflight")[0], "replay reached")
+
+    def test_clean_edit_proceeds(self):
+        self.append("loose-ends", "\nOne more plain sentence about finishing.\n")
+        self.assertEqual(eval_run.preflight(self.root), [])
+        self.assertEqual(self.main()[0], "replay reached")
 
 
 if __name__ == "__main__":
