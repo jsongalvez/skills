@@ -11,7 +11,7 @@
  *  2. `sleep` of 30s or more, or any `sleep` inside a while/until loop: polling. Recorded
  *     miss: 70s polling, session 11648. (OptChat: never poll; use the background tool.)
  *  3. rm/rmdir/unlink/shred/truncate, `find -delete`, `xargs rm`, mv out of or over a file,
- *     or a `>` redirect onto an existing non-empty file, for a path in /mnt/data/lake or an
+ *     or a `>` redirect, `dd of=`, `tee` (not -a) or `cp`/`install` onto an existing non-empty file, for a path in /mnt/data/lake or an
  *     ancestor of it: the owner's data. (litmt AGENTS: ask before deleting data.)
  *  4. `git remote add|set-url|remove|rm|rename` and `git config remote.*.url`: changing a
  *     remote is the owner's call. (principles: asking the user)
@@ -23,8 +23,8 @@
  *
  * Rules 1-4 inspect the `bash` tool, rule 5 the `spawn` tool; the background tool is the way out for rule 2.
  * What it cannot see: a path or host hidden in a variable, a script file that does the act,
- * a python/node one-liner; a stop written only in a file the brief points to (put it in the task);
- * stop words that describe rather than set a stop ("every brief needs a cap" passes). Cases and their expected verdicts: cases.mjs (run `node cases.mjs`).
+ * a python/node one-liner; appends (`>>`, `tee -a`, `dd oflag=append`) pass on purpose; a stop written only in a file the brief points to (put it in the task);
+ * stop words that describe rather than set a stop ("every brief needs a cap" passes). Cases and their expected verdicts: cases.mjs (run `node cases.mjs`); wrapper x act properties: prop.test.mjs.
  * Install: list this file under `extensions` in ~/.pi/agent/settings.json, then /reload.
  * Every refusal is logged to ~/.local/state/guard.jsonl.
  */
@@ -94,7 +94,7 @@ export function parse(src: string): Cmd[] {
 const WRAPPERS = new Set(["sudo", "env", "nohup", "nice", "time", "command", "exec", "builtin", "stdbuf", "ionice", "doas"]);
 const WRAPPER_ARG_FLAGS: Record<string, Set<string>> = {
   sudo: new Set(["-u", "-g", "-C", "-h", "-p", "-r", "-t", "-T", "-U"]),
-  env: new Set(["-u", "--unset", "-C", "--chdir", "-S", "--split-string"]),
+  env: new Set(["-u", "--unset", "-C", "--chdir"]),
   nice: new Set(["-n", "--adjustment"]),
   stdbuf: new Set(["-i", "--input", "-o", "--output", "-e", "--error"]),
   ionice: new Set(["-c", "--class", "-n", "--classdata", "-p", "-P", "-u"]),
@@ -117,6 +117,13 @@ function unwrap(words: string[]): { words: string[]; chdir?: string } {
         if (name === "env" && flag.startsWith("--chdir=")) { chdir = flag.slice("--chdir=".length); continue; }
         if (name === "env" && flag.startsWith("-C") && flag.length > 2) { chdir = flag.slice(2); continue; }
         if (name === "env" && (flag === "-C" || flag === "--chdir") && w.length) { chdir = w.shift(); continue; }
+        // env -S STRING / -SSTRING / -vS STRING / --split-string[=]STRING: STRING is split into the command's words
+        const split = name === "env" ? (/^--split-string(?:=([\s\S]*))?$/.exec(flag) ?? /^-[iv0]*S([\s\S]*)$/.exec(flag)) : null;
+        if (split) {
+          const text = split[1] || (w.length ? w.shift()! : "");
+          w = [...(parse(text)[0]?.words ?? []), ...w];
+          break;
+        }
         if (takesArg?.has(flag) && w.length) w.shift();
       }
       if (name === "timeout" && w.length) w.shift(); // duration positional arg
@@ -153,9 +160,17 @@ function hostOf(arg: string): string {
 function sshToSelf(c: string[]): boolean {
   if (!REMOTE.has(base(c[0] ?? ""))) return false;
   const name = base(c[0]);
-  for (const a of c.slice(1)) {
+  const args = c.slice(1);
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k];
+    // -o Hostname=X / -oHostname=X / -o "Hostname X" names the host the connection really goes to
+    const opt = a === "-o" ? args[++k] ?? "" : a.startsWith("-o") ? a.slice(2) : undefined;
+    if (opt !== undefined) {
+      const m = /^\s*hostname\s*[=\s]\s*(\S+)/i.exec(opt);
+      if (m && (SELF.has(hostOf(m[1])) || hostOf(m[1]).startsWith("127."))) return true;
+      continue;
+    }
     if (a.startsWith("-")) continue;
-    if (a.startsWith("-o") || /^Hostname=/i.test(a)) continue;
     const h = hostOf(a);
     if (SELF.has(h) || h.startsWith("127.")) {
       if (name === "ssh" || name === "mosh" || name === "autossh" || a.includes(":") || a.includes("@")) return true;
@@ -204,6 +219,28 @@ function lakeHarm(c: string[], redirects: Cmd["redirects"], cwd: string, pipelin
     const dest = t >= 0 ? c[t + 1] : args[args.length - 1];
     const p = dest ? lakePath(dest, cwd) : undefined;
     if (p && nonEmptyFile(p)) return `mv over ${p}`;
+  }
+  if (name === "dd") {
+    for (const a of c.slice(1)) {
+      if (!a.startsWith("of=") || c.some((x) => /^oflag=.*append/.test(x))) continue;
+      const p = lakePath(a.slice(3), cwd);
+      if (p && nonEmptyFile(p)) return `dd of=${p} overwrites it`;
+    }
+  }
+  if (name === "tee" && !c.slice(1).some((a) => a === "--append" || /^-[a-z]*a/.test(a))) {
+    for (const a of args) { const p = lakePath(a, cwd); if (p && nonEmptyFile(p)) return `tee ${p} truncates it`; }
+  }
+  if ((name === "cp" || name === "install") && !c.some((a) => a === "-n" || a === "--no-clobber" || /^-[a-zA-Z]*n/.test(a) && name === "cp")) {
+    const t = c.findIndex((a) => a === "-t" || a.startsWith("--target-directory"));
+    const tdir = t < 0 ? undefined : c[t].includes("=") ? c[t].split("=")[1] : c[t + 1];
+    const files = args.filter((a) => a !== tdir && !a.startsWith("--target-directory"));
+    const dest = tdir ?? files[files.length - 1];
+    const sources = tdir ? files : files.slice(0, -1);
+    const d = dest ? lakePath(dest, cwd) : undefined;
+    if (d) {
+      const targets = nonEmptyFile(d) ? [d] : sources.map((s) => join(d, base(s.replace(/\/+$/, "")))).filter(nonEmptyFile);
+      if (targets.length) return `${name} over ${targets[0]}`;
+    }
   }
   if (name === "cp" || name === "install" || name === "rsync") {
     if (name === "rsync" && c.some((a) => a.startsWith("--delete") || a === "--remove-source-files")) {

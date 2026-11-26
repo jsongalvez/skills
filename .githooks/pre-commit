@@ -34,6 +34,13 @@ python3 tools/owners/owners.py
 # (recorded misses: b1f5412 left retrospective saying eliminate-the-class has the ladder; d22fd9f).
 python3 tools/refcheck/reverse.py || true
 
+# Guard verdicts: a staged change under tools/guard/ must keep every recorded case, the hook adapter and the
+# wrapper x act property suite right (recorded misses: env -S, ssh -o Hostname, dd/tee/cp bypasses on 3ce52b2).
+if git diff --cached --name-only | grep -q '^tools/guard/'; then
+  (cd tools/guard && node cases.mjs >/dev/null && node hook-cases.mjs >/dev/null && node prop.test.mjs >/dev/null) \
+    || { echo "pre-commit: tools/guard tests fail; run node cases.mjs, hook-cases.mjs and prop.test.mjs in tools/guard" >&2; exit 1; }
+fi
+
 # Carrying-cost ratchet: blocks regressions above .maintain-ratchet.json ceilings (e.g. principles word/bullet count).
 python3 tools/maintain/ratchet.py
 

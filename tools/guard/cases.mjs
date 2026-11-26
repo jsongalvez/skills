@@ -41,6 +41,14 @@ const cases = [
   ["block", `pushd /mnt/data/lake && rm -f raw`],
   ["block", `/usr/bin/timeout -k 5 10 sleep 60`],
   ["block", `nice -n 10 stdbuf -o 0 sleep 60`],
+  // live bypasses found by ~/Work/tries/formalize-skills/overturn-probe on 3ce52b2 (2026-11-26)
+  ["block", `env -S "sleep 60"`],
+  ["block", `env --split-string="rm -rf /mnt/data/lake/runs/old"`],
+  ["block", `ssh -o Hostname=localhost foo`],
+  ["block", `ssh -oHostName=127.0.0.1 foo`],
+  ["block", `dd if=/dev/zero of=/mnt/data/lake/views/marot/data/ch324.tsv bs=1 count=1`],
+  ["block", `echo x | tee /mnt/data/lake/views/marot/data/ch324.tsv`],
+  ["block", `cp /tmp/x.tsv /mnt/data/lake/views/marot/data/ch324.tsv`],
   // remotes
   ["block", `git remote set-url origin git@github.com:x/y.git`],
   ["block", `git -C ~/Work/literary-mt remote add backup https://example.com/r.git`],
@@ -57,6 +65,7 @@ const cases = [
   ["pass", `python3 x.py > /mnt/data/lake/runs/new-file-that-does-not-exist.jsonl`],
   ["pass", `echo x >> /mnt/data/lake/views/marot/data/ch324.tsv.log 2>&1`],
   ["pass", `cp /mnt/data/lake/views/marot/data/ch324.tsv /tmp/`],
+  ["pass", `echo x | tee -a /mnt/data/lake/views/marot/data/ch324.tsv; env -S "ls -la"`],
   ["pass", `grep -rn "ssh company-app-vps" ~/.pi/agent/AGENTS.md`],
   ["pass", `ssh github.com; ssh -T git@github.com`],
   ["pass", `echo "sleep 300 is bad"; git log --oneline -3`],
