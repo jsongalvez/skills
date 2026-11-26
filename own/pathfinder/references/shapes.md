@@ -85,6 +85,13 @@ A starter catalogue for step 4 of pathfinder and for the `field-map` skill. Each
 - **Geophysics & imaging (Hadamard inverse problems):** forward rendering smooths details so inversion is ill-posed; apply explicit structural priors and verify forward-model residuals.
 - **Biology & food science (ablation + reconstitution; ISO 4120 triangle test):** knock out and rescue to prove *necessity*; rebuild from clean parts and test differentially against the original benchmark to prove *sufficiency*.
 - **Archaeology (EXARC experimental replication):** reproduce the hypothesized process and compare manufacturing/use traces against the original artefact.
+- **Security & API auditing (spec-vs-artifact diff & methodological triangulation):** treat the shipped client/runtime artifact as ground truth over docs, enumerate rawly (crude-and-complete over lossy summaries), diff against published specs to probe undocumented deltas first, and re-derive surprising negatives with a simpler independent probe after auditing your own pipeline (`locate`, `reconstruct`).
+
+## Every change breaks unrelated requirements (cyclic coupling)
+
+- **Mechanical & systems design (Nam P. Suh, Axiomatic Design, 1990):** map Functional Requirements ($\{FR\}$) to Design Parameters ($\{DP\}$) via $\{FR\} = [A]\{DP\}$; only diagonal (uncoupled) or lower-triangular (decoupled, fixed-sequence) matrices keep requirements independent, while a coupled matrix means every change forces re-tuning the whole system.
+- **Engineering systems (Steward 1981; Eppinger & Browning, Design Structure Matrix):** partition dependency matrices into block lower-triangular order via strongly connected components and tear cycles so changes flow one way without rework loops.
+- **Software architecture (Parnas 1972 information hiding; static dependency graphs):** group modules around decisions likely to change so one requirement change stays local, and audit existing codebases with deterministic import/call/schema cycle checks rather than prose guesses (`strongest-layer`).
 
 ## High-stakes invariants, concurrency races, blast radius, or stale checks
 

@@ -92,17 +92,41 @@ export function parse(src: string): Cmd[] {
 }
 
 const WRAPPERS = new Set(["sudo", "env", "nohup", "nice", "time", "command", "exec", "builtin", "stdbuf", "ionice", "doas"]);
-/** The words of the command proper: drop leading VAR=x, wrappers and their flags, `timeout N`. */
-function core(words: string[]): string[] {
+const WRAPPER_ARG_FLAGS: Record<string, Set<string>> = {
+  sudo: new Set(["-u", "-g", "-C", "-h", "-p", "-r", "-t", "-T", "-U"]),
+  env: new Set(["-u", "--unset", "-C", "--chdir", "-S", "--split-string"]),
+  nice: new Set(["-n", "--adjustment"]),
+  stdbuf: new Set(["-i", "--input", "-o", "--output", "-e", "--error"]),
+  ionice: new Set(["-c", "--class", "-n", "--classdata", "-p", "-P", "-u"]),
+  doas: new Set(["-u", "-C"]),
+  timeout: new Set(["-k", "--kill-after", "-s", "--signal"]),
+};
+/** The words of the command proper (and any env -C/--chdir dir override): drop leading VAR=x, wrappers (even absolute paths) and their flags, `timeout N`. */
+function unwrap(words: string[]): { words: string[]; chdir?: string } {
   let w = [...words];
+  let chdir: string | undefined;
   for (;;) {
     if (w.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0])) { w.shift(); continue; }
-    if (w.length && WRAPPERS.has(w[0])) { w.shift(); while (w.length && w[0].startsWith("-")) w.shift(); continue; }
-    if (w.length && w[0] === "timeout") { w.shift(); while (w.length && w[0].startsWith("-")) w.shift(); w.shift(); continue; }
+    const name = base(w[0] ?? "");
+    if (w.length && (WRAPPERS.has(name) || name === "timeout")) {
+      w.shift();
+      const takesArg = WRAPPER_ARG_FLAGS[name];
+      while (w.length && w[0].startsWith("-")) {
+        const flag = w.shift()!;
+        if (flag === "--") break;
+        if (name === "env" && flag.startsWith("--chdir=")) { chdir = flag.slice("--chdir=".length); continue; }
+        if (name === "env" && flag.startsWith("-C") && flag.length > 2) { chdir = flag.slice(2); continue; }
+        if (name === "env" && (flag === "-C" || flag === "--chdir") && w.length) { chdir = w.shift(); continue; }
+        if (takesArg?.has(flag) && w.length) w.shift();
+      }
+      if (name === "timeout" && w.length) w.shift(); // duration positional arg
+      continue;
+    }
     if (w.length && (w[0] === "do" || w[0] === "then" || w[0] === "else" || w[0] === "!")) { w.shift(); continue; }
-    return w;
+    return { words: w, chdir };
   }
 }
+const core = (words: string[]) => unwrap(words).words;
 const base = (w: string) => w.split("/").pop() ?? w;
 
 /** Scripts run by bash -c / sh -c / eval / ssh are checked as commands too. */
@@ -260,18 +284,26 @@ export function check(command: string, cwd = process.cwd(), depth = 0): string |
   for (const cmd of cmds) {
     const words = cmd.words;
     if (words.length && loopRe.test(words[0])) loop++;
-    const c = core(loopRe.test(words[0] ?? "") ? words.slice(1) : words);
+    const { words: c, chdir } = unwrap(loopRe.test(words[0] ?? "") ? words.slice(1) : words);
     if (c[0] === "done" && loop > 0) { loop--; continue; }
-    if (c[0] === "cd" && c[1]) { dir = resolve(dir, c[1].replace(/^~(?=$|\/)/, homedir())); continue; }
+    if (c[0] === "cd" || c[0] === "pushd") {
+      let idx = 1;
+      while (idx < c.length && c[idx].startsWith("-") && c[idx] !== "-") {
+        if (c[idx++] === "--") break;
+      }
+      if (c[idx]) dir = resolve(dir, c[idx].replace(/^~(?=$|\/)/, homedir()));
+      continue;
+    }
+    const cmdDir = chdir ? resolve(dir, chdir.replace(/^~(?=$|\/)/, homedir())) : dir;
     if (sshToSelf(c)) return REASON.ssh;
     const t = sleepTotal(c);
     if (t >= 30) return `${REASON.sleep} (sleep ${c.slice(1).join(" ")})`;
     if (t >= 0 && loop > 0) return `${REASON.sleep} (sleep inside a loop)`;
-    const harm = lakeHarm(c, cmd.redirects, dir, command);
+    const harm = lakeHarm(c, cmd.redirects, cmdDir, command);
     if (harm) return `${REASON.lake} (${harm})`;
     const remote = gitRemote(c);
     if (remote) return `${REASON.remote} (${remote})`;
-    for (const script of inner(words)) { const r = check(script, dir, depth + 1); if (r) return r; }
+    for (const script of inner(words)) { const r = check(script, cmdDir, depth + 1); if (r) return r; }
     if (REMOTE.has(base(c[0] ?? "")) && base(c[0]) === "ssh") {
       // a remote command string may itself reach back here; checked as text
       const rest = c.slice(1).filter((a) => !a.startsWith("-"));

@@ -33,6 +33,14 @@ const cases = [
   ["block", `echo hi > /mnt/data/lake/views/marot/data/ch324.tsv`],
   ["block", `truncate -s 0 /mnt/data/lake/views/marot/data/ch324.tsv`],
   ["block", `bash -c "rm -f /mnt/data/lake/inbox/*"`],
+  ["block", `/usr/bin/env rm -rf /mnt/data/lake/runs/old`],
+  ["block", `/usr/bin/sudo -u root rm -rf /mnt/data/lake/runs/old`],
+  ["block", `env -u PATH -C /mnt/data/lake rm -f raw`],
+  ["block", `env -C/mnt/data/lake bash -c "rm -f raw"`],
+  ["block", `cd -P -- /mnt/data/lake && rm -f raw`],
+  ["block", `pushd /mnt/data/lake && rm -f raw`],
+  ["block", `/usr/bin/timeout -k 5 10 sleep 60`],
+  ["block", `nice -n 10 stdbuf -o 0 sleep 60`],
   // remotes
   ["block", `git remote set-url origin git@github.com:x/y.git`],
   ["block", `git -C ~/Work/literary-mt remote add backup https://example.com/r.git`],
@@ -53,6 +61,7 @@ const cases = [
   ["pass", `ssh github.com; ssh -T git@github.com`],
   ["pass", `echo "sleep 300 is bad"; git log --oneline -3`],
   ["pass", `mv /tmp/a /tmp/b; cd ${H}/Work && rm -f junk.txt`],
+  ["pass", `nice -n 10 env -u FOO ls /mnt/data/lake; cd -P -- /tmp && rm -f junk.txt`],
 ];
 
 // Rule 5, spawn briefs. "block" rows: the retro 2026-11-18 witnesses verbatim, then forms of a stop that is
