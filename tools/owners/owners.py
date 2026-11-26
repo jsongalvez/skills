@@ -15,6 +15,10 @@ are exempt: they say when a skill fires. Ratchet: only lines a commit adds.
   owners.py --commit REV  replay REV against REV^
   owners.py --all [REV]   every line of the tree at REV (default: index), as if all were new
   owners.py --history     replay every commit on HEAD; one row per blocked line
+
+Every mode first checks each row's pointer: own/<owner>/SKILL.md exists (at the index, or REV)
+and every "quoted" phrase of the row's owner-line column occurs in it verbatim. A stale pointer
+blocks, since a refused agent is sent to that phrase (recorded miss: decompose map 61f7597, G-F1).
 """
 from __future__ import annotations
 
@@ -45,6 +49,25 @@ def load(path: str) -> tuple[list[tuple[str, str, str, re.Pattern]], list[str]]:
     return rows, exempt
 
 
+QUOTED = re.compile(r'"([^"]+)"')
+
+
+def stale_pointers(spec, read) -> list[str]:
+    """Rows whose owner skill is missing or whose quoted owner line no longer occurs in it."""
+    out = []
+    for topic, owner, where, _ in spec[0]:
+        path = f"own/{owner}/SKILL.md"
+        text = read(path)
+        quotes = QUOTED.findall(where)
+        if not text:
+            out.append(f"  {TOPICS}: topic '{topic}': owner file {path} is missing")
+        elif not quotes:
+            out.append(f"  {TOPICS}: topic '{topic}': owner line {where!r} quotes no phrase to find in {path}")
+        else:
+            out += [f"  {TOPICS}: topic '{topic}': \"{q}\" not found in {path}" for q in quotes if q not in text]
+    return out
+
+
 def check(lines: dict[str, list[tuple[int, str]]], spec) -> list[str]:
     topics, exempt = spec
     out = []
@@ -66,6 +89,14 @@ def check(lines: dict[str, list[tuple[int, str]]], spec) -> list[str]:
 def main(argv: list[str]) -> int:
     root = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip()
     topics = load(os.path.join(root, TOPICS))
+    if "--history" not in argv:
+        at = (argv[argv.index("--all") + 1:] or [None])[0] if "--all" in argv else (
+            argv[argv.index("--commit") + 1] if "--commit" in argv else None)
+        stale = stale_pointers(topics, Repo(root, at).show)
+        if stale:
+            print("owners: stale owner pointers:\n" + "\n".join(stale), file=sys.stderr)
+            print(f"owners: update the quoted owner line in {TOPICS} to text its owner SKILL.md has now", file=sys.stderr)
+            return 1
     if "--history" in argv:
         revs = subprocess.run(["git", "-C", root, "rev-list", "--reverse", "--no-merges", "HEAD"],
                               capture_output=True, text=True, check=True).stdout.split()

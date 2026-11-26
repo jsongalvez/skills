@@ -4,8 +4,8 @@
 # Rows: topic<TAB>owner skill<TAB>owner's line<TAB>trigger regex (case-insensitive), or
 # exempt<TAB>path glob<TAB>reason for a file that records rules (a ledger) and never instructs.
 ask	principles	"Asking him anything"	\bask(s|ed)? (the user|the owner|them|first|before|only)\b|\bask him (first|before|only)\b|\bbefore asking\b|\b(his|their|the user's) standard\b|\basked of the reader\b
-second-failure	principles	"Second fix for the same failure"	\bsecond (time|fix|edit|occurrence)\b|\bstrike 2\b|\bsame kind of (fix|miss|failure)\b
-fallback	strongest-layer	"A fallback that hides the error is a defect"	\bfallbacks? (that |which )?hides?\b|\bhides? the (error|failure)\b|\bloud failure\b
+second-failure	principles	"2nd fix for one failure"	\bsecond (time|fix|edit|occurrence)\b|\bstrike 2\b|\bsame kind of (fix|miss|failure)\b
+fallback	strongest-layer	"A fallback that hides a missing dependency or error is a defect"	\bfallbacks? (that |which )?hides?\b|\bhides? the (error|failure)\b|\bloud failure\b
 cost	strongest-layer	step 5 "State the cost"	\bstate (the|its) cost\b|\bwhat the fix costs\b|\bcost to the cases\b
 cap	field-map	"Budget and exit"	\bno[- ]answer exit\b|\bno defensible answer\b|\bmax(imum)? rounds\b|\bstop on spend\b|\brounds\s*=\s*\d
 goal-end	orient	audit "end"	\ban end, not a method\b|\bnames no (tool or )?method\b
