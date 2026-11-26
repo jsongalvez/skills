@@ -61,7 +61,7 @@ Numbers below are derived automatically from staged `own/*/SKILL.md` files on ev
 <!-- derive:tokens:start -->
 | Layer | What loads | Size (~chars / 4 est., body-only) |
 |---|---|---|
-| **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 357 body words / 384 file words (~700 tokens) (ratchet cap ≤387 file words / ≤6 bullets) |
+| **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 357 body words / 384 file words (~700 tokens) (ratchet cap ≤384 file words / ≤6 bullets) |
 | **Skill index** | YAML frontmatter across 25 `own/` skills (sent in system prompt) | ~2,550 tokens (~102 tokens/skill) |
 | **On-demand skill** | Single `SKILL.md` read only when a gate fires | median ~1,500 tokens (range ~600–~2,200) |
 | **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 25 bodies (~35,600 tokens) | ~3,250 tokens (~91% saved) |
