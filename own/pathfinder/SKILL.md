@@ -11,11 +11,11 @@ Pathfinder prevents **premature travel**: spending on a direction before knowing
 
 **Helpers.** Non-blind briefs (other than 3, 9) give the run file's path first and the step's skill; the helper does that step only and returns framing and design decisions to you.
 
-**Loop back.** When evidence breaks an assumption, return to the step that made it, revise it there, keeping the original bar and result on record.
+**Loop back.** When evidence breaks an assumption, return to that step and revise it, keeping the original bar and result.
 
 ## 0. Gate
 
-First search earlier pathfinds, plans and decision records (`check_pathfind.py --past "<goal>"`, `docs/`, `ROUTE.md`, `design.md`, open job plans); an earlier approved plan found is resumed or updated rather than redone.
+First search earlier pathfinds, plans and decision records (`check_pathfind.py --past "<goal>"`, `docs/`, `ROUTE.md`, `design.md`, open job plans); resume or update any earlier approved plan instead of redoing it.
 
 Pathfind only if both hold: (a) the problem cannot yet be written as a question a lookup or a run could settle; (b) two rival readings exist, and the different next action each implies. Otherwise route it by the always-loaded `principles` list; shallow work (a summary where a mechanism was needed) goes to [references/deepen.md](references/deepen.md); anything else: look it up or measure it, and answer.
 
@@ -43,7 +43,7 @@ Done when: the run file opens with the audited goal, resources, stop rule and id
 
 Write the complaint verbatim with its source (or symptom and evidence); read back in one line any requirement- or bug-like sentence.
 
-- Sort its solution words: **taste** is spec; a named **mechanism** is a clue: write the outcome it buys. When the input cites an **outside inspiration** (another tool, demo, or post), apply **structure-mapping** against step 1's Goal and Avoid: drop any host medium or UI that Avoid rules out in one line (zero research on its UI mechanics, zero shapes, zero owner asks about it) and carry only the underlying transferable mechanism into steps 3–6.
+- Sort its solution words: **taste** is spec; a named **mechanism** is a clue: write the outcome it buys. When the input cites an **outside inspiration** (another tool, demo, or post), apply **structure-mapping** against step 1's Goal and Avoid: drop any Avoid-ruled-out host medium/UI in one line (no UI research, shapes or asks) and carry only the transferable mechanism into steps 3–6.
 - Re-derive its facts and numbers.
 - Check earlier fixes run (installed, enabled, on the real path); one that does not is first suspect.
 - Concrete failure: `eliminate-the-class` names class and layer, `strongest-layer` the rung; fixes wait for step 6.
@@ -53,11 +53,11 @@ Done when: the section holds all five.
 
 ## 3. Shapes
 
-A **shape** is the problem with domain nouns stripped: who suffers, what they cannot do, when. Write two or three genuinely rival readings **of the transferable mechanism inside step 1's Goal and Avoid** (for example, upstream control vs. downstream detection vs. offline calibration—never pad the rival list with a host UI or workflow Avoid already rules out): shapes implying one artefact are one shape. For each, write what the user would see if true and one instance of solving it. Send the user the rival shapes and your lean in one line; wait for confirmation when the user expressed doubt ("idk", "maybe") or it is taste and hard to undo.
+A **shape** is the problem with domain nouns stripped: who suffers, what they cannot do, when. Write two or three genuinely rival readings **of the transferable mechanism inside step 1's Goal and Avoid** (e.g., upstream control vs. downstream detection vs. offline calibration—never pad with an Avoid-ruled-out UI/workflow): shapes implying one artefact are one shape. For each, write what the user would see if true and one instance of solving it. Send the user the rival shapes and your lean in one line; wait for the user only when taste or goal is hard to undo—never block `$0` read-only outside research on owner approval.
 
-Independent check: before spawning any scout or research on a shape, run a fresh helper given only the verbatim complaint and your shapes to name the best-supported one and any words pointing elsewhere, and wait for its verdict (or the user's confirmation) before starting step 4.
+Independent check: before spawning any scout or research on a shape (especially on doubt like "idk"/"maybe"), run a fresh helper given only the verbatim complaint and your shapes to name the best-supported one and any words pointing elsewhere; wait for its verdict (or user confirmation) before step 4.
 
-Split the chosen shape into sub-problems and carry each through steps 4–6, so the most visible does not hide the rest.
+Split the chosen shape into sub-problems across steps 4–6 so the most visible never hides the rest.
 
 Done when: each shape is a domain-free sentence with its instance, the shape is confirmed (by the independent check's result or the user, before any step-4 scout spawns), and sub-problems are listed.
 
@@ -79,9 +79,9 @@ Done when: `## First principle` holds one sentence and its three test results.
 
 List two to five directions the principle opens that differ in **mechanism**, not parameters.
 
-In `## Options`, write the **bar** first (criteria, pass marks, mandatory ones, **kill signs**, and the shared one: the problem no longer happens today), before any score. Mark each pass mark's **source**: the user's (quote, date) or yours, reported as "my bar", never as theirs. Include `status quo`. Add a **good-enough level**: the result at which you take the first option meeting it, and the spend at which you stop without one and report what died.
+In `## Options`, write the **bar** first (criteria, pass marks, mandatory ones, **kill signs**, and the shared one: the problem no longer happens today), before any score. Mark each pass mark's **source** (per `orient`): the user's (quote, date) or yours, reported as "my bar", never as theirs. Include `status quo`. Add a **good-enough level**: the result at which you take the first concrete pick meeting it, and the spend cap at which you stop and report the best so far or what died.
 
-Scout each cheaply: tried before, at what cost, where did it fail? Prior art is outside sources cited by URL; a claim that nothing exists states the query and scope.
+Scout each cheaply (skip extra gates when the owner already set the bar and approved the run): tried before, at what cost, where did it fail? Prior art is outside sources cited by URL; a claim that nothing exists states the query and scope.
 
 If all die, return to step 3 with untried shapes; if those die, the dead-end map is the result.
 
@@ -99,7 +99,7 @@ Write `design.md` with every section in [references/design.md](references/design
 
 Run `single-source` on any shared rule/setting/path/format and `minimum-work`'s deletion test on every proposed component and stage before approval.
 
-**Overturn check**: before approval, test the choice against truth independent of what it checks, on real positive and negative cases. Seeded cases cannot prove coverage; one independently adjudicated real miss vetoes the claim. **Price it first**: what each result would change, at what share of quota; run the cheapest check that could flip the choice, none if no result would, and stop once none can. A killed design's untested parts go to open work. Write the result under `## Overturn`.
+**Overturn check**: before approval, test an unverified claim against independent truth on real positive and negative cases (re-stating steps 1–2 probes is not one). Seeded cases cannot prove coverage; one adjudicated real miss vetoes it. **Price it first**: what each result changes and its quota share; run the cheapest check that could flip the choice—none on cheap reversible changes whose listed tests settle it—and stop once none can. Untested parts of a killed design go to open work. Write under `## Overturn`.
 
 Apply the stop rule: approve with a note if every decision is yours and the goal is confirmed; else send open decisions and continue independent work.
 
