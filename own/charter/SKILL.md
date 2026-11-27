@@ -27,6 +27,7 @@ A standing project policy keeps contributors and agents from re-litigating value
 3. **Draft a self-sufficient acceptance policy.**
    - Write declarative, present-tense, zero-marketing prose compact enough to read in one sitting (a page or two):
      - **Identity:** why the project exists, who it serves, and the one thing it owns.
+     - **Phase & scale gate (multi-stage projects):** separate the enduring *Ultimate end* from the *Active phase* (with its phase-appropriate progress metric) and a default-closed *Bulk / scale-up gate* requiring explicit author phase-flip (`orient` `phase-fit`).
      - **Boundary principles:** testable commitments and refusals that separate enduring ends from replaceable implementation means.
      - **Explicit non-goals:** concrete refusals ("not a ...").
      - **Accept / resist tests:** explicit positive and negative criteria ("A change aligns when ... / A change should be resisted when ...") sufficient on their own for a cold reviewer to adjudicate a change without seeing prior Q&A.
@@ -34,7 +35,7 @@ A standing project policy keeps contributors and agents from re-litigating value
    Done when: every drafted line traces to the evidence sheet or baseline, and a cold reader can run accept/resist on real changes from the draft alone.
 
 4. **Stress-test fault lines with balanced borderline cases.**
-   - Write concrete hypothetical change proposals targeting the draft's ambiguities across five fault lines: tempting-but-off-mission features, principle collisions, slippery slopes, scope expansions, and hidden means-vs-ends assumptions.
+   - Write concrete hypothetical change proposals targeting the draft's ambiguities across five fault lines: tempting-but-off-mission features, principle collisions, slippery slopes, scope expansions, hidden means-vs-ends assumptions, and premature scale-up / R&D-vs-production boundaries (`orient` `phase-fit`).
    - Each case states: ID, title, concrete proposal, quoted draft clause it tests, and **both sides steelmanned**.
    - **Quality gate:** Delete and replace any case whose verdict you can already predict; stop generating once new cases stop exposing ambiguity.
    - Present the full draft alongside the cases in plain structured chat (or an optional local review UI if the author wants one; if rendering HTML from repo text, serialize data as JSON and render via safe text nodes—never raw template literals or `innerHTML`—with one authoritative verdict store). Collect `In` / `Off` / `Conditional` verdicts plus reasoning.

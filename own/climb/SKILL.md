@@ -37,12 +37,13 @@ Read each from the records, not from impression. When one fires, climb to the la
 | The same model family produced and judged the output, or verdicts flip when the order of options is swapped | the check |
 | The user's attention keeps going into this line | goal |
 | All effort this period refined the line; none tried an alternative | route |
+| Proposing or scaling bulk production while the method, effort tier, or harness is still un-audited in R&D | goal (`orient`) |
 
 ## Steps
 
 ### 1. Write the goal, with no method in it
 
-In `ROUTE.md`, write what the line is ultimately for as an end (`orient`'s **end** audit line, the one home of that test). Then the problem in three parts: the undesirable state; the actions and resources available; the criteria that say the problem no longer exists. Put the line's own metric and the goal's metric side by side.
+In `ROUTE.md`, write what the line is ultimately for as an end (`orient`'s **end** and **phase-fit** audits, the one home of those tests). Then the problem in three parts: the undesirable state; the actions and resources available; the criteria that say the problem no longer exists. Put the line's own metric and the goal's metric side by side.
 
 Done when: the file has the goal, the three parts and both metrics, and the criteria are numbers or observations.
 

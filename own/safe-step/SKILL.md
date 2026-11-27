@@ -26,7 +26,7 @@ Never put full weight on untested live ground. Synthetic passes, assumed switche
    Done when: the observe-only pass or tiny sentinel succeeded on real inputs along the actual user-facing or runtime path, with its output inspected against pre-set stop signs.
 
 4. **Escalate only on evidence, or halt cleanly.**
-   - Expand to full load or live enforcement only after Steps 1–3 pass; if any unexpected side effect, leak, or target failure appears, trigger the Step 2 escape path immediately and hand the concrete failure to `eliminate-the-class`.
+   - Expand to full load or live enforcement only after Steps 1–3 pass; if any unexpected side effect, leak, or target failure appears, trigger the Step 2 escape path immediately and hand the concrete failure to `eliminate-the-class`. A passing sentinel proves execution safety, not R&D maturity or permission to launch bulk production—check `orient` (`phase-fit`) before expanding from minimal judging slices to full-scale runs.
    Done when: either full execution is backed by passing sentinel evidence, or the action halted cleanly via its verified escape path.
 
 ## When to skip

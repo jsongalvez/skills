@@ -44,6 +44,8 @@ A starter catalogue for step 4 of pathfinder and for the `field-map` skill. Each
 
 ## Work drifts from its goal as it scales
 
+- **Phased maturity & scale-up governance (Sheiner 1997 *Learn vs. Confirm*; NASA TRL/PDR; AIAG PPAP & Run-at-Rate; DoD Milestone C LRIP->FRP; Google SRE PRR; Feldbaum 1960 Dual Control):** separate the enduring ultimate end from the active maturity phase and phase-appropriate metric, and keep bulk scale-up behind a default-closed promotion gate that an execution sentinel or small-slice pilot win cannot auto-open (`orient`, `charter`).
+
 - **Goodhart's law, metrics gaming:** a measure that becomes a target stops measuring; keep held-out checks the optimiser never sees.
 - **Military (commander's intent, mission command, borderline ROE vignettes):** pass down the purpose, not only the orders, and stress-test written rules with gray-zone dilemmas before operators face them (`orient`, `charter`).
 - **Software (architecture decision records):** write each decision with its context and reason so later changes can see what they break.
