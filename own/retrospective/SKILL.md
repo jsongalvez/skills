@@ -13,7 +13,7 @@ Every process in a session (a tool call, a wait, a helper run, a research pass, 
 - **Session logs for the window**: JSONL transcripts in each harness's store, plus helper-run logs and records; find them by modification time and name every store read. Read in place, read-only; they hold secrets, so quote at most a scrubbed line and never copy log text into a repo.
 - **The last report.**
 
-`scripts/digest.py` only redacts and counts what needs no judgement: spend from the per-call usage ledgers (compactor included, reconciled with the ledger sum, by role and provider/model), plan quota readings at day start and end, the user's messages verbatim, value records (commits, pushes, litmt jobs and accepted words), errors by kind, SKILL.md opens per installed skill with pathfinder cue firings, rework/bypasses, and one row per process (spend with estimated quota points, value, repeated commands, sleeps and waits, errors, how it ended, brief, final and last words), at `path:line`. You judge:
+`scripts/digest.py` only redacts and counts what needs no judgement (ledger spend, quota, user messages, value records, errors, SKILL.md opens, cues, rework/bypasses, and one row per process at `path:line`; details in `README.md`). You judge:
 
     python3 scripts/digest.py --since <ISO> --until <ISO> [--records '<glob>'] [--usage '<glob>'] [--quota <file>] [--lake <dir>] [--settings <file>] [--cue-log <file>] [--repo <dir>]... '<log glob>'...
 
@@ -55,7 +55,7 @@ Done when: every gap has a class with members, total cost and owning layer.
 
 ### 5. Place the fix
 
-Fix each class at its owning layer: a **check** (test, hook, gate), a **tool** (script, flag, setting), a **skill**, or **AGENTS.md** (pointers and judgement calls only). Pick the rung with `strongest-layer` (derive > block > warn > text; a check must be able to see the error); an instruction to the actor that already failed is a patch. Each fix gets a **done-when** the next retrospective checks. A class with rival readings or no clear layer goes to `pathfinder`.
+Fix each class at its owning layer: a **check** (test, hook, gate), a **tool** (script, flag, setting), a **skill**, or **AGENTS.md** (pointers and judgement calls only). Pick the rung with `strongest-layer` (derive > block > warn > text; a check must be able to see the error); an instruction to the actor that already failed is a patch. Each fix gets a **done-when** the next retrospective checks. A class with rival readings or no clear layer goes to `pathfinder`. Before drafting any skill edit for a recurring class, run `python3 tools/memory/skill_memory.py` (past attempts, flips/regressions, gauge provenance) and flag stale-gauge evidence.
 
 For model or routing defaults: recommend at most one controlled routing change only after repeated comparable records show complete acceptance evidence and stable scope; never lower a default from one success, and never blame model capability when scope, authority or platform limits blocked the run.
 

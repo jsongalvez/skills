@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Replay bank cases on any pi model, grade each by its locked criterion, write one result file per run.
-usage: evals/run.py [--model M] [--judge M] [--skills DIR] [--skip-preflight] CASE-ID|SKILL ...   (see evals/README.md)"""
+usage: evals/run.py [--model M] [--judge M] [--skills DIR] [--predict C1,C2] [--root-cause RC] CASE-ID|SKILL ..."""
 import argparse, datetime, glob, hashlib, json, os, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -56,6 +56,67 @@ def check_sentinel(row, max_uncached=None, require_cache=False):
         return (f"sentinel case {row['case']} made {au['turns']} agent turns with cache_read=0 "
                 f"(uncached_input={au['uncached_input']:,}); caching did not engage")
     return None
+
+def _parse_predict(values):
+    out = []
+    for v in values or []:
+        for part in str(v).split(","):
+            s = part.strip()
+            if s and s not in out:
+                out.append(s)
+    return out
+
+
+def latest_completed_verdicts(here, model=None):
+    """Return {case_id: verdict} from prior completed PASS/FAIL rows (preferring same model)."""
+    by_model, overall = {}, {}
+    for path in sorted(glob.glob(f"{here}/results/*.jsonl")):
+        try:
+            lines = open(path).read().splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            if not line.strip():
+                continue
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            v = r.get("verdict")
+            cid = r.get("case")
+            if cid and v in ("PASS", "FAIL"):
+                overall[cid] = v
+                if model and r.get("model") == model:
+                    by_model[cid] = v
+    return {**overall, **by_model}
+
+
+def summarize_predictions(rows, predicted_flips, prev_verdicts):
+    """Compare pre-registered predicted_flips against observed outcomes and prior verdicts."""
+    pred_set = set(predicted_flips)
+    observed_flips, hits, misses, regressions = [], [], [], []
+    by_case = {r["case"]: r["verdict"] for r in rows}
+    for cid in predicted_flips:
+        if by_case.get(cid) == "PASS":
+            hits.append(cid)
+        else:
+            misses.append(cid)
+    for r in rows:
+        cid, v = r["case"], r["verdict"]
+        prev = prev_verdicts.get(cid)
+        if prev == "FAIL" and v == "PASS":
+            observed_flips.append(cid)
+        elif prev == "PASS" and v == "FAIL":
+            regressions.append(cid)
+    return {
+        "predicted_flips": list(predicted_flips),
+        "observed_flips": observed_flips,
+        "predicted_hits": hits,
+        "predicted_misses": misses,
+        "regressions": regressions,
+        "predicted_set": sorted(pred_set),
+    }
+
 
 # The pre-commit checks that can reject an own/*/SKILL.md edit on its own text (.githooks/pre-commit).
 PREFLIGHT = (("ratchet", "tools/maintain/ratchet.py", ["--staged"]), ("refcheck", "tools/refcheck/refcheck.py", []),
@@ -140,6 +201,10 @@ def main(argv=None):
     ap.add_argument("--no-sentinel", action="store_true", help="skip running case 1 before fanning out")
     ap.add_argument("--skip-preflight", action="store_true",
                     help="replay even if the commit-time checks (ratchet, refcheck, owners) would reject the edited SKILL.md")
+    ap.add_argument("--predict", action="append", default=[],
+                    help="pre-registered case IDs predicted to flip to PASS (comma-separated or repeatable)")
+    ap.add_argument("--root-cause", default="",
+                    help="optional failure-class tag recorded on result rows for Skill Improvement Memory")
     a = ap.parse_args(argv)
     paths = []
     for p in sorted(glob.glob(f"{HERE}/cases/*.md")):
@@ -152,6 +217,9 @@ def main(argv=None):
     if not a.skip_preflight and (fails := preflight(a.skills)):
         raise SystemExit("PREFLIGHT: the edited own/*/SKILL.md would be rejected at commit; fix it before a paid replay "
                          "(or pass --skip-preflight):\n" + "\n".join(f"[{n}] {out}" for n, out in fails))
+
+    predicted = _parse_predict(a.predict)
+    prev_verdicts = latest_completed_verdicts(HERE, model=a.model)
 
     rows, stop_reason = [], None
     if a.sentinel_only or (len(paths) > 1 and not a.no_sentinel):
@@ -168,6 +236,21 @@ def main(argv=None):
         with ThreadPoolExecutor(4) as ex:
             rows = list(ex.map(lambda p: run(p, a), paths))
 
+    pred_set = set(predicted)
+    for r in rows:
+        cid = r["case"]
+        prev = prev_verdicts.get(cid)
+        if prev is not None:
+            r["prev_verdict"] = prev
+            r["regression"] = (prev == "PASS" and r["verdict"] == "FAIL")
+            r["observed_flip"] = (prev == "FAIL" and r["verdict"] == "PASS")
+        if predicted:
+            r["predicted_flip"] = cid in pred_set
+        if a.root_cause.strip():
+            r["root_cause"] = a.root_cause.strip()
+
+    summary = summarize_predictions(rows, predicted, prev_verdicts)
+
     out = f"{HERE}/results/{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H%M%SZ}-{re.sub(r'[^\w.-]', '_', a.model)}.jsonl"
     os.makedirs(os.path.dirname(out), exist_ok=True)
     open(out, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
@@ -175,6 +258,9 @@ def main(argv=None):
         u = r["usage"]
         print(r["verdict"], r["case"], r["opened"],
               f"tot={u['total']} (unc={u['uncached_input']}, cr={u['cache_read']}, out={u['output']})", r["judge_line"][:120])
+    if predicted or summary["observed_flips"] or summary["regressions"]:
+        print(f"PREDICTIONS: hits={summary['predicted_hits']} misses={summary['predicted_misses']} "
+              f"observed_flips={summary['observed_flips']} regressions={summary['regressions']}")
     tot = _sum_usage(*(r["usage"] for r in rows))
     print(f"{sum(r['verdict'] == 'PASS' for r in rows)}/{len(rows)} pass, "
           f"{tot['total']:,} tokens (uncached_in={tot['uncached_input']:,}, cache_read={tot['cache_read']:,}, out={tot['output']:,}) -> {out}")

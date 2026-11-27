@@ -91,6 +91,48 @@ class EvalRunTests(unittest.TestCase):
             self.assertIn("HALTED before fan-out", str(cm.exception))
             self.assertEqual(seen_cases, ["t01"])
 
+    def test_predict_and_root_cause_track_hits_misses_and_regressions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(f"{tmp}/cases")
+            os.makedirs(f"{tmp}/results")
+            for cid in ("c1", "c2", "c3"):
+                with open(f"{tmp}/cases/{cid}.md", "w") as fh:
+                    fh.write(f"---\nid: {cid}\nskill: retrospective\nmode: inline\nopens: \ncriterion: ok\n---\nP {cid}\n")
+            # Seed prior completed verdicts: c1=FAIL, c2=FAIL, c3=PASS
+            with open(f"{tmp}/results/2026-11-26T000000Z-test_model.jsonl", "w") as fh:
+                for cid, v in (("c1", "FAIL"), ("c2", "FAIL"), ("c3", "PASS")):
+                    fh.write(json.dumps({"case": cid, "skill": "retrospective", "verdict": v, "model": "test/model"}) + "\n")
+
+            outcomes = {"c1": "PASS", "c2": "FAIL", "c3": "FAIL"}
+
+            def fake_run(path, args):
+                cid = eval_run.load(path)[0]["id"]
+                u = {"input": 100, "output": 20, "cache_read": 0, "cache_write": 0,
+                     "uncached_input": 100, "total": 120, "turns": 1}
+                return dict(case=cid, skill="retrospective", verdict=outcomes[cid], opens_ok=True, opened=[],
+                            judge_line=f"{outcomes[cid]} | test", skill_sha="s1", router_sha="r1",
+                            model=args.model, judge=args.model, tokens=120, usage=u, agent_usage=u,
+                            judge_usage=u, answer="ok")
+
+            with mock.patch.object(eval_run, "HERE", tmp), \
+                    mock.patch.object(eval_run, "preflight", return_value=[]), \
+                    mock.patch.object(eval_run, "run", side_effect=fake_run):
+                eval_run.main(["retrospective", "--model", "test/model", "--no-sentinel",
+                               "--predict", "c1,c2", "--root-cause", "missing-causal-memory"])
+
+            files = sorted(os.listdir(f"{tmp}/results"))
+            self.assertEqual(len(files), 2)
+            rows = [json.loads(l) for l in open(f"{tmp}/results/{files[-1]}") if l.strip()]
+            by_id = {r["case"]: r for r in rows}
+            self.assertTrue(by_id["c1"]["predicted_flip"])
+            self.assertTrue(by_id["c1"]["observed_flip"])
+            self.assertFalse(by_id["c1"]["regression"])
+            self.assertEqual(by_id["c1"]["root_cause"], "missing-causal-memory")
+            self.assertTrue(by_id["c2"]["predicted_flip"])
+            self.assertFalse(by_id["c2"]["observed_flip"])
+            self.assertFalse(by_id["c3"]["predicted_flip"])
+            self.assertTrue(by_id["c3"]["regression"])
+
 
 class PreflightTests(unittest.TestCase):
     """A candidate SKILL.md edit the commit hooks would reject stops before any model call."""
