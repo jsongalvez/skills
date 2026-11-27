@@ -654,6 +654,7 @@ if (cmd === 'hook') {
     '  sync                             Drain any queued agy turns into OptChat memory now',
     '  hook                             Antigravity SessionStart hook (reads JSON from stdin)',
     '  stop-hook                        Antigravity Stop hook (enqueues turn and spawns background sync)',
+    '  statusline [--threshold-k 150]   Fast Antigravity CLI statusLine rotate cue (reads JSON from stdin)',
   ].join('\n'));
   process.exit(cmd ? 2 : 0);
 }
