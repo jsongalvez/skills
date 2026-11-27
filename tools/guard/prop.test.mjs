@@ -15,7 +15,10 @@ const haveFile = existsSync(FILE) && statSync(FILE).size > 0;
 // Acts. `shell: true` marks an act that needs a shell to mean harm (a redirect or a pipe): `env -S` runs no
 // shell, so `env -S "echo hi > f"` only prints, and that pairing is skipped rather than expected to block.
 const forbidden = [
-  ...["sleep 60", "sleep 1m", "sleep 0.5h", "sleep infinity", "sleep 20 15"].map((c) => ({ c })),
+  ...["sleep 60", "sleep 1m", "sleep 0.5h", "sleep infinity", "sleep 20 15", "read -t 45"].map((c) => ({ c })),
+  { c: "sleep 29; sleep 29", shell: true },
+  { c: "sleep 15 && sleep 15", shell: true },
+  ...["git worktree add /tmp/wt HEAD", "git -C /tmp worktree add /tmp/wt master", "rm -rf /tmp/tmp.*", "rm -rf /tmp/*"].map((c) => ({ c })),
   ...["rm -rf", "rm -fr", "rm -r -f", "rm --recursive --force", "rmdir", "shred -u", "unlink"].map((r) => ({ c: `${r} ${LAKE}/runs/old` })),
   { c: `rm -rf ${LAKE}` }, { c: "rm -rf /mnt/data" }, { c: `find ${LAKE}/derived -name x -delete` },
   { c: `find ${LAKE} -type f | xargs rm`, shell: true },

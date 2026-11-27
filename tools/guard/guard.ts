@@ -8,8 +8,10 @@
  *
  *  1. ssh/scp/sftp/rsync/mosh to this machine (company-app-vps, localhost, any own address):
  *     the agent runs on it. (machine AGENTS.md)
- *  2. `sleep` of 30s or more, or any `sleep` inside a while/until loop: polling. Recorded
- *     miss: 70s polling, session 11648. (OptChat: never poll; use the background tool.)
+ *  2. `sleep` of 30s or more (single, chained total in one command, or >=30s cumulative
+ *     within a 120s session window), any `sleep` inside a while/until loop, or `read -t >= 30` /
+ *     inline `time.sleep(>=30)` / `setTimeout(>=30000)` polling. Recorded misses: 70s polling
+ *     (session 11648) and 517 chained/burst sub-30s sleeps across 18 sessions (audit 2026-11-27).
  *  3. rm/rmdir/unlink/shred/truncate, `find -delete`, `xargs rm`, mv out of or over a file,
  *     or a `>` redirect, `dd of=`, `tee` (not -a) or `cp`/`install` onto an existing non-empty file, for a path in /mnt/data/lake or an
  *     ancestor of it: the owner's data. (litmt AGENTS: ask before deleting data.)
@@ -20,8 +22,11 @@
  *     2026-11-18 C1 (variant series, ~80M tok) and C3 (washer research, ~29M tok); triage left
  *     both as "Practice: ..." (~/Work/tries/decompose-own/proposals.md B1). `$0` and "don't spend
  *     money" alone do not count: they bar cash, not quota. A lookup says `Cap: none (lookup)`.
+ *  6. `git worktree add`: banned on this VPS (owner grant G02, disk); use `git clone --shared`.
+ *  7. Broad shared-temp wildcard delete (`rm /tmp/*`, `rm /tmp/tmp.*`): may wipe another concurrent
+ *     agent's `mktemp` directory (audit 2026-11-27, session 01a216c7).
  *
- * Rules 1-4 inspect the `bash` tool, rule 5 the `spawn` tool; the background tool is the way out for rule 2.
+ * Rules 1-4, 6-7 inspect the `bash` tool, rule 5 the `spawn` tool.
  * What it cannot see: a path or host hidden in a variable, a script file that does the act,
  * a python/node one-liner; appends (`>>`, `tee -a`, `dd oflag=append`) pass on purpose; a stop written only in a file the brief points to (put it in the task);
  * stop words that describe rather than set a stop ("every brief needs a cap" passes). Cases and their expected verdicts: cases.mjs (run `node cases.mjs`); wrapper x act properties: prop.test.mjs.
@@ -179,14 +184,64 @@ function sshToSelf(c: string[]): boolean {
   return false;
 }
 
-// 2. sleep
+// 2. sleep & inline polling substitutes
 function seconds(arg: string): number {
   if (arg === "infinity" || arg === "inf") return Infinity;
   const m = /^(\d*\.?\d+)([smhd]?)$/.exec(arg);
   if (!m) return 0;
   return Number(m[1]) * ({ "": 1, s: 1, m: 60, h: 3600, d: 86400 } as Record<string, number>)[m[2]];
 }
-const sleepTotal = (c: string[]) => (base(c[0] ?? "") === "sleep" ? c.slice(1).reduce((s, a) => s + seconds(a), 0) : -1);
+function sleepTotal(c: string[]): number {
+  const name = base(c[0] ?? "");
+  if (name === "sleep") return c.slice(1).reduce((s, a) => s + seconds(a), 0);
+  if (name === "read") {
+    for (let i = 1; i < c.length; i++) {
+      const a = c[i];
+      if (a === "-t" && c[i + 1]) return seconds(c[i + 1]);
+      if (/^-[a-zA-Z]*t(\d*\.?\d+)$/.test(a)) return Number(a.replace(/^-[a-zA-Z]*t/, ""));
+    }
+  }
+  if (/^(python3?|pypy3?)$/.test(name)) {
+    const idx = c.findIndex((a, k) => k > 0 && a === "-c");
+    const code = idx > 0 ? c[idx + 1] ?? "" : "";
+    let total = 0;
+    for (const m of code.matchAll(/\bsleep\s*\(\s*(\d*\.?\d+)\s*\)/g)) total += Number(m[1]);
+    if (total > 0) return total;
+  }
+  if (/^(node|bun|deno)$/.test(name)) {
+    const idx = c.findIndex((a, k) => k > 0 && (a === "-e" || a === "--eval"));
+    const code = idx > 0 ? c[idx + 1] ?? "" : "";
+    let total = 0;
+    for (const m of code.matchAll(/\bsetTimeout\s*\([^,]+,\s*(\d+)\s*\)/g)) total += Number(m[1]) / 1000;
+    if (total > 0) return total;
+  }
+  return -1;
+}
+/** Sum every sleep/wait duration appearing in a command string (including nested bash -c/eval). */
+export function commandSleepSeconds(command: string, depth = 0): number {
+  if (depth > 4) return 0;
+  let total = 0;
+  for (const cmd of parse(command)) {
+    const words = cmd.words;
+    const { words: c } = unwrap(/^(while|until)$/.test(words[0] ?? "") ? words.slice(1) : words);
+    const t = sleepTotal(c);
+    if (t > 0) total += t;
+    for (const script of inner(words)) total += commandSleepSeconds(script, depth + 1);
+  }
+  return total;
+}
+export type SleepWindow = { ts: number; secs: number }[];
+/** Per-session sliding-window sleep budget (blocks repeated sub-30s polling bursts >=30s in 120s). */
+export function trackSessionSleep(command: string, window: SleepWindow, nowMs = Date.now(), windowMs = 120_000): string | undefined {
+  const secs = commandSleepSeconds(command);
+  if (secs <= 0) return undefined;
+  const cutoff = nowMs - windowMs;
+  while (window.length && window[0].ts < cutoff) window.shift();
+  const sum = window.reduce((s, e) => s + e.secs, 0) + secs;
+  if (sum >= 30) return `${REASON.sleep} (cumulative ${Math.round(sum)}s sleep in ${windowMs / 1000}s window)`;
+  window.push({ ts: nowMs, secs });
+  return undefined;
+}
 
 // 3. the lake
 function lakePath(arg: string, cwd: string): string | undefined {
@@ -255,23 +310,43 @@ function lakeHarm(c: string[], redirects: Cmd["redirects"], cwd: string, pipelin
   return undefined;
 }
 
-// 4. git remotes
-function gitRemote(c: string[]): string | undefined {
-  if (base(c[0] ?? "") !== "git") return undefined;
+// 4. git remotes & 6. git worktree add (G02)
+function gitSub(c: string[]): { sub?: string; rest: string[] } {
+  if (base(c[0] ?? "") !== "git") return { rest: [] };
   let i = 1;
   while (i < c.length && c[i].startsWith("-")) i += ["-C", "-c", "--git-dir", "--work-tree"].includes(c[i]) ? 2 : 1;
-  const sub = c[i];
-  if (sub === "remote" && ["add", "set-url", "remove", "rm", "rename"].includes(c[i + 1] ?? "")) return `git remote ${c[i + 1]}`;
-  if (sub === "config" && c.slice(i + 1).some((a) => /^remote\..+\.(url|pushurl)$/i.test(a)) && !c.includes("--get") && !c.includes("--get-all") && c.slice(i + 1).filter((a) => !a.startsWith("-")).length > 1) return "git config remote.*.url";
+  return { sub: c[i], rest: c.slice(i + 1) };
+}
+function gitRemote(c: string[]): string | undefined {
+  const { sub, rest } = gitSub(c);
+  if (sub === "remote" && ["add", "set-url", "remove", "rm", "rename"].includes(rest[0] ?? "")) return `git remote ${rest[0]}`;
+  if (sub === "config" && rest.some((a) => /^remote\..+\.(url|pushurl)$/i.test(a)) && !c.includes("--get") && !c.includes("--get-all") && rest.filter((a) => !a.startsWith("-")).length > 1) return "git config remote.*.url";
+  return undefined;
+}
+function gitWorktreeAdd(c: string[]): boolean {
+  const { sub, rest } = gitSub(c);
+  return sub === "worktree" && rest[0] === "add";
+}
+// 7. broad shared-temp wildcard delete (/tmp/*, /tmp/tmp.*, /var/tmp/*, /var/tmp/tmp.*)
+function broadTmpDelete(c: string[], cwd: string): string | undefined {
+  const name = base(c[0] ?? "");
+  if (!DELETERS.has(name)) return undefined;
+  for (const a of c.slice(1)) {
+    if (!a || a.startsWith("-")) continue;
+    const p = normalize(isAbsolute(a) ? a : resolve(cwd, a)).replace(/\/+$/, "");
+    if (/^\/(?:var\/)?tmp(?:\/(?:\*|\.\*|tmp\.\*))?$/.test(p)) return `${name} ${a}`;
+  }
   return undefined;
 }
 
 const REASON = {
   ssh: "guard: this command connects to company-app-vps, the machine you run on (machine AGENTS.md: never ssh to it). Run the command here directly.",
-  sleep: "guard: this waits in the foreground (sleep >= 30s, or sleep in a while/until loop). Start the slow thing with the background tool and end your turn; its exit report arrives as your next message. Never poll.",
+  sleep: "guard: this waits in the foreground (sleep >= 30s, chained/repeated sleeps, or sleep in a while/until loop). Run the slow command synchronously with a timeout, use `gh run watch`, or use the background tool if available. Never poll with sleep.",
   lake: "guard: this deletes, moves or overwrites data under /mnt/data/lake, the owner's data. Ask the owner first, naming the exact paths; write new results to a new path instead.",
   spawn: "guard: this brief names no stop on spend and no exit for 'no answer' (retro 2026-11-18 C1, C3: a series and a research pass ran ~80M and ~29M tokens with neither). Add to each task: the decision it feeds, a cap on spend (e.g. 'Cap: 3 rounds' / '20 searches' / 'stop if Claude weekly >35%'; a cap on spend, not on findings), and the no-answer exit (e.g. 'No answer: if no source settles it, say so and stop'). A plain lookup may say 'Cap: none (lookup)'.",
   remote: "guard: this changes a git remote, which is the owner's call. Ask the owner first, naming the repo and the new URL; push and fetch to the existing remotes are fine.",
+  worktree: "guard: `git worktree add` is banned on this VPS (owner grant G02, disk). Use `git clone -q --shared` in /tmp and remove it when done.",
+  tmpglob: "guard: broad wildcard delete in shared /tmp may wipe another concurrent agent's mktemp directory. Use a task-specific prefix (e.g. /tmp/cand-foo).",
 };
 
 // 5. spawn briefs: a stop on spend, or a "no answer" exit
@@ -340,6 +415,9 @@ export function check(command: string, cwd = process.cwd(), depth = 0): string |
     if (harm) return `${REASON.lake} (${harm})`;
     const remote = gitRemote(c);
     if (remote) return `${REASON.remote} (${remote})`;
+    if (gitWorktreeAdd(c)) return REASON.worktree;
+    const tmp = broadTmpDelete(c, cmdDir);
+    if (tmp) return `${REASON.tmpglob} (${tmp})`;
     for (const script of inner(words)) { const r = check(script, cmdDir, depth + 1); if (r) return r; }
     if (REMOTE.has(base(c[0] ?? "")) && base(c[0]) === "ssh") {
       // a remote command string may itself reach back here; checked as text
@@ -347,17 +425,22 @@ export function check(command: string, cwd = process.cwd(), depth = 0): string |
       if (rest.length > 1) { const r = check(rest.slice(1).join(" "), "/", depth + 1); if (r === REASON.ssh) return r; }
     }
   }
+  const totalSleep = commandSleepSeconds(command, depth);
+  if (totalSleep >= 30) return `${REASON.sleep} (chained sleep total ${totalSleep}s)`;
   return undefined;
 }
 
 export default function (pi: ExtensionAPI) {
+  const sleepWindow: SleepWindow = [];
   pi.on("tool_call", async (event, ctx) => {
     if (event.toolName !== "bash" && event.toolName !== "spawn") return;
     const spawn = event.toolName === "spawn";
     const command = spawn ? JSON.stringify(event.input) : String((event.input as { command?: unknown }).command ?? "");
     let reason: string | undefined;
     try {
-      reason = spawn ? checkSpawn(event.input) : check(command, ctx?.cwd ?? process.cwd());
+      reason = spawn
+        ? checkSpawn(event.input)
+        : check(command, ctx?.cwd ?? process.cwd()) ?? trackSessionSleep(command, sleepWindow);
     } catch (error) {
       // A parser bug must not stop ordinary work, but it must be seen: log it as unchecked.
       try { mkdirSync(dirname(LOG), { recursive: true }); appendFileSync(LOG, JSON.stringify({ ts: new Date().toISOString(), event: "unchecked", command: command.slice(0, 500), error: String(error).slice(0, 200) }) + "\n"); } catch { /* nothing more to do */ }
