@@ -23,7 +23,8 @@ Never put full weight on untested live ground. Synthetic passes, assumed switche
 3. **Run an observe-only shadow or tiny real-path sentinel before scaling.**
    - Before activating blocking rules/enforcement or launching a full paid/long batch, run observe-only (logging without blocking or mutating) or execute the smallest real slice (one to a few live items) under an explicit stop rule (`orient` for limit authority).
    - Exercise the actual user-facing surface end-to-end (real rendered pages, navigation links, displayed records, and completing a real user action through the live interface)—never substitute synthetic unit tests, bare presence signals (HTTP 200, health check, process exists), or a direct backend API call for the real user workflow.
-   Done when: the observe-only pass or tiny sentinel succeeded on real inputs along the actual user-facing or runtime path, with its output inspected against pre-set stop signs.
+   - Before running the sentinel, state explicit expected output/metric bounds (item counts, scale/quality sanity, and projected full-batch time/cost); scrutinize any discrepancy deeply rather than accepting exit-0/no-crash, and run `optimize` first if the projection exposes an avoidable inner-loop bottleneck.
+   Done when: the observe-only pass or tiny sentinel succeeded on real inputs along the actual user-facing or runtime path, with its output checked against pre-stated expected bounds and stop signs.
 
 4. **Escalate only on evidence, or halt cleanly.**
    - Expand to full load or live enforcement only after Steps 1–3 pass; if any unexpected side effect, leak, or target failure appears, trigger the Step 2 escape path immediately and hand the concrete failure to `eliminate-the-class`. A passing sentinel proves execution safety, not R&D maturity or permission to launch bulk production—check `orient` (`phase-fit`) before expanding from minimal judging slices to full-scale runs.
