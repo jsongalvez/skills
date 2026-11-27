@@ -64,7 +64,7 @@ Numbers below are derived automatically from staged `own/*/SKILL.md` files on ev
 | **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 356 body words / 383 file words (~700 tokens) (ratchet cap ≤383 file words / ≤6 bullets) |
 | **Skill index** | YAML frontmatter across 25 `own/` skills (sent in system prompt) | ~2,550 tokens (~102 tokens/skill) |
 | **On-demand skill** | Single `SKILL.md` read only when a gate fires | median ~1,500 tokens (range ~600–~2,200) |
-| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 25 bodies (~36,100 tokens) | ~3,250 tokens (~91% saved) |
+| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 25 bodies (~36,200 tokens) | ~3,250 tokens (~91% saved) |
 <!-- derive:tokens:end -->
 
 - **Vendor-skill note:** Linking all `vendor/` packs adds their frontmatter metadata to your harness skill index. If you want minimal startup overhead, install only `./own` via the Claude Code / Codex plugin manifest.
@@ -78,11 +78,11 @@ All metrics below are derived automatically from `evals/cases/`, `evals/GAUGE`, 
 <!-- derive:evals:start -->
 | Metric | Current value | Source |
 |---|---|---|
-| **Recorded cases** | 139 active (111 positive, 28 negative) + 3 retired covering 25/25 `own/` skills | [evals/README.md](evals/README.md) |
+| **Recorded cases** | 141 active (112 positive, 29 negative) + 3 retired covering 25/25 `own/` skills | [evals/README.md](evals/README.md) |
 | **Exact-text commit coverage** | 25/25 `own/` skills have completed (PASS/FAIL) eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |
 | **Default gauge** | opencode-go/hy4-flash-free (calibrated 8/10 vs. Opus 5.5 medium at $0) | [evals/calibration.md](evals/calibration.md) |
-| **Latest verdicts (all models)** | 125/139 PASS (102/111 positive, 23/28 negative) | `evals/results/` |
-| **Latest verdicts (default gauge)** | 125/139 PASS | `evals/results/` |
+| **Latest verdicts (all models)** | 127/141 PASS (103/112 positive, 24/29 negative) | `evals/results/` |
+| **Latest verdicts (default gauge)** | 127/141 PASS | `evals/results/` |
 <!-- derive:evals:end -->
 
 ### Recorded baseline-vs-candidate deltas

@@ -79,5 +79,27 @@ class StatusTests(unittest.TestCase):
             self.assertNotIn("c9", out.getvalue())
 
 
+
+
+class PairedContrastTests(unittest.TestCase):
+    def test_blocks_new_positive_without_negative_guard(self):
+        err = io.StringIO()
+        pos = "---\nid: x-P1\nskill: newskill\nkind: positive\n---\nPrompt\n"
+        rc = check.paired_contrast_gate([("evals/cases/x-P1.md", pos)], {}, {}, err=err)
+        self.assertEqual(rc, 1)
+        self.assertIn("BLOCKED", err.getvalue())
+        self.assertIn("negative", err.getvalue())
+
+    def test_passes_when_paired_negative_exists_or_staged(self):
+        err = io.StringIO()
+        pos = "---\nid: x-P1\nskill: newskill\nkind: positive\n---\nPrompt\n"
+        neg = "---\nid: x-N1\nskill: newskill\nkind: negative\n---\nPrompt\n"
+        rc = check.paired_contrast_gate(
+            [("evals/cases/x-P1.md", pos), ("evals/cases/x-N1.md", neg)], {}, {}, err=err
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(err.getvalue(), "")
+
+
 if __name__ == "__main__":
     unittest.main()

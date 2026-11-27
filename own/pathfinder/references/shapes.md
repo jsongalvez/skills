@@ -41,6 +41,7 @@ A starter catalogue for step 4 of pathfinder and for the `field-map` skill. Each
 - **Orthogonal defect classification:** classify each defect by type and trigger, then attack the most common class.
 - **Aviation safety (ASRS, checklists):** every incident reported and generalised into a rule for the whole fleet.
 - **Compilers and type systems:** make a whole class of error unrepresentable instead of testing each case.
+- **Defect-driven over-correction / voice stripping (AI safety `XSTest` Röttger et al. 2024; audio mastering level-matched Bypass A/B; Kohavi paired counter-metrics; ATA literary copyediting):** driving an error counter to zero with an unbounded negative ban silently flattens adjacent desirable behavior; pair every ban with a positive preservation contrast case right beside the boundary and require a before-vs-after Bypass A/B check on the exact changed items before promoting (`eliminate-the-class`, `orient`).
 
 ## Work drifts from its goal as it scales
 
