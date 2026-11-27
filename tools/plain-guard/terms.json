@@ -1,0 +1,19 @@
+{
+  "terms": [
+    {"pattern": "\\bLQA\\b", "label": "LQA", "plain": "automated rule check"},
+    {"pattern": "\\bMELT\\b", "label": "MELT", "plain": "2-pass source-checked line edit"},
+    {"pattern": "\\bMUSHRA\\b", "label": "MUSHRA", "plain": "4-option blind reading deck"},
+    {"pattern": "\\bLoc-Kit\\b", "label": "Loc-Kit", "plain": "book character & term sheet"},
+    {"pattern": "\\bRung\\s*[012]\\b", "label": "Rung 0/1/2", "plain": "rule check / English craft pre-filter / bilingual audit"},
+    {"pattern": "\\bC4\\b", "label": "C4", "plain": "English craft pre-filter"},
+    {"pattern": "\\bWCT\\b", "label": "WCT", "plain": "Witch Cult Translations (fan human reference)"},
+    {"pattern": "\\bORV\\b", "label": "ORV", "plain": "Omniscient Reader's Viewpoint"},
+    {"pattern": "--filter-cast", "label": "--filter-cast", "plain": "automatic chapter cast filtering"},
+    {"pattern": "defect[- ]led sheet extraction", "label": "defect-led sheet extraction", "plain": "auto-building a book sheet from real mistakes"}
+  ],
+  "id_patterns": [
+    {"pattern": "\\b\\d{8}T\\d{6}Z-[0-9a-f]{6,}\\b", "label": "raw run ID"},
+    {"pattern": "\\b0\\d{2}-[a-z0-9-]+\\b", "label": "internal job ID"},
+    {"pattern": "`0\\d{2}`\\s*[—-]\\s*(?:kept|killed|inconclusive)", "label": "bare job number"}
+  ]
+}
