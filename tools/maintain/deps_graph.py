@@ -541,6 +541,103 @@ def analyze(
     }
 
 
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_") or "root"
+
+
+def discover_source_roots(source) -> list[dict]:
+    """Detect multi-module source roots in a repo for starter cycle ratchets."""
+    skip_dirs = {
+        "vendor", "node_modules", ".venv", "venv", "dist", "build", "target",
+        "tests", "test", "e2e", "docs", "evals", "examples", "fixtures",
+    }
+    tracked = [f.replace("\\", "/") for f in source.files()]
+    non_test = [
+        f for f in tracked
+        if not any(part in skip_dirs for part in f.split("/")[:-1])
+    ]
+
+    candidates: list[tuple[str, str]] = []
+    seen_subpaths: set[tuple[str, str]] = set()
+
+    def add(subpath: str, lang: str) -> None:
+        key = (subpath, lang)
+        if key not in seen_subpaths:
+            seen_subpaths.add(key)
+            candidates.append(key)
+
+    # 1. Python: src/<pkg>/__init__.py, else top-level <pkg>/__init__.py, else root if >=2 .py
+    py_inits = [f for f in non_test if f.endswith("/__init__.py")]
+    src_pkgs = sorted({"/".join(f.split("/")[:2]) for f in py_inits if f.startswith("src/") and len(f.split("/")) == 3})
+    if src_pkgs:
+        for sp in src_pkgs:
+            add(sp, "python")
+    else:
+        top_pkgs = sorted({f.split("/")[0] for f in py_inits if len(f.split("/")) == 2})
+        if top_pkgs:
+            for sp in top_pkgs:
+                add(sp, "python")
+        elif sum(1 for f in non_test if f.endswith(PY_EXTS)) >= 2:
+            add("", "python")
+
+    # 2. JS/TS/Svelte: any .../src or src directory containing >=2 JS/TS/Svelte files
+    js_src_counts: dict[str, int] = defaultdict(int)
+    for f in non_test:
+        if not f.endswith(JS_EXTS):
+            continue
+        parts = f.split("/")
+        if "src" in parts[:-1]:
+            idx = parts.index("src")
+            js_src_counts["/".join(parts[: idx + 1])] += 1
+    for sp, count in sorted(js_src_counts.items()):
+        if count >= 2:
+            add(sp, "js")
+
+    # 3. Kotlin/Java: */src/main/{kotlin,java} or src/main/{kotlin,java}
+    jvm_counts: dict[str, int] = defaultdict(int)
+    for f in non_test:
+        if not f.endswith(JVM_EXTS):
+            continue
+        m = re.match(r"^((?:.+/)?src/main/(?:kotlin|java))/", f)
+        if m:
+            jvm_counts[m.group(1)] += 1
+    for sp, count in sorted(jvm_counts.items()):
+        if count >= 2:
+            add(sp, "kotlin")
+
+    # 4. Go: directory containing go.mod
+    for f in tracked:
+        if f == "go.mod" or f.endswith("/go.mod"):
+            sp = os.path.dirname(f)
+            if not any(part in skip_dirs for part in sp.split("/") if part):
+                add(sp, "go")
+
+    roots: list[dict] = []
+    used_names: set[str] = set()
+    for subpath, lang in candidates:
+        res = analyze(source, subpath=subpath, lang=lang)
+        if res["nodes"] < 2:
+            continue
+        base_name = f"{_slug(subpath or lang)}_cycles"
+        name = base_name
+        n = 2
+        while name in used_names:
+            name = f"{base_name}_{n}"
+            n += 1
+        used_names.add(name)
+        roots.append(
+            {
+                "name": name,
+                "subpath": subpath,
+                "lang": lang,
+                "nodes": res["nodes"],
+                "sccs": len(res["sccs"]),
+                "cycle_edges": len(res["cycle_edges"]),
+            }
+        )
+    return roots
+
+
 def format_report(res: dict) -> str:
     lines = [
         f"Dependency matrix ({res['lang']}, {res['subpath']}): {res['verdict']}",

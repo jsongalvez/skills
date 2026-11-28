@@ -15,6 +15,7 @@ Subcommands:
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import stat
 import subprocess
@@ -81,10 +82,44 @@ def has_custom_git_hooks(root: str) -> bool:
     )
 
 
+def seed_ratchet_config(root: str, dry_run: bool) -> str:
+    cfg_path = os.path.join(root, ".maintain-ratchet.json")
+    if os.path.exists(cfg_path):
+        return "kept existing"
+    reader = ratchet.TreeReader(root, staged=False)
+    roots = deps_graph.discover_source_roots(reader)
+    if not roots:
+        return "skipped (no multi-module source root)"
+    metrics: dict[str, dict] = {}
+    for item in roots:
+        spec: dict = {
+            "kind": "import_cycles",
+            "lang": item["lang"],
+            "count_by": "edges",
+            "max": item["cycle_edges"],
+            "target": 0,
+            "note": (
+                "keep dependency graph acyclic / lower-triangular"
+                if item["cycle_edges"] == 0
+                else "monotonic ceiling on circular import edges; tightens on ratchet --update"
+            ),
+        }
+        if item["subpath"]:
+            spec["subpath"] = item["subpath"]
+        metrics[item["name"]] = spec
+    if not dry_run:
+        with open(cfg_path, "w", encoding="utf-8") as fh:
+            json.dump({"metrics": metrics}, fh, indent=2)
+            fh.write("\n")
+    summary = ", ".join(f"{r['name']}={r['cycle_edges']}" for r in roots)
+    return f"created ({summary})"
+
+
 def cmd_install_hooks(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="skills-maintain install-hooks")
     ap.add_argument("target", nargs="?", default=".", help="target git repo (default: current directory)")
     ap.add_argument("--local", action="store_true", help="install into .git/hooks (untracked) instead of .githooks")
+    ap.add_argument("--no-ratchet", action="store_true", help="do not auto-seed .maintain-ratchet.json if absent")
     ap.add_argument("--dry-run", action="store_true", help="show what would change without writing")
     args = ap.parse_args(argv)
 
@@ -122,12 +157,13 @@ def cmd_install_hooks(argv: list[str]) -> int:
 
     pre = upsert_hook(os.path.join(hooks_dir, "pre-commit"), PRE_COMMIT_BLOCK, args.dry_run)
     msg = upsert_hook(os.path.join(hooks_dir, "commit-msg"), COMMIT_MSG_BLOCK, args.dry_run)
+    ratchet_status = "skipped (--no-ratchet)" if args.no_ratchet else seed_ratchet_config(root, args.dry_run)
 
     if set_path and not args.dry_run:
         subprocess.run(["git", "-C", root, "config", "core.hooksPath", ".githooks"], check=True)
 
     prefix = "[dry-run] " if args.dry_run else ""
-    print(f"{prefix}{root}: pre-commit {pre}, commit-msg {msg} ({hooks_cfg})")
+    print(f"{prefix}{root}: pre-commit {pre}, commit-msg {msg}, ratchet {ratchet_status} ({hooks_cfg})")
     return 0
 
 

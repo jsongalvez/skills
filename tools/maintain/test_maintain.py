@@ -389,6 +389,46 @@ class DepsGraphTests(unittest.TestCase):
             with open(cfg, encoding="utf-8") as fh:
                 self.assertEqual(json.load(fh)["metrics"]["cycles"]["max"], 0)
 
+    def test_install_hooks_auto_seeds_ratchet_and_never_clobbers_existing(self):
+        with tempfile.TemporaryDirectory() as td:
+            init_repo(td)
+            pkg = os.path.join(td, "src", "demo")
+            os.makedirs(pkg)
+            with open(os.path.join(pkg, "__init__.py"), "w", encoding="utf-8") as fh:
+                fh.write("")
+            with open(os.path.join(pkg, "a.py"), "w", encoding="utf-8") as fh:
+                fh.write("X = 1\n")
+            with open(os.path.join(pkg, "b.py"), "w", encoding="utf-8") as fh:
+                fh.write("from demo import a\n")
+            git(td, "add", ".")
+            git(td, "commit", "-q", "-m", "clean init")
+
+            # --no-ratchet skips creating .maintain-ratchet.json
+            self.assertEqual(maintain.main(["install-hooks", "--no-ratchet", td]), 0)
+            cfg_path = os.path.join(td, ".maintain-ratchet.json")
+            self.assertFalse(os.path.exists(cfg_path))
+
+            # Default install-hooks auto-seeds .maintain-ratchet.json at max=0
+            self.assertEqual(maintain.main(["install-hooks", td]), 0)
+            self.assertTrue(os.path.exists(cfg_path))
+            with open(cfg_path, encoding="utf-8") as fh:
+                cfg = json.load(fh)
+            self.assertEqual(cfg["metrics"]["src_demo_cycles"]["max"], 0)
+            self.assertEqual(ratchet.main(["--root", td]), 0)
+
+            # Introducing a cycle now blocks immediately
+            with open(os.path.join(pkg, "a.py"), "w", encoding="utf-8") as fh:
+                fh.write("from demo import b\n")
+            git(td, "add", "src/demo/a.py")
+            self.assertEqual(ratchet.main(["--root", td]), 1)
+
+            # Existing .maintain-ratchet.json is never overwritten on rerun
+            with open(cfg_path, "w", encoding="utf-8") as fh:
+                json.dump({"metrics": {"custom": {"kind": "file_words", "path": "src/demo/b.py", "max": 99}}}, fh)
+            self.assertEqual(maintain.main(["install-hooks", td]), 0)
+            with open(cfg_path, encoding="utf-8") as fh:
+                self.assertIn("custom", json.load(fh)["metrics"])
+
 
 if __name__ == "__main__":
     unittest.main()

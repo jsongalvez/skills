@@ -30,6 +30,7 @@ n=$(find "$ROOT/own" -mindepth 2 -maxdepth 2 -name SKILL.md | wc -l)
 cmp -s "$T/mine.orig" "$A/.claude/skills/mine/SKILL.md" && [ ! -L "$A/.claude/skills/mine" ] && ok "user's own skill untouched" || bad "user's own skill changed"
 head -2 "$A/AGENTS.md" | cmp -s - <(printf '# my rules\nprivate line kept\n') && ok "private context lines kept" || bad "private context lines changed"
 grep -q '<!-- principles:start' "$A/AGENTS.md" && ok "principles block written" || bad "no principles block in context file"
+[ -L "$A/.local/bin/skills-maintain" ] && "$A/.local/bin/skills-maintain" --help >/dev/null && ok "skills-maintain CLI linked and runnable" || bad "skills-maintain CLI missing or broken"
 python3 - "$A/.pi/agent/settings.json" <<'PY' && ok "unrelated pi settings kept" || bad "pi settings lost the user's entries"
 import json, sys
 s = json.load(open(sys.argv[1]))
