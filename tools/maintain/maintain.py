@@ -8,6 +8,7 @@ zero personal paths or repo-specific assumptions.
 Subcommands:
   guard          Run guard_diff.py (block silent safeguard weakening)
   ratchet        Run ratchet.py (enforce `.maintain-ratchet.json` if present)
+  graph          Run deps_graph.py (dependency matrix, SCC cycles, tear edges, layer rules)
   rework         Run rework.py (attribute git rework & Bypass/Cuts commits)
   install-hooks  Wire portable `skills-maintain` hook blocks into a target repo's `.githooks/`
 """
@@ -22,6 +23,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
 sys.path.insert(0, HERE)
+import deps_graph  # noqa: E402
 import guard_diff  # noqa: E402
 import ratchet  # noqa: E402
 import rework  # noqa: E402
@@ -139,11 +141,16 @@ def main(argv: list[str] | None = None) -> int:
         return guard_diff.main(rest)
     if cmd == "ratchet":
         return ratchet.main(rest)
+    if cmd == "graph":
+        return deps_graph.main(rest)
     if cmd == "rework":
         return rework.main(rest)
     if cmd == "install-hooks":
         return cmd_install_hooks(rest)
-    print(f"skills-maintain: unknown subcommand {cmd!r} (use guard, ratchet, rework, install-hooks)", file=sys.stderr)
+    print(
+        f"skills-maintain: unknown subcommand {cmd!r} (use guard, ratchet, graph, rework, install-hooks)",
+        file=sys.stderr,
+    )
     return 2
 
 

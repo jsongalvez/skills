@@ -26,6 +26,13 @@
       "max": 0,
       "target": 0,
       "note": "no excuse-text shortcuts in repo tools (eliminate-the-class / decompose-own B3)"
+    },
+    "tools_maintain_cycles": {
+      "kind": "import_cycles",
+      "subpath": "tools/maintain",
+      "max": 0,
+      "target": 0,
+      "note": "keep tools/maintain dependency graph lower-triangular / acyclic (arch-entropy-distill)"
     }
   }
 }

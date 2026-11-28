@@ -16,6 +16,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILLS_ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
+import deps_graph  # noqa: E402
 import guard_diff  # noqa: E402
 import maintain  # noqa: E402
 import ratchet  # noqa: E402
@@ -237,6 +238,156 @@ class ReworkAndHooksTests(unittest.TestCase):
             # Must NOT shadow .git/hooks by setting core.hooksPath
             res = subprocess.run(["git", "-C", td, "config", "--get", "core.hooksPath"], capture_output=True)
             self.assertNotEqual(res.returncode, 0)
+
+
+class DepsGraphTests(unittest.TestCase):
+    def test_python_diagonal_lower_triangular_and_coupled_with_type_checking(self):
+        with tempfile.TemporaryDirectory() as td:
+            pkg = os.path.join(td, "src", "app")
+            os.makedirs(pkg)
+            with open(os.path.join(pkg, "__init__.py"), "w", encoding="utf-8") as fh:
+                fh.write("")
+            with open(os.path.join(pkg, "a.py"), "w", encoding="utf-8") as fh:
+                fh.write("x = 1\n")
+            with open(os.path.join(pkg, "b.py"), "w", encoding="utf-8") as fh:
+                fh.write("y = 2\n")
+            src = deps_graph.DirFileSource(td)
+
+            diag = deps_graph.analyze(src, subpath="src/app")
+            self.assertEqual(diag["verdict"], "DIAGONAL")
+            self.assertEqual(diag["sccs"], [])
+
+            # Make lower-triangular DAG with TYPE_CHECKING back-ref (ignored by default)
+            with open(os.path.join(pkg, "a.py"), "w", encoding="utf-8") as fh:
+                fh.write("from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from app import b\n")
+            with open(os.path.join(pkg, "b.py"), "w", encoding="utf-8") as fh:
+                fh.write("from app import a\n")
+            lt = deps_graph.analyze(deps_graph.DirFileSource(td), subpath="src/app")
+            self.assertEqual(lt["verdict"], "LOWER-TRIANGULAR")
+            self.assertEqual(lt["sccs"], [])
+            self.assertGreaterEqual(len(lt["layers"]), 2)
+
+            # Including TYPE_CHECKING surfaces the cycle
+            tc = deps_graph.analyze(deps_graph.DirFileSource(td), subpath="src/app", include_type_checking=True)
+            self.assertEqual(tc["verdict"], "COUPLED")
+            self.assertEqual(tc["sccs"], [["app.a", "app.b"]])
+
+            # Lazy runtime cycle: caught by default, skipped by top_level_only
+            with open(os.path.join(pkg, "a.py"), "w", encoding="utf-8") as fh:
+                fh.write("def run():\n    from app import b\n    return b\n")
+            lazy = deps_graph.analyze(deps_graph.DirFileSource(td), subpath="src/app")
+            self.assertEqual(lazy["verdict"], "COUPLED")
+            self.assertEqual(len(lazy["cycle_edges"]), 2)
+            top = deps_graph.analyze(deps_graph.DirFileSource(td), subpath="src/app", top_level_only=True)
+            self.assertEqual(top["verdict"], "LOWER-TRIANGULAR")
+
+    def test_js_kotlin_go_ignore_comments_and_catch_real_cycles(self):
+        with tempfile.TemporaryDirectory() as td:
+            # JS/TS/Svelte
+            web = os.path.join(td, "web")
+            os.makedirs(web)
+            with open(os.path.join(web, "a.ts"), "w", encoding="utf-8") as fh:
+                fh.write("// import { b } from './b'\nexport const a = 1;\n")
+            with open(os.path.join(web, "b.ts"), "w", encoding="utf-8") as fh:
+                fh.write("import { a } from './a';\nexport const b = a;\n")
+            r_clean = deps_graph.analyze(deps_graph.DirFileSource(td), subpath="web")
+            self.assertEqual(r_clean["verdict"], "LOWER-TRIANGULAR")
+            with open(os.path.join(web, "a.ts"), "w", encoding="utf-8") as fh:
+                fh.write("import { b } from './b';\nexport const a = b;\n")
+            r_cyc = deps_graph.analyze(deps_graph.DirFileSource(td), subpath="web")
+            self.assertEqual(r_cyc["verdict"], "COUPLED")
+            self.assertEqual(r_cyc["sccs"], [["a.ts", "b.ts"]])
+
+            # Kotlin with composition-root exclude
+            kt = os.path.join(td, "kt")
+            os.makedirs(kt)
+            with open(os.path.join(kt, "A.kt"), "w", encoding="utf-8") as fh:
+                fh.write("package com.acme.core\nimport com.acme.api.Handler\nclass A\n")
+            with open(os.path.join(kt, "B.kt"), "w", encoding="utf-8") as fh:
+                fh.write("package com.acme.api\nimport com.acme.core.A\nclass Handler\n")
+            with open(os.path.join(kt, "Main.kt"), "w", encoding="utf-8") as fh:
+                fh.write("package com.acme.app\nimport com.acme.api.Handler\nimport com.acme.core.A\n")
+            r_kt = deps_graph.analyze(deps_graph.DirFileSource(td), subpath="kt", excludes=["app"])
+            self.assertEqual(r_kt["verdict"], "COUPLED")
+            self.assertEqual(r_kt["sccs"], [["api", "core"]])
+
+            # Go internal package cycle
+            go_root = os.path.join(td, "goapp")
+            os.makedirs(os.path.join(go_root, "p1"))
+            os.makedirs(os.path.join(go_root, "p2"))
+            with open(os.path.join(go_root, "go.mod"), "w", encoding="utf-8") as fh:
+                fh.write("module example.com/demo\n\ngo 1.22\n")
+            with open(os.path.join(go_root, "p1", "p1.go"), "w", encoding="utf-8") as fh:
+                fh.write('package p1\nimport "example.com/demo/p2"\n')
+            with open(os.path.join(go_root, "p2", "p2.go"), "w", encoding="utf-8") as fh:
+                fh.write('package p2\nimport (\n\t"fmt"\n\t"example.com/demo/p1"\n)\n')
+            r_go = deps_graph.analyze(deps_graph.DirFileSource(go_root))
+            self.assertEqual(r_go["verdict"], "COUPLED")
+            self.assertEqual(r_go["sccs"], [["p1", "p2"]])
+
+    def test_ratchet_import_cycles_and_forbidden_imports_and_cli(self):
+        with tempfile.TemporaryDirectory() as td:
+            init_repo(td)
+            pkg = os.path.join(td, "pkg")
+            os.makedirs(pkg)
+            with open(os.path.join(pkg, "__init__.py"), "w", encoding="utf-8") as fh:
+                fh.write("")
+            with open(os.path.join(pkg, "domain.py"), "w", encoding="utf-8") as fh:
+                fh.write("VAL = 1\n")
+            with open(os.path.join(pkg, "api.py"), "w", encoding="utf-8") as fh:
+                fh.write("from pkg import domain\n")
+            cfg = os.path.join(td, ".maintain-ratchet.json")
+            with open(cfg, "w", encoding="utf-8") as fh:
+                json.dump(
+                    {
+                        "metrics": {
+                            "cycles": {
+                                "kind": "import_cycles",
+                                "subpath": "pkg",
+                                "count_by": "edges",
+                                "max": 0,
+                                "target": 0,
+                            },
+                            "layer_rules": {
+                                "kind": "forbidden_imports",
+                                "subpath": "pkg",
+                                "forbid": [["pkg.domain*", "pkg.api*"]],
+                                "max": 0,
+                                "target": 0,
+                            },
+                        }
+                    },
+                    fh,
+                )
+            git(td, "add", ".")
+            git(td, "commit", "-q", "-m", "clean dag")
+            self.assertEqual(ratchet.main(["--root", td]), 0)
+            self.assertEqual(maintain.main(["graph", td, "--subpath", "pkg", "--fail-on-cycles"]), 0)
+
+            # Introduce cycle + forbidden domain -> api back-edge in staged index
+            with open(os.path.join(pkg, "domain.py"), "w", encoding="utf-8") as fh:
+                fh.write("from pkg import api\n")
+            git(td, "add", "pkg/domain.py")
+            self.assertEqual(ratchet.main(["--root", td]), 1)
+            self.assertEqual(
+                maintain.main(["graph", td, "--subpath", "pkg", "--fail-on-cycles", "--forbid", "pkg.domain*:pkg.api*", "--fail-on-forbidden"]),
+                1,
+            )
+
+            # Ratchet downward tightening test when starting from existing debt
+            with open(cfg, "w", encoding="utf-8") as fh:
+                json.dump(
+                    {"metrics": {"cycles": {"kind": "import_cycles", "subpath": "pkg", "count_by": "edges", "max": 2, "target": 0}}},
+                    fh,
+                )
+            git(td, "add", ".maintain-ratchet.json")
+            self.assertEqual(ratchet.main(["--root", td]), 0)
+            with open(os.path.join(pkg, "domain.py"), "w", encoding="utf-8") as fh:
+                fh.write("VAL = 1\n")
+            git(td, "add", "pkg/domain.py")
+            self.assertEqual(ratchet.main(["--root", td, "--update"]), 0)
+            with open(cfg, encoding="utf-8") as fh:
+                self.assertEqual(json.load(fh)["metrics"]["cycles"]["max"], 0)
 
 
 if __name__ == "__main__":

@@ -91,11 +91,12 @@ A starter catalogue for step 4 of pathfinder and for the `field-map` skill. Each
 - **Archaeology (EXARC experimental replication):** reproduce the hypothesized process and compare manufacturing/use traces against the original artefact.
 - **Security & API auditing (spec-vs-artifact diff & methodological triangulation):** treat the shipped client/runtime artifact as ground truth over docs, enumerate rawly (crude-and-complete over lossy summaries), diff against published specs to probe undocumented deltas first, and re-derive surprising negatives with a simpler independent probe after auditing your own pipeline (`locate`, `reconstruct`).
 
-## Every change breaks unrelated requirements (cyclic coupling)
+## Every change breaks unrelated requirements (cyclic coupling & architectural entropy)
 
-- **Mechanical & systems design (Nam P. Suh, Axiomatic Design, 1990):** map Functional Requirements ($\{FR\}$) to Design Parameters ($\{DP\}$) via $\{FR\} = [A]\{DP\}$; only diagonal (uncoupled) or lower-triangular (decoupled, fixed-sequence) matrices keep requirements independent, while a coupled matrix means every change forces re-tuning the whole system.
-- **Engineering systems (Steward 1981; Eppinger & Browning, Design Structure Matrix):** partition dependency matrices into block lower-triangular order via strongly connected components and tear cycles so changes flow one way without rework loops.
-- **Software architecture (Parnas 1972 information hiding; static dependency graphs):** group modules around decisions likely to change so one requirement change stays local, and audit existing codebases with deterministic import/call/schema cycle checks rather than prose guesses (`strongest-layer`).
+- **Mechanical & systems design (Nam P. Suh, Axiomatic Design, 1990):** map Functional Requirements ($\{FR\}$) to Design Parameters ($\{DP\}$) via $\{FR\} = [A]\{DP\}$; only diagonal (uncoupled, hot-swappable) or lower-triangular (decoupled, fixed-sequence) matrices keep requirements independent, while a coupled matrix means every change forces re-tuning the whole system.
+- **Engineering systems (Steward 1981; Eppinger & Browning, Design Structure Matrix):** partition dependency matrices into block lower-triangular order via strongly connected components and tear minimal feedback edges so changes flow one way without rework loops; enforce monotonically with `skills-maintain graph` and `.maintain-ratchet.json` (`import_cycles`, `forbidden_imports`) rather than prose guesses (`strongest-layer`).
+- **Software architecture & economics (Parnas 1972 information hiding; Baldwin & Clark 2000 modular operators; Ousterhout deep modules):** align module seams with current volatile design decisions so one requirement change stays local, invert shared logic into lower layers, and drop abstractions that fail the deletion test (`minimum-work`).
+- **Law & evolutionary migration (Law Commission statute consolidation & repeal; Fowler Strangler Fig; Hammant Branch by Abstraction):** collapse parallel implementations into one canonical path in closed-loop, baseline-verified batches—migrating callers and deleting the replaced code in the same wave so dual paths cannot rot (`single-source`).
 
 ## High-stakes invariants, concurrency races, blast radius, or stale checks
 

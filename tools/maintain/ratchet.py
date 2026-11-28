@@ -6,11 +6,15 @@ Blocks regressions above recorded `max`, permits neutral changes, and tightens
 `max` downward on `--update` whenever a metric improves.
 
 Declarative built-in metric kinds ONLY (no arbitrary shell execution in config):
-  - file_words:     word count of `path`
-  - file_bullets:   count of markdown bullet lines (`- ` / `* `) in `path`
-  - max_file_lines: longest file matching `glob` (optional `exclude` globs)
-  - regex_count:    total regex matches of `pattern` across files matching `glob`
-                    (optional `exclude` globs, `ignore_case`: bool)
+  - file_words:        word count of `path`
+  - file_bullets:      count of markdown bullet lines (`- ` / `* `) in `path`
+  - max_file_lines:    longest file matching `glob` (optional `exclude` globs)
+  - regex_count:       total regex matches of `pattern` across files matching `glob`
+                       (optional `exclude` globs, `ignore_case`: bool)
+  - import_cycles:     dependency-graph cycles (`count_by`: "sccs" | "edges" | "nodes")
+                       over `subpath` (`lang`, `exclude`, `package_prefix`, `top_level_only`)
+  - forbidden_imports: count of internal imports matching `forbid` (`[[src_glob, dst_glob], ...]`)
+                       over `subpath` (`lang`, `exclude`, `package_prefix`, `top_level_only`)
 
 Usage:
   ratchet.py [--root DIR] [--staged | --workdir] [--config FILE] [--update]
@@ -24,6 +28,11 @@ import os
 import re
 import subprocess
 import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import deps_graph  # noqa: E402
 
 BULLET_RE = re.compile(r"^\s*[-*]\s+\S")
 
@@ -104,6 +113,44 @@ def measure(reader: TreeReader, spec: dict) -> tuple[int, str]:
         for f in files:
             total += sum(1 for ln in reader.read(f).splitlines() if pat.search(ln))
         return total, f"{len(files)} files"
+    if kind == "import_cycles":
+        res = deps_graph.analyze(
+            reader,
+            subpath=spec.get("subpath", ""),
+            lang=spec.get("lang", "auto"),
+            excludes=spec.get("exclude", []),
+            package_prefix=spec.get("package_prefix"),
+            top_level_only=bool(spec.get("top_level_only", False)),
+            include_type_checking=bool(spec.get("include_type_checking", False)),
+        )
+        count_by = spec.get("count_by", "sccs")
+        if count_by == "sccs":
+            n = len(res["sccs"])
+        elif count_by == "edges":
+            n = len(res["cycle_edges"])
+        elif count_by == "nodes":
+            n = res["cycle_nodes"]
+        else:
+            raise ValueError(f"unsupported import_cycles count_by: {count_by!r}")
+        preview = "; ".join(" <-> ".join(c[:4]) + ("..." if len(c) > 4 else "") for c in res["sccs"][:2])
+        detail = f"{res['subpath']} {res['verdict']}" + (f": {preview}" if preview else "")
+        return n, detail
+    if kind == "forbidden_imports":
+        forbid = [(pair[0], pair[1]) for pair in spec.get("forbid", [])]
+        res = deps_graph.analyze(
+            reader,
+            subpath=spec.get("subpath", ""),
+            lang=spec.get("lang", "auto"),
+            excludes=spec.get("exclude", []),
+            package_prefix=spec.get("package_prefix"),
+            forbid=forbid,
+            top_level_only=bool(spec.get("top_level_only", False)),
+            include_type_checking=bool(spec.get("include_type_checking", False)),
+        )
+        hits = res["forbidden"]
+        preview = "; ".join(f"{h['from']}->{h['to']}" for h in hits[:3])
+        detail = f"{res['subpath']}" + (f": {preview}" if preview else ": clean")
+        return len(hits), detail
     raise ValueError(f"unsupported ratchet metric kind: {kind!r}")
 
 
