@@ -514,14 +514,27 @@ def pi_settings(path: str) -> int:
     kept = [e for e in old if not is_own(e) or os.path.basename(e.rstrip("/")) in names]
     have = {os.path.basename(e.rstrip("/")) for e in kept if is_own(e)}
     new = kept + [short + n for n in names if n not in have]
-    if new == old:
+
+    # Also register the portable pi session-start bootstrap extension (preserving user extensions).
+    ext_abs = os.path.join(ROOT, "hooks", "session-start", "pi-bootstrap.ts")
+    old_ext = data.get("extensions", [])
+    new_ext = list(old_ext)
+    if os.path.isfile(ext_abs):
+        ext_entry = ("~" + ext_abs[len(home):]) if ext_abs.startswith(home + "/") else ext_abs
+        if not any(os.path.expanduser(e) == ext_abs for e in new_ext):
+            new_ext.append(ext_entry)
+
+    if new == old and new_ext == old_ext:
         return 0
     data["skills"] = new
+    if new_ext != old_ext:
+        data["extensions"] = new_ext
     with open(path, "w") as f:
         json.dump(data, f, indent=2)
         f.write("\n")
     added, gone = set(new) - set(old), set(old) - set(new)
-    print(f"pi settings skills -> {path}: +{sorted(added)} -{sorted(gone)} (run /reload in pi)")
+    ext_note = " +pi-bootstrap" if new_ext != old_ext else ""
+    print(f"pi settings -> {path}: +{sorted(added)} -{sorted(gone)}{ext_note} (run /reload in pi)")
     return 0
 
 

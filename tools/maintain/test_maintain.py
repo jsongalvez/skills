@@ -222,6 +222,36 @@ class ReworkAndHooksTests(unittest.TestCase):
             self.assertNotIn("/home/", msg_txt)
             self.assertEqual(git(td, "config", "--get", "core.hooksPath").strip(), ".githooks")
 
+    def test_install_hooks_default_is_zero_footprint_local_in_dot_git(self):
+        with tempfile.TemporaryDirectory() as td:
+            init_repo(td)
+            pkg = os.path.join(td, "src", "demo")
+            os.makedirs(pkg)
+            with open(os.path.join(pkg, "__init__.py"), "w", encoding="utf-8") as fh:
+                fh.write("")
+            with open(os.path.join(pkg, "a.py"), "w", encoding="utf-8") as fh:
+                fh.write("X = 1\n")
+            with open(os.path.join(pkg, "b.py"), "w", encoding="utf-8") as fh:
+                fh.write("from demo import a\n")
+            git(td, "add", ".")
+            git(td, "commit", "-q", "-m", "clean init")
+
+            self.assertEqual(maintain.main(["install-hooks", "--check", td]), 1)
+            self.assertEqual(maintain.main(["install-hooks", td]), 0)
+            # Zero files added to the working tree (safe for third-party/OSS repos!)
+            self.assertEqual(git(td, "status", "--porcelain").strip(), "")
+            self.assertTrue(os.path.isfile(os.path.join(td, ".git", "skills-maintain-ratchet.json")))
+            self.assertFalse(os.path.exists(os.path.join(td, ".maintain-ratchet.json")))
+            self.assertFalse(os.path.exists(os.path.join(td, ".githooks")))
+            self.assertEqual(maintain.main(["install-hooks", "--check", td]), 0)
+            self.assertEqual(ratchet.main(["--root", td]), 0)
+
+            # Introducing a cycle blocks even in zero-footprint local mode
+            with open(os.path.join(pkg, "a.py"), "w", encoding="utf-8") as fh:
+                fh.write("from demo import b\n")
+            git(td, "add", "src/demo/a.py")
+            self.assertEqual(ratchet.main(["--root", td]), 1)
+
     def test_install_hooks_preserves_existing_local_git_hooks(self):
         with tempfile.TemporaryDirectory() as td:
             init_repo(td)
@@ -405,14 +435,14 @@ class DepsGraphTests(unittest.TestCase):
 
             # --no-ratchet skips creating .maintain-ratchet.json; --check flags missing ratchet
             self.assertEqual(maintain.main(["install-hooks", "--check", td]), 1)
-            self.assertEqual(maintain.main(["install-hooks", "--no-ratchet", td]), 0)
+            self.assertEqual(maintain.main(["install-hooks", "--tracked", "--no-ratchet", td]), 0)
             cfg_path = os.path.join(td, ".maintain-ratchet.json")
             self.assertFalse(os.path.exists(cfg_path))
             self.assertEqual(maintain.main(["install-hooks", "--check", td]), 1)
             self.assertEqual(maintain.main(["install-hooks", "--check", "--no-ratchet", td]), 0)
 
-            # Default install-hooks auto-seeds .maintain-ratchet.json at max=0; --check now passes
-            self.assertEqual(maintain.main(["install-hooks", td]), 0)
+            # --tracked auto-seeds tracked .maintain-ratchet.json at max=0; --check now passes
+            self.assertEqual(maintain.main(["install-hooks", "--tracked", td]), 0)
             self.assertEqual(maintain.main(["install-hooks", "--check", td]), 0)
             self.assertTrue(os.path.exists(cfg_path))
             with open(cfg_path, encoding="utf-8") as fh:

@@ -52,6 +52,27 @@ def repo_root(root: str | None) -> str:
     return git(base, "rev-parse", "--show-toplevel").strip()
 
 
+def git_dir(root: str) -> str:
+    raw = git(root, "rev-parse", "--git-dir").strip()
+    return raw if os.path.isabs(raw) else os.path.normpath(os.path.join(root, raw))
+
+
+def local_config_path(root: str) -> str:
+    return os.path.join(git_dir(root), "skills-maintain-ratchet.json")
+
+
+def resolve_config_path(root: str, explicit: str | None = None) -> str | None:
+    if explicit:
+        return explicit if os.path.isfile(explicit) else None
+    tracked = os.path.join(root, ".maintain-ratchet.json")
+    if os.path.isfile(tracked):
+        return tracked
+    local = local_config_path(root)
+    if os.path.isfile(local):
+        return local
+    return None
+
+
 class TreeReader:
     """Read tracked files either from the git index (staged) or working tree."""
 
@@ -203,8 +224,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     root = repo_root(args.root)
-    config_path = args.config or os.path.join(root, ".maintain-ratchet.json")
-    if not os.path.isfile(config_path):
+    config_path = resolve_config_path(root, args.config)
+    if not config_path:
         return 0
 
     staged = not args.workdir

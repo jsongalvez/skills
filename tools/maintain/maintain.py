@@ -82,10 +82,11 @@ def has_custom_git_hooks(root: str) -> bool:
     )
 
 
-def seed_ratchet_config(root: str, dry_run: bool) -> str:
-    cfg_path = os.path.join(root, ".maintain-ratchet.json")
-    if os.path.exists(cfg_path):
-        return "kept existing"
+def seed_ratchet_config(root: str, tracked: bool, dry_run: bool) -> str:
+    existing = ratchet.resolve_config_path(root)
+    if existing:
+        kind = "tracked" if os.path.basename(existing) == ".maintain-ratchet.json" else "local (.git/)"
+        return f"kept existing ({kind})"
     reader = ratchet.TreeReader(root, staged=False)
     roots = deps_graph.discover_source_roots(reader)
     if not roots:
@@ -107,19 +108,31 @@ def seed_ratchet_config(root: str, dry_run: bool) -> str:
         if item["subpath"]:
             spec["subpath"] = item["subpath"]
         metrics[item["name"]] = spec
+    cfg_path = os.path.join(root, ".maintain-ratchet.json") if tracked else ratchet.local_config_path(root)
     if not dry_run:
         with open(cfg_path, "w", encoding="utf-8") as fh:
             json.dump({"metrics": metrics}, fh, indent=2)
             fh.write("\n")
     summary = ", ".join(f"{r['name']}={r['cycle_edges']}" for r in roots)
-    return f"created ({summary})"
+    where = ".maintain-ratchet.json" if tracked else ".git/skills-maintain-ratchet.json"
+    return f"created {where} ({summary})"
 
 
 def cmd_install_hooks(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="skills-maintain install-hooks")
     ap.add_argument("target", nargs="?", default=".", help="target git repo (default: current directory)")
-    ap.add_argument("--local", action="store_true", help="install into .git/hooks (untracked) instead of .githooks")
-    ap.add_argument("--no-ratchet", action="store_true", help="do not auto-seed .maintain-ratchet.json if absent")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--local",
+        action="store_true",
+        help="install inside .git/hooks and .git/skills-maintain-ratchet.json (default; zero repo files)",
+    )
+    mode.add_argument(
+        "--tracked",
+        action="store_true",
+        help="install tracked .githooks/ (core.hooksPath) and .maintain-ratchet.json for owned repos",
+    )
+    ap.add_argument("--no-ratchet", action="store_true", help="do not auto-seed a ratchet config if absent")
     ap.add_argument("--check", action="store_true", help="read-only check: exit 0 if hooks and ratchet are wired, else 1")
     ap.add_argument("--dry-run", action="store_true", help="show what would change without writing")
     args = ap.parse_args(argv)
@@ -135,26 +148,34 @@ def cmd_install_hooks(argv: list[str]) -> int:
         capture_output=True,
         text=True,
     ).stdout.strip()
+    gdir = ratchet.git_dir(root)
     tracked_dir = os.path.join(root, ".githooks")
 
     if args.local:
-        hooks_dir = os.path.join(root, ".git", "hooks")
+        hooks_dir = os.path.join(gdir, "hooks")
         hooks_cfg = "local .git/hooks"
         set_path = False
+        use_tracked_ratchet = False
+    elif args.tracked:
+        hooks_dir = tracked_dir
+        hooks_cfg = "set core.hooksPath=.githooks" if cur_hooks != ".githooks" else "kept (.githooks)"
+        set_path = cur_hooks != ".githooks"
+        use_tracked_ratchet = True
     elif cur_hooks:
         hooks_dir = cur_hooks if os.path.isabs(cur_hooks) else os.path.join(root, cur_hooks)
         hooks_cfg = f"kept ({cur_hooks})"
         set_path = False
-    elif not os.path.isdir(tracked_dir) and has_custom_git_hooks(root):
-        # Do not set core.hooksPath=.githooks when custom .git/hooks/* already exist,
-        # which would silently disable them (e.g. local gitleaks pre-commit).
-        hooks_dir = os.path.join(root, ".git", "hooks")
-        hooks_cfg = "preserved existing .git/hooks"
-        set_path = False
-    else:
+        use_tracked_ratchet = True
+    elif os.path.isdir(tracked_dir):
         hooks_dir = tracked_dir
         hooks_cfg = "set core.hooksPath=.githooks"
         set_path = True
+        use_tracked_ratchet = True
+    else:
+        hooks_dir = os.path.join(gdir, "hooks")
+        hooks_cfg = "local .git/hooks (zero repo files)"
+        set_path = False
+        use_tracked_ratchet = False
 
     if args.check:
         missing: list[str] = []
@@ -169,21 +190,22 @@ def cmd_install_hooks(argv: list[str]) -> int:
                     txt = fh.read()
             if MARKER_START not in txt and direct_ref not in txt:
                 missing.append(hook_name)
-        cfg_path = os.path.join(root, ".maintain-ratchet.json")
-        if not args.no_ratchet and not os.path.exists(cfg_path):
+        if not args.no_ratchet and not ratchet.resolve_config_path(root):
             if deps_graph.discover_source_roots(ratchet.TreeReader(root, staged=False)):
-                missing.append(".maintain-ratchet.json")
+                missing.append("cycle ratchet")
         if missing:
             print(
                 f"skills-maintain: missing {', '.join(missing)} in {root} — "
-                "run `skills-maintain install-hooks` (or `--local` on shared repos)"
+                "run `skills-maintain install-hooks` (local-only in .git/ by default; `--tracked` for owned repos)"
             )
             return 1
         return 0
 
     pre = upsert_hook(os.path.join(hooks_dir, "pre-commit"), PRE_COMMIT_BLOCK, args.dry_run)
     msg = upsert_hook(os.path.join(hooks_dir, "commit-msg"), COMMIT_MSG_BLOCK, args.dry_run)
-    ratchet_status = "skipped (--no-ratchet)" if args.no_ratchet else seed_ratchet_config(root, args.dry_run)
+    ratchet_status = (
+        "skipped (--no-ratchet)" if args.no_ratchet else seed_ratchet_config(root, use_tracked_ratchet, args.dry_run)
+    )
 
     if set_path and not args.dry_run:
         subprocess.run(["git", "-C", root, "config", "core.hooksPath", ".githooks"], check=True)

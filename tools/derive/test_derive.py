@@ -123,16 +123,28 @@ class DeriveTests(unittest.TestCase):
     def test_pi_settings_syncs_own_and_preserves_vendor(self):
         with tempfile.TemporaryDirectory() as tmp:
             self._make_repo(tmp)
+            os.makedirs(os.path.join(tmp, "hooks", "session-start"))
+            with open(os.path.join(tmp, "hooks", "session-start", "pi-bootstrap.ts"), "w") as f:
+                f.write("export default function() {}\n")
             cfg = os.path.join(tmp, "settings.json")
             with open(cfg, "w") as f:
-                json.dump({"skills": [f"{tmp}/vendor/foo", f"{tmp}/own/alpha", f"{tmp}/own/gone"]}, f)
+                json.dump(
+                    {
+                        "skills": [f"{tmp}/vendor/foo", f"{tmp}/own/alpha", f"{tmp}/own/gone"],
+                        "extensions": ["/opt/user-ext.ts"],
+                    },
+                    f,
+                )
             with mock.patch.object(derive, "ROOT", tmp):
                 self.assertEqual(derive.pi_settings(cfg), 0)
             with open(cfg) as fh:
-                out = json.load(fh)["skills"]
+                data = json.load(fh)
+            out = data["skills"]
             self.assertIn(f"{tmp}/vendor/foo", out)
             self.assertTrue(any(p.endswith("/own/beta") for p in out))
             self.assertFalse(any(p.endswith("/own/gone") for p in out))
+            self.assertIn("/opt/user-ext.ts", data["extensions"])
+            self.assertTrue(any(p.endswith("/hooks/session-start/pi-bootstrap.ts") for p in data["extensions"]))
 
     def test_unshipped_candidate_row_does_not_override_shipped_verdict(self):
         with tempfile.TemporaryDirectory() as tmp:
