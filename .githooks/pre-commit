@@ -50,6 +50,24 @@ fi
 if grep -q '^tools/refcheck/' <<<"$staged"; then
   python3 tools/refcheck/test_refcheck.py -q 2>/dev/null || { echo "pre-commit: refcheck tests fail; run python3 tools/refcheck/test_refcheck.py" >&2; exit 1; }
 fi
+for spec in \
+  "tools/derive/:tools/derive/test_derive.py" \
+  "tools/owners/:tools/owners/test_owners.py" \
+  "tools/maintain/:tools/maintain/test_maintain.py" \
+  "tools/credscan/:tools/credscan/test_credscan.py" \
+  "tools/memory/:tools/memory/test_skill_memory.py" \
+  "tools/plain-guard/:tools/plain-guard/test_plain_guard.py" \
+  "evals/:evals/test_check.py" \
+  "evals/:evals/test_run.py" \
+  "own/pathfinder/scripts/:own/pathfinder/scripts/test_check_pathfind.py" \
+  "own/retrospective/scripts/:own/retrospective/scripts/test_digest.py" \
+  "own/retrospective/scripts/:own/retrospective/scripts/test_run_daily.py"; do
+  prefix="${spec%%:*}"
+  test_py="${spec#*:}"
+  if grep -q "^${prefix}" <<<"$staged"; then
+    python3 "$test_py" -q 2>/dev/null || { echo "pre-commit: $test_py failed; run python3 $test_py" >&2; exit 1; }
+  fi
+done
 
 # Carrying-cost ratchet: blocks regressions above .maintain-ratchet.json ceilings (e.g. principles word/bullet count).
 python3 tools/maintain/ratchet.py

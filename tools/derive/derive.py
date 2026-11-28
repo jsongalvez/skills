@@ -232,7 +232,7 @@ def render_evals_block(src: TreeSource) -> str:
                     and (not row.get("router_sha") or not router_sha or row.get("router_sha") == router_sha)
                 )
             )
-            if cid and cid in active_cases:
+            if cid and cid in active_cases and completed(row):
                 if row_matches_shipped or cid not in latest_any_matched:
                     latest_any[cid] = row
                     if row_matches_shipped:
@@ -242,7 +242,6 @@ def render_evals_block(src: TreeSource) -> str:
                         latest_gauge[cid] = row
                         if row_matches_shipped:
                             latest_gauge_matched.add(cid)
-            if cid in active_cases and completed(row):
                 if sk == "principles" and router_sha and row.get("router_sha") == router_sha:
                     sha_matched.add(sk)
                 elif sk in skill_shas and row.get("skill_sha") == skill_shas[sk]:

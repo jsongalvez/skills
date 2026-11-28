@@ -20,7 +20,15 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_RETROS = Path.home() / "Work" / "retrospectives"
+def _default_retros() -> Path:
+    env = os.environ.get("RETRO_REPORT_DIR")
+    if env:
+        return Path(os.path.expanduser(env))
+    work = Path.home() / "Work" / "retrospectives"
+    return work if work.is_dir() else Path.home() / "retrospectives"
+
+
+DEFAULT_RETROS = _default_retros()
 
 
 def _load_cases(evals_dir: Path) -> dict[str, dict]:

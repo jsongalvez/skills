@@ -165,6 +165,26 @@ class DeriveTests(unittest.TestCase):
                     text = fh.read()
                 self.assertIn("1/1 PASS", text)
 
+    def test_error_row_does_not_override_prior_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._make_repo(tmp)
+            with open(os.path.join(tmp, "own", "alpha", "SKILL.md"), "rb") as fh:
+                alpha_sha = hashlib.sha256(fh.read()).hexdigest()[:12]
+            with open(os.path.join(tmp, "evals", "results", "2026-11-29T000000Z-err.jsonl"), "w") as f:
+                f.write(json.dumps({
+                    "case": "alpha-P1",
+                    "skill": "alpha",
+                    "verdict": "ERROR",
+                    "model": "test/gauge-free",
+                    "skill_sha": alpha_sha,
+                }) + "\n")
+            _git(tmp, "add", "evals/results")
+            with mock.patch.object(derive, "ROOT", tmp):
+                derive.readme(None, write_only=True)
+                with open(os.path.join(tmp, "README.md"), encoding="utf-8") as fh:
+                    text = fh.read()
+                self.assertIn("1/1 PASS", text)
+
 
 if __name__ == "__main__":
     unittest.main()

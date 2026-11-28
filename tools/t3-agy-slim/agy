@@ -10,12 +10,13 @@
 // Non-ACP invocations (`--version`, `mcp`, `plugin`, etc.) exec real `agy` verbatim.
 
 import { spawn } from "node:child_process";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import readline from "node:readline";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REAL_AGY = process.env.T3_AGY_REAL_BIN || "/home/ubuntu/.local/bin/agy";
+const REAL_AGY = process.env.T3_AGY_REAL_BIN || path.join(os.homedir(), ".local", "bin", "agy");
 const BRIDGE_PATH = path.join(__dirname, "deferred-mcp-bridge.mjs");
 
 const args = process.argv.slice(2);

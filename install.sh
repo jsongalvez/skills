@@ -101,7 +101,7 @@ if [ "$AGENTS_DEST" != "none" ] && [ "$(realpath -m "$AGENTS_DEST")" != "$(realp
   link_into "$AGENTS_DEST"
 fi
 
-# Portable CLIs (`skills-maintain`, `optchat-mem`) linked into $BIN_DEST.
+# Portable CLI (`skills-maintain`) linked into $BIN_DEST; host-specific `optchat-mem` only when pi-optchat exists.
 link_bin() {
   local name="$1" src="$2"
   [ "$BIN_DEST" != "none" ] && [ -f "$src" ] || return 0
@@ -119,7 +119,9 @@ link_bin() {
   fi
 }
 link_bin skills-maintain "$ROOT/tools/maintain/maintain.py"
-link_bin optchat-mem "$ROOT/tools/optchat-agy/optchat-mem"
+if [ -d "$HOME/Work/pi-optchat" ]; then
+  link_bin optchat-mem "$ROOT/tools/optchat-agy/optchat-mem"
+fi
 
 # pi loads skills from the "skills" list in its settings; its own/ entries are derived from the
 # tracked own/*/SKILL.md (others kept), so a new or retired skill needs no hand edit there.
