@@ -1,12 +1,12 @@
 {
-  "description": "Reinforce the principles phase-transition gate once at each session context boundary.",
+  "description": "Reinforce the principles phase-transition gate and flag unhooked git repos once at each session boundary.",
   "hooks": {
     "SessionStart": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "echo \"Principles active: at any phase transition (intake, shared edit, spending/scoping, failure, blocked/asking, reporting/turn end), open and read the matching skill via the principles router BEFORE drafting, editing, or answering; skip silently on trivial lookups.\""
+            "command": "echo \"Principles active: at any phase transition (intake, shared edit, spending/scoping, failure, blocked/asking, reporting/turn end), open and read the matching skill via the principles router BEFORE drafting, editing, or answering; skip silently on pure syntax lookups and 1-line fixes.\"; SM=\"$(command -v skills-maintain 2>/dev/null || echo \"$HOME/.local/bin/skills-maintain\")\"; if [ -x \"$SM\" ] && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then \"$SM\" install-hooks --check >/dev/null 2>&1 || echo \"Maintainability bootstrap: this repo lacks skills-maintain hooks or .maintain-ratchet.json; before committing in a repo you own, run skills-maintain install-hooks (use --local on shared/external repos).\"; fi"
           }
         ]
       }

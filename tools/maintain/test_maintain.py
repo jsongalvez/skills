@@ -403,13 +403,17 @@ class DepsGraphTests(unittest.TestCase):
             git(td, "add", ".")
             git(td, "commit", "-q", "-m", "clean init")
 
-            # --no-ratchet skips creating .maintain-ratchet.json
+            # --no-ratchet skips creating .maintain-ratchet.json; --check flags missing ratchet
+            self.assertEqual(maintain.main(["install-hooks", "--check", td]), 1)
             self.assertEqual(maintain.main(["install-hooks", "--no-ratchet", td]), 0)
             cfg_path = os.path.join(td, ".maintain-ratchet.json")
             self.assertFalse(os.path.exists(cfg_path))
+            self.assertEqual(maintain.main(["install-hooks", "--check", td]), 1)
+            self.assertEqual(maintain.main(["install-hooks", "--check", "--no-ratchet", td]), 0)
 
-            # Default install-hooks auto-seeds .maintain-ratchet.json at max=0
+            # Default install-hooks auto-seeds .maintain-ratchet.json at max=0; --check now passes
             self.assertEqual(maintain.main(["install-hooks", td]), 0)
+            self.assertEqual(maintain.main(["install-hooks", "--check", td]), 0)
             self.assertTrue(os.path.exists(cfg_path))
             with open(cfg_path, encoding="utf-8") as fh:
                 cfg = json.load(fh)

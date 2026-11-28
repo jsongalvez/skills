@@ -17,6 +17,8 @@ git clone https://github.com/jsongalvez/skills.git ~/skills
 ```
 
 - **What `--context <file>` does:** Syncs the body of [own/principles/SKILL.md](own/principles/SKILL.md) between HTML markers in your agent's global context file and remembers each registered path for future updates (safe to pass once per harness). Edit the skill, never the synced copy.
+- **Zero-memorization UX:** Users do not need to know `pathfinder`, `formulate`, or any other skill name. Equip the library once, talk normally, and the always-on `principles` router opens the right skill only when the situation matches (skipping silently on 1-line fixes and pure syntax lookups).
+- **Maintainability CLI auto-linked (`skills-maintain`):** `install.sh` symlinks `skills-maintain` into `~/.local/bin` automatically. In any project repo, running `skills-maintain install-hooks` wires commit-time safeguard guards and auto-seeds a starter `.maintain-ratchet.json` locking current import-cycle ceilings (and the optional [hooks/session-start](hooks/session-start/README.md) hook flags unhooked repos at session start without writing files silently).
 - **Supported harnesses (no vendor lock-in):**
   - **Claude Code & Codex:** Symlinks skills into `~/.claude/skills` and `~/.agents/skills`; repo also ships derived `.claude-plugin/`, `.codex-plugin/`, and `.agents/` manifests (the `skills` plugin loads `./own` only; optional zero-state `SessionStart` reminder in [hooks/session-start/README.md](hooks/session-start/README.md)).
   - **pi:** Automatically syncs `own/` entries into pi's `settings.json` while preserving other skills.
@@ -32,22 +34,28 @@ git clone https://github.com/jsongalvez/skills.git ~/skills
 
 ## How it's operated
 
-This repository is designed as a **four-layer closed loop** rather than a loose folder of prompt snippets:
+This repository is designed as a **closed loop** where users talk naturally, prose carries only judgment a machine cannot check, and checkable rules move into fast deterministic scripts:
 
 ```text
-  Layer 2 — Meta-evolution:   distill  (seeds, posts, tools, pain -> strongest form; improves pathfinder & library)
+  Layer 2 — Meta-evolution:   distill     (seeds, posts, tools, pain -> strongest form; improves pathfinder & library)
                                  |
-  Layer 1 — Problem spine:    pathfinder  ("pathfind for everything" -> rival shapes, cross-field prior art, design, overturn)
+  Layer 1 — Intake & spine:   formulate   (vague/shallow prompts -> expert terms, rawest sources, testable splits)
+                              pathfinder  (open complaints / design before prior art -> rival shapes, prior art, overturn)
                                  |
-  Layer 0 — Always-on gate:   principles  (tiny 6-gate router in global context -> opens the right SKILL.md on demand)
+  Layer 0 — Always-on gate:   principles  (tiny 6-gate router in global context -> opens the right SKILL.md on demand;
+                                           skips silently on 1-line fixes and pure syntax lookups)
                                  |
-  Layer 3 — Closed feedback:  charter + retrospective (daily/post-work log audit) + evals/ (commit-gated replays)
+  Layer 3 — Scripts & loop:   skills-maintain (commit-time guards, cycle/size ratchets, rework attribution — zero prose)
+                              + charter + retrospective (log audit) + evals/ (commit-gated replays)
 ```
 
-1. **Always-on routing (`principles`):** Synced into global context every turn. Instead of remembering skill names, the agent checks 6 phase-transition gates (intake, shared state, acting/scoping, failures, blocked/asking, reporting) and reads the matching `SKILL.md` before acting.
-2. **Pathfind for everything (`pathfinder`):** Any plain-words wish, vague complaint, design before prior art, or repeat failure goes through [own/pathfinder/SKILL.md](own/pathfinder/SKILL.md) — framing rival shapes (blind-checked), mapping outside practitioner fields (`field-map`), distilling a first principle, setting an explicit bar before scoring, and testing whether cheap evidence overturns the design before building.
+1. **Always-on routing (`principles`):** Synced into global context every turn. Instead of remembering skill names (or running a heavy skill on every prompt), the agent checks 6 phase-transition gates (intake, shared state, acting/scoping, failures, blocked/asking, reporting), opens the matching `SKILL.md` only when triggered, and stays silent on trivial tasks.
+2. **Intake elevation (`formulate`) & problem spine (`pathfinder`):**
+   - [own/formulate/SKILL.md](own/formulate/SKILL.md) elevates vague, shallow, or naive-vocabulary asks before execution (or before entering `pathfinder`) by disambiguating look-alike problems, transferring verified expert vocabulary, deepening from raw material, and separating experiment-settleable choices from taste calls.
+   - [own/pathfinder/SKILL.md](own/pathfinder/SKILL.md) handles open plain-words complaints, designs before prior art, and repeat failures — framing rival shapes (blind-checked), mapping outside practitioner fields (`field-map`), distilling a first principle, setting an explicit bar before scoring, and testing whether cheap evidence overturns the design before building.
 3. **Evolve the system above `pathfinder` (`distill`):** [own/distill/SKILL.md](own/distill/SKILL.md) sits above `pathfinder` as the meta-layer used to improve the skills library — including evolving `pathfinder` itself. It treats any concrete seed (post, recurring pain, external skill, tool, maxim) as raw evidence, extracts domain-general principles, audits existing ownership, and chooses the strongest operational form (do nothing → derive → hook or script → edit existing skill → reference → tool → on-demand skill → routed skill) gated on baseline-vs-candidate proof.
-4. **Standing governance & daily self-improvement (`charter` + `retrospective` + `evals/`):**
+4. **Deterministic scripts & closed feedback (`skills-maintain` + `charter` + `retrospective` + `evals/`):**
+   - Checkable maintainability guarantees live in [tools/maintain/maintain.py](tools/maintain/maintain.py) (`skills-maintain`, linked automatically by `install.sh`) rather than prompt prose: commit-time safeguard-weakening guards (`guard`), monotonic ceilings on word/file/regex/import-cycle/layer drift (`ratchet`), polyglot dependency-graph inspection (`graph`), cross-session rework attribution (`rework`), and one-command repo setup (`install-hooks`, auto-seeding starter cycle ratchets).
    - [own/charter/SKILL.md](own/charter/SKILL.md) mines real repo history and stress-tests edge cases to produce one concise accept/resist project charter.
    - [own/retrospective/SKILL.md](own/retrospective/SKILL.md) reviews session logs for spend-vs-value waste and verifies whether installed skills fired at their moments (strike 1 records; strike 2 routes a fix). Optional unattended daily setup via systemd user timer and host config lives in [own/retrospective/README.md](own/retrospective/README.md).
    - Every `own/` skill edit is gated by recorded replay cases in [evals/README.md](evals/README.md).

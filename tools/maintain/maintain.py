@@ -120,6 +120,7 @@ def cmd_install_hooks(argv: list[str]) -> int:
     ap.add_argument("target", nargs="?", default=".", help="target git repo (default: current directory)")
     ap.add_argument("--local", action="store_true", help="install into .git/hooks (untracked) instead of .githooks")
     ap.add_argument("--no-ratchet", action="store_true", help="do not auto-seed .maintain-ratchet.json if absent")
+    ap.add_argument("--check", action="store_true", help="read-only check: exit 0 if hooks and ratchet are wired, else 1")
     ap.add_argument("--dry-run", action="store_true", help="show what would change without writing")
     args = ap.parse_args(argv)
 
@@ -154,6 +155,31 @@ def cmd_install_hooks(argv: list[str]) -> int:
         hooks_dir = tracked_dir
         hooks_cfg = "set core.hooksPath=.githooks"
         set_path = True
+
+    if args.check:
+        missing: list[str] = []
+        for hook_name, direct_ref in (
+            ("pre-commit", "tools/maintain/ratchet.py"),
+            ("commit-msg", "tools/maintain/guard_diff.py"),
+        ):
+            hp = os.path.join(hooks_dir, hook_name)
+            txt = ""
+            if os.path.isfile(hp):
+                with open(hp, encoding="utf-8", errors="replace") as fh:
+                    txt = fh.read()
+            if MARKER_START not in txt and direct_ref not in txt:
+                missing.append(hook_name)
+        cfg_path = os.path.join(root, ".maintain-ratchet.json")
+        if not args.no_ratchet and not os.path.exists(cfg_path):
+            if deps_graph.discover_source_roots(ratchet.TreeReader(root, staged=False)):
+                missing.append(".maintain-ratchet.json")
+        if missing:
+            print(
+                f"skills-maintain: missing {', '.join(missing)} in {root} — "
+                "run `skills-maintain install-hooks` (or `--local` on shared repos)"
+            )
+            return 1
+        return 0
 
     pre = upsert_hook(os.path.join(hooks_dir, "pre-commit"), PRE_COMMIT_BLOCK, args.dry_run)
     msg = upsert_hook(os.path.join(hooks_dir, "commit-msg"), COMMIT_MSG_BLOCK, args.dry_run)
