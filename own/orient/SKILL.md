@@ -9,7 +9,7 @@ A goal arrives as a target; it serves a purpose and must not harm some things. W
 
 ## Steps
 
-1. **Read the goal as commander's intent**, each part quoted with source and date: what the user wants, how success is measured, its **purpose** (why, one level up: the scope's `Goal:` line, else ask) and what to **avoid** (what must not be harmed).
+1. **Read the goal as commander's intent**, each part quoted with source and date: what the user wants, how success is measured, its **purpose** (why, one level up: the scope's `Goal:` line, else ask; when creating, refreshing, or auditing a repo's standing vision or accept/resist policy itself, open `charter`) and what to **avoid** (what must not be harmed).
 2. **Audit it**:
    - **fresh**: newer user words win;
    - **right**: does meeting it serve the purpose, or would another goal serve it better?

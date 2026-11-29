@@ -185,6 +185,21 @@ class DeriveTests(unittest.TestCase):
                     text = fh.read()
                 self.assertIn("1/1 PASS", text)
 
+    def test_on_demand_skill_linked_from_another_skill_is_annotated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._make_repo(tmp)
+            with open(os.path.join(tmp, "own", "alpha", "SKILL.md"), "a") as f:
+                f.write("When needed, open `beta`.\n")
+            _git(tmp, "add", "own/alpha/SKILL.md")
+            with mock.patch.object(derive, "ROOT", tmp):
+                derive.readme(None, write_only=True)
+                with open(os.path.join(tmp, "README.md"), encoding="utf-8") as fh:
+                    text = fh.read()
+                self.assertIn(
+                    "[beta](own/beta/SKILL.md) (also linked from [alpha](own/alpha/SKILL.md))",
+                    text,
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

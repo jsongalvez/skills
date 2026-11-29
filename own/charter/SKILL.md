@@ -1,8 +1,6 @@
 ---
 name: charter
 description: Use when creating, sharpening, or refreshing a project's standing vision, charter, or accept/resist policy (in AGENTS.md Goal/Avoid, VISION.md, or STRATEGY.md), or auditing whether a standing policy can adjudicate real changes. Mines revealed values from real history, stress-tests fault lines with balanced hypotheticals, and consolidates into one self-sufficient surface refreshed in timestamped deltas.
-metadata:
-  discovery: index-only
 ---
 
 # Charter

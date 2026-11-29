@@ -56,7 +56,7 @@ This repository is designed as a **closed loop** where users talk naturally, pro
 3. **Evolve the system above `pathfinder` (`distill`):** [own/distill/SKILL.md](own/distill/SKILL.md) sits above `pathfinder` as the meta-layer used to improve the skills library — including evolving `pathfinder` itself. It treats any concrete seed (post, recurring pain, external skill, tool, maxim) as raw evidence, extracts domain-general principles, audits existing ownership, and chooses the strongest operational form (do nothing → derive → hook or script → edit existing skill → reference → tool → on-demand skill → routed skill) gated on baseline-vs-candidate proof.
 4. **Deterministic scripts & closed feedback (`skills-maintain` + `charter` + `retrospective` + `evals/`):**
    - Checkable maintainability guarantees live in [tools/maintain/maintain.py](tools/maintain/maintain.py) (`skills-maintain`, linked automatically by `install.sh`) rather than prompt prose: commit-time safeguard-weakening guards (`guard`), monotonic ceilings on word/file/regex/import-cycle/layer drift (`ratchet`), polyglot dependency-graph inspection (`graph`), cross-session rework attribution (`rework`), and one-command repo setup (`install-hooks`, auto-seeding starter cycle ratchets).
-   - [own/charter/SKILL.md](own/charter/SKILL.md) mines real repo history and stress-tests edge cases to produce one concise accept/resist project charter.
+   - [own/charter/SKILL.md](own/charter/SKILL.md) mines real repo history and stress-tests edge cases to produce one concise accept/resist project charter (directly invocable like [distill](own/distill/SKILL.md), and also linked from [orient](own/orient/SKILL.md) and [formulate](own/formulate/SKILL.md)).
    - [own/retrospective/SKILL.md](own/retrospective/SKILL.md) reviews session logs for spend-vs-value waste and verifies whether installed skills fired at their moments (strike 1 records; strike 2 routes a fix). Optional unattended daily setup via systemd user timer and host config lives in [own/retrospective/README.md](own/retrospective/README.md).
    - Every `own/` skill edit is gated by recorded replay cases in [evals/README.md](evals/README.md).
 
@@ -70,9 +70,9 @@ Numbers below are derived automatically from staged `own/*/SKILL.md` files on ev
 | Layer | What loads | Size (~chars / 4 est., body-only) |
 |---|---|---|
 | **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 356 body words / 383 file words (~700 tokens) (ratchet cap ≤383 file words / ≤6 bullets) |
-| **Skill index** | YAML frontmatter across 25 `own/` skills (sent in system prompt) | ~2,550 tokens (~103 tokens/skill) |
+| **Skill index** | YAML frontmatter across 25 `own/` skills (sent in system prompt) | ~2,550 tokens (~102 tokens/skill) |
 | **On-demand skill** | Single `SKILL.md` read only when a gate fires | median ~1,500 tokens (range ~600–~2,200) |
-| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 25 bodies (~36,100 tokens) | ~3,250 tokens (~91% saved) |
+| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 25 bodies (~36,200 tokens) | ~3,250 tokens (~91% saved) |
 <!-- derive:tokens:end -->
 
 - **Vendor-skill note:** Linking all `vendor/` packs adds their frontmatter metadata to your harness skill index. If you want minimal startup overhead, install only `./own` via the Claude Code / Codex plugin manifest.
@@ -89,8 +89,8 @@ All metrics below are derived automatically from `evals/cases/`, `evals/GAUGE`, 
 | **Recorded cases** | 145 active (114 positive, 31 negative) + 3 retired covering 25/25 `own/` skills | [evals/README.md](evals/README.md) |
 | **Exact-text commit coverage** | 25/25 `own/` skills have completed (PASS/FAIL) eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |
 | **Default gauge** | opencode-go/hy4-flash-free (calibrated 8/10 vs. Opus 5.5 medium at $0) | [evals/calibration.md](evals/calibration.md) |
-| **Latest verdicts (all models)** | 127/145 PASS (102/114 positive, 25/31 negative) | `evals/results/` |
-| **Latest verdicts (default gauge)** | 127/145 PASS | `evals/results/` |
+| **Latest verdicts (all models)** | 121/145 PASS (96/114 positive, 25/31 negative) | `evals/results/` |
+| **Latest verdicts (default gauge)** | 121/145 PASS | `evals/results/` |
 <!-- derive:evals:end -->
 
 ### Recorded baseline-vs-candidate deltas
@@ -135,7 +135,7 @@ If you are an AI agent inspecting or installing this repository:
 <!-- derive:skills:start -->
 - **Always-on router (1):** [principles](own/principles/SKILL.md)
 - **Routed via `principles` (22):** [climb](own/climb/SKILL.md), [coordinate](own/coordinate/SKILL.md), [decompose](own/decompose/SKILL.md), [eliminate-the-class](own/eliminate-the-class/SKILL.md), [environment-inventory](own/environment-inventory/SKILL.md), [explicit-states](own/explicit-states/SKILL.md), [field-map](own/field-map/SKILL.md), [formulate](own/formulate/SKILL.md), [locate](own/locate/SKILL.md), [loose-ends](own/loose-ends/SKILL.md), [make-it-visible](own/make-it-visible/SKILL.md), [minimum-work](own/minimum-work/SKILL.md), [optimize](own/optimize/SKILL.md), [orient](own/orient/SKILL.md), [pathfinder](own/pathfinder/SKILL.md), [plain-report](own/plain-report/SKILL.md), [prove](own/prove/SKILL.md), [reconstruct](own/reconstruct/SKILL.md), [retrospective](own/retrospective/SKILL.md), [safe-step](own/safe-step/SKILL.md), [single-source](own/single-source/SKILL.md), [strongest-layer](own/strongest-layer/SKILL.md).
-- **Discovered via skill index, not in always-on router (2):** [charter](own/charter/SKILL.md), [distill](own/distill/SKILL.md).
+- **Discovered via skill index, not in always-on router (2):** [charter](own/charter/SKILL.md) (also linked from [formulate](own/formulate/SKILL.md), [orient](own/orient/SKILL.md)), [distill](own/distill/SKILL.md).
 <!-- derive:skills:end -->
 
 - **Add a skill:** Create `own/<name>/SKILL.md` with `name:` and `description:` frontmatter, run `python3 tools/derive/derive.py all --write`, add eval cases, and rerun `./install.sh`.

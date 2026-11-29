@@ -279,10 +279,22 @@ def render_skills_block(src: TreeSource) -> str:
     def link(name: str) -> str:
         return f"[{name}](own/{name}/SKILL.md)"
 
+    texts = {s: src.read_text(f"own/{s}/SKILL.md") or "" for s in own}
+
+    def fmt_on_demand(name: str) -> str:
+        linkers = [
+            other for other in own
+            if other not in ("principles", name) and f"`{name}`" in texts[other]
+        ]
+        if linkers:
+            via = ", ".join(link(other) for other in linkers)
+            return f"{link(name)} (also linked from {via})"
+        return link(name)
+
     lines = [
         f"- **Always-on router (1):** {link('principles')}" if "principles" in own else "- **Always-on router (0):** none",
         f"- **Routed via `principles` ({len(routed)}):** " + (", ".join(link(s) for s in routed) if routed else "none") + ".",
-        f"- **Discovered via skill index, not in always-on router ({len(on_demand)}):** " + (", ".join(link(s) for s in on_demand) if on_demand else "none") + ".",
+        f"- **Discovered via skill index, not in always-on router ({len(on_demand)}):** " + (", ".join(fmt_on_demand(s) for s in on_demand) if on_demand else "none") + ".",
     ]
     return "\n".join(lines)
 
