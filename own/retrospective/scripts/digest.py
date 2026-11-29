@@ -122,10 +122,11 @@ def main():
     total = sum(p.spend[0] for p in procs)
     head = [f"# Process digest {a.since} → {a.until}", "",
             f"{len(procs)} processes from {len(paths)} log files and {len(ufiles)} usage ledgers, "
-            f"{len(bg)} background commands, {total:,} tokens in all. Tokens include cache reads; $ is the list "
-            "price the harness recorded (a fixed plan bills quota, not $). Processes are listed by tokens, "
-            "largest first; under 0.5% of the window and finished cleanly = one line. Joins and counts are "
-            "mechanical; judge them.", ""]
+            f"{len(bg)} background commands, {total:,} tokens in all. (Background command count covers OptChat "
+            "runs only; Antigravity background tasks are not separately tabulated.) Tokens include cache reads; "
+            "$ is the list price the harness recorded (a fixed plan bills quota, not $). Processes are listed by "
+            "tokens, largest first; under 0.5% of the window and finished cleanly = one line. Joins and counts "
+            "are mechanical; judge them.", ""]
     head += R.spend_section(procs, rows, ufiles, names) + R.child_lines(procs, names) + [""]
     agy_globs = [g for g in a.globs if "transcript_full.jsonl" in g or "antigravity" in g]
     if a.usage or agy_globs:

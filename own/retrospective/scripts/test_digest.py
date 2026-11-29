@@ -296,6 +296,14 @@ class DigestTests(unittest.TestCase):
         self.assertIn("not in window", R.proc_block(orphan, 3, 1005, lambda q: q.path, None, {}, None, names)[0])
         self.assertIn("Child processes 2: 1 joined", " ".join(R.child_lines(procs, names)))
 
+    def test_json_quoted_secrets_redacted(self):
+        sample = '{"hub_token": "relay-secret-998877", "auth_key": "abc123xyz", "ok": "public"}'
+        out = L.scrub(sample, 400)
+        self.assertNotIn("relay-secret-998877", out)
+        self.assertNotIn("abc123xyz", out)
+        self.assertIn("[REDACTED]", out)
+        self.assertIn('"ok": "public"', out)
+
 
 if __name__ == "__main__":
     unittest.main()
