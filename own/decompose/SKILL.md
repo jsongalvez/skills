@@ -34,7 +34,7 @@ If the gaps show the problem has rival readings, hand back to pathfinder.
 
 ## Example
 
-Subject: the 13 own skills plus the machine AGENTS.md, decomposed on 2026-11-21 (`~/Work/tries/decompose-own/report.md`).
+Subject: the 13 own skills plus the machine AGENTS.md, decomposed on 2026-11-21.
 
 - Inventory: 382/382 operative lines mapped; example blocks and "signs it is not working" lists marked support.
 - Shared primitive P-ask (which questions are the owner's; its owner is `principles`, "Asking him anything"): 9 callers, labelled *parameterised variant*.

@@ -23,7 +23,7 @@ The digest points where to look; judge from the logs, the environment's own reco
 
 ### 1. Check the last report's fixes
 
-Mark each last finding **Resolved** (fix in place and its spend pattern gone), **Recurring**, or **Unknown** (with what would settle it). A fix merely written down is not Resolved.
+Mark each last finding **Resolved** (fix in place and its spend pattern gone), **Recurring**, or **Unknown** (with what would settle it; `explicit-states`). A fix merely written down is not Resolved.
 
 ### 2. Measure spend against value
 
@@ -38,14 +38,13 @@ Done when: the top spenders, covering most of the window's tokens, and every fai
 Installed skills (the harness settings' `skills` list, in the digest's Skills section with each SKILL.md open at `P<n>:line`) are fixes already placed; check they fired.
 
 1. Per installed skill: did its **moment** come up (the situation its description names), was its SKILL.md **opened** before acting, were its **steps** followed (each done-when met in the log)? Verdict: **used** (all three), **ignored** (opened, a step skipped or its done-when unmet), **missed** (moment came, never opened) or **idle** (no moment). Cite `path:line` for moment and open; a partial bash open covers only the lines it read.
-2. **Pathfinder cue**: firings in the cue log against pathfinder opens that day, from the digest's cue lines; each cue with no open before the next cue is a miss, cited by its line.
-3. **Owner corrections** (a redo, "no", a rule restated, a step he had to name) that no installed skill covers: name the class and search earlier reports' Skills health for it. First sighting is **strike 1**: record it, propose nothing. A class seen before is **strike 2**: route it by the `principles` line "Second fix for the same failure" (the one route); what that yields is one proposed line and its home: `own/principles/SKILL.md` for a moment-to-skill route, else the own skill whose step it extends. A correction some skill covers is that skill's missed or ignored row.
+2. **Owner corrections** (a redo, "no", a rule restated, a step he had to name) that no installed skill covers: name the class and search earlier reports' Skills health for it. First sighting is **strike 1**: record it, propose nothing. A class seen before is **strike 2**: route it by the `principles` line "2nd fix for one failure" (the one route); what that yields is one proposed line and its home: `own/principles/SKILL.md` for a moment-to-skill route, else the own skill whose step it extends. A correction some skill covers is that skill's missed or ignored row.
 
-4. **Replay, on change only** (owner 2026-11-20: "the replay concerns me in terms of cost but sure"): never scheduled. When a skill, a Goal line in an `AGENTS.md` or the principles list changes, replay only the recorded cases that change touches, on a cheap model, read-only (no tools beyond `read`), and record tokens and plan % beside the result. Include 2–3 disguised real-seed cases (messy live phrasing with zero skill-name hints, plus at most 1 scripted follow-up turn with a hidden constraint or pushback when testing multi-turn rules; never open-ended synthetic personas) alongside a clean negative guard. Run with the full `principles` router loaded—verifying its presence in the subagent prompt/log so skills are not tested in isolation—and grade both unprompted routing and actual reply execution against a pre-registered binary rubric. The measure is whether replayed cases get his intent right, never a count of his corrections. Price of one 11-case replay: `~/Work/tries/intent-rights/charter/test/results.md`.
+3. **Replay, on change only** (owner 2026-11-20: "the replay concerns me in terms of cost but sure"): never scheduled. When a skill, a Goal line in an `AGENTS.md` or the principles list changes, replay only the recorded cases that change touches (`minimum-work`), on a cheap model, read-only (no tools beyond `read`), and record tokens and plan % beside the result. Include 2–3 disguised real-seed cases (messy live phrasing with zero skill-name hints, plus at most 1 scripted follow-up turn with a hidden constraint or pushback when testing multi-turn rules; never open-ended synthetic personas) alongside a clean negative guard. Run with the full `principles` router loaded—verifying its presence in the subagent prompt/log so skills are not tested in isolation—and grade both unprompted routing and actual reply execution against a pre-registered binary rubric. The measure is whether replayed cases get his intent right, never a count of his corrections (runner and cost notes: `evals/README.md`).
 
 Each missed or ignored row is a gap for step 4, owned by the skill's description (missed) or its step's wording (ignored).
 
-Done when: every installed skill has a row, the cue count is stated, and every owner correction is a row or a strike.
+Done when: every installed skill has a row, and every owner correction is a row or a strike.
 
 ### 4. Name the class
 
@@ -74,7 +73,7 @@ For model or routing defaults: recommend at most one controlled routing change o
 
 1. Window, goal and unit, stores read, total spend, this retrospective's own spend.
 2. Last report's fixes: finding, status, evidence.
-3. Skills health: `skill | moment | opened | steps | verdict | path:line`, cue firings against opens, then `class | strike | evidence | proposed home and line`.
+3. Skills health: `skill | moment | opened | steps | verdict | path:line`, then `class | strike | evidence | proposed home and line`.
 4. Classes, most severe first: `id | severity | class | members (path:line) | cost | value lost | owning layer | fix | done-when | status`.
 5. Gaps judged acceptable, a line each.
 

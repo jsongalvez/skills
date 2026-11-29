@@ -9,7 +9,7 @@ Pathfinder prevents **premature travel**: spending on a direction before knowing
 
 **Run file.** Write each step into a scratch-directory `pathfinder.md` before the next under the headings `scripts/check_pathfind.py --help` names. Every exit runs `loose-ends` and records its `Loose ends:` line.
 
-**Helpers.** Non-blind briefs (other than 3, 9) give the run file's path first and the step's skill; the helper does that step only and returns framing and design decisions to you.
+**Helpers.** Non-blind briefs (other than 3, 9) give the run file's path first and the step's skill (`coordinate` for multi-worker headroom/briefs); the helper does that step only and returns framing and design decisions to you.
 
 **Loop back.** When evidence breaks an assumption, return to that step and revise it, keeping the original bar and result.
 
@@ -35,7 +35,7 @@ Orient first. **Resources**: run `environment-inventory` on touched layers (an e
 
 **Stop rule.** Follow `principles` ("Asking him anything") for what the user decides (plus taste, risk appetite, schedule). A tool inside an approved condition is a means, yours to change; its bar is theirs. Ask only what is theirs: "if you answer X, I do Y" + one recommendation.
 
-**Idea climb**, before the first spend on the idea: name the goal number it moves, how far, on how many real cases, and any cheaper route. No number, or a cheaper route wins: park or route it, and tell the user which.
+**Idea climb** (`climb`), before the first spend on the idea: name the goal number it moves, how far, on how many real cases, and any cheaper route. No number, or a cheaper route wins: park or route it, and tell the user which.
 
 Done when: the run file opens with the audited goal, resources, stop rule and idea climb verdict.
 

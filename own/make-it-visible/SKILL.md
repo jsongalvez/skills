@@ -24,7 +24,7 @@ These are borrowed from fields that do this job; sources and limits are in `fiel
 - **Contemporaneous recording.** A flight recorder runs on every flight, and lab records are written at the time of the work. Write an *intent* event before each external call and the result after it, so an interrupted call shows as an intent with no result.
 - **Append-only.** A notebook never loses a page, and a superseded decision is kept and marked. Each fact is a new numbered event.
 - **Derived views.** In event sourcing, state is rebuilt from the log. A view built from the records cannot disagree with them; a hand-kept page goes stale.
-- **Andon.** Make the abnormal obvious: standard against actual, "unknown: no record" rather than a blank, "interrupted" or "record gap" rather than silence.
+- **Andon.** Make the abnormal obvious: standard against actual, "unknown: no record" rather than a blank (`explicit-states`), "interrupted" or "record gap" rather than silence.
 - **Routine reading.** Airlines analyse recorder data from normal flights to find trends before an accident; an obeya room's walls get walked at every meeting. A view nobody opens is still invisible.
 - **Actionable numbers.** Open-book management: shared numbers are worthless unless people can read them and act on them. Show the one number that defines winning, against its target, broken down by the levers someone can pull.
 - **Separate sensitive channels.** Secrets never go into a record. Private content stays in local views.
@@ -67,7 +67,7 @@ Add recording where the thing happens:
 
 - one record per run: purpose, inputs (with hashes), settings, code version;
 - one immutable, numbered event per fact: intent and result for each call, and a terminal event;
-- for each call: stage, actor, tokens, cost and duration, with "unknown" where a value is missing, never a silent zero;
+- for each call: stage, actor, tokens, cost and duration, with "unknown" where a value is missing, never a silent zero (`explicit-states`);
 - large payloads stored once, by hash;
 - each decision as context, decision, consequences and status.
 

@@ -70,7 +70,7 @@ Numbers below are derived automatically from staged `own/*/SKILL.md` files on ev
 | Layer | What loads | Size (~chars / 4 est., body-only) |
 |---|---|---|
 | **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 356 body words / 383 file words (~700 tokens) (ratchet cap ≤383 file words / ≤6 bullets) |
-| **Skill index** | YAML frontmatter across 25 `own/` skills (sent in system prompt) | ~2,550 tokens (~102 tokens/skill) |
+| **Skill index** | YAML frontmatter across 25 `own/` skills (sent in system prompt) | ~2,550 tokens (~103 tokens/skill) |
 | **On-demand skill** | Single `SKILL.md` read only when a gate fires | median ~1,500 tokens (range ~600–~2,200) |
 | **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 25 bodies (~36,100 tokens) | ~3,250 tokens (~91% saved) |
 <!-- derive:tokens:end -->
@@ -86,11 +86,11 @@ All metrics below are derived automatically from `evals/cases/`, `evals/GAUGE`, 
 <!-- derive:evals:start -->
 | Metric | Current value | Source |
 |---|---|---|
-| **Recorded cases** | 143 active (113 positive, 30 negative) + 3 retired covering 25/25 `own/` skills | [evals/README.md](evals/README.md) |
+| **Recorded cases** | 145 active (114 positive, 31 negative) + 3 retired covering 25/25 `own/` skills | [evals/README.md](evals/README.md) |
 | **Exact-text commit coverage** | 25/25 `own/` skills have completed (PASS/FAIL) eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |
 | **Default gauge** | opencode-go/hy4-flash-free (calibrated 8/10 vs. Opus 5.5 medium at $0) | [evals/calibration.md](evals/calibration.md) |
-| **Latest verdicts (all models)** | 129/143 PASS (104/113 positive, 25/30 negative) | `evals/results/` |
-| **Latest verdicts (default gauge)** | 129/143 PASS | `evals/results/` |
+| **Latest verdicts (all models)** | 127/145 PASS (102/114 positive, 25/31 negative) | `evals/results/` |
+| **Latest verdicts (default gauge)** | 127/145 PASS | `evals/results/` |
 <!-- derive:evals:end -->
 
 ### Recorded baseline-vs-candidate deltas

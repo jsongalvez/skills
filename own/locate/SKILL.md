@@ -12,7 +12,7 @@ Finding an elusive target is the product of *where you look* and *whether your p
 1. **Define the sighting and calibrate the probe (Detection).**
    - Write the exact observable criterion for the target or discrepancy (separate the real phenomenon from nearby symptoms or proxies).
    - Pick or build the fastest repeatable **probe** that responds to it, and verify detection before searching: confirm it triggers on a known-present case (positive control) and stays quiet or steady on a known-absent baseline (negative control / noise floor).
-   - For rare, noisy or intermittent phenomena, isolate confounds and amplify rate or repeat within a closed window until a negative result is trustworthy; treat a miss from a noisy or low-detection probe as inconclusive, never as "not there".
+   - For rare, noisy or intermittent phenomena, isolate confounds and amplify rate or repeat within a closed window until a negative result is trustworthy; treat a miss from a noisy or low-detection probe as inconclusive (`explicit-states`), never as "not there".
    Done when: one repeatable probe distinguishes target-present from baseline noise on real evidence (or a blind/noisy detector is flagged to fix first).
 
 2. **Map where mass concentrates at coarse scale (Containment).**
@@ -22,8 +22,8 @@ Finding an elusive target is the product of *where you look* and *whether your p
 
 3. **Split and eliminate by diagnosticity.**
    - List the rival regions or explanations that survive Step 2 (at least two; resist anchoring on one pet theory).
-   - Choose the cheapest next probe with the highest **diagnosticity** — one whose outcome eliminates the largest share of remaining candidates (halving/bisection, pooling groups to clear clean sets at once, contrasting known-good against known-bad, or testing a prediction where rivals disagree).
-   - Skip checks whose result fits every surviving explanation (confirming facts without elimination power).
+   - Choose the cheapest next probe (`pathfinder` "Price it first") with the highest **diagnosticity** — one whose outcome eliminates the largest share of remaining candidates (halving/bisection, pooling groups to clear clean sets at once, contrasting known-good against known-bad, or testing a prediction where rivals disagree).
+   - Skip checks whose result fits every surviving explanation (`pathfinder` "Price it first"; confirming facts without elimination power).
    Done when: sequential probes eliminate rivals until one concrete location, factor or boundary accounts for the sighting.
 
 4. **Update the map, record the trail, and hand off.**

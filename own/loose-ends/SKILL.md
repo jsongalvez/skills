@@ -17,7 +17,7 @@ A single question ("what does that ID mean?") is a lookup, not this skill. An op
 
 ## Statuses
 
-Every item gets exactly one of these. The set is closed so nothing sits in "not sure": a status you cannot derive is `UNKNOWN` with its reason.
+Every item gets exactly one of these. The set is closed so nothing sits in "not sure": a status you cannot derive is `UNKNOWN` with its reason (`explicit-states`).
 
 | Status | Derived from | Closed by |
 |---|---|---|
@@ -79,7 +79,7 @@ End of a session that started a benchmark in the background and asked a helper t
 |---|---|---|---|---|
 | benchmark run | 2h | `DIED` | `ps` shows no process; `bench/out.log` stops mid-run, no summary line | rerun with the log kept; note why it stopped |
 | caching research | 1h | `OPEN` | `notes/caching.md` exists; no commit or task cites it | read it now, decide, or drop with reason |
-| `fix-timeout` branch | 40m | `OPEN` | `git log --branches --not --remotes` lists 2 commits | push, or ask the user if the remote needs approval |
+| `fix-timeout` branch | 40m | `OPEN` | `git log --branches --not --remotes` lists 2 commits | push, or ask the user (`principles` "Asking him anything") if the remote needs approval |
 | "I'll add a test for the parser" | 30m | `OPEN` | no file under `tests/` touched since | write the test now |
 | config cleanup | 10m | `LANDED` | commit `a1b2c3d` touches `config.yaml` | — |
 

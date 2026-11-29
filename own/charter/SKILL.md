@@ -1,6 +1,8 @@
 ---
 name: charter
 description: Use when creating, sharpening, or refreshing a project's standing vision, charter, or accept/resist policy (in AGENTS.md Goal/Avoid, VISION.md, or STRATEGY.md), or auditing whether a standing policy can adjudicate real changes. Mines revealed values from real history, stress-tests fault lines with balanced hypotheticals, and consolidates into one self-sufficient surface refreshed in timestamped deltas.
+metadata:
+  discovery: index-only
 ---
 
 # Charter
@@ -35,7 +37,7 @@ A standing project policy keeps contributors and agents from re-litigating value
    Done when: every drafted line traces to the evidence sheet or baseline, and a cold reader can run accept/resist on real changes from the draft alone.
 
 4. **Stress-test fault lines with balanced borderline cases.**
-   - Write concrete hypothetical change proposals targeting the draft's ambiguities across five fault lines: tempting-but-off-mission features, principle collisions, slippery slopes, scope expansions, hidden means-vs-ends assumptions, and premature scale-up / R&D-vs-production boundaries (`orient` `phase-fit`).
+   - Write concrete hypothetical change proposals targeting the draft's ambiguities across six fault lines: tempting-but-off-mission features, principle collisions, slippery slopes, scope expansions, hidden means-vs-ends assumptions, and premature scale-up / R&D-vs-production boundaries (`orient` `phase-fit`).
    - Each case states: ID, title, concrete proposal, quoted draft clause it tests, and **both sides steelmanned**.
    - **Quality gate:** Delete and replace any case whose verdict you can already predict; stop generating once new cases stop exposing ambiguity.
    - Present the full draft alongside the cases in plain structured chat (or an optional local review UI if the author wants one; if rendering HTML from repo text, serialize data as JSON and render via safe text nodes—never raw template literals or `innerHTML`—with one authoritative verdict store). Collect `In` / `Off` / `Conditional` verdicts plus reasoning.
