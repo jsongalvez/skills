@@ -172,6 +172,7 @@ Update a pinned vendor pack while preserving local edits with [tools/vendor-upda
 | [tools/maintain/maintain.py](tools/maintain/maintain.py) (`skills-maintain`) | Portable stdlib CLI (linked into `~/.local/bin`) for diff guards (`guard`), monotonic metric ceilings (`ratchet`, [.maintain-ratchet.json](.maintain-ratchet.json), including `import_cycles` and `forbidden_imports`), polyglot dependency-graph / DSM cycle inspection (`graph`), rework attribution (`rework`), and `install-hooks <repo>`. |
 | [tools/drift/drift.py](tools/drift/drift.py) & [tools/deps/deps.py](tools/deps/deps.py) | Surfaces stale decomposition maps / unlanded designs (`drift`) and checks/installs external host CLIs listed in [tools.tsv](tools.tsv). |
 | [tools/memory/skill_memory.py](tools/memory/skill_memory.py) | Derives compact skill-improvement memory (past attempts, flips, regressions, gauge provenance, recent retro strike classes) from `evals/`, git history, and `RETRO_REPORT_DIR`. |
+| [tools/conflict-context/extract_conflict_context.py](tools/conflict-context/extract_conflict_context.py) | Portable stdlib CLI that summarizes Git merge conflicts and extracts bounded hunk/index diffs in text or JSON. |
 | `gitleaks` (pre-commit) | Blocks secrets in staged diffs before commit. |
 | [tools/test_install.sh](tools/test_install.sh) | When `install.sh` is staged: reruns it twice in a throwaway HOME and blocks on drift or on a user's own files changed. |
 

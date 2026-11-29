@@ -20,6 +20,14 @@ Modified and integrated into this repository's phase-transition skill architectu
 | [own/retrospective/SKILL.md](own/retrospective/SKILL.md) | CODER Loop postmortem | Added conservative model-routing calibration rule in Step 5 |
 | [hooks/session-start/README.md](hooks/session-start/README.md), [tools/derive/derive.py](tools/derive/derive.py), [install.sh](install.sh) | `msw-hook` & dual Claude/Codex plugin manifests | Re-implemented for this repo's `principles` router and stdlib manifest derivation |
 
+## Adapted Material (MIT)
+
+Source: [warpdotdev/common-skills](https://github.com/warpdotdev/common-skills) — **MIT License**, Copyright (c) 2026 Denver Technologies, Inc.
+
+| Local path | Upstream component | Changes made |
+|---|---|---|
+| [tools/conflict-context/extract_conflict_context.py](tools/conflict-context/extract_conflict_context.py) | [extract_conflict_context.py](https://github.com/warpdotdev/common-skills/blob/main/.agents/skills/resolve-merge-conflicts/scripts/extract_conflict_context.py) | Preserved explicit empty diff3 base/index-stage states, normalized POSIX relative paths, and added unit + live-git integration tests |
+
 ## Vendored Skill Packs (`vendor/`)
 
 Each vendored directory carries its own `UPSTREAM` pin, `VENDOR.md`, and unmodified upstream license/notice files:
