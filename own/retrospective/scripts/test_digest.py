@@ -136,6 +136,14 @@ class DigestTests(unittest.TestCase):
                 "created_at": "2026-11-24T09:31:25Z",
                 "content": "ENOENT on 20261124T094749Z-ae3360",
             },
+            {
+                "step_index": 3,
+                "source": "MODEL",
+                "type": "GENERIC",
+                "status": "DONE",
+                "created_at": "2026-11-24T09:31:26Z",
+                "content": "Command exited with code 0.\n\nCommand output:\n[main abc1234] ok\n 1 file changed",
+            },
         ]
         with tempfile.TemporaryDirectory() as tmp:
             tdir = os.path.join(tmp, "brain", "abc-123", ".system_generated", "logs")
@@ -295,6 +303,97 @@ class DigestTests(unittest.TestCase):
         self.assertIn("child of P1", R.proc_block(child, 2, 1005, lambda q: q.path, None, {}, None, names)[0])
         self.assertIn("not in window", R.proc_block(orphan, 3, 1005, lambda q: q.path, None, {}, None, names)[0])
         self.assertIn("Child processes 2: 1 joined", " ".join(R.child_lines(procs, names)))
+
+    def _agy(self, rows):
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = os.path.join(tmp, "brain", "s-1", ".system_generated", "logs")
+            os.makedirs(tdir)
+            path = os.path.join(tdir, "transcript_full.jsonl")
+            with open(path, "w") as fh:
+                for i, (tp, extra) in enumerate(rows):
+                    fh.write(json.dumps({"step_index": i, "type": tp, "status": "DONE",
+                                         "created_at": f"2026-12-01T13:06:{i:02d}Z", **extra}) + "\n")
+            since, until = L.ts_of("2026-12-01T00:00:00Z"), L.ts_of("2026-12-02T00:00:00Z")
+            return L.scan(path, since, until, set(), {}, [], [])
+
+    def test_landed_git_writes_counted_from_git_output_not_command_words(self):
+        """Retro 2026-12-01 D01-5: a commit run inside a check runner and `gh repo create --push` from a
+        background task counted zero; 2026-11-29 N29-7: a hook-refused commit masked by `|| echo` counted one."""
+        plan = lambda *calls: ("PLANNER_RESPONSE", {"model": "m", "tool_calls": list(calls)})
+        res = lambda text, **kw: ("GENERIC", dict(content=text, **kw))
+        p = self._agy([
+            ("USER_INPUT", {"content": "<USER_REQUEST>publish</USER_REQUEST>"}),
+            plan({"name": "mcp_agy-fast_fast_run_checks",
+                  "args": {"commands": [{"name": "c", "command": "cd /x && git add . && git commit -m init"}]}}),
+            res("## [PASS] c\n[main (root-commit) 010e9ce] init\n 3 files changed"),
+            plan({"name": "run_command", "args": {"CommandLine": "cd /x\ngh repo create o/x \\\n  --private \\\n  --push"}}),
+            res("Tool is running as a background task with task id: s-1/task-4", status="RUNNING"),
+            ("SYSTEM_MESSAGE", {"content": 'Task id "s-1/task-4" finished with result:\nCommand exited with code 0.\n'
+                                           "To https://github.com/o/x.git\n * [new branch]      HEAD -> main\n"}),
+            plan({"name": "run_command", "args": {"CommandLine": 'git commit -m again && git push || echo "tmp clean"'}}),
+            res("Command exited with code 0.\n\nCommand output:\nrefcheck: pointers that do not resolve\ntmp clean"),
+            plan({"name": "run_command", "args": {"CommandLine": "git push --dry-run origin main"}}),
+            res("Command exited with code 0.\n\nCommand output:\nTo https://github.com/o/y.git\n   1111111..2222222  main -> main"),
+        ])
+        self.assertEqual((p.commits, p.pushes), (1, 1))
+        self.assertEqual([a[1] for a in p.unlanded], ["commit", "push"])  # the masked attempt, shown not counted
+        p.spend = S.spend(p)
+        self.assertIn("attempts with no landing seen", R.proc_block(p, 1, 1, lambda q: q.path, None, {}, None, {})[0])
+
+    def test_antigravity_nonzero_exit_is_an_error_and_hook_label_needs_a_git_write(self):
+        """Retro 2026-11-30 N30-4: `git log` plus a path named ...pathfinder-hook was labelled a hook rejection."""
+        plan = lambda cmd: ("PLANNER_RESPONSE", {"model": "m", "tool_calls": [{"name": "run_command", "args": {"CommandLine": cmd}}]})
+        res = lambda text: ("GENERIC", {"content": text})
+        p = self._agy([
+            ("USER_INPUT", {"content": "<USER_REQUEST>check</USER_REQUEST>"}),
+            plan("git log --oneline -3; python3 check_pathfind.py ~/Work/tries/*/pathfinder.md"),
+            res("Command exited with code 1.\n\nCommand output:\nb1fda82 sources\n~/Work/tries/pathfinder-hook: # Pathfind: a reminder hook"),
+            plan("git add a && git commit -m x"),
+            res("Command exited with code 1.\n\nCommand output:\npre-commit: gitleaks found a secret in the staged diff"),
+            plan("git add a && git commit -m x"),
+            res("Command exited with code 1.\n\nCommand output:\nrefcheck: pointers that do not resolve"),
+        ])
+        self.assertEqual([k for _, _, k, _ in p.errs], ["exit 1", "hook rejected", "commit refused"])
+        self.assertEqual(L.error_kind("No such file or directory: pathfinder-hook", "for r in a b; do git -C $r log; done"), "ENOENT")
+
+    def test_quiet_commit_and_push_landed_only_when_git_history_has_them(self):
+        t0, t1 = L.ts_of("2026-11-26T10:00:00Z"), L.ts_of("2026-11-26T10:00:05Z")
+        p = L.Proc("x.jsonl", "log")
+        p.cwd = "/repo"
+        L.tool_result(p, 7, "git commit -qm a && git push -q && git log --oneline -1", "bea50b6 a\n", t0, t1)
+        L.tool_result(p, 9, "git commit -qm b && git log --oneline -5", "dead999 old\n", t0, t1)
+        self.assertEqual((p.commits, p.pushes, len(p.unlanded)), (0, 0, 3))
+        at = int(t0.timestamp()) + 2
+        fake = {"rev-parse": "/repo\n", "log": f"bea50b6f00 {at}\ndead999f00 {at - 86000}\n",
+                "for-each-ref": "refs/remotes/origin/main\n",
+                "reflog": f"origin/main@{{{at + 1}}}|update by push\norigin/main@{{{at - 9000}}}|update by push\n"}
+        run = lambda argv: next(v for k, v in fake.items() if k in argv)
+        orig = os.path.isdir
+        os.path.isdir = lambda d: d == "/repo" or orig(d)
+        try:
+            L.reconcile([p], t0, t1, run=run)
+        finally:
+            os.path.isdir = orig
+        self.assertEqual((p.commits, p.pushes), (1, 1))  # dead999 is in history but not from this call
+        self.assertEqual([(a[0], a[1]) for a in p.unlanded], [(9, "commit")])
+
+    def test_unanswered_brief_links_to_its_near_identical_resend(self):
+        """Retro 2026-11-30 N30-3: P3 had no answer; P2 answered the same request three minutes later."""
+        def proc(brief, at, final):
+            p = L.Proc(f"{at}.jsonl", "log")
+            p.cwd, p.brief, p.first = "/w", (1, brief), L.ts_of(at)
+            p.last = p.first
+            p.final = (5, "answer") if final else None
+            p.spend = (0, 0.0, {}, "x")
+            return p
+        stop = proc("Is ratchet worth adding to my repos? https://example.com/ratchet", "2026-11-30T05:00:00Z", False)
+        redo = proc("Is ratchet worth adding to my repos?  https://example.com/ratchet ", "2026-11-30T05:03:00Z", True)
+        other = proc("Unrelated question about subtitles", "2026-11-30T05:01:00Z", True)
+        S.link_resends([stop, redo, other])
+        self.assertIs(stop.resent_as, redo)
+        self.assertIsNone(redo.resent_as)
+        names = {id(stop): "P3", id(redo): "P2", id(other): "P1"}
+        self.assertIn("brief re-sent as P2", R.proc_block(stop, 3, 1, lambda q: q.path, None, {}, None, names)[0])
 
     def test_json_quoted_secrets_redacted(self):
         sample = '{"hub_token": "relay-secret-998877", "auth_key": "abc123xyz", "ok": "public"}'

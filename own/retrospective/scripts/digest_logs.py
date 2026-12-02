@@ -24,10 +24,27 @@ SLEEP = re.compile(r"\bsleep\s+(\d+(?:\.\d+)?)")
 BASH_READ = re.compile(r"\b(?:cat|sed|head|tail|less|nl|bat)\b[^|;&\n]*?([\w./~-]+/SKILL\.md)")  # a bash open
 SKILL_TAG = re.compile(r'<skill name="[^"]+" location="([^"]+)"')  # pi's /skill:<name> expansion
 GAP_S = 120  # a pause between two log entries at least this long is listed
-# Error kinds, first match wins; the text searched is the failed tool result.
+# Landed commits and pushes are counted from what git printed, never from the command's words: a
+# rejected or masked attempt prints no landing line, a commit run through another tool still does
+# (retro 2026-11-29 N29-7: hook-rejected commit hidden by `|| echo`; 2026-12-01 D01-5: commit inside an
+# MCP check runner and `gh repo create --push` counted as zero).
+COMMIT_CMD = re.compile(r"\bgit\b(?:\s+-C\s+\S+|\s+-c\s+\S+|\s+--[\w-]+(?:=\S+)?)*\s+commit\b")
+_SEG = r"(?:[^;&|\n]|\\\n)*"  # rest of one shell command, across `\` line continuations
+PUSH_CMD = re.compile(r"\bgit\b(?:\s+-C\s+\S+|\s+-c\s+\S+|\s+--[\w-]+(?:=\S+)?)*\s+push\b(?!" + _SEG + r"--dry-run)"
+                      r"|\bgh\s+repo\s+create\b" + _SEG + r"--push")
+COMMIT_OUT = re.compile(r"^\[[^\]\n]*?\b([0-9a-f]{7,40})\] ", re.M)  # `[main (root-commit) 010e9ce] msg`
+PUSH_TO = re.compile(r"^To (\S+)\s*$", re.M)
+PUSH_REF = re.compile(r"^ ?[ +*=-]?\s+(\[new (?:branch|tag)\]|[0-9a-f]{7,40}\.\.\.?[0-9a-f]{7,40})\s+\S+\s+->\s+(\S+)", re.M)
+AGY_TASK = re.compile(r"task id: (\S+/task-\d+)")
+AGY_DONE = re.compile(r'Task id "(\S+/task-\d+)" finished with result:(.*)', re.S)
+AGY_EXIT = re.compile(r"Command exited with code (\d+)")
+# Error kinds, first match wins; the text searched is the failed tool result. Kinds tied to a git
+# write are checked only when the command makes one (retro 2026-11-30 N30-4: `git log` plus the word
+# "hook" in a path listing was labelled a hook rejection).
 ERROR_KINDS = [
     ("timeout", re.compile(r"timed? ?out|timeout", re.I)),
-    ("hook rejected", re.compile(r"\bhook\b|pre-commit|commit-msg", re.I)),
+    ("hook rejected", re.compile(r"\bhook\b|pre-commit|commit-msg|pre-push|pre-receive", re.I)),
+    ("commit refused", None),  # a commit ran, failed, and git printed no landed commit
     ("missing tool", re.compile(r"command not found|No module named|not installed|ModuleNotFoundError")),
     ("ENOENT", re.compile(r"No such file or directory|ENOENT|cannot access|does not exist")),
     ("non-zero exit", re.compile(r"exited with code (\d+)|exit (?:code|status) (\d+)", re.I)),
@@ -61,9 +78,14 @@ def text_of(content):
 
 
 def error_kind(text, cmd):
+    writes = COMMIT_CMD.search(cmd) or PUSH_CMD.search(cmd)
     for kind, rx in ERROR_KINDS:
+        if kind == "commit refused":
+            if COMMIT_CMD.search(cmd) and not COMMIT_OUT.search(text) and "nothing to commit" not in text:
+                return kind
+            continue
         m = rx.search(text)
-        if m and (kind != "hook rejected" or "git " in cmd):
+        if m and (kind != "hook rejected" or writes):
             if kind == "non-zero exit":
                 return f"exit {m.group(1) or m.group(2)}"
             return kind
@@ -96,6 +118,10 @@ class Proc:
         self.cues = []        # (line, t) of pathfinder-cue messages the pi-cue hook added
         self.parent_sid = None  # session id of the process that started this one (helper record parentSession)
         self.parent, self.children = None, []  # joined Procs (digest_spend.link_children); spend stays per row
+        self.landed = set()     # commit hashes and (remote, ref, update) pushes shown to have landed
+        self.unlanded = []      # (line, "commit" | "push", command, result text, t_call, t_result): no landing seen yet
+        self.agy_calls = []     # Antigravity (name, command, t) of the last planner step, awaiting results in order
+        self.agy_bg = {}        # Antigravity background task id -> (name, command, t) awaiting its finish message
 
     def seen(self, t, n):
         if t:
@@ -107,6 +133,91 @@ class Proc:
     def mention(self, text, t):
         for rid in RUN_ID.findall(text):
             self.mentions.setdefault(rid, t)
+
+
+def tool_result(p, n, cmd, text, t0=None, t1=None):
+    """Count what a git write visibly landed; keep an attempt with no visible landing for reconcile()."""
+    if COMMIT_CMD.search(cmd):
+        shas = set(COMMIT_OUT.findall(text))
+        p.commits += len(shas - p.landed)
+        p.landed |= shas
+        if not shas:
+            p.unlanded.append((n, "commit", cmd, text, t0, t1))
+    if PUSH_CMD.search(cmd):
+        dest = PUSH_TO.search(text)
+        refs = {(dest.group(1), ref, upd) for upd, ref in PUSH_REF.findall(text)} if dest else set()
+        p.pushes += bool(refs - p.landed)
+        p.landed |= refs
+        if not refs:
+            p.unlanded.append((n, "push", cmd, text, t0, t1))
+
+
+REPO_DIR = re.compile(r"(?:\bcd|\bgit\s+-C)\s+([~/][^\s;&|)]*)")
+HEX = re.compile(r"\b[0-9a-f]{7,40}\b")
+SLACK_S = 120  # a quiet commit's time may sit this far outside its tool call (matched by hash too)
+PUSH_SLACK_S = 10  # a push is matched by time alone, so its window stays tight
+
+
+def _repo_commits(top, since, until, run):
+    out = run(["git", "-C", top, "log", "--all", "--format=%H %ct",
+               f"--since={since.timestamp() - 86400:.0f}", f"--until={until.timestamp() + 86400:.0f}"])
+    return [(h, int(c)) for h, c in (ln.split() for ln in out.splitlines() if ln.count(" ") == 1)]
+
+
+def _push_times(top, run):
+    refs = run(["git", "-C", top, "for-each-ref", "--format=%(refname)", "refs/remotes"]).split()
+    out = []
+    for ref in refs:
+        for ln in run(["git", "-C", top, "reflog", "show", "--date=unix", "--format=%gd|%gs", ref]).splitlines():
+            when, _, what = ln.partition("|")
+            if what.startswith("update by push") and "@{" in when:
+                out.append((ref, int(when.rsplit("@{", 1)[1].rstrip("}"))))
+    return out
+
+
+def reconcile(procs, since, until, repos=(), run=None):
+    """A quiet commit (`-q`, output piped away) prints no `[branch sha]` line. It counts as landed when its
+    result names a hash that the repo's history has with a commit time inside the call; a quiet push counts
+    when the repo's remote-tracking reflog records an "update by push" inside the call (git is the record,
+    not the command's words). Anything else stays an attempt with no landing seen."""
+    import subprocess
+    run = run or (lambda argv: subprocess.run(argv, capture_output=True, text=True, timeout=30).stdout)
+    tops, index = {}, []
+    def top_of(d):
+        d = os.path.expanduser(d)
+        if d not in tops:
+            tops[d] = run(["git", "-C", d, "rev-parse", "--show-toplevel"]).strip() if os.path.isdir(d) else ""
+        return tops[d]
+    dirs = set(repos)
+    own = lambda p, cmd: set(REPO_DIR.findall(cmd)) | ({p.cwd} if p.cwd and os.path.isabs(p.cwd) else set())
+    for p in procs:
+        for n, kind, cmd, *_ in p.unlanded:
+            dirs |= own(p, cmd)
+    pushes = {}
+    for top in {top_of(d) for d in dirs} - {""}:
+        index += _repo_commits(top, since, until, run)
+        pushes[top] = _push_times(top, run)
+    for p in procs:
+        keep = []
+        for a in p.unlanded:
+            n, kind, cmd, text, t0, t1 = a
+            lo = (t0 or t1).timestamp() - SLACK_S if (t0 or t1) else None
+            hi = (t1 or t0).timestamp() + SLACK_S if (t1 or t0) else None
+            if lo is None:
+                hits = set()
+            elif kind == "commit":
+                hits = {h for h, c in index if lo <= c <= hi and any(h.startswith(x) for x in HEX.findall(text))}
+            else:
+                tops_here = {top_of(d) for d in own(p, cmd)} - {""}
+                hits = {(top, ref, c) for top in tops_here for ref, c in pushes.get(top, [])
+                        if lo + SLACK_S - PUSH_SLACK_S <= c <= hi - SLACK_S + PUSH_SLACK_S}
+            if hits - p.landed:
+                p.commits += len(hits - p.landed) if kind == "commit" else 0
+                p.pushes += kind == "push"
+                p.landed |= hits
+            elif not hits:
+                keep.append(a)
+        p.unlanded = keep
 
 
 def on_message(p, n, d, t, bg):
@@ -166,9 +277,7 @@ def on_message(p, n, d, t, bg):
         if m.get("isError"):
             p.errors += 1
             p.errs.append((t, n, error_kind(text, cmd), cmd or name))
-        else:
-            p.commits += "git commit" in cmd
-            p.pushes += "git push" in cmd
+        tool_result(p, n, cmd, text, t0, t)
         p.lastline = (n, f"{name} result: {text}")
     elif role == "user":
         text = text_of(m.get("content"))
@@ -270,6 +379,7 @@ def on_antigravity(p, n, d, t, users):
         s[0] += tok
         s[2] += 1
         tcs = d.get("tool_calls") or []
+        p.agy_calls = []
         if isinstance(tcs, list):
             for tc in tcs:
                 if not isinstance(tc, dict):
@@ -279,6 +389,9 @@ def on_antigravity(p, n, d, t, users):
                 p.tools[name] += 1
                 fpath = str(args.get("Path") or "")
                 cmd = str(args.get("CommandLine") or "")
+                # A check runner's commands count as shell too: their results carry git's output.
+                runs = cmd or "\n".join(str(c.get("command", "")) for c in args.get("commands") or [] if isinstance(c, dict))
+                p.agy_calls.append((name, runs, t))
                 if name == "read_file" and fpath.endswith("SKILL.md"):
                     p.skill_reads.append((n, t, fpath, "read"))
                 if name in ("write_file", "edit_file") and fpath:
@@ -288,8 +401,6 @@ def on_antigravity(p, n, d, t, users):
                     p.sleeps += [float(sv) for sv in SLEEP.findall(cmd)]
                     p.skill_reads += [(n, t, sp, "bash") for sp in BASH_READ.findall(cmd)]
                     p.mention(cmd, t)
-                    p.commits += "git commit" in cmd
-                    p.pushes += "git push" in cmd
                     if "litmt" in cmd and t:
                         p.litmt.append((t, t, cmd))
         if content.strip():
@@ -297,14 +408,35 @@ def on_antigravity(p, n, d, t, users):
             p.final = (n, content)
             p.lastline = (n, "assistant: " + content)
     elif tp in ("GENERIC", "ERROR_MESSAGE"):
+        # Results follow their planner step's calls in order (2288 of 2292 retained steps, 2026-12-03).
+        name, cmd, t0 = p.agy_calls.pop(0) if p.agy_calls else ("?", "", None)
         if content:
             p.mention(content, t)
-        if d.get("status") == "ERROR" or tp == "ERROR_MESSAGE" or d.get("error"):
-            err_msg = str(d.get("error") or content)
-            p.errors += 1
-            p.errs.append((t, n, error_kind(err_msg, ""), err_msg[:120]))
+        task = AGY_TASK.search(content) if d.get("status") == "RUNNING" else None
+        if task:
+            p.agy_bg[task.group(1)] = (name, cmd, t0)
+        else:
+            _agy_result(p, n, t0, t, cmd, str(d.get("error") or content),
+                        d.get("status") == "ERROR" or tp == "ERROR_MESSAGE" or bool(d.get("error")))
         if content.strip():
             p.lastline = (n, f"{tp.lower()}: {content}")
+    elif tp == "SYSTEM_MESSAGE":
+        done = AGY_DONE.search(content)
+        if done and done.group(1) in p.agy_bg:
+            name, cmd, t0 = p.agy_bg.pop(done.group(1))
+            p.mention(done.group(2), t)
+            _agy_result(p, n, t0, t, cmd, done.group(2), False)
+
+
+def _agy_result(p, n, t0, t, cmd, text, failed):
+    """One Antigravity tool result: a non-zero shell exit is an error too (status stays DONE)."""
+    code = AGY_EXIT.search(text)
+    if failed or (code and code.group(1) != "0"):
+        p.errors += 1
+        p.errs.append((t, n, error_kind(text, cmd), (cmd or text)[:120]))
+    if "litmt" in cmd and t0 and t:  # the call's real span, so a job it closes joins it (retro 2026-11-29 N29-2)
+        p.litmt.append((t0, t, cmd))
+    tool_result(p, n, cmd, text, t0, t)
 
 
 def on_chat(p, n, d, t, users):

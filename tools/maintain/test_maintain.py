@@ -23,6 +23,11 @@ import ratchet  # noqa: E402
 import rework  # noqa: E402
 
 
+def setUpModule() -> None:
+    # The hook blocks dispatch to an installed CLI; pin it so --check verdicts do not depend on this host.
+    maintain.find_cli = lambda: "/bin/true"
+
+
 def git(cwd: str, *args: str) -> str:
     return subprocess.run(
         ["git", "-C", cwd, *args],
@@ -268,6 +273,46 @@ class ReworkAndHooksTests(unittest.TestCase):
             # Must NOT shadow .git/hooks by setting core.hooksPath
             res = subprocess.run(["git", "-C", td, "config", "--get", "core.hooksPath"], capture_output=True)
             self.assertNotEqual(res.returncode, 0)
+
+
+class SetupCheckTests(unittest.TestCase):
+    """Retro 2026-11-30 N30-2: setup was reported as enforcement after a wrapper dropped --check's status."""
+
+    def _wired(self, td: str) -> None:
+        init_repo(td)
+        self.assertEqual(maintain.main(["install-hooks", "--no-ratchet", td]), 0)
+
+    def test_success_line_says_setup_only(self):
+        import contextlib
+        import io
+        with tempfile.TemporaryDirectory() as td:
+            self._wired(td)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(maintain.main(["install-hooks", "--check", "--no-ratchet", td]), 0)
+            self.assertIn("setup only, no refused commit observed", out.getvalue())
+
+    def test_non_executable_hook_or_missing_cli_is_incomplete(self):
+        import contextlib
+        import io
+        with tempfile.TemporaryDirectory() as td:
+            self._wired(td)
+            hook = os.path.join(td, ".git", "hooks", "pre-commit")
+            os.chmod(hook, 0o644)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(maintain.main(["install-hooks", "--check", "--no-ratchet", td]), 1)
+            self.assertIn("pre-commit (not executable", out.getvalue())
+            os.chmod(hook, 0o755)
+            saved, maintain.find_cli = maintain.find_cli, lambda: ""
+            try:
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    self.assertEqual(maintain.main(["install-hooks", "--check", "--no-ratchet", td]), 1)
+            finally:
+                maintain.find_cli = saved
+            self.assertIn("setup INCOMPLETE", out.getvalue())
+            self.assertIn("skills-maintain not on PATH", out.getvalue())
 
 
 class DepsGraphTests(unittest.TestCase):

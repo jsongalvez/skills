@@ -59,6 +59,8 @@ def joins(p, names):
         bits.append(f"child of {names[id(p.parent)]}")
     elif p.parent_sid:
         bits.append(f"child of session {str(p.parent_sid)[:8]} (not in window)")
+    if getattr(p, "resent_as", None) is not None:
+        bits.append(f"brief re-sent as {names.get(id(p.resent_as), '?')} (stop reason unknown)")
     if p.children:
         bits.append("children " + ", ".join(names[id(c)] for c in p.children) + " (spend on their rows)")
     return bits
@@ -156,10 +158,11 @@ def proc_block(p, i, total, cite, quota, prov_cost, val, names=None):
              f"(judged {v['judged']}, accepted words {v['words']:,})" if val else "")
     files = len({w for _, w in p.writes})
     span = f"{p.first:%H:%M}–{p.last:%H:%M}" if p.first else "no timestamps"
-    line = (f"- P{i} {p.kind}{tag} `{cite(p)}` {span}, {wall:.0f} min, {money}, {qp}, {model}; commits {p.commits}, pushed {p.pushes}, files {files}{litmt}; "
+    line = (f"- P{i} {p.kind}{tag} `{cite(p)}` {span}, {wall:.0f} min, {money}, {qp}, {model}; commits {p.commits}, pushed {p.pushes}"
+            f"{f' ({len(p.unlanded)} attempts no landing seen)' if p.unlanded else ''}, files {files}{litmt}; "
             f"errors {len(p.errs)}; "
             f"ended: {ending(p)}")
-    if tokens < total / 200 and state in (None, "completed") and not p.errs and not flags:
+    if tokens < total / 200 and state in (None, "completed") and not p.errs and not p.unlanded and not flags:
         return line, line
     ms, ln, tool = p.longest
     when = f"{p.first:%m-%d %H:%M}–{p.last:%H:%M} UTC" if p.first else "no timestamps"
@@ -176,7 +179,10 @@ def proc_block(p, i, total, cite, quota, prov_cost, val, names=None):
         out.append(f"turns {p.turns}; tool calls: {tools}; blocked in tools {p.blocked_ms / 60000:.0f} min "
                    f"(longest {ms / 1000:.0f} s, {tool} `:{ln}`); messages after the brief {p.human}")
     writes = ", ".join(f"`{short(w)}`:{n}" for n, w in p.writes[:4])
-    out.append(f"value: commits {p.commits}, pushed {p.pushes}; files written {files}"
+    miss = ", ".join(f"{a[1]} `:{a[0]}`" for a in p.unlanded[:4]) + (" …" if len(p.unlanded) > 4 else "")
+    out.append(f"value: commits {p.commits}, pushed {p.pushes} (landed per git output or history)"
+               + (f"; attempts with no landing seen (refused, masked or quiet): {miss}" if p.unlanded else "")
+               + f"; files written {files}"
                + (f" ({writes}{' …' if len(p.writes) > 4 else ''})" if writes else "") + litmt)
     rep = repeats(p)
     if rep or p.sleeps or p.gaps:

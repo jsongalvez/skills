@@ -95,6 +95,25 @@ def link_children(procs):
             parent.children.append(p)
 
 
+RESEND_S = 1800  # a near-identical brief sent this soon after an unanswered one is its replacement
+
+
+def link_resends(procs):
+    """An unanswered request often comes back as a near-identical brief in a new session (retro 2026-11-30
+    N30-3: P3 had no answer, P2 answered the repost three minutes later). Link the two so the stop shows its
+    replacement instead of the owner having to reconstruct it. The stop reason itself stays unknown."""
+    import difflib
+    norm = lambda p: " ".join(str(p.brief[1]).split())[:500] if p.brief else ""
+    for p in procs:
+        p.resent_as = None
+        if not p.brief or not p.first or disposition(p) is None:
+            continue
+        later = [q for q in procs if q is not p and q.brief and q.first and disposition(q) is None
+                 and 0 <= (q.first - p.first).total_seconds() <= RESEND_S
+                 and difflib.SequenceMatcher(None, norm(p), norm(q)).ratio() >= 0.9]
+        p.resent_as = min(later, key=lambda q: q.first) if later else None
+
+
 def unmetered(p):
     """True when a process produced turns or an answer but no usage was recorded for it: its cost
     is unknown, not zero (N25-6: Sol and Antigravity child outputs printed as $0)."""

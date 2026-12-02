@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -70,6 +71,14 @@ def upsert_hook(path: str, block: str, dry_run: bool) -> str:
         st = os.stat(path)
         os.chmod(path, st.st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     return action
+
+
+def find_cli() -> str:
+    """What the hook blocks dispatch to; empty when they would skip silently."""
+    for cand in (shutil.which("skills-maintain"), os.path.expanduser("~/.local/bin/skills-maintain")):
+        if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return cand
+    return ""
 
 
 def has_custom_git_hooks(root: str) -> bool:
@@ -178,6 +187,9 @@ def cmd_install_hooks(argv: list[str]) -> int:
         use_tracked_ratchet = False
 
     if args.check:
+        # Setup evidence only: hook text, exec bit, dispatch target and config are present. Whether a bad
+        # commit is refused is a behaviour test this check does not run, so its verdict line says so on
+        # success too: a caller that drops the exit status still reads the label (retro 2026-11-30 N30-2).
         missing: list[str] = []
         for hook_name, direct_ref in (
             ("pre-commit", "tools/maintain/ratchet.py"),
@@ -190,15 +202,21 @@ def cmd_install_hooks(argv: list[str]) -> int:
                     txt = fh.read()
             if MARKER_START not in txt and direct_ref not in txt:
                 missing.append(hook_name)
+            elif not os.access(hp, os.X_OK):
+                missing.append(f"{hook_name} (not executable: git skips it)")
+            elif MARKER_START in txt and direct_ref not in txt and not find_cli():
+                missing.append(f"{hook_name} (skills-maintain not on PATH or ~/.local/bin: the block skips)")
         if not args.no_ratchet and not ratchet.resolve_config_path(root):
             if deps_graph.discover_source_roots(ratchet.TreeReader(root, staged=False)):
                 missing.append("cycle ratchet")
         if missing:
             print(
-                f"skills-maintain: missing {', '.join(missing)} in {root} — "
+                f"skills-maintain: setup INCOMPLETE in {root}: missing {', '.join(missing)} — "
                 "run `skills-maintain install-hooks` (local-only in .git/ by default; `--tracked` for owned repos)"
             )
             return 1
+        print(f"skills-maintain: setup present in {root} (hooks {hooks_dir}); setup only, "
+              "no refused commit observed by this check")
         return 0
 
     pre = upsert_hook(os.path.join(hooks_dir, "pre-commit"), PRE_COMMIT_BLOCK, args.dry_run)

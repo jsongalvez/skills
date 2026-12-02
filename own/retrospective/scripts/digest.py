@@ -31,7 +31,7 @@ import digest_skills as K  # noqa: E402
 import digest_spend as S  # noqa: E402
 import digest_value as V  # noqa: E402
 import task_cost_trend as T  # noqa: E402
-from digest_logs import SECRET, scan, short, ts_of
+from digest_logs import SECRET, reconcile, scan, short, ts_of
 
 
 def load_records(globs, since):
@@ -88,11 +88,13 @@ def main():
         p.rec = recs.get(os.path.realpath(path)) or recs.get(os.path.basename(path))
         p.kind = f"helper {p.rec.get('id')} ({p.rec.get('state')})" if p.rec else "session"
         procs.append(p)
+    reconcile(procs, since, until, a.repo)  # quiet commits: landed only if git history has them
     rows, ufiles = S.load_usage(a.usage, since, until)
     procs += S.join(procs, rows, {r.get("id"): r for r in recs.values()})
     for p in procs:
         p.spend = S.spend(p)
     S.link_children(procs)
+    S.link_resends(procs)
     procs.sort(key=lambda p: -p.spend[0])  # truncation drops the smallest spenders
     quota = S.load_quota(a.quota, since, until) if a.quota else None
     prov_cost = collections.Counter()
