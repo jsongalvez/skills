@@ -75,7 +75,7 @@ Numbers below are derived automatically from staged `own/*/SKILL.md` files on ev
 | **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 30 bodies (~44,800 tokens) | ~3,900 tokens (~91% saved) |
 <!-- derive:tokens:end -->
 
-- **Vendor-skill note:** Linking all `vendor/` packs adds their frontmatter metadata to your harness skill index. If you want minimal startup overhead, install only `./own` via the Claude Code / Codex plugin manifest.
+- **Vendor-skill note:** `install.sh` links `own/` plus only `writing-for-agents` from `vendor/`, because every linked skill's description is sent on every turn. Add packs with `SKILLS_VENDOR="name1 name2"` (or `all`) and rerun.
 
 ---
 

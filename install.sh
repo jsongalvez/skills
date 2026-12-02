@@ -23,7 +23,9 @@
 #
 # Env: CLAUDE_SKILLS_DIR (default ~/.claude/skills), AGENTS_SKILLS_DIR (default ~/.agents/skills;
 #      set to "none" to skip), BIN_DIR (default ~/.local/bin for `skills-maintain`; "none" to skip),
-#      SKILLS_NO_PULL=1 to skip the pull.
+#      SKILLS_NO_PULL=1 to skip the pull, SKILLS_VENDOR (vendor skills to link, space-separated names or
+#      "all"; default only writing-for-agents, the one vendor skill own/ skills point to: every linked
+#      skill's description costs tokens on every turn in Claude Code, agy and other readers of these folders).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 DEST="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"
@@ -62,10 +64,12 @@ list() {
 }
 skillname() { sed -n '/^---$/,/^---$/{s/^name: *//p}' "$1/SKILL.md" | head -1 | tr -d "\"'" ; }
 
+VENDOR_LOAD=" ${SKILLS_VENDOR:-writing-for-agents} "
 declare -A seen
 while IFS= read -r dir; do
   n="$(skillname "$dir")"
   [ -n "$n" ] || { echo "no name: in $dir/SKILL.md" >&2; exit 1; }
+  case "$dir" in "$ROOT"/vendor/*) [ "$VENDOR_LOAD" = " all " ] || [[ "$VENDOR_LOAD" == *" $n "* ]] || continue ;; esac
   if [ -n "${seen[$n]:-}" ]; then echo "two skills named $n: ${seen[$n]} and $dir" >&2; exit 1; fi
   seen[$n]="$dir"
 done < <(list)

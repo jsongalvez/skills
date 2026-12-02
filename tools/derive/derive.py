@@ -527,7 +527,7 @@ def pi_settings(path: str) -> int:
     new = kept + [short + n for n in names if n not in have]
 
     # pi also auto-loads every skill in the shared ~/.agents/skills folder, where install.sh links
-    # all of this repo (vendor packs too) for other agents. pi gets its skills from the list above,
+    # own/ (plus any SKILLS_VENDOR picks) for other agents. pi gets its skills from the list above,
     # so hide our links there with one derived "!" glob; skills others put in that folder stay.
     agents = os.path.expanduser(os.environ.get("AGENTS_SKILLS_DIR") or "~/.agents/skills")
     agents_short = ("~" + agents[len(home):]) if agents.startswith(home + "/") else agents
