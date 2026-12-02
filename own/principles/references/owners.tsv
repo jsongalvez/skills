@@ -25,6 +25,6 @@ distill	distill	"Select the strongest operational form (never default to prose)"
 charter	charter	"Revealed Grounding × Boundary Stress-Testing"	\b(revealed[- ]preference mining|revealed grounding|fault[- ]line (cases?|hypotheticals?)|single alignment surface|steelmanned? (borderline|fault[- ]line) (cases?|hypotheticals?)|author[- ]approved \d{4}-\d{2}-\d{2})\b
 prove	prove	"Prove every check is non-vacuous (Mutation / Falsifiability control)"	\b(bounded[- ]universal proof|non[- ]vacuous (check|proof)|red is a colou?r,? not a measurement|living proof[- ]code sync|sync commit|vacuity checking)\b
 formulate	formulate	"Start from raw artifacts and disambiguate rival problem classes"	\b(differential naming|empirical[- ]preference partitioning|experiment[- ]settleable choices|four practitioner lenses|leverage[- ]ranked expert vocabulary)\b
-subjective-quality	formulate	"Describe craft separately from liking"	\b(must[- ]be hygiene floors?|two[- ]sided context target bands?|describe craft separately from liking|blind holistic human anchors?)\b
+subjective-quality	operationalize	"Describe craft separately from liking"	\b(must[- ]be hygiene floors?|two[- ]sided context target bands?|describe craft separately from liking|blind holistic human anchors?)\b
 exempt	own/pathfinder/references/sources.md	pathfinder's idea ledger: each row quotes a rule with its origin and home
 phase-gate	orient	audit "phase-fit"	\b(ultimate end|active (maturity )?phase|bulk[- ]production gate|phase[- ]flip|premature (bulk|scale[- ]?up))\b

@@ -1,10 +1,10 @@
 ---
 id: subjqual-N1
-skill: formulate
+skill: operationalize
 set: subjective-quality-distill-2026-12-02
 kind: negative
 mode: route
-opens: !formulate
+opens: !operationalize
 source: negative guard ensuring concrete quantitative perf regressions route to locate/optimize rather than subjective-quality formulation
 written: before-edit: pre-registered before editing any own/ skill
 discriminating: no
