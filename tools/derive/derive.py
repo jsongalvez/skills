@@ -526,6 +526,21 @@ def pi_settings(path: str) -> int:
     have = {os.path.basename(e.rstrip("/")) for e in kept if is_own(e)}
     new = kept + [short + n for n in names if n not in have]
 
+    # pi also auto-loads every skill in the shared ~/.agents/skills folder, where install.sh links
+    # all of this repo (vendor packs too) for other agents. pi gets its skills from the list above,
+    # so hide our links there with one derived "!" glob; skills others put in that folder stay.
+    agents = os.path.expanduser(os.environ.get("AGENTS_SKILLS_DIR") or "~/.agents/skills")
+    agents_short = ("~" + agents[len(home):]) if agents.startswith(home + "/") else agents
+    ours = sorted(
+        n for n in (os.listdir(agents) if os.path.isdir(agents) else [])
+        if os.path.islink(os.path.join(agents, n))
+        and os.path.realpath(os.path.join(agents, n)).startswith(ROOT + "/")
+    )
+    mark = "!" + agents_short + "/"
+    new = [e for e in new if not e.startswith(mark)]
+    if ours:
+        new.append(mark + (ours[0] if len(ours) == 1 else "{" + ",".join(ours) + "}"))
+
     # Also register the portable pi session-start bootstrap extension (preserving user extensions).
     ext_abs = os.path.join(ROOT, "hooks", "session-start", "pi-bootstrap.ts")
     old_ext = data.get("extensions", [])

@@ -124,8 +124,9 @@ if [ -d "$HOME/Work/pi-optchat" ]; then
 fi
 
 # pi loads skills from the "skills" list in its settings; its own/ entries are derived from the
-# tracked own/*/SKILL.md (others kept), so a new or retired skill needs no hand edit there.
-python3 "$ROOT/tools/derive/derive.py" pi-settings "${PI_SETTINGS:-$HOME/.pi/agent/settings.json}"
+# tracked own/*/SKILL.md (others kept), so a new or retired skill needs no hand edit there. Our links in
+# $AGENTS_DEST are hidden from pi by one derived "!" entry, so vendor packs don't load on every turn.
+AGENTS_SKILLS_DIR="$AGENTS_DEST" python3 "$ROOT/tools/derive/derive.py" pi-settings "${PI_SETTINGS:-$HOME/.pi/agent/settings.json}"
 
 # Always-on skills (CONTEXT_SKILLS, in order) live only in own/<name>/SKILL.md. Each context file
 # gets a copy of each body between markers; edit the skill, not the copy, and rerun.

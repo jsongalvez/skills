@@ -146,6 +146,24 @@ class DeriveTests(unittest.TestCase):
             self.assertIn("/opt/user-ext.ts", data["extensions"])
             self.assertTrue(any(p.endswith("/hooks/session-start/pi-bootstrap.ts") for p in data["extensions"]))
 
+    def test_pi_settings_hides_our_shared_folder_links(self):
+        # Guards quota: every visible skill's description is sent on every pi turn (~7.9k tok for vendor packs).
+        with tempfile.TemporaryDirectory() as tmp:
+            self._make_repo(tmp)
+            agents = os.path.join(tmp, "agents")
+            os.makedirs(agents)
+            os.symlink(os.path.join(tmp, "own", "alpha"), os.path.join(agents, "alpha"))
+            os.symlink(os.path.join(tmp, "own", "beta"), os.path.join(agents, "beta"))
+            os.makedirs(os.path.join(agents, "theirs"))  # someone else's skill: must stay visible
+            cfg = os.path.join(tmp, "settings.json")
+            with open(cfg, "w") as f:
+                json.dump({"skills": [f"!{agents}/old"]}, f)
+            with mock.patch.object(derive, "ROOT", tmp), mock.patch.dict(os.environ, {"AGENTS_SKILLS_DIR": agents}):
+                self.assertEqual(derive.pi_settings(cfg), 0)
+            with open(cfg) as fh:
+                out = json.load(fh)["skills"]
+            self.assertEqual([e for e in out if e.startswith("!")], [f"!{agents}/{{alpha,beta}}"])
+
     def test_unshipped_candidate_row_does_not_override_shipped_verdict(self):
         with tempfile.TemporaryDirectory() as tmp:
             self._make_repo(tmp)
