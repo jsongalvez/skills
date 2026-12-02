@@ -81,7 +81,7 @@ List two to five directions the principle opens that differ in **mechanism**, no
 
 In `## Options`, write the **bar** first (criteria, pass marks, mandatory ones, **kill signs**, and the shared one: the problem no longer happens today), before any score. Mark each pass mark's **source** (per `orient`): the user's (quote, date) or yours, reported as "my bar", never as theirs. Include `status quo`. Add a **good-enough level**: the result at which you take the first concrete pick meeting it, and the spend cap at which you stop and report the best so far or what died.
 
-Scout each cheaply (skip extra gates when the owner already set the bar and approved the run): tried before, at what cost, where did it fail? Prior art is outside sources cited by URL; a claim that nothing exists states the query and scope.
+Scout each cheaply (skip extra gates when the owner already set the bar and approved the run): tried before, at what cost, where did it fail? Prior art is outside sources cited by URL; a claim that nothing exists states the query and scope. When choosing among off-the-shelf vendors, purchases, or tools outside your domain, open `select-option`.
 
 If all die, return to step 3 with untried shapes; if those die, the dead-end map is the result.
 
@@ -99,7 +99,7 @@ Write `design.md` with every section in [references/design.md](references/design
 
 Run `single-source` on any shared rule/setting/path/format and `minimum-work`'s deletion test on every proposed component and stage before approval.
 
-**Overturn check**: before approval, test an unverified claim against independent truth on real positive and negative cases (re-stating steps 1–2 probes is not one). Seeded cases cannot prove coverage; one adjudicated real miss vetoes it. **Price it first**: what each result changes and its quota share; run the cheapest check that could flip the choice—none on cheap reversible changes whose listed tests settle it—and stop once none can. Untested parts of a killed design go to open work. Write under `## Overturn`.
+**Overturn check**: before approval, open `gauge` to test unverified claims against independent truth on real positive and negative cases (re-stating steps 1–2 probes is not one). **Price it first**: what each result changes and its quota share; run the cheapest check that could flip the choice—none on cheap reversible changes whose listed tests settle it—and stop once none can. Untested parts of a killed design go to open work. Write under `## Overturn`.
 
 Apply the stop rule: approve with a note if every decision is yours and the goal is confirmed; else send open decisions and continue independent work.
 

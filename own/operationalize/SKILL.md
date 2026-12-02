@@ -38,7 +38,7 @@ Treating a holistic human feeling (*"feels good"*, *"reader enjoyment"*, *"clean
    Done when: cross-layer conflicts and hygiene vetoes are written down, and each proposed test isolates one mechanism.
 
 5. **Anchor to sparse blind holistic checks and partition taste.**
-   - Calibrate objective constituent checks periodically against sparse **blind holistic human anchors** (recording holistic impression before local diagnosis, with reference and degraded anchors where available) to prevent Goodharting or construct underrepresentation.
+   - Calibrate objective constituent checks periodically (`gauge`) against sparse **blind holistic human anchors** (recording holistic impression before local diagnosis, with reference and degraded anchors where available) to prevent Goodharting or construct underrepresentation.
    - Separate testable craft tolerances (settled by prototypes and data, `formulate` Step 4) from irreducible genre, aesthetic, or audience taste, leaving taste calls to the user (`principles` "Asking him anything").
    Done when: objective constituent checks sit separate from sparse blind holistic anchors, and irreducible taste calls are explicitly left to the user.
 

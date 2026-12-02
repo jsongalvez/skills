@@ -69,10 +69,10 @@ Numbers below are derived automatically from staged `own/*/SKILL.md` files on ev
 <!-- derive:tokens:start -->
 | Layer | What loads | Size (~chars / 4 est., body-only) |
 |---|---|---|
-| **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 356 body words / 383 file words (~700 tokens) (ratchet cap ≤383 file words / ≤6 bullets) |
-| **Skill index** | YAML frontmatter across 26 `own/` skills (sent in system prompt) | ~2,700 tokens (~105 tokens/skill) |
+| **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 355 body words / 382 file words (~700 tokens) (ratchet cap ≤382 file words / ≤6 bullets) |
+| **Skill index** | YAML frontmatter across 29 `own/` skills (sent in system prompt) | ~3,050 tokens (~105 tokens/skill) |
 | **On-demand skill** | Single `SKILL.md` read only when a gate fires | median ~1,600 tokens (range ~600–~2,200) |
-| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 26 bodies (~38,200 tokens) | ~3,400 tokens (~91% saved) |
+| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 29 bodies (~42,700 tokens) | ~3,750 tokens (~91% saved) |
 <!-- derive:tokens:end -->
 
 - **Vendor-skill note:** Linking all `vendor/` packs adds their frontmatter metadata to your harness skill index. If you want minimal startup overhead, install only `./own` via the Claude Code / Codex plugin manifest.
@@ -86,11 +86,11 @@ All metrics below are derived automatically from `evals/cases/`, `evals/GAUGE`, 
 <!-- derive:evals:start -->
 | Metric | Current value | Source |
 |---|---|---|
-| **Recorded cases** | 152 active (119 positive, 33 negative) + 3 retired covering 26/26 `own/` skills | [evals/README.md](evals/README.md) |
-| **Exact-text commit coverage** | 26/26 `own/` skills have completed (PASS/FAIL) eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |
+| **Recorded cases** | 162 active (126 positive, 36 negative) + 3 retired covering 29/29 `own/` skills | [evals/README.md](evals/README.md) |
+| **Exact-text commit coverage** | 29/29 `own/` skills have completed (PASS/FAIL) eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |
 | **Default gauge** | opencode-go/deepseek-v4.1-flash:low | [evals/calibration.md](evals/calibration.md) |
-| **Latest verdicts (all models)** | 125/152 PASS (99/119 positive, 26/33 negative) | `evals/results/` |
-| **Latest verdicts (default gauge)** | 27/32 PASS (remaining 120 recorded on other models) | `evals/results/` |
+| **Latest verdicts (all models)** | 132/162 PASS (104/126 positive, 28/36 negative) | `evals/results/` |
+| **Latest verdicts (default gauge)** | 47/57 PASS (remaining 105 recorded on other models) | `evals/results/` |
 <!-- derive:evals:end -->
 
 ### Recorded baseline-vs-candidate deltas
@@ -134,8 +134,8 @@ If you are an AI agent inspecting or installing this repository:
 
 <!-- derive:skills:start -->
 - **Always-on router (1):** [principles](own/principles/SKILL.md)
-- **Routed via `principles` (22):** [climb](own/climb/SKILL.md), [coordinate](own/coordinate/SKILL.md), [decompose](own/decompose/SKILL.md), [eliminate-the-class](own/eliminate-the-class/SKILL.md), [environment-inventory](own/environment-inventory/SKILL.md), [explicit-states](own/explicit-states/SKILL.md), [field-map](own/field-map/SKILL.md), [formulate](own/formulate/SKILL.md), [locate](own/locate/SKILL.md), [loose-ends](own/loose-ends/SKILL.md), [make-it-visible](own/make-it-visible/SKILL.md), [minimum-work](own/minimum-work/SKILL.md), [optimize](own/optimize/SKILL.md), [orient](own/orient/SKILL.md), [pathfinder](own/pathfinder/SKILL.md), [plain-report](own/plain-report/SKILL.md), [prove](own/prove/SKILL.md), [reconstruct](own/reconstruct/SKILL.md), [retrospective](own/retrospective/SKILL.md), [safe-step](own/safe-step/SKILL.md), [single-source](own/single-source/SKILL.md), [strongest-layer](own/strongest-layer/SKILL.md).
-- **Discovered via skill index, not in always-on router (3):** [charter](own/charter/SKILL.md) (also linked from [formulate](own/formulate/SKILL.md), [operationalize](own/operationalize/SKILL.md), [orient](own/orient/SKILL.md)), [distill](own/distill/SKILL.md), [operationalize](own/operationalize/SKILL.md) (also linked from [formulate](own/formulate/SKILL.md), [orient](own/orient/SKILL.md)).
+- **Routed via `principles` (24):** [climb](own/climb/SKILL.md), [coordinate](own/coordinate/SKILL.md), [decompose](own/decompose/SKILL.md), [eliminate-the-class](own/eliminate-the-class/SKILL.md), [environment-inventory](own/environment-inventory/SKILL.md), [explicit-states](own/explicit-states/SKILL.md), [formulate](own/formulate/SKILL.md), [gauge](own/gauge/SKILL.md), [locate](own/locate/SKILL.md), [loose-ends](own/loose-ends/SKILL.md), [make-it-visible](own/make-it-visible/SKILL.md), [minimum-work](own/minimum-work/SKILL.md), [optimize](own/optimize/SKILL.md), [orient](own/orient/SKILL.md), [pathfinder](own/pathfinder/SKILL.md), [plain-report](own/plain-report/SKILL.md), [prove](own/prove/SKILL.md), [reconstruct](own/reconstruct/SKILL.md), [retrospective](own/retrospective/SKILL.md), [safe-step](own/safe-step/SKILL.md), [select-option](own/select-option/SKILL.md), [single-source](own/single-source/SKILL.md), [stress-test](own/stress-test/SKILL.md), [strongest-layer](own/strongest-layer/SKILL.md).
+- **Discovered via skill index, not in always-on router (4):** [charter](own/charter/SKILL.md) (also linked from [formulate](own/formulate/SKILL.md), [operationalize](own/operationalize/SKILL.md), [orient](own/orient/SKILL.md)), [distill](own/distill/SKILL.md), [field-map](own/field-map/SKILL.md) (also linked from [climb](own/climb/SKILL.md), [distill](own/distill/SKILL.md), [eliminate-the-class](own/eliminate-the-class/SKILL.md), [formulate](own/formulate/SKILL.md), [minimum-work](own/minimum-work/SKILL.md), [operationalize](own/operationalize/SKILL.md), [pathfinder](own/pathfinder/SKILL.md), [select-option](own/select-option/SKILL.md)), [operationalize](own/operationalize/SKILL.md) (also linked from [formulate](own/formulate/SKILL.md), [gauge](own/gauge/SKILL.md), [orient](own/orient/SKILL.md)).
 <!-- derive:skills:end -->
 
 - **Add a skill:** Create `own/<name>/SKILL.md` with `name:` and `description:` frontmatter, run `python3 tools/derive/derive.py all --write`, add eval cases, and rerun `./install.sh`.

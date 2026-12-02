@@ -1,11 +1,11 @@
 ---
 name: field-map
-description: Use at pathfinder step 4; when researching prior art or RRL for a non-trivial technical problem; when choosing or ranking options (a purchase, vendor, tool) outside your usual domain; or when the user names an analogy, field or idea your last output lacked. Maps the professions, sibling disciplines, contrasting paradigms, foundational eras and practitioner custodians that already do the job, in their own terms and mechanisms, from outside sources.
+description: Use at pathfinder step 4; when researching prior art or RRL for a non-trivial technical problem; or when the user names an analogy, field or idea your last output lacked. Maps the professions, sibling disciplines, contrasting paradigms, foundational eras and practitioner custodians that already do the job, in their own terms and mechanisms, from outside sources.
 ---
 
 # Field map
 
-You search with the words you already have, so you find the fields and venues you already know. This skill reaches the disciplines, eras and practitioner custodians whose daily work *is* the problem's job and brings back each one's own term, mechanism and coverage boundary as a **field map**; whoever reads it designs, usually `pathfinder` (its step 4, `## Fields` table). When choosing or ranking options outside your usual domain (a purchase, vendor or tool), jump straight to `## Choosing among options` below — never rank offered models on label specs alone before practitioner criteria and full-space screening.
+You search with the words you already have, so you find the fields and venues you already know. This skill reaches the disciplines, eras and practitioner custodians whose daily work *is* the problem's job and brings back each one's own term, mechanism and coverage boundary as a **field map**; whoever reads it designs, usually `pathfinder` (its step 4, `## Fields` table). When choosing, screening, or ranking off-the-shelf options (a purchase, vendor, or tool) outside your usual domain, open `select-option` instead.
 
 **When to skip:** Skip for narrow factual lookups a single doc read, `--help` check or one targeted query settles (e.g., a CLI flag or API signature).
 
@@ -73,16 +73,7 @@ Before closing, run one **Devil's Advocacy gap probe**: name the strongest unsea
 
 Write the map as one table, `job | actor | field | family | concept | mechanism | limit | source`, then the dropped fields, the unanswered jobs, the first guess beside what the search added, and a **`Coverage boundary:`** section (per `explicit-states`, never collapsing unsearched or inaccessible channels into "nothing exists") using four statuses: `searched-hits`, `searched-empty` (with query/scope), `not-searched` (outside cap), and `unindexed` (inaccessible channels such as login-walled social feeds or private docs).
 
-The map ranks nothing; the reader chooses and designs from it.
-
-## Choosing among options
-
-Withhold any ranking of options (a purchase, vendor, tool) in a domain you do not work in until both steps run (washer purchase 2026-11-19: ranked offered models on label specs, missed reliability and lifetime cost):
-
-1. Search practitioner sources (repair technicians, independent testing reviewers, standards) and list the questions they ask: e.g. reliability and local repairability/parts, total cost over the ownership period, real capacity per the manual rather than label specs.
-2. Screen the full option space (all major brands or models within budget) on those questions before scoring the named options — never rank only the shortlist pasted in front of you.
-
-Done when: no ranking is issued on label specs alone; practitioner criteria are gathered or queried first and the shortlist comes from screening the full space.
+The map ranks nothing; the reader chooses and designs from it (for ranking off-the-shelf options, open `select-option`).
 
 ## Example (one job, condensed)
 

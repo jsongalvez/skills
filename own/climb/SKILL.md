@@ -17,7 +17,7 @@ Related skills: if the goal itself turns out unclear, hand back to pathfinder. `
 
 ## The rule under every step
 
-A check that only re-reads the doer's own work measures nothing. Every climb reads something **outside** the line: the written goal, a rival route, the records (metrics, git history, logs), or a reviewer who did not do the work. When models judge output, the judge should come from a different model family than the producer, because a model tends to prefer its own style of output.
+A check that only re-reads the doer's own work measures nothing. Every climb reads something **outside** the line: the written goal, a rival route, the records (metrics, git history, logs), or a reviewer who did not do the work. When models judge output, open `gauge` to separate judge and producer model families and check order-swap stability.
 
 ## Triggers (in flight)
 
@@ -34,7 +34,7 @@ Read each from the records, not from impression. When one fires, climb to the la
 | The same kind of fix was needed a second time | not here: the `principles` line "2nd fix for one failure" routes it |
 | Many changes to one part, and no end-to-end run since | route |
 | No written stop criteria, or they were never re-read | line |
-| The same model family produced and judged the output, or verdicts flip when the order of options is swapped | the check |
+| The same model family produced and judged the output, or verdicts flip when the order of options is swapped | the check (`gauge`) |
 | The user's attention keeps going into this line | goal |
 | All effort this period refined the line; none tried an alternative | route |
 | Proposing or scaling bulk production while the method, effort tier, or harness is still un-audited in R&D | goal (`orient`) |

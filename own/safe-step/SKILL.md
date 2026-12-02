@@ -10,7 +10,7 @@ Never put full weight on untested live ground. Synthetic passes, assumed switche
 ## Steps
 
 1. **Verify isolation and exact target at the point of action (Prove-Test-Prove).**
-   - Inspect the live target directly before mutating: exact process ID, host, branch/remote, file path, database, or snapshot—never rely on broad pattern matches or assumed switches.
+   - Inspect the live target directly before mutating: exact process ID, host, branch/remote, file path, database, or snapshot—never rely on broad pattern matches or assumed switches. Before shipping a risky diff or acting on a safety claim about existing code, open `stress-test` to trace non-grep blast radius.
    - Freeze or isolate the execution copy and actively disable or strip live-reaching defaults (such as `auto-resume`, production endpoints/queues, or real credentials) before starting any test copy—never leave live-reaching defaults enabled on copied state.
    - Print and verify what the actual child process or runtime resolves (effective config, env, endpoints, credentials), not only what a setting name claims, and confirm your isolation check detects a real live target before trusting a clean reading.
    Done when: the exact target identity is verified live, live-reaching defaults are disabled/stripped in the isolated copy, and the child runtime's effective endpoints and credentials were verified before launch.

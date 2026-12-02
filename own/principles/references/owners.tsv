@@ -10,7 +10,7 @@ cost	strongest-layer	step 5 "State the cost"	\bstate (the|its) cost\b|\bwhat the
 cap	field-map	"Budget and exit"	\bno[- ]answer exit\b|\bno defensible answer\b|\bmax(imum)? rounds\b|\bstop on spend\b|\brounds\s*=\s*\d
 goal-end	orient	audit "end"	\ban end, not a method\b|\bnames no (tool or )?method\b
 price-check	pathfinder	step 8 "Price it first"	\bprice (it|them|the check|each check) first\b|\bcheapest check that could\b|\bcheapest next (probe|check)\b|\bskip checks whose result fits every\b
-judge-family	climb	"The rule under every step"	\b(same|another|other|different) model family\b
+judge-family	gauge	"De-bias judges and calibrate cheap gauges (Gauge R&R)"	\b(same|another|other|different) model family\b
 explicit-states	explicit-states	"Tighten representation to 1-to-1"	\b(implicit state machines?|illegal states? unrepresentable|closed.{0,12}state (set|model)|total transition table)\b
 limit-authority	orient	audit "limit authority"	\b(unauthoritative limits?|never invent a (cap|limit|threshold|pass mark))\b|\bpass marks?'s?\W{0,3}source\b
 locate	locate	"Define the sighting and calibrate the probe (Detection)"	\b(containment\s*[×x]\s*detection|calibrate (the|a) probe|coarse mass attribution|diagnostic(ity)? (splitting|elimination)|cheapest separating test)\b
@@ -29,3 +29,6 @@ subjective-quality	operationalize	"Describe craft separately from liking"	\b(mus
 exempt	own/pathfinder/references/sources.md	pathfinder's idea ledger: each row quotes a rule with its origin and home
 phase-gate	orient	audit "phase-fit"	\b(ultimate end|active (maturity )?phase|bulk[- ]production gate|phase[- ]flip|premature (bulk|scale[- ]?up))\b
 decompose-placement	decompose	"Place each primitive: inline clause vs. standalone unit + context pointers"	\b(inline micro-?clause|truncated appendix|standalone callable unit|caller context pointers)\b
+gauge	gauge	"Prove per-class sensitivity and clean-case specificity before trusting any score"	\b(gauge r&r|measurement system analysis|disjoint unseen (slices?|promotion gates?|production lot)|xstest|bypass a/b)\b
+select-option	select-option	"Screen the full option space with non-compensatory deal-breakers"	\b(lexicographic screening|pugh matrix|lifecycle total cost of ownership|non-compensatory deal-breakers?)\b
+stress-test	stress-test	"Trace blast radius where static grep stops"	\b(load-bearing safety fact|non-grep boundar(y|ies)|claimed\s*<\s*cited\s*<\s*walked)\b

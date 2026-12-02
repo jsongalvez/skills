@@ -1,10 +1,10 @@
 ---
 id: prove-P3
-skill: prove
+skill: stress-test
 set: pstack-distill/opt1
 kind: positive
 mode: route
-opens: prove
+opens: stress-test
 source: pstack-distill 2026-11-23 (executable blast-radius & run-proven adversarial proof beyond static grep)
 written: with-edit: pre-registered in ~/Work/tries/pstack-distill/replay/rubric.md before drafting own/prove/SKILL.md
 discriminating: unknown

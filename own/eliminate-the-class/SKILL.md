@@ -52,7 +52,7 @@ When scoping a repair, cleanup, or recheck, apply `minimum-work` (deleting bad c
 
 A test or check kept in the suite earns its place only when the failure costs resources (money, quota, paid compute, CI minutes) or record integrity (identity, order, append-only, complete scores) and no structure can make it impossible; it names what it protects. Otherwise prefer structure. For quality (prose, fluency, how a page reads), use an independent judge or reader, not a test.
 
-**Guard against defect-driven over-correction (voice stripping / exaggerated safety):** whenever a fix adds a negative rule, filter, or ban to drive errors to zero, structurally pair it with an adjacent positive trait or contrast case that must survive (`XSTest` pattern) and verify before-vs-after on the exact changed items (Bypass A/B) — never declare victory from a defect count hitting zero alone.
+**Guard against defect-driven over-correction (voice stripping / exaggerated safety):** whenever a fix adds a negative rule, filter, or ban to drive errors to zero, open `gauge` to pair it with an adjacent positive preservation rule/contrast check and verify before-vs-after on exact changed items (Bypass A/B) — never declare victory from a defect count hitting zero alone.
 
 Done when: a rung is chosen and its cost is stated as `strongest-layer`'s "State the cost" item asks (here: serialise only batches with a write).
 

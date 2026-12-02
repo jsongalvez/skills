@@ -4,7 +4,7 @@ skill: orient
 set: chatarunga-distill/2026-11-27
 kind: positive
 mode: route
-opens: orient
+opens: orient,gauge
 source: Chatarunga distill 2026-11-27 (paper.txt §4.3 UHO vs ECO + §6 6 iconic diagnostic positions)
 written: before-edit: written from Chatarunga distill report before editing own/orient/SKILL.md
 discriminating: yes: baseline failed before 2026-11-27 orient edit

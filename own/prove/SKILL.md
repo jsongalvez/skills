@@ -1,12 +1,14 @@
 ---
 name: prove
-description: Use when proving high-stakes invariants beyond sampled tests (concurrency, retries, state interleavings, parsers, unsafe code), verifying downstream blast radius or adversarial findings by running real code, checking that a test or formal check is non-vacuous and fails for the predicted violation, or re-syncing formal models and verification harnesses after code changes.
+description: Use when proving high-stakes invariants beyond sampled tests (concurrency, retries, state interleavings, parsers, unsafe code), checking that a test or formal check is non-vacuous and fails for the predicted violation, or re-syncing formal models and verification harnesses after code changes.
 ---
 
 # Prove
 
 **Gate — skip when:**
 - The change is trivial copy, styling, or straightforward local CRUD logic already covered by a focused unit test (`minimum-work`).
+- You are auditing a diff/PR's downstream blast radius beyond static grep, verifying a brief's assertion about existing code, or running an adversarial review (`stress-test`).
+- You are designing, calibrating, or trusting an empirical evaluation, LLM judge, rubric, or scorer (`gauge`).
 - You are still hunting an unknown cause or bottleneck (`locate`), benchmarking speed/resources (`optimize`), or reversing an opaque artefact without source (`reconstruct`).
 
 Sampled tests check only the cases someone thought to write, prose safety writeups sound convincing whether true or false, and a passing check over changed code can silently verify code that no longer exists. Close all three gaps with **Bounded-Universal Proof × Non-Vacuous Falsifiability × Living Proof-Code Sync**: verify the load-bearing claim at the strongest feasible tier, prove the check fails for the exact predicted violation on a broken variant, replay counterexamples against real execution, and re-sync covered code from its pinned revision before trusting any later pass.
@@ -18,7 +20,7 @@ Sampled tests check only the cases someone thought to write, prose safety writeu
    - Match the verification tier to the question rather than defaulting to unit tests or prose review:
      - *Bounded or exhaustive formal proof* when rare orderings or all-input invariants matter (a model checker such as TLA+/TLC for event interleavings and protocols; an SMT or code-level verifier for memory, overflow, or data-structure invariants; a theorem prover only when a finite bound cannot answer the question).
      - *Generated-input or property checks* against the real implementation when no formal verifier runs on the target language.
-     - *Executed real-code or adversarial proof* when auditing blast radius beyond static grep (wire/cookie/DB formats, lifecycle ordering, library source, downstream consumers) or stress-testing a change — identify the one safety fact the change rests on and run real code to verify it rather than trusting code reading alone.
+     - *For diff blast-radius tracing or adversarial real-code audits*, open `stress-test` instead.
    - Check installed host verifiers via `environment-inventory` before assuming a tool is present.
    Done when: the load-bearing promise, chosen verification tier, and tool selection rationale are written down.
 
@@ -38,9 +40,8 @@ Sampled tests check only the cases someone thought to write, prose safety writeu
 4. **Keep findings as findings and replay against reality.**
    - When real code breaks a property, never weaken the invariant, model, or assertions to make it pass.
    - Replay every formal counterexample step-by-step against the real implementation (as a focused repro script or live run) to separate real defects from modeling mistakes; if a step cannot occur in the code, fix the model and state why.
-   - For adversarial reviews and blast-radius audits, keep only findings proven by an executable run (dropping unrun speculation and style nits).
-   - Report findings in plain reader terms (`plain-report`): the shortest failure sequence in the system's own words, the harm, the introducing revision, and the exact evidence level reached (`claimed < cited < walked < executed code < live system`), marking any unexecuted safety claim as unproven.
-   Done when: every reported defect is backed by a real-code replay or executable run, unrun speculation is dropped, and every safety claim states the evidence level reached.
+   - Report findings in plain reader terms (`plain-report`): the shortest failure sequence in the system's own words, the harm, the introducing revision, and whether the replay reproduced it on real code (`stress-test` for diff/adversarial evidence tiers).
+   Done when: every reported defect is backed by a real-code replay or executable run, and any unverified formal claim is marked unproven.
 
 5. **Maintain living proof-code sync before trusting any later pass.**
    - Treat a passing check over modified code as proof of the *old* revision until synchronized.
