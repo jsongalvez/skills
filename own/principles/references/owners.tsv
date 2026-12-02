@@ -28,3 +28,4 @@ formulate	formulate	"Start from raw artifacts and disambiguate rival problem cla
 subjective-quality	operationalize	"Describe craft separately from liking"	\b(must[- ]be hygiene floors?|two[- ]sided context target bands?|describe craft separately from liking|blind holistic human anchors?)\b
 exempt	own/pathfinder/references/sources.md	pathfinder's idea ledger: each row quotes a rule with its origin and home
 phase-gate	orient	audit "phase-fit"	\b(ultimate end|active (maturity )?phase|bulk[- ]production gate|phase[- ]flip|premature (bulk|scale[- ]?up))\b
+decompose-placement	decompose	"Place each primitive: inline clause vs. standalone unit + context pointers"	\b(inline micro-?clause|truncated appendix|standalone callable unit|caller context pointers)\b

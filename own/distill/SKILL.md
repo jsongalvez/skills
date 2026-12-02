@@ -35,10 +35,10 @@ Treat any concrete practice, tool, maxim, post, or repeated prompt as **raw evid
      1. **Do nothing / park** — already covered, or expected value fails to beat carrying cost.
      2. **Derive or make automatic** — generate or enforce by construction so the manual step disappears.
      3. **Deterministic script, hook, check, or ratchet** — machine-sensed boundary guard (preferred whenever a machine can sense the error, even when the seed asked for a skill).
-     4. **Amend an existing skill or rule** — close a narrow gap at its existing owner without adding a new surface.
+     4. **Amend an existing skill or rule** — close a narrow micro-clause or gap inside that host's existing job without adding a new surface (run `decompose`'s placement test first; never stuff a distinct multi-step primitive as a truncated appendix into an unrelated host or split it across two hosts).
      5. **Reference or catalogue entry** — disclosed lookup material (`shapes.md`, `references/`) with zero always-on load.
      6. **External / vendored tool adapter or manifest** — wire a domain-specific tool beside a general principle rather than bloating prose.
-     7. **New on-demand skill** — standalone workflow/principle with zero always-on router bloat (written via `writing-for-agents`, referencing rather than duplicating existing skills).
+     7. **New on-demand skill** — standalone callable primitive with zero always-on router bloat, wired by 1-line context pointers from every caller (choose this over #4 whenever `decompose` shows embedding would compress the discipline, split it across hosts, or couple unrelated callers; write via `writing-for-agents`, referencing rather than duplicating existing skills).
      8. **Always-on routed skill** — only when local evidence meets the library's routing bar (or the owner explicitly approves) and the router stays inside its carrying-cost budget.
    - Apply `minimum-work`'s deletion test to every proposed component before building.
    Done when: rival options span multiple enforcement forms (not parameter tweaks of one skill), each option is scored against the pre-set bar with `status quo` included, and any open standard/trade-off choice is ready per `principles` ("Asking him anything").
