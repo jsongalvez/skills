@@ -9,4 +9,3 @@ own/retrospective/README.md	`digest_logs/spend/value/render/skills\.py`	shorthan
 own/loose-ends/SKILL.md	sha: a1b2c3d	made-up id in the example
 README.md	`~/\.agents/skills`	install target created by install.sh on first run
 evals/cases/*	.	recorded replay moments quote paths and files as they were on their day (evals/README.md)
-own/climb/SKILL.md	`invalid/confounded`	verdict enum label, not a file path
