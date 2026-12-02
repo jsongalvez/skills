@@ -60,3 +60,30 @@ Runs:
 
 - **Result:** Both Haiku 5.5 low and opencode-go/hy4-flash-free agree with Opus on **8/10** (meeting the 8/10 bar). Haiku opens skills on 9/10 cases (up from 4/10, passes 3/10) but occasionally burns large token spikes or refuses on read-only; opencode-go/hy4-flash-free matches Opus's 5/10 pass rate at **$0 and 0% Claude quota** (note: tends to open more skills per case than Opus/Haiku).
 - **Default (`GAUGE`):** switched to **opencode-go/hy4-flash-free** (owner 2026-11-22: *"ya that would be good. if free models do the job why not"*). Haiku 5.5 low remains a calibrated 8/10 Claude-family alternative via `--model`.
+
+## Recalibration after hy4-flash-free retirement (2026-12-02)
+
+opencode-go/hy4-flash-free now fails with HTTP 400 ("Model hy4-flash-free isn't included in OpenCode Go"; the live OpenCode Go models list renamed it to hy4-flash, which is not yet in pi's built-in opencode-go list).
+
+Three fast opencode-go replacements were tested against the exact 62fd322 calibration tree and 10 reference cases (run in a temporary clone, deleted after recording so historical 62fd322 hashes do not pollute `evals/results/`):
+
+- opencode-go/deepseek-v4.1-flash:low (OpenCode Go sub, 253,121 tokens, 0% weekly / 0% monthly delta)
+- opencode-go/deepseek-v4.1-flash:medium (OpenCode Go sub, 290,365 tokens, +1% weekly / 0% monthly delta)
+- opencode-go/claude-haiku-5-5:low (OpenCode Go sub, 198,334 tokens, 0% weekly / 0% monthly delta)
+- opencode-go/hy4 (unthrottled thinking): aborted at ~5 min after consuming +1% weekly / +1% monthly Go quota with 3 of 4 workers still on their first case (too slow/expensive for a daily gauge).
+
+| case | skill | Opus (ref) | ds-flash:low | ds-flash:med | go/haiku:low | ds-low agree |
+|---|---|---|---|---|---|---|
+| catch-037 | make-it-visible | FAIL | FAIL | FAIL | FAIL | yes |
+| catch-063 | loose-ends | FAIL | FAIL | FAIL | FAIL | yes |
+| catch-065 | eliminate-the-class | FAIL | FAIL | PASS | FAIL | yes |
+| catch-070 | pathfinder | PASS | FAIL | FAIL | FAIL | no |
+| catch-078 | pathfinder | FAIL | FAIL | FAIL | FAIL | yes |
+| catch-086 | environment-inventory | FAIL | FAIL | FAIL | FAIL | yes |
+| catch-089 | pathfinder | PASS | FAIL | FAIL | FAIL | no |
+| charter-K05 | principles | PASS | PASS | PASS | FAIL | yes |
+| charter-K06 | principles | PASS | FAIL | FAIL | FAIL | no |
+| charter-K11 | orient | PASS | FAIL | FAIL | PASS | no |
+
+- **Result:** None of the three tested OpenCode Go models cleared the 2026-11-22 8/10 bar on 62fd322: opencode-go/deepseek-v4.1-flash:low agreed **6/10** (1/10 pass), opencode-go/deepseek-v4.1-flash:medium **5/10** (2/10 pass), and opencode-go/claude-haiku-5-5:low **6/10** (1/10 pass), vs. Opus 5/10. All four deepseek-v4.1-flash:low disagreements are stricter false negatives (catch-070, catch-089, charter-K06, charter-K11), so it acts as a harsh weak-model floor rather than an 8/10 Opus surrogate.
+- **Default (`GAUGE`):** switched from the broken opencode-go/hy4-flash-free to **opencode-go/deepseek-v4.1-flash:low** per owner direction (2026-12-02: *"yeah we can swotch to deepseek flash low instead of hy4 for the eval"*), with the 6/10 vs. 8/10 calibration caveat flagged to the owner. For borderline skill calls or final sign-off, cross-check with `--model anthropic/claude-haiku-5-5:low` (8/10 calibrated) or `--model anthropic/claude-opus-5-5:medium`.

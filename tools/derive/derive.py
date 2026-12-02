@@ -263,7 +263,7 @@ def render_evals_block(src: TreeSource) -> str:
         "|---|---|---|",
         f"| **Recorded cases** | {len(active_cases)} active ({pos_total} positive, {neg_total} negative){retired_note} covering {len(skills_with_cases)}/{len(own)} `own/` skills | [evals/README.md](evals/README.md) |",
         f"| **Exact-text commit coverage** | {len(sha_matched)}/{len(own)} `own/` skills have completed (PASS/FAIL) eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |",
-        f"| **Default gauge** | {gauge} (calibrated 8/10 vs. Opus 5.5 medium at $0) | [evals/calibration.md](evals/calibration.md) |",
+        f"| **Default gauge** | {gauge} | [evals/calibration.md](evals/calibration.md) |",
         f"| **Latest verdicts (all models)** | {any_pass}/{len(latest_any)} PASS ({any_pos_pass}/{len(any_pos)} positive, {any_neg_pass}/{len(any_neg)} negative) | `evals/results/` |",
         f"| **Latest verdicts (default gauge)** | {gauge_pass}/{len(latest_gauge)} PASS{gauge_note} | `evals/results/` |",
     ]
