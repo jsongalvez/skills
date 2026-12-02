@@ -20,6 +20,7 @@ const [
   { readConversation, withNotes },
   { deduplicate },
   { atomicWrite, storeFor },
+  { agySyncDir, drainAgyQueue, enqueueAgy, readAgyQueue },
 ] = await Promise.all([
   optchatMod('src/memory.ts'),
   optchatMod('src/profiles.ts'),
@@ -30,6 +31,7 @@ const [
   optchatMod('src/import/sources.ts'),
   optchatMod('src/import/job.ts'),
   optchatMod('src/store.ts'),
+  optchatMod('src/import/agy-queue.ts'),
 ]);
 
 const SELF_PATH = fileURLToPath(import.meta.url);
@@ -59,8 +61,8 @@ function resolveProfile(explicit) {
   return { name, dir };
 }
 
-const syncDir = dir => join(dir, 'runs', 'agy-sync');
-const queueFile = dir => join(syncDir(dir), 'queue.json');
+// The queue and its drain live in pi-optchat (src/import/agy-queue.ts), shared with the Pi that holds the profile.
+const syncDir = agySyncDir;
 const syncLogFile = dir => join(syncDir(dir), 'sync.log');
 const syncLockDir = dir => join(syncDir(dir), 'sync.lock');
 
@@ -75,28 +77,6 @@ function logSync(dir, msg) {
       atomicWrite(file, lines.join('\n') + '\n');
     }
   } catch { /* logging never breaks execution */ }
-}
-
-function readQueue(dir) {
-  const file = queueFile(dir);
-  if (!existsSync(file)) return [];
-  try {
-    const parsed = JSON.parse(readFileSync(file, 'utf8'));
-    return Array.isArray(parsed) ? parsed.filter(x => x && typeof x.id === 'string' && typeof x.file === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeQueue(dir, items) {
-  mkdirSync(syncDir(dir), { recursive: true, mode: 0o700 });
-  atomicWrite(queueFile(dir), JSON.stringify(items, null, 2) + '\n');
-}
-
-function enqueueConversation(dir, item) {
-  const items = readQueue(dir).filter(x => x.id !== item.id);
-  items.push(item);
-  writeQueue(dir, items);
 }
 
 /** Acquire a non-blocking directory lock for the background sync worker, cleaning up dead PIDs. */
@@ -304,7 +284,7 @@ function renderWithLiveTail(mem, tailBudget, maxBytes = DEFAULT_VIEW_MAX_KB * 10
 /** Read any queued agy turns that haven't landed in OptChat memory yet (e.g. opened right after Stop, or while Pi holds the lock). */
 async function renderQueuedTail(dir, mem, budget) {
   if (budget < 256) return '';
-  const queue = readQueue(dir);
+  const queue = readAgyQueue(dir);
   if (!queue.length) return '';
   const existing = mem.entries();
   const pendingEntries = [];
@@ -440,7 +420,7 @@ function runStopHook(explicitProfile) {
     const roots = appRootsFromInput(input);
     const project = (Array.isArray(input.workspacePaths) && typeof input.workspacePaths[0] === 'string' ? input.workspacePaths[0] : '') || (typeof input.cwd === 'string' ? input.cwd : '');
     const title = readAgyTitle(roots, id) || (typeof input.lastUserInput === 'string' ? input.lastUserInput.replace(/\s+/g, ' ').trim().slice(0, 110) : id);
-    enqueueConversation(dir, { id, file, project, title, queuedAt: new Date().toISOString() });
+    enqueueAgy(dir, { id, file, project, title, queuedAt: new Date().toISOString() });
     const child = spawn(process.execPath, ['--no-warnings', SELF_PATH, 'sync', '--profile', name, '--delay-ms', '300'], {
       detached: true,
       stdio: 'ignore',
@@ -477,7 +457,7 @@ async function runSync(explicitProfile, opts) {
     ]);
 
     for (let pass = 0; pass < 4; pass++) {
-      const snapshot = readQueue(dir);
+      const snapshot = readAgyQueue(dir);
       if (!snapshot.length) break;
 
       let unlock;
@@ -504,49 +484,20 @@ async function runSync(explicitProfile, opts) {
         });
         mem = await Memory.open(memoryDirectory(dir), compress, { warn: w => logSync(dir, `mem: ${w}`), jobs: config.jobs });
 
-        const existingEntries = mem.entries();
-        const existingConvIds = new Set(existingEntries.filter(e => e.origin?.source === 'agy').map(e => e.origin.conversation));
-        const toAppend = [];
-
-        for (const item of snapshot) {
-          if (!existsSync(item.file)) continue;
-          const info = statSync(item.file);
-          const conv = {
-            source: 'agy',
-            id: item.id,
-            file: item.file,
-            title: item.title || item.id,
-            project: item.project || '',
-            date: item.queuedAt || info.mtime.toISOString(),
-            size: info.size,
-          };
-          const parsed = await readConversation(conv);
-          const { added } = deduplicate(existingEntries.concat(toAppend), parsed.entries);
-          if (!added.length) continue;
-          const batch = existingConvIds.has(item.id) ? added : withNotes(added);
-          existingConvIds.add(item.id);
-          toAppend.push(...batch);
+        // Appends and clears the handled items before any summary is awaited: a failing compactor can't keep them queued.
+        const { conversations, added, failed } = await drainAgyQueue(dir, mem, w => logSync(dir, w));
+        const total = mem.root.length;
+        if (added) {
+          try { await mem.settle(AbortSignal.timeout(180_000), 'tree'); }
+          catch (err) { logSync(dir, `summaries pending (Pi or the next sync builds them): ${err instanceof Error ? err.message : String(err)}`); }
         }
-
-        if (toAppend.length) {
-          for (const e of toAppend) mem.append(e.kind, e.text, e.date, e.receipt, e.origin);
-          await mem.settle(AbortSignal.timeout(180_000), 'tree');
-          await mem.close();
-          mem = undefined;
-          await checkpoint(dir);
-          logSync(dir, `synced ${toAppend.length} entries from ${snapshot.length} conversation(s); total=${existingEntries.length + toAppend.length}`);
-          if (!opts['delay-ms']) console.log(`Synced ${toAppend.length} entries from ${snapshot.length} conversation(s).`);
-        } else {
-          await mem.close();
-          mem = undefined;
-          logSync(dir, `checked ${snapshot.length} conversation(s): 0 new entries`);
-          if (!opts['delay-ms']) console.log(`Checked ${snapshot.length} conversation(s): 0 new entries.`);
-        }
-
-        // Remove items we processed unless they were re-queued with a newer timestamp while we were syncing.
-        const handled = new Map(snapshot.map(x => [x.id, x.queuedAt]));
-        const remaining = readQueue(dir).filter(x => !handled.has(x.id) || x.queuedAt !== handled.get(x.id));
-        writeQueue(dir, remaining);
+        await mem.close();
+        mem = undefined;
+        if (added) await checkpoint(dir);
+        const line = `${added ? 'synced' : 'checked'} ${conversations} conversation(s): ${added} new entries${failed ? `, ${failed} unreadable left queued` : ''}; total=${total}`;
+        logSync(dir, line);
+        if (!opts['delay-ms']) console.log(line);
+        if (failed && failed === readAgyQueue(dir).length) break; // Only unreadable items left: retry on the next Stop, not in a loop.
       } finally {
         if (mem) await mem.close().catch(() => {});
         await unlock();
@@ -583,7 +534,7 @@ if (cmd === 'hook') {
   const view = mem.render();
   const maxBytes = resolveViewMaxBytes(opts);
   const folded = renderWithLiveTail(mem, 0, maxBytes);
-  const queue = readQueue(dir);
+  const queue = readAgyQueue(dir);
   console.log(JSON.stringify({
     profile: name,
     memoryDir: memDir,
