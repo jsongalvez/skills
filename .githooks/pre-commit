@@ -52,6 +52,7 @@ if grep -q '^tools/refcheck/' <<<"$staged"; then
 fi
 for spec in \
   "tools/derive/:tools/derive/test_derive.py" \
+  "tools/drift/:tools/drift/test_drift.py" \
   "tools/owners/:tools/owners/test_owners.py" \
   "tools/maintain/:tools/maintain/test_maintain.py" \
   "tools/credscan/:tools/credscan/test_credscan.py" \

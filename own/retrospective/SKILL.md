@@ -42,9 +42,9 @@ Installed skills (the harness settings' `skills` list, in the digest's Skills se
 
 3. **Replay, on change only** (owner 2026-11-20: "the replay concerns me in terms of cost but sure"): never scheduled. When a skill, a Goal line in an `AGENTS.md` or the principles list changes, replay only the recorded cases that change touches (`minimum-work`), on a cheap calibrated model, read-only (no tools beyond `read`), recording tokens and plan % beside the result. Follow `gauge` for disguised real-seed cases, paired negative guards, full router loading, and pre-registered binary rubrics. The measure is whether replayed cases get his intent right, never a count of his corrections (runner and cost notes: `evals/README.md`).
 
-Each missed or ignored row is a gap for step 4, owned by the skill's description (missed) or its step's wording (ignored).
+Each missed or ignored row is a gap for step 4, owned by the skill's description (missed) or its step's wording (ignored). When the digest's `Corpus fitness` section flags `COMPACTION DUE`, queue a `compact` pass (or run it during an interactive review) instead of letting drift accumulate.
 
-Done when: every installed skill has a row, and every owner correction is a row or a strike.
+Done when: every installed skill has a row, every owner correction is a row or a strike, and any `COMPACTION DUE` flag is queued or run via `compact`.
 
 ### 4. Name the class
 

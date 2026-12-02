@@ -137,11 +137,17 @@ def main():
     head += R.errors_section(procs, names) + [""]
     head += K.section(procs, names, a.settings, a.cue_log, since, until) + [""]
     if a.repo:
-        maintain_dir = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tools", "maintain"))
-        if maintain_dir not in sys.path:
-            sys.path.insert(0, maintain_dir)
+        root_dir = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+        for sub in ("tools/maintain", "tools/drift"):
+            d = os.path.join(root_dir, sub)
+            if d not in sys.path:
+                sys.path.insert(0, d)
         import rework as RW  # noqa: E402
+        import drift as DR  # noqa: E402
         head += RW.render_section(a.repo, since=a.since, until=a.until, scrub_fn=R.scrub) + [""]
+        corpus_lines = DR.render_section(a.repo)
+        if corpus_lines:
+            head += corpus_lines + [""]
     blocks = [R.proc_block(p, i, total, cite, quota, prov_cost, value.get(id(p)), names)
               for i, p in enumerate(procs, 1)]
     tail = ["## Background commands", ""] + [f"- `{cite(p)}:{n}` {t:%H:%M} {R.scrub(w, 120)}" for p, n, t, w in bg]

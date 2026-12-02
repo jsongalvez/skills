@@ -32,3 +32,4 @@ decompose-placement	decompose	"Place each primitive: inline clause vs. standalon
 gauge	gauge	"Prove per-class sensitivity and clean-case specificity before trusting any score"	\b(gauge r&r|measurement system analysis|disjoint unseen (slices?|promotion gates?|production lot)|xstest|bypass a/b)\b
 select-option	select-option	"Screen the full option space with non-compensatory deal-breakers"	\b(lexicographic screening|pugh matrix|lifecycle total cost of ownership|non-compensatory deal-breakers?)\b
 stress-test	stress-test	"Trace blast radius where static grep stops"	\b(load-bearing safety fact|non-grep boundar(y|ies)|claimed\s*<\s*cited\s*<\s*walked)\b
+compact	compact	"Audit the whole corpus and tier every unit"	\b(watermark-triggered compaction|positive-law consolidation|consolidation watermark|compaction due)\b

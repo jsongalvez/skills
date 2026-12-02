@@ -7,7 +7,7 @@ description: Use when a process, pipeline, brief, plan, skill or rule set has pa
 
 The subject is any set of instructions something executes: a process, a pipeline, a brief, an experiment plan, a skill or a rule set (one or several). A **primitive** is the smallest step in it that still does a whole job for a named executor: something it can run on its own and something another party can check. There is no universal list of primitives; derive them from the subject in front of you, because the right cut depends on what it actually does.
 
-Decomposition is analysis, not automatic file-splitting: a narrow micro-clause may stay inline at its single owner, while a distinct multi-step primitive that embedding would compress, split across hosts or couple to unrelated callers belongs in its own standalone callable unit reached by context pointers. The deliverable is the decomposition report; leave the subject unchanged unless asked.
+Decomposition is analysis, not automatic file-splitting: a narrow micro-clause may stay inline at its single owner, while a distinct multi-step primitive that embedding would compress, split across hosts or couple to unrelated callers belongs in its own standalone callable unit reached by context pointers. The deliverable is the decomposition report; leave the subject unchanged unless asked (to execute a whole-corpus extraction, pointer-rewiring, and replay-verified reorganization from the report, open `compact`).
 
 If the gaps show the problem has rival readings, hand back to pathfinder.
 

@@ -7,7 +7,7 @@ description: Use when you are about to add, change, copy, move or remove a rule,
 
 A **shared fact** is anything more than one place relies on: an agent rule, a config value, a stop level, a code constant, a record format, a tool's path, a doc line. It gets one **home**: the place that states it, in the layer that owns its subject. Other places **refer** to the home (import, source, link, validate against it). The home must **reach** everyone who acts on the subject at the moment they act, wherever they start. This is single source of truth, plus reach.
 
-Your memory of where a fact lives and who reads it is the thing that fails. Look it up.
+Your memory of where a fact lives and who reads it is the thing that fails. Look it up. When reorganizing a whole corpus of rules, playbooks, or skills with multiple scattered fragments or crammed appendices, open `compact`.
 
 ## Steps, before the edit lands
 

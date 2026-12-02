@@ -27,7 +27,7 @@ Treat any concrete practice, tool, maxim, post, or repeated prompt as **raw evid
 
 3. **Audit existing ownership and local evidence.**
    - Run `environment-inventory` and `single-source` across the target library, repos, hooks, tools, vendored material, and ownership tables (e.g., `owners.tsv`) to map what is **already owned**, **partially covered**, or **genuinely missing**.
-   - Check local records (retrospectives, git history, incident logs, or repeated prompts) to separate **recorded recurring misses** from **prospective capabilities**, stating any blind spots explicitly via `orient`.
+   - Check local records (retrospectives, git history, incident logs, or repeated prompts) to separate **recorded recurring misses** from **prospective capabilities**, stating any blind spots explicitly via `orient`. If the overlap audit exposes crowded hosts, shattered multi-host fragments, or a `compaction due` watermark, open `compact` to reorganize the corpus cleanly.
    Done when: existing coverage, exact overlap boundaries, and verified local evidence (or honest absence of local misses) are recorded.
 
 4. **Select the strongest operational form (never default to prose).**
