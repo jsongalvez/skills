@@ -1,6 +1,6 @@
 ---
 name: climb
-description: Use when you are about to commit substantial effort or quota to one component, feature or experiment series, and while it runs when its own metric improves but the goal does not, gains shrink pass after pass, no stop rule is written, a published alternative was never tried, or one model both produces and judges the output. Climbs from the work to the goal it serves and looks sideways for cheaper routes.
+description: Use when committing substantial effort or quota to one component, feature or experiment series, when about to stop, pivot or kill a running line/experiment, or while it runs when its own metric improves while the goal stays flat, gains shrink, no stop rule exists, a published alternative was untried, or a stop bar tripped under a possible delivery confound. Climbs to the goal, checks delivery validity before ruling out ideas, and scopes every verdict.
 ---
 
 # Climb
@@ -38,6 +38,7 @@ Read each from the records, not from impression. When one fires, climb to the la
 | The user's attention keeps going into this line | goal |
 | All effort this period refined the line; none tried an alternative | route |
 | Proposing or scaling bulk production while the method, effort tier, or harness is still un-audited in R&D | goal (`orient`) |
+| A stop criterion tripped while a concrete delivery confound (contradicting or bloated rules, harness overhead, bundled changes) appears in the run artifacts | validity check (step 4–5) |
 
 ## Steps
 
@@ -63,17 +64,25 @@ Name what limits the whole system's output right now: work away from that constr
 
 Done when: the constraint is named with its evidence, and the line has a rank among its rivals.
 
-### 4. Write the stop criteria before the work
+### 4. Write the stop criteria before the work, and check validity before killing
 
-Write the observation that stops the line: a number with a threshold, a mid-way check that shows progress, and the date or event at which they are re-read. A line already running without them gets them now. A criterion that fires stops the line; continuing needs a new route file with a new reason, not a softer criterion.
+Write the observation that stops the line: a number with a threshold, a mid-way check that shows progress, and the date or event at which they are re-read. A line already running without them gets them now.
 
-Done when: each criterion can be checked by someone who never saw the work.
+When a stop criterion fires, **halt spending on the failing arm immediately** (never soften the bar), but **separate halting the run from ruling out the idea** (**Implementation Failure vs. Theory Failure**; non-binding futility). Before marking any hypothesis dead, run a **Pre-Kill Delivery Validity Check** on the actual run artifacts (prompt/config diffs, contradicting or saturated rules, harness/cost overhead, bundled variables, gauge health): did this run deliver the intended mechanism unconfounded?
 
-### 5. Decide and record
+Done when: each criterion can be checked by someone who never saw the work, and any tripped stop bar has a recorded delivery-validity verdict from run artifacts.
 
-Choose one: continue, switch route, run a rival head-to-head, or stop. Record the choice, the rivals and why they lost in `ROUTE.md` and wherever the project keeps decisions. Switching routes within the goal is your call; changing the goal itself is the user's, asked as one question with one recommendation.
+### 5. Decide with a scoped three-way verdict and record
 
-Done when: the decision and its losing rivals are recorded, and the next action has started or is queued by name.
+When a line continues, choose `continue`, `switch route`, or `run head-to-head`. Whenever a stop criterion trips, classify the stop into **one closed three-way verdict** (`explicit-states`) in `ROUTE.md` and the project's decision ledger, stating exact killed scope and a concrete **`reopen-if`** condition:
+
+1. **`invalid-confounded`** — a concrete, observed artifact confound (e.g., contradicting instructions, prompt bloat/saturation, harness overhead, bundled rules, broken sensor) prevented a fair test. Halt/revert the flawed arm, do **not** mark the underlying hypothesis dead, and run **at most one** cheap single-factor de-aliasing sentinel flipping *only* that confound (or park as untested with its exact `reopen-if`).
+2. **`vehicle-ceiling`** — clean, unconfounded delivery hit a ceiling of the tested delivery vehicle (e.g., single-pass prompt capacity). Retire **only that delivery vehicle** with its `reopen-if` (e.g., stronger base model), keep the underlying goal/lever open, and pivot it to a rival vehicle instead of dropping the goal for an unrelated feature.
+3. **`hypothesis-falsified`** — clean, unconfounded delivery failed the bar with no observed artifact confound. Kill the hypothesis cleanly — do **not** invent speculative confounds, soften criteria, or add excuse retries; record the evidence, `reopen-if` (e.g., regime change), and move on.
+
+Switching routes within the goal is your call; changing the goal itself is the user's, asked as one question with one recommendation.
+
+Done when: the scoped verdict, validity check, losing rivals, and `reopen-if` condition are recorded, and the next action has started or is queued by name.
 
 ## Reply
 
@@ -81,9 +90,7 @@ In plain words: the goal, the routes found and where each came from, the constra
 
 Use `plain-report` to keep internal machinery out of the reply.
 
-## Example
-
-A team has spent three weeks tuning the reranker of a document search tool; its ranking score rose 6%. Climb: the goal is "users find the answer in the first page, per unit of compute"; the reranker is a means. Rivals from outside: better chunking of documents before indexing, and hybrid keyword-plus-vector retrieval (published comparisons report recall gains). Constraint: the logs show 40% of failed searches never retrieved the right document at all, so no reranker can fix them. Triggers that fired: the line's metric rose while answer-found rate stayed flat; no end-to-end evaluation in two weeks. Decision: run hybrid retrieval head-to-head against the current setup on 200 logged queries before any further reranker work; stop criterion: if hybrid does not raise answer-found rate by 5 points, return to the reranker.
+Worked example: [references/example.md](references/example.md).
 
 ## Signs the skill has become ritual
 

@@ -69,10 +69,10 @@ Numbers below are derived automatically from staged `own/*/SKILL.md` files on ev
 <!-- derive:tokens:start -->
 | Layer | What loads | Size (~chars / 4 est., body-only) |
 |---|---|---|
-| **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 355 body words / 382 file words (~700 tokens) (ratchet cap ≤382 file words / ≤6 bullets) |
-| **Skill index** | YAML frontmatter across 30 `own/` skills (sent in system prompt) | ~3,150 tokens (~105 tokens/skill) |
+| **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 353 body words / 380 file words (~700 tokens) (ratchet cap ≤380 file words / ≤6 bullets) |
+| **Skill index** | YAML frontmatter across 30 `own/` skills (sent in system prompt) | ~3,200 tokens (~106 tokens/skill) |
 | **On-demand skill** | Single `SKILL.md` read only when a gate fires | median ~1,600 tokens (range ~600–~2,200) |
-| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 30 bodies (~44,500 tokens) | ~3,850 tokens (~91% saved) |
+| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 30 bodies (~44,800 tokens) | ~3,900 tokens (~91% saved) |
 <!-- derive:tokens:end -->
 
 - **Vendor-skill note:** Linking all `vendor/` packs adds their frontmatter metadata to your harness skill index. If you want minimal startup overhead, install only `./own` via the Claude Code / Codex plugin manifest.
@@ -86,11 +86,11 @@ All metrics below are derived automatically from `evals/cases/`, `evals/GAUGE`, 
 <!-- derive:evals:start -->
 | Metric | Current value | Source |
 |---|---|---|
-| **Recorded cases** | 166 active (129 positive, 37 negative) + 3 retired covering 30/30 `own/` skills | [evals/README.md](evals/README.md) |
-| **Exact-text commit coverage** | 30/30 `own/` skills have completed (PASS/FAIL) eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |
+| **Recorded cases** | 170 active (132 positive, 38 negative) + 3 retired covering 30/30 `own/` skills | [evals/README.md](evals/README.md) |
+| **Exact-text commit coverage** | 29/30 `own/` skills have completed (PASS/FAIL) eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |
 | **Default gauge** | opencode-go/deepseek-v4.1-flash:low | [evals/calibration.md](evals/calibration.md) |
-| **Latest verdicts (all models)** | 136/166 PASS (108/129 positive, 28/37 negative) | `evals/results/` |
-| **Latest verdicts (default gauge)** | 51/62 PASS (remaining 104 recorded on other models) | `evals/results/` |
+| **Latest verdicts (all models)** | 141/170 PASS (112/132 positive, 29/38 negative) | `evals/results/` |
+| **Latest verdicts (default gauge)** | 56/67 PASS (remaining 103 recorded on other models) | `evals/results/` |
 <!-- derive:evals:end -->
 
 ### Recorded baseline-vs-candidate deltas
