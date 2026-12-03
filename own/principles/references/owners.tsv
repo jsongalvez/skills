@@ -34,3 +34,4 @@ select-option	select-option	"Screen the full option space with non-compensatory 
 stress-test	stress-test	"Trace blast radius where static grep stops"	\b(load-bearing safety fact|non-grep boundar(y|ies)|claimed\s*<\s*cited\s*<\s*walked)\b
 compact	compact	"Audit the whole corpus and tier every unit"	\b(watermark-triggered compaction|positive-law consolidation|consolidation watermark|compaction due)\b
 pre-kill-validity	climb	step 4 "check validity before killing"	\b(pre-kill (delivery )?validity check|single-factor de-aliasing|invalid-confounded|vehicle-ceiling|hypothesis-falsified)\b
+experiment	experiment	"Anchor the research programme before running comparisons"	\b(pseudoreplication|exposure ledger|unseen to whom|stop_spend|change_default|rule_out|cost-aware active learning|normal-operations validity audits?)\b

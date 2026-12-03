@@ -1,7 +1,7 @@
 {
   "name": "skills",
   "version": "0.1.0",
-  "description": "Portable personal agent skills (30 skills: charter, climb, compact, coordinate, decompose, distill, eliminate-the-class, environment-inventory, explicit-states, field-map, formulate, gauge, locate, loose-ends, make-it-visible, minimum-work, operationalize, optimize, orient, pathfinder, plain-report, principles, prove, reconstruct, retrospective, safe-step, select-option, single-source, stress-test, strongest-layer).",
+  "description": "Portable personal agent skills (31 skills: charter, climb, compact, coordinate, decompose, distill, eliminate-the-class, environment-inventory, experiment, explicit-states, field-map, formulate, gauge, locate, loose-ends, make-it-visible, minimum-work, operationalize, optimize, orient, pathfinder, plain-report, principles, prove, reconstruct, retrospective, safe-step, select-option, single-source, stress-test, strongest-layer).",
   "license": "MIT",
   "author": {
     "name": "jsongalvez"

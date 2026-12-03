@@ -66,9 +66,9 @@ Done when: the constraint is named with its evidence, and the line has a rank am
 
 ### 4. Write the stop criteria before the work, and check validity before killing
 
-Write the observation that stops the line: a number with a threshold, a mid-way check that shows progress, and the date or event at which they are re-read. A line already running without them gets them now.
+Write the observation that stops the line: a number with a threshold, a mid-way check that shows progress, and the date or event at which they are re-read (for empirical unit/replication design and decision-typed pre-registration, open `experiment`). A line already running without them gets them now.
 
-When a stop criterion fires, **halt spending on the failing arm immediately** (never soften the bar), but **separate halting the run from ruling out the idea** (**Implementation Failure vs. Theory Failure**; non-binding futility). Before marking any hypothesis dead, run a **Pre-Kill Delivery Validity Check** on the actual run artifacts (prompt/config diffs, contradicting or saturated rules, harness/cost overhead, bundled variables, gauge health): did this run deliver the intended mechanism unconfounded?
+When a stop criterion fires, **halt spending on the failing arm immediately** (never soften the bar), but **separate halting the run from ruling out the idea** (**Implementation Failure vs. Theory Failure**; non-binding futility). Before marking any hypothesis dead, run a **Pre-Kill Delivery Validity Check** on actual run artifacts (prompt/config diffs, contradicting or saturated rules, harness/cost overhead, bundled variables, gauge health): did this run deliver the intended mechanism unconfounded?
 
 Done when: each criterion can be checked by someone who never saw the work, and any tripped stop bar has a recorded delivery-validity verdict from run artifacts.
 
@@ -78,7 +78,7 @@ When a line continues, choose `continue`, `switch route`, or `run head-to-head`.
 
 1. **`invalid-confounded`** — a concrete, observed artifact confound (e.g., contradicting instructions, prompt bloat/saturation, harness overhead, bundled rules, broken sensor) prevented a fair test. Halt/revert the flawed arm, do **not** mark the underlying hypothesis dead, and run **at most one** cheap single-factor de-aliasing sentinel flipping *only* that confound (or park as untested with its exact `reopen-if`).
 2. **`vehicle-ceiling`** — clean, unconfounded delivery hit a ceiling of the tested delivery vehicle (e.g., single-pass prompt capacity). Retire **only that delivery vehicle** with its `reopen-if` (e.g., stronger base model), keep the underlying goal/lever open, and pivot it to a rival vehicle instead of dropping the goal for an unrelated feature.
-3. **`hypothesis-falsified`** — clean, unconfounded delivery failed the bar with no observed artifact confound. Kill the hypothesis cleanly — do **not** invent speculative confounds, soften criteria, or add excuse retries; record the evidence, `reopen-if` (e.g., regime change), and move on.
+3. **`hypothesis-falsified`** — clean, unconfounded delivery **and** pre-planned evidentiary adequacy (`experiment`: replicated independent units and precision) failed the bar with no observed confound. Kill the hypothesis cleanly — do **not** invent speculative confounds, soften criteria, or add excuse retries; record evidence, `reopen-if`, and move on. When a clean but underpowered sentinel (e.g., `n=1`) trips a bar, halt spending (`experiment` stop without exclusion) rather than falsely marking the idea dead.
 
 Switching routes within the goal is your call; changing the goal itself is the user's, asked as one question with one recommendation.
 
