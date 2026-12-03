@@ -38,6 +38,8 @@ PUSH_REF = re.compile(r"^ ?[ +*=-]?\s+(\[new (?:branch|tag)\]|[0-9a-f]{7,40}\.\.
 AGY_TASK = re.compile(r"task id: (\S+/task-\d+)")
 AGY_DONE = re.compile(r'Task id "(\S+/task-\d+)" finished with result:(.*)', re.S)
 AGY_EXIT = re.compile(r"Command exited with code (\d+)")
+BG_START = re.compile(r"Started (bg-[0-9a-f]+) \(pid \d+, log ([^)]+)\)")
+BG_ID = re.compile(r"\bbg-[0-9a-f]{6,16}\b")
 # Error kinds, first match wins; the text searched is the failed tool result. Kinds tied to a git
 # write are checked only when the command makes one (retro 2026-11-30 N30-4: `git log` plus the word
 # "hook" in a path listing was labelled a hook rejection).
@@ -152,7 +154,7 @@ def tool_result(p, n, cmd, text, t0=None, t1=None):
             p.unlanded.append((n, "push", cmd, text, t0, t1))
 
 
-REPO_DIR = re.compile(r"(?:\bcd|\bgit\s+-C)\s+([~/][^\s;&|)]*)")
+REPO_DIR = re.compile(r"(?:\bcd|\bgit\s+-C)\s+([~/][^\s;&|)`\"']*)")
 HEX = re.compile(r"\b[0-9a-f]{7,40}\b")
 SLACK_S = 120  # a quiet commit's time may sit this far outside its tool call (matched by hash too)
 PUSH_SLACK_S = 10  # a push is matched by time alone, so its window stays tight
@@ -237,11 +239,11 @@ def on_message(p, n, d, t, bg):
         for c in m.get("content") or []:
             if isinstance(c, dict) and c.get("type") == "toolCall":
                 name, args = c.get("name", "?"), c.get("arguments") if isinstance(c.get("arguments"), dict) else {}
-                cmd = str(args.get("command", ""))
+                cmd = str(args.get("command") or (args.get("code") if name == "codemode" else "") or "")
                 p.tools[name] += 1
                 p.pending[c.get("id")] = (name, cmd, t)
                 p.mention(cmd, t)
-                if name == "bash" and cmd:
+                if name in ("bash", "codemode") and cmd:
                     p.cmds[" ".join(cmd.split())].append((t, n))
                     p.sleeps += [float(s) for s in SLEEP.findall(cmd)]
                     p.skill_reads += [(n, t, path, "bash") for path in BASH_READ.findall(cmd)]
@@ -274,6 +276,11 @@ def on_message(p, n, d, t, bg):
             p.longest = (ms, n, name)
         if "litmt" in cmd and t0 and t:
             p.litmt.append((t0, t, cmd))
+        for bid, log_path in BG_START.findall(text):
+            what = f"{bid}: {cmd or os.path.basename(log_path)}"
+            bg.append((p, n, t0 or t, what, bid, log_path))
+            if "litmt" in cmd and (t0 or t):
+                p.bg_litmt.append((t0 or t, cmd))
         if m.get("isError"):
             p.errors += 1
             p.errs.append((t, n, error_kind(text, cmd), cmd or name))
@@ -514,3 +521,66 @@ def scan(path, since, until, seen_ids, ranges, bg, users):
             top = max(p.log_spend, key=lambda k: p.log_spend[k][0])
             p.log_spend[top][1] = claude_cost
     return p if (p.turns or p.human or p.brief) else None
+
+
+def join_bg_exits(bg, procs, bg_dirs, since, until):
+    """Join OptChat background commands with on-disk runs/background/*.exit files.
+    Preserves exit codes (or 'exit unknown' when absent) and adds window .exit files not seen in tool results."""
+    import glob as _glob
+    by_id = {}
+    out = []
+    for entry in bg:
+        p, n, t, what = entry[:4]
+        bid = entry[4] if len(entry) > 4 else None
+        log_path = entry[5] if len(entry) > 5 else None
+        if bid and bid in by_id:
+            continue
+        rec = {"proc": p, "line": n, "t": t, "what": what, "id": bid, "log": log_path, "exit": None}
+        if bid:
+            by_id[bid] = rec
+        out.append(rec)
+
+    dirs = {os.path.expanduser(d) for d in bg_dirs if d}
+    for rec in out:
+        if rec["log"]:
+            dirs.add(os.path.dirname(os.path.expanduser(rec["log"])))
+
+    for d in sorted(dirs):
+        if not os.path.isdir(d):
+            continue
+        for ep in sorted(_glob.glob(os.path.join(d, "bg-*.exit"))):
+            bid = os.path.basename(ep)[:-5]
+            try:
+                mt = os.path.getmtime(ep)
+                code = open(ep, encoding="utf-8", errors="replace").read().strip()
+            except OSError:
+                continue
+            et = dt.datetime.fromtimestamp(mt, dt.timezone.utc)
+            if bid in by_id:
+                by_id[bid]["exit"] = code if code != "" else "unknown"
+                continue
+            if not (since <= et < until):
+                continue
+            lp = ep[:-5] + ".log"
+            head = ""
+            if os.path.isfile(lp):
+                try:
+                    head = open(lp, encoding="utf-8", errors="replace").read(140)
+                except OSError:
+                    pass
+            rec = {"proc": None, "line": 0, "t": et, "what": f"{bid}: {head or os.path.basename(ep)}",
+                   "id": bid, "log": lp if os.path.isfile(lp) else ep, "exit": code if code != "" else "unknown"}
+            by_id[bid] = rec
+            out.append(rec)
+
+    for rec in out:
+        if rec["exit"] is None and rec["log"]:
+            ep = rec["log"][:-4] + ".exit" if rec["log"].endswith(".log") else rec["log"] + ".exit"
+            if os.path.isfile(ep):
+                try:
+                    code = open(ep, encoding="utf-8", errors="replace").read().strip()
+                    rec["exit"] = code if code != "" else "unknown"
+                except OSError:
+                    pass
+    out.sort(key=lambda r: r["t"] or since)
+    return out

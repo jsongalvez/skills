@@ -103,15 +103,24 @@ def link_resends(procs):
     N30-3: P3 had no answer, P2 answered the repost three minutes later). Link the two so the stop shows its
     replacement instead of the owner having to reconstruct it. The stop reason itself stays unknown."""
     import difflib
-    norm = lambda p: " ".join(str(p.brief[1]).split())[:500] if p.brief else ""
-    for p in procs:
+    norm = lambda p: " ".join(str(p.brief[1]).split()) if p.brief else ""
+    def same_brief(a, b):
+        if len(a) > 600 and len(b) > 600:
+            return difflib.SequenceMatcher(None, a[-500:], b[-500:]).ratio() >= 0.9
+        return difflib.SequenceMatcher(None, a[:500], b[:500]).ratio() >= 0.9
+    claimed = set()
+    for p in sorted(procs, key=lambda q: q.first or 0 if q.first else q.path):
         p.resent_as = None
         if not p.brief or not p.first or disposition(p) is None:
             continue
-        later = [q for q in procs if q is not p and q.brief and q.first and disposition(q) is None
-                 and 0 <= (q.first - p.first).total_seconds() <= RESEND_S
-                 and difflib.SequenceMatcher(None, norm(p), norm(q)).ratio() >= 0.9]
-        p.resent_as = min(later, key=lambda q: q.first) if later else None
+        np = norm(p)
+        later = [q for q in procs if q is not p and id(q) not in claimed and q.brief and q.first
+                 and disposition(q) is None and 0 <= (q.first - p.first).total_seconds() <= RESEND_S
+                 and same_brief(np, norm(q))]
+        if later:
+            pick = min(later, key=lambda q: q.first)
+            p.resent_as = pick
+            claimed.add(id(pick))
 
 
 def unmetered(p):

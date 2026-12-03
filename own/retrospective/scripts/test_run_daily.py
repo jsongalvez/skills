@@ -62,6 +62,39 @@ class RunDailyTests(unittest.TestCase):
         self.assertEqual(rows, [[self.day(5), "pending: quota at 99% (retried by later runs)"]]
                          + [[self.day(i), "empty"] for i in (5, 4, 2, 1)])
 
+    def test_systemd_run_sandbox_wraps_pi_with_ro_flags(self):
+        t = self.tmp.name
+        # Stub sudo to record the exact systemd-run argv and output a valid report without calling real pi.
+        argv_log = f"{t}/sudo_argv.txt"
+        with open(f"{t}/bin/sudo", "w") as fh:
+            fh.write(f"#!/bin/sh\nprintf '%s\\n' \"$@\" > {argv_log}\necho '# sandboxed report'\n")
+        os.chmod(f"{t}/bin/sudo", 0o755)
+        day = self.day(1)
+        log_dir = f"{t}/logs"
+        os.makedirs(log_dir)
+        with open(f"{log_dir}/s.jsonl", "w") as fh:
+            fh.write(json.dumps({"type": "session", "id": "s1", "cwd": t, "timestamp": f"{day}T10:00:00Z"}) + "\n")
+            fh.write(json.dumps({"type": "message", "timestamp": f"{day}T10:01:00Z", "message": {
+                "role": "assistant", "usage": {"totalTokens": 100}, "content": [{"type": "text", "text": "ok"}]}}) + "\n")
+        cfg = f"{t}/config_sbx.sh"
+        with open(cfg, "w") as fh:
+            fh.write(f"RETRO_REPORT_DIR={self.reports}\nRETRO_STATE_DIR={self.state}\n"
+                     f"RETRO_LOG_GLOBS=({log_dir}/*.jsonl)\nRETRO_USAGE_GLOBS=()\n"
+                     f"RETRO_QUOTA_READINGS=\nRETRO_VALUE_LAKE=\nRETRO_SKILLS_SETTINGS=\nRETRO_CUE_LOG=\n"
+                     f"RETRO_SANDBOX=systemd-run\nRETRO_SANDBOX_RW=({t}/auth)\n")
+        env = dict(os.environ, RETRO_CONFIG=cfg, PATH=f"{t}/bin:{os.environ['PATH']}")
+        subprocess.run(["bash", SCRIPT, "--day", day], env=env, capture_output=True, text=True, check=True)
+        argv = open(argv_log).read().splitlines()
+        self.assertEqual(argv[0], "systemd-run")
+        self.assertIn("ProtectSystem=strict", argv)
+        self.assertIn("ProtectHome=read-only", argv)
+        self.assertIn("PrivateTmp=yes", argv)
+        self.assertIn(f"ReadWritePaths={self.state}/sessions", argv)
+        self.assertIn(f"ReadWritePaths={self.state}/pi-agent", argv)
+        self.assertIn(f"ReadWritePaths={t}/auth", argv)
+        self.assertIn(f"--setenv=PI_CODING_AGENT_DIR={self.state}/pi-agent", argv)
+        self.assertTrue(any(os.path.basename(a) == "pi" for a in argv))
+
 
 if __name__ == "__main__":
     unittest.main()

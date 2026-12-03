@@ -79,10 +79,13 @@ def value_section(items, lake, names, cite):
     words = sum(it["words"] or 0 for it in items)
     closed = [f"{it['job']} {it['detail']}" for it in items if it["what"] == "job close"]
     runs = [it for it in items if it["what"].startswith("run")]
+    n_ok = sum(it["detail"] == "complete" for it in runs)
+    n_fail = sum(it["detail"] in ("failed", "stopped") for it in runs)
+    n_unk = sum(it["detail"] not in ("complete", "failed", "stopped") for it in runs)
     out = ["## Value records (litmt lake)", "",
            f"Jobs opened {sum(it['what'] == 'job open' for it in items)}, closed {len(closed)}"
            f"{' (' + ', '.join(closed) + ')' if closed else ''}; runs started {sum(it.get('started', True) for it in runs)}, "
-           f"complete {sum(it['detail'] == 'complete' for it in runs)} (by completion time; "
+           f"complete {n_ok}, failed/stopped {n_fail}, unknown {n_unk} (by completion time; "
            f"{sum(it['detail'] == 'complete' and not it.get('started', True) for it in runs)} started before the window); "
            f"accepted English words {words:,} (sum over judge runs completed in the window; a re-judged chapter counts again).", ""]
     groups = {}
@@ -91,12 +94,22 @@ def value_section(items, lake, names, cite):
         if it["what"].startswith("job"):
             out.append(f"- {it['t']:%H:%M} {it['what']} {it['id']} {it['detail']} → {who}")
             continue
-        g = groups.setdefault((it["what"], it["job"], who), [it["t"], it["t"], 0, 0, 0, 0, it["id"]])
-        g[1] = it["t"]; g[2] += 1; g[3] += it["detail"] == "complete"
-        g[4] += it["words"] or 0; g[5] += it.get("all_words") or 0 if it["words"] is not None else 0
-    for (what, job, who), (t0, t1, n, ok, acc, judged, rid) in sorted(groups.items(), key=lambda kv: kv[1][0]):
+        g = groups.setdefault((it["what"], it["job"], who), [it["t"], it["t"], 0, 0, 0, 0, 0, 0, it["id"], []])
+        g[1] = it["t"]; g[2] += 1
+        if it["detail"] == "complete":
+            g[3] += 1
+        elif it["detail"] in ("failed", "stopped"):
+            g[4] += 1
+            g[9].append(f"{it['id']} {it['detail']}: {scrub(it.get('reason') or 'unknown', 80)}")
+        else:
+            g[5] += 1
+            g[9].append(f"{it['id']} unknown: {scrub(it.get('reason') or 'stop reason unknown', 80)}")
+        g[6] += it["words"] or 0; g[7] += it.get("all_words") or 0 if it["words"] is not None else 0
+    for (what, job, who), (t0, t1, n, ok, fail, unk, acc, judged, rid, non_ok) in sorted(groups.items(), key=lambda kv: kv[1][0]):
         words = f", accepted {acc:,}/{judged:,} judged words" if judged else ""
-        out.append(f"- {t0:%H:%M}–{t1:%H:%M} {what} ×{n} ({ok} complete{words}) [{job or '-'}], first {rid} → {who}")
+        extra = (f", {fail} failed/stopped" if fail else "") + (f", {unk} unknown" if unk else "")
+        notes = f" [non-complete: {'; '.join(non_ok[:4])}{' …' if len(non_ok) > 4 else ''}]" if non_ok else ""
+        out.append(f"- {t0:%H:%M}–{t1:%H:%M} {what} ×{n} ({ok} complete{extra}{words}) [{job or '-'}], first {rid} → {who}{notes}")
     return out
 
 
@@ -154,8 +167,17 @@ def proc_block(p, i, total, cite, quota, prov_cost, val, names=None):
     if p.thinking:
         model += " (" + "/".join(sorted(p.thinking)) + ")"
     v = val or {}
-    litmt = (f"; litmt: opened {', '.join(v['opened']) or '-'}; closed {', '.join(v['closed']) or '-'}; runs {v['runs']} "
-             f"(judged {v['judged']}, accepted words {v['words']:,})" if val else "")
+    run_bits = ""
+    if val:
+        st_parts = []
+        if v.get("failed"):
+            st_parts.append(f"{v['failed']} failed")
+        if v.get("unknown"):
+            st_parts.append(f"{v['unknown']} unknown")
+        st_str = (f", {v.get('complete', 0)} complete, " + ", ".join(st_parts)) if st_parts else ""
+        run_bits = (f"; litmt: opened {', '.join(v['opened']) or '-'}; closed {', '.join(v['closed']) or '-'}; "
+                    f"runs {v['runs']}{st_str} (judged {v['judged']}, accepted words {v['words']:,})")
+    litmt = run_bits
     files = len({w for _, w in p.writes})
     span = f"{p.first:%H:%M}–{p.last:%H:%M}" if p.first else "no timestamps"
     line = (f"- P{i} {p.kind}{tag} `{cite(p)}` {span}, {wall:.0f} min, {money}, {qp}, {model}; commits {p.commits}, pushed {p.pushes}"
@@ -208,14 +230,11 @@ def proc_block(p, i, total, cite, quota, prov_cost, val, names=None):
 
 
 def fit(head, blocks, tail, cap):
-    """Head always; process rows by spend. Over the cap: drop the background list, then turn
-    the lowest-spend full rows into one-liners, then drop the lowest-spend one-liners."""
+    """Head always; process rows by spend. Over the cap: shorten lowest-spend full rows to
+    one-liners first, then drop the background list if still over, then drop lowest-spend one-liners."""
     body = [b[0] for b in blocks]
     text = lambda: "\n".join([head] + body + ([tail] if tail else [])) + "\n"
     cut = []
-    if tail and len(text()) > cap - 120:
-        tail = ""
-        cut.append("background command list")
     short_n = 0
     for k in range(len(body) - 1, -1, -1):
         if len(text()) <= cap - 120:
@@ -225,6 +244,9 @@ def fit(head, blocks, tail, cap):
             short_n += 1
     if short_n:
         cut.append(f"{short_n} lowest-spend rows shortened to one line")
+    if tail and len(text()) > cap - 120:
+        tail = ""
+        cut.append("background command list")
     dropped = 0
     while body and len(text()) > cap - 120:
         body.pop()

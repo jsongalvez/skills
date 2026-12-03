@@ -31,7 +31,7 @@ import digest_skills as K  # noqa: E402
 import digest_spend as S  # noqa: E402
 import digest_value as V  # noqa: E402
 import task_cost_trend as T  # noqa: E402
-from digest_logs import SECRET, reconcile, scan, short, ts_of
+from digest_logs import SECRET, join_bg_exits, reconcile, scan, short, ts_of
 
 
 def load_records(globs, since):
@@ -89,6 +89,10 @@ def main():
         p.kind = f"helper {p.rec.get('id')} ({p.rec.get('state')})" if p.rec else "session"
         procs.append(p)
     reconcile(procs, since, until, a.repo)  # quiet commits: landed only if git history has them
+    bg_dirs = {os.path.join(os.path.dirname(os.path.expanduser(g)), "background")
+               for g in a.records if "/runs/" in g}
+    bg_dirs |= {os.path.join(os.path.dirname(p), "background") for p in paths if os.path.basename(os.path.dirname(p)) == "runs"}
+    bg = join_bg_exits(bg, procs, bg_dirs, since, until)
     rows, ufiles = S.load_usage(a.usage, since, until)
     procs += S.join(procs, rows, {r.get("id"): r for r in recs.values()})
     for p in procs:
@@ -150,10 +154,19 @@ def main():
         corpus_lines = DR.render_section(a.repo)
         if corpus_lines:
             head += corpus_lines + [""]
+    if bg:
+        bg_lines = [
+            f"- `{cite(r['proc'])}:{r['line']}` {r['t']:%H:%M} [exit {r['exit'] if r['exit'] is not None else 'unknown'}] {R.scrub(r['what'], 120)}"
+            if r["proc"] else
+            f"- `{short(r['log'] or '-')}` {r['t']:%H:%M} [exit {r['exit'] if r['exit'] is not None else 'unknown'}] {R.scrub(r['what'], 120)}"
+            for r in bg[:20]
+        ]
+        if len(bg) > 20:
+            bg_lines.append(f"- … {len(bg) - 20} more background commands")
+        head += ["## Background commands", ""] + bg_lines + [""]
     blocks = [R.proc_block(p, i, total, cite, quota, prov_cost, value.get(id(p)), names)
               for i, p in enumerate(procs, 1)]
-    tail = ["## Background commands", ""] + [f"- `{cite(p)}:{n}` {t:%H:%M} {R.scrub(w, 120)}" for p, n, t, w in bg]
-    sys.stdout.write(R.fit("\n".join(head), blocks, "\n".join(tail) if bg else "", a.max_chars))
+    sys.stdout.write(R.fit("\n".join(head), blocks, "", a.max_chars))
 
 
 if __name__ == "__main__":

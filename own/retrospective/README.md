@@ -26,10 +26,12 @@ RETRO_MODEL="provider/model-id"             # a free or fixed-plan model
 RETRO_QUOTA_CMD="$HOME/.config/retrospective/quota.sh"  # exit nonzero (reason on stdout) to skip
 RETRO_CWD="$HOME/skills"                    # start dir whose skills/AGENTS the run should see
 RETRO_AGENT_ARGS=()                         # e.g. (--no-extensions -e /path/to/redactor.ts)
+RETRO_SANDBOX=""                            # set to "systemd-run" for kernel RO mount sandbox
+RETRO_SANDBOX_RW=()                         # extra ReadWritePaths inside sandbox (e.g. ~/.pi/auth)
 ```
 
 Every variable has a default in `run-daily.sh`. The harness must list both `pathfinder` and `retrospective` among its skills.
 
 ## Safety
 
-The scheduled run has read-only tools because no agent checks its fixes before they land; it queues them, and the next interactive session reviews and applies them. Digests and reports hold scrubbed quotes from logs: keep both directories out of git and private (`umask 077`).
+The scheduled run has read-only tools because no agent checks its fixes before they land; it queues them, and the next interactive session reviews and applies them. When `RETRO_TOOLS` includes `bash`, set `RETRO_SANDBOX=systemd-run` (with `RETRO_SANDBOX_RW=("$HOME/.pi/auth")` when `auth.json` is symlinked into its own dir for OAuth lock/refresh) so the kernel enforces `ProtectSystem=strict` and `ProtectHome=read-only` outside the session and auth-lock directories. Digests and reports hold scrubbed quotes from logs: keep both directories out of git and private (`umask 077`).

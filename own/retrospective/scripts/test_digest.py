@@ -403,6 +403,78 @@ class DigestTests(unittest.TestCase):
         self.assertIn("[REDACTED]", out)
         self.assertIn('"ok": "public"', out)
 
+    def test_codemode_git_writes_bg_exits_and_lake_terminal_states(self):
+        """Retro 2026-12-02 D02-4: codemode commits/pushes, background .exit files, and lake failed/unknown runs."""
+        with tempfile.TemporaryDirectory() as tmp:
+            bg_dir = os.path.join(tmp, "runs", "background")
+            os.makedirs(bg_dir)
+            open(os.path.join(bg_dir, "bg-aa11bb22.exit"), "w").write("0\n")
+            open(os.path.join(bg_dir, "bg-aa11bb22.log"), "w").write("tests passed\n")
+            open(os.path.join(bg_dir, "bg-cc33dd44.exit"), "w").write("1\n")
+            open(os.path.join(bg_dir, "bg-cc33dd44.log"), "w").write("orphan failed\n")
+            t0 = L.ts_of("2026-12-02T19:00:00Z")
+            t1 = L.ts_of("2026-12-02T20:00:00Z")
+            os.utime(os.path.join(bg_dir, "bg-aa11bb22.exit"), (t0.timestamp() + 60, t0.timestamp() + 60))
+            os.utime(os.path.join(bg_dir, "bg-cc33dd44.exit"), (t0.timestamp() + 90, t0.timestamp() + 90))
+            log_path = os.path.join(tmp, "p14.jsonl")
+            entries = [
+                {"type": "session", "id": "s14", "cwd": "/repo", "timestamp": "2026-12-02T19:15:00Z"},
+                {"type": "message", "timestamp": "2026-12-02T19:15:01Z", "message": {"role": "user", "content": "Ship stage 1."}},
+                {"type": "message", "timestamp": "2026-12-02T19:23:27Z", "message": {"role": "assistant", "content": [
+                    {"type": "toolCall", "id": "c1", "name": "codemode", "arguments": {"code": "await tools.bash({command:`cd /repo && git commit -q -m fail`})"}}
+                ]}},
+                {"type": "message", "timestamp": "2026-12-02T19:23:29Z", "message": {"role": "toolResult", "toolCallId": "c1", "content": "pre-commit: refused"}},
+                {"type": "message", "timestamp": "2026-12-02T19:23:43Z", "message": {"role": "assistant", "content": [
+                    {"type": "toolCall", "id": "c2", "name": "codemode", "arguments": {"code": "await tools.bash({command:`cd /repo && git commit -q -m a && git push -q origin main`})"}}
+                ]}},
+                {"type": "message", "timestamp": "2026-12-02T19:23:50Z", "message": {"role": "toolResult", "toolCallId": "c2", "content": "a6f87b1 ok"}},
+                {"type": "message", "timestamp": "2026-12-02T19:24:00Z", "message": {"role": "assistant", "content": [
+                    {"type": "toolCall", "id": "c3", "name": "codemode", "arguments": {"code": "await tools.background({command:`npm test`})"}}
+                ]}},
+                {"type": "message", "timestamp": "2026-12-02T19:24:01Z", "message": {"role": "toolResult", "toolCallId": "c3", "content": f"Started bg-aa11bb22 (pid 99, log {bg_dir}/bg-aa11bb22.log)."}},
+            ]
+            with open(log_path, "w") as fh:
+                for row in entries:
+                    fh.write(json.dumps(row) + "\n")
+            bg = []
+            p = L.scan(log_path, t0, t1, set(), {}, bg, [])
+            at = int(L.ts_of("2026-12-02T19:23:45Z").timestamp())
+            fake = {"rev-parse": "/repo\n", "log": f"a6f87b1000 {at}\n",
+                    "for-each-ref": "refs/remotes/origin/main\n", "reflog": f"origin/main@{{{at + 1}}}|update by push\n"}
+            orig = os.path.isdir
+            os.path.isdir = lambda d: d == "/repo" or orig(d)
+            try:
+                L.reconcile([p], t0, t1, run=lambda argv: next(v for k, v in fake.items() if k in argv))
+            finally:
+                os.path.isdir = orig
+            self.assertEqual((p.commits, p.pushes), (1, 1))
+            self.assertEqual([(a[1]) for a in p.unlanded], ["commit"])  # refused c1 stays unlanded
+            joined = L.join_bg_exits(bg, [p], [bg_dir], t0, t1)
+            by_id = {r["id"]: r for r in joined}
+            self.assertEqual(by_id["bg-aa11bb22"]["exit"], "0")
+            self.assertIs(by_id["bg-aa11bb22"]["proc"], p)
+            self.assertEqual(by_id["bg-cc33dd44"]["exit"], "1")
+            self.assertIsNone(by_id["bg-cc33dd44"]["proc"])
+
+            # Lake terminal states: run_stopped w/ error -> failed; call_intent only -> unknown (reason preserved)
+            lake = os.path.join(tmp, "lake")
+            for rid, evs in [
+                ("20261202T190100Z-aaaaaa", [("call_intent", "2026-12-02T19:01:01Z", {})]),
+                ("20261202T190200Z-bbbbbb", [("run_stopped", "2026-12-02T19:02:05Z", {"reason": "repair call failed: empty"})]),
+            ]:
+                ed = os.path.join(lake, "runs", rid, "events")
+                os.makedirs(ed)
+                with open(os.path.join(lake, "runs", rid, "run.json"), "w") as fh:
+                    json.dump({"run_id": rid, "job": "039", "purpose": "stage2", "started_utc": evs[0][1]}, fh)
+                for idx, (k, u, ex) in enumerate(evs, 1):
+                    with open(os.path.join(ed, f"{idx:06d}.json"), "w") as fh:
+                        json.dump({"kind": k, "utc": u, **ex}, fh)
+            items = {it["id"]: it for it in V.load_lake(lake, t0, t1)}
+            self.assertEqual(items["20261202T190100Z-aaaaaa"]["detail"], "unknown")
+            self.assertIn("unknown", items["20261202T190100Z-aaaaaa"]["reason"])
+            self.assertEqual(items["20261202T190200Z-bbbbbb"]["detail"], "failed")
+            self.assertIn("empty", items["20261202T190200Z-bbbbbb"]["reason"])
+
 
 if __name__ == "__main__":
     unittest.main()

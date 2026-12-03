@@ -35,6 +35,8 @@ RETRO_THINKING=medium
 RETRO_TIMEOUT=1500            # seconds; the run's hard stop
 RETRO_MAX_DIGEST_CHARS=80000  # the digest is the bulk of the model's input
 RETRO_TOOLS=read            # comma list for pi --tools; bash only if the env note says read-only
+RETRO_SANDBOX=""            # optional kernel RO sandbox for pi: "" (default) or "systemd-run"
+RETRO_SANDBOX_RW=()         # extra writable paths inside RETRO_SANDBOX (e.g. ~/.pi/auth for OAuth lock/refresh)
 RETRO_ENV_NOTE=""           # where this host already records things (helper records, bg logs, git, CLIs)
 RETRO_QUOTA_CMD=""            # exit 0 = go; nonzero = skip; stdout = reason
 RETRO_CWD="$HOME"             # where the run starts (its skills and AGENTS files load from here)
@@ -158,9 +160,28 @@ Reply with the report markdown only; it will be saved as $RETRO_REPORT_DIR/$day.
   out="$RETRO_STATE_DIR/$day.out"
   status=ok
   running "$day" "${RETRO_MODEL:-default}" "$RETRO_THINKING" "${days[@]:$((n + 1))}"
-  (cd "$RETRO_CWD" && timeout "$RETRO_TIMEOUT" pi -p "${model_args[@]}" --thinking "$RETRO_THINKING" \
-      --tools "$RETRO_TOOLS" --session-dir "$RETRO_STATE_DIR/sessions" "${RETRO_AGENT_ARGS[@]}" "$prompt") > "$out" 2>"$out.err" \
-    || status="failed (exit $?)"
+  pi_bin="$(command -v pi || echo pi)"
+  pi_cmd=("$pi_bin" -p "${model_args[@]}" --thinking "$RETRO_THINKING"
+          --tools "$RETRO_TOOLS" --session-dir "$RETRO_STATE_DIR/sessions" "${RETRO_AGENT_ARGS[@]}" "$prompt")
+  if [ "$RETRO_SANDBOX" = systemd-run ]; then
+    sbx_agent="$RETRO_STATE_DIR/pi-agent"
+    mkdir -p "$sbx_agent"
+    for f in settings.json AGENTS.md auth.json models-store.json skills themes npm; do
+      [ -e "$HOME/.pi/agent/$f" ] && ln -sfn "$HOME/.pi/agent/$f" "$sbx_agent/$f"
+    done
+    rw_args=(-p "ReadWritePaths=$RETRO_STATE_DIR/sessions" -p "ReadWritePaths=$sbx_agent")
+    for p in "${RETRO_SANDBOX_RW[@]}"; do rw_args+=(-p "ReadWritePaths=$p"); done
+    timeout "$RETRO_TIMEOUT" sudo systemd-run --wait --pipe --collect --quiet \
+        --uid="$(id -u)" --gid="$(id -g)" --working-directory="$RETRO_CWD" \
+        --setenv="HOME=$HOME" --setenv="PATH=$PATH" \
+        --setenv="PI_CODING_AGENT_DIR=$sbx_agent" \
+        -p ProtectSystem=strict -p ProtectHome=read-only -p PrivateTmp=yes \
+        "${rw_args[@]}" -- "${pi_cmd[@]}" > "$out" 2>"$out.err" \
+      || status="failed (exit $?)"
+  else
+    (cd "$RETRO_CWD" && timeout "$RETRO_TIMEOUT" "${pi_cmd[@]}") > "$out" 2>"$out.err" \
+      || status="failed (exit $?)"
+  fi
   rm -f "$RUNNING"
   session="$(ls -t "$RETRO_STATE_DIR/sessions"/*.jsonl 2>/dev/null | head -1 || true)"
   [ "$(basename "${session:-x}")" = "$before" ] && session=

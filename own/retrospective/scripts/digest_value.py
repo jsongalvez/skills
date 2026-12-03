@@ -76,14 +76,23 @@ def run_item(path, since, until):
     if not started and not done and not (last and last[0] >= since):
         return None  # no event in this window
     if done:
-        state = "complete"
+        state, reason = "complete", None
     else:
-        kind = str((last[1] if last else {}).get("kind") or "")
-        state = "failed" if kind.endswith("failed") else "incomplete"
+        ev = last[1] if last else {}
+        kind = str(ev.get("kind") or "")
+        raw_reason = str(ev.get("reason") or "").strip()
+        if kind.endswith("failed"):
+            state, reason = "failed", raw_reason or kind
+        elif kind == "run_stopped":
+            is_fail = any(w in raw_reason.lower() for w in ("fail", "error", "refus", "timeout", "empty", "crash"))
+            state = "failed" if is_fail else "stopped"
+            reason = raw_reason or "stopped (reason unknown)"
+        else:
+            state, reason = "unknown", "stop reason unknown (no terminal event)"
     end = done[1] if done else {}
     t = t0 if started else (done or last)[0]
     return {"t": t, "anchor": seg, "started": started, "what": f"run {d.get('purpose')}", "id": d.get("run_id"),
-            "job": d.get("job"), "detail": state, "words": end.get("accepted_words") if done else None,
+            "job": d.get("job"), "detail": state, "reason": reason, "words": end.get("accepted_words") if done else None,
             "all_words": end.get("words") if done else None}
 
 
@@ -112,13 +121,20 @@ def summary(items):
     for it in items:
         if it["proc"] is None:
             continue
-        s = by.setdefault(id(it["proc"]), {"opened": [], "closed": [], "runs": 0, "words": 0, "judged": 0})
+        s = by.setdefault(id(it["proc"]), {"opened": [], "closed": [], "runs": 0, "complete": 0,
+                                           "failed": 0, "unknown": 0, "words": 0, "judged": 0})
         if it["what"] == "job open":
             s["opened"].append(it["job"])
         elif it["what"] == "job close":
             s["closed"].append(f"{it['job']} {it['detail']}")
         else:
             s["runs"] += 1
+            if it["detail"] == "complete":
+                s["complete"] += 1
+            elif it["detail"] in ("failed", "stopped"):
+                s["failed"] += 1
+            else:
+                s["unknown"] += 1
             if it["words"] is not None:
                 s["judged"] += 1
                 s["words"] += it["words"]
