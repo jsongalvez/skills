@@ -86,11 +86,11 @@ All metrics below are derived automatically from `evals/cases/`, `evals/GAUGE`, 
 <!-- derive:evals:start -->
 | Metric | Current value | Source |
 |---|---|---|
-| **Recorded cases** | 180 active (139 positive, 41 negative) + 3 retired covering 31/31 `own/` skills | [evals/README.md](evals/README.md) |
+| **Recorded cases** | 184 active (141 positive, 43 negative) + 3 retired covering 31/31 `own/` skills | [evals/README.md](evals/README.md) |
 | **Exact-text commit coverage** | 31/31 `own/` skills have completed (PASS/FAIL) eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |
 | **Default gauge** | opencode-go/deepseek-v4.1-flash:low | [evals/calibration.md](evals/calibration.md) |
-| **Latest verdicts (all models)** | 141/180 PASS (110/139 positive, 31/41 negative) | `evals/results/` |
-| **Latest verdicts (default gauge)** | 78/108 PASS (remaining 72 recorded on other models) | `evals/results/` |
+| **Latest verdicts (all models)** | 142/184 PASS (109/141 positive, 33/43 negative) | `evals/results/` |
+| **Latest verdicts (default gauge)** | 78/108 PASS (remaining 76 recorded on other models) | `evals/results/` |
 <!-- derive:evals:end -->
 
 ### Recorded baseline-vs-candidate deltas
