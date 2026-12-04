@@ -38,6 +38,9 @@ excludes=()
 for k in $KEEP; do excludes+=(--exclude "/$k"); done
 
 tree "$SHA" "$T/old"
+# KEEP paths are ours: leave them out of old too, or an upstream file with the
+# same name (pstack's LICENSE) shows up as a deletion in edits.patch.
+for k in $KEEP; do rm -rf "${T:?}/old/$k"; done
 mkdir -p "$T/cur"
 rsync -a "${excludes[@]}" "$V/" "$T/cur/"
 (cd "$T" && git diff --no-index --binary old cur > edits.patch) || true
