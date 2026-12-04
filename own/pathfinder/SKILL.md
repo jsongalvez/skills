@@ -7,17 +7,17 @@ description: Use when a complaint, feeling or wish arrives in plain words; when 
 
 Pathfinder prevents **premature travel**: spending on a direction before knowing it leads to the real problem. A worked run: [references/example.md](references/example.md).
 
-**Run file.** Write each step into a scratch-directory `pathfinder.md` before the next under the headings `scripts/check_pathfind.py --help` names. Every exit runs `loose-ends` and records its `Loose ends:` line.
+**Run file.** Write each step into a scratch-directory `pathfinder.md` before the next under the headings `scripts/check_pathfind.py --help` names. Every exit records a `Loose ends:` line (`loose-ends`).
 
-**Helpers.** Non-blind briefs (other than 3, 9) give the run file's path first and the step's skill (`coordinate` for multi-worker headroom/briefs); the helper does that step only and returns framing and design decisions to you.
+**Helpers.** Non-blind briefs (other than 3, 9) give the run file's path first and the step's skill; the helper does that step only and returns decisions to you.
 
-**Loop back.** When evidence breaks an assumption, return to that step and revise it, keeping the original bar and result.
+**Loop back.** When evidence breaks an assumption, revise that step, keeping the original bar and result.
 
 ## 0. Gate
 
 First search earlier pathfinds, plans and decision records (`check_pathfind.py --past "<goal>"`, `docs/`, `ROUTE.md`, `design.md`, open job plans); resume or update any earlier approved plan instead of redoing it.
 
-Pathfind only if both hold: (a) the problem cannot yet be written as a question a lookup or a run could settle; (b) two rival readings exist, and the different next action each implies. Otherwise route it by the always-loaded `principles` list; shallow work (a summary where a mechanism was needed) goes to `formulate`; anything else: look it up or measure it, and answer.
+Pathfind only if both hold: (a) the problem cannot yet be written as a question a lookup or a run could settle; (b) two rival readings exist, and the different next action each implies. Otherwise route it by the always-loaded `principles` list; shallow work goes to `formulate`; anything else: look it up or measure it, and answer.
 
 A routed problem that shows rival readings comes back here; a routed measurement still passes step 1's **measured right**.
 
@@ -29,13 +29,13 @@ Done when: the run file holds (a), (b) and the rigour, or the routed answer went
 
 ## 1. Goal and stop rule
 
-**Goal**: run `orient` (commander's intent: purpose, avoid list, right-goal and measured-right audit; a failing goal stays provisional) and write its output here.
+**Goal**: run `orient` (purpose, avoid list, right-goal and measured-right audit; a failing goal stays provisional) and write its output here.
 
-Orient first. **Resources**: run `environment-inventory` on touched layers (an existing capability is prior art and may route back to the gate); write what the user has, will not spend, and this run spends ("unknown" means find out), plus standing rules with re-checked facts.
+**Resources**: run `environment-inventory` on touched layers (an existing capability is prior art and may route back to the gate); write what the user has, will not spend, and this run spends ("unknown" means find out), plus standing rules with re-checked facts.
 
-**Stop rule.** Follow `principles` ("Asking him anything") for what the user decides (plus taste, risk appetite, schedule). A tool inside an approved condition is a means, yours to change; its bar is theirs. Ask only what is theirs: "if you answer X, I do Y" + one recommendation.
+**Stop rule.** Follow `principles` ("Asking him anything") for what the user decides. A tool inside an approved condition is a means, yours to change; its bar is theirs. Ask only what is theirs: "if you answer X, I do Y" + one recommendation.
 
-**Idea climb** (`climb`), before the first spend on the idea: name the goal number it moves, how far, on how many real cases, and any cheaper route. No number, or a cheaper route wins: park or route it, and tell the user which.
+**Idea climb** (`climb`), before first spend: name the goal number it moves, how far, on how many real cases, and any cheaper route. No number, or a cheaper route wins: park or route it, and tell the user which.
 
 Done when: the run file opens with the audited goal, resources, stop rule and idea climb verdict.
 
@@ -53,13 +53,13 @@ Done when: the section holds all five.
 
 ## 3. Shapes
 
-A **shape** is the problem with domain nouns stripped: who suffers, what they cannot do, when. Write two or three genuinely rival readings **of the transferable mechanism inside step 1's Goal and Avoid** (e.g., upstream control vs. downstream detection vs. offline calibration—never pad with an Avoid-ruled-out UI/workflow): shapes implying one artefact are one shape. For each, write what the user would see if true and one instance of solving it. Send the user the rival shapes and your lean in one line; wait for the user only when taste or goal is hard to undo—never block `$0` read-only outside research on owner approval.
+A **shape** is the problem with domain nouns stripped: who suffers, what they cannot do, when. Write two or three rival readings **of the transferable mechanism inside step 1's Goal and Avoid** (e.g., upstream control vs. downstream detection vs. offline calibration; never an Avoid-ruled-out UI/workflow): shapes implying one artefact are one shape. For each, write what the user would see if true and one instance of solving it. Send the user the shapes and your lean in one line; wait only when taste or goal is hard to undo, never for `$0` read-only outside research.
 
-Independent check: before spawning any scout or research on a shape (especially on doubt like "idk"/"maybe"), run a fresh helper given only the verbatim complaint and your shapes to name the best-supported one and any words pointing elsewhere; wait for its verdict (or user confirmation) before step 4.
+Independent check: before spawning any scout or research on a shape, run a fresh helper given only the verbatim complaint and your shapes to name the best-supported one and any words pointing elsewhere; wait for its verdict (or user confirmation) before step 4.
 
 Split the chosen shape into sub-problems across steps 4–6 so the most visible never hides the rest.
 
-Done when: each shape is a domain-free sentence with its instance, the shape is confirmed (by the independent check's result or the user, before any step-4 scout spawns), and sub-problems are listed.
+Done when: each shape is a domain-free sentence with its instance, the shape is confirmed (independent check or user) before any step-4 scout, and sub-problems are listed.
 
 ## 4. Fields that already have this shape
 
@@ -81,7 +81,7 @@ List two to five directions the principle opens that differ in **mechanism**, no
 
 In `## Options`, write the **bar** first (criteria, pass marks, mandatory ones, **kill signs**, and the shared one: the problem no longer happens today), before any score. Mark each pass mark's **source** (per `orient`): the user's (quote, date) or yours, reported as "my bar", never as theirs. Include `status quo`. Add a **good-enough level**: the result at which you take the first concrete pick meeting it, and the spend cap at which you stop and report the best so far or what died.
 
-Scout each cheaply (skip extra gates when the owner already set the bar and approved the run): tried before, at what cost, where did it fail? Prior art is outside sources cited by URL; a claim that nothing exists states the query and scope. When choosing among off-the-shelf vendors, purchases, or tools outside your domain, open `select-option`.
+Scout each cheaply (skip extra gates when the owner already set the bar and approved the run): tried before, at what cost, where did it fail? Prior art is outside sources cited by URL; a claim that nothing exists states the query and scope.
 
 If all die, return to step 3 with untried shapes; if those die, the dead-end map is the result.
 
@@ -97,9 +97,13 @@ Done when: every finding is in a findings file.
 
 Write `design.md` with every section in [references/design.md](references/design.md); a long build stage first runs the full `climb`.
 
-Run `single-source` on any shared rule/setting/path/format and `minimum-work`'s deletion test on every proposed component and stage before approval.
+Before approval run `single-source` on shared rules/settings/paths/formats and `minimum-work`'s deletion test on every component and stage.
 
-**Overturn check**: before approval, open `gauge` to test unverified claims against independent truth on real positive and negative cases (re-stating steps 1–2 probes is not one). **Price it first**: what each result changes and its quota share; run the cheapest check that could flip the choice—none on cheap reversible changes whose listed tests settle it—and stop once none can. Untested parts of a killed design go to open work. Write under `## Overturn`.
+**Restores and cheap reversible changes its listed tests settle**: approve and ship now; no overturn check, owner question, review step or extra test.
+
+**Live use.** Otherwise, write how real use breaks it, with numbers: the user's time (minutes per item × items left: will he keep doing it?) and legitimate cases the live path wrongly hits (on-purpose stops, other sessions sharing a setting). Before scaling, check each: a timed pilot against a limit with a kill sign; observe-only replay on real cases with a false-fire limit.
+
+**Overturn check**: open `gauge` to test unverified claims against independent truth on real positive and negative cases. **Price it first**: what each result changes and its quota share; run the cheapest check that could flip the choice; stop once none can. Untested parts of a killed design go to open work. Write under `## Overturn`.
 
 Apply the stop rule: approve with a note if every decision is yours and the goal is confirmed; else send open decisions and continue independent work.
 
