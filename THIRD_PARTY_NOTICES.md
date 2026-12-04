@@ -39,3 +39,4 @@ Each vendored directory carries its own `UPSTREAM` pin, `VENDOR.md`, and unmodif
 | `vendor/hyperframes/` | [heygen-com/hyperframes](https://github.com/heygen-com/hyperframes) | Apache-2.0 | [LICENSE](vendor/hyperframes/LICENSE) |
 | `vendor/inference-optimisation/` | [sybil-solutions/inference-optimisation-skill](https://github.com/sybil-solutions/inference-optimisation-skill) | MIT | [LICENSE](vendor/inference-optimisation/LICENSE) |
 | `vendor/rea/` | [morluto/rea](https://github.com/morluto/rea) | MIT | [LICENSE](vendor/rea/LICENSE) |
+| `vendor/dannymac180/` | [DannyMac180/skills](https://github.com/DannyMac180/skills) | MIT | [LICENSE](vendor/dannymac180/LICENSE) |
