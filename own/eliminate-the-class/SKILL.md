@@ -44,11 +44,11 @@ Which layer can hold a guarantee (derive > block > warn > text, and only where a
 2. **Narrow**: make the class impossible on the common path and loud on the rest (a check that blocks, not one that warns).
 3. **Patch**: fix this case only, labelled as a stopgap, with the rung 1 or 2 fix recorded as a follow-up.
 
-An instruction to the actor is a rung-3 patch however it is worded, because it depends on the actor that already failed. Any silent fallback hiding a missing dependency or failure is not a rung (`strongest-layer`: delete the fallback path and its excuse comment, and require the dependency now instead of patching, gating, or deferring it). Even when the user also asks to `pathfinder` the wider redesign, do not leave a patch/limit-raise run running or defer diagnosis: state the unified failure class now, halt active patching, and propose removing the class at its source (drop silent fallbacks and require the missing dependency, or narrow what an unfixable check may decide) before pathfinding the full design.
+An instruction to the actor is a rung-3 patch however it is worded: it depends on the actor that already failed. A silent fallback hiding a missing dependency is no rung: delete it and require the dependency now (`strongest-layer`).
+
+**Halt and propose now.** Even when the user also asks to `pathfinder` the wider redesign, stop any patch or limit-raise run, state the unified class, and propose removing it at its source (drop silent fallbacks and require the missing dependency, or narrow what an unfixable check may decide) in this reply; never defer that proposal to later research or an owner question.
 
 **Excuse text** is part of the failure: a comment, note or doc line that licenses the shortcut (a fallback, "temporary", "hack", "until X", "for robustness"). Fix the source, delete the excuse, and add a check that fails while the shortcut is still in use. Keep a dated owner decision or permission; correct it only from a newer dated source.
-
-When scoping a repair, cleanup, or recheck, apply `minimum-work` (deleting bad code creates no obligation to add replacement code; recheck only claims the edit affects).
 
 A test or check kept in the suite earns its place only when the failure costs resources (money, quota, paid compute, CI minutes) or record integrity (identity, order, append-only, complete scores) and no structure can make it impossible; it names what it protects. Otherwise prefer structure. For quality (prose, fluency, how a page reads), use an independent judge or reader, not a test.
 
@@ -65,8 +65,6 @@ Done when: the test passed, or its exact steps and who will run it are written d
 ## Reply
 
 In plain words, in this order: the underlying problem (steps 1–2), whether the class can be eliminated and how (step 5), who solved it and where (step 3, with sources), what the layer already offers (step 4), what is verified and what is not (step 6). If the failure could also belong to a wider pattern, name that reading in one line. Record the class, the rung and the test wherever the project keeps failure notes.
-
-Apply `plain-report` so internal machinery and unexplained IDs stay out of the reader's reply.
 
 ## Example
 
