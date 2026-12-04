@@ -151,9 +151,9 @@ If you are an AI agent inspecting or installing this repository:
 | `vendor/hyperframes/` | 3 | Apache-2.0 | [heygen-com/hyperframes](https://github.com/heygen-com/hyperframes) ([UPSTREAM](vendor/hyperframes/UPSTREAM)) |
 | `vendor/inference-optimisation/` | 1 | MIT | [sybil-solutions/inference-optimisation-skill](https://github.com/sybil-solutions/inference-optimisation-skill) ([UPSTREAM](vendor/inference-optimisation/UPSTREAM)) |
 | `vendor/mattpocock/` | 31 | MIT | [mattpocock/skills](https://github.com/mattpocock/skills) ([UPSTREAM](vendor/mattpocock/UPSTREAM)) |
-| `vendor/pstack/` | 67 | MIT | [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude) ([UPSTREAM](vendor/pstack/UPSTREAM)) |
+| `vendor/pstack/` | 68 | MIT | [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude) ([UPSTREAM](vendor/pstack/UPSTREAM)) |
 | `vendor/rea/` | 1 | MIT | [morluto/rea](https://github.com/morluto/rea) ([UPSTREAM](vendor/rea/UPSTREAM)) |
-| **Total vendored** | **112** | MIT / Apache-2.0 | See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
+| **Total vendored** | **113** | MIT / Apache-2.0 | See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
 <!-- derive:vendor:end -->
 
 Update a pinned vendor pack while preserving local edits with [tools/vendor-update.sh](tools/vendor-update.sh). [tools/vendor-watch](tools/vendor-watch/vendor_watch.py) lists upstream skills that are new or changed since each pin, to distill before bumping.

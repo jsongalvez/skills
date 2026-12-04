@@ -1,7 +1,7 @@
 # Read by tools/vendor-update.sh and install.sh.
 REPO=https://github.com/morluto/rea
 SUBDIR=
-SHA=e1be55dcaff944a06ca6eccdca9090f74a246cbb
+SHA=98d8840f00fe60bd2a038562bfc188a1b8cb222f
 # Upstream paths under SUBDIR that we copy; internal REA repo-maintenance skills are left out.
 PATHS="LICENSE .agents/skills/reverse-engineer-anything"
 # Ours, not upstream's: an update never touches these.

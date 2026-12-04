@@ -13,7 +13,7 @@ export function install(pi: ExtensionAPI, settings: Settings): void {
   const runner = new AgentRunner(pi, settings);
   const scheduler = new Scheduler();
   const oneShot = registerOneShot(pi, settings, runner);
-  // The extension loads in the project directory, so process.cwd() is the project a committed sheet applies to.
+  // Pi registers tools here, before any session directory is known, so these switches come from the directory Pi started in.
   const sheet = readSheet(settings.agentDir, process.cwd());
   if (!sheet?.agentToolsOff) registerAgentTools(pi, runner, settings);
   if (!sheet?.askToolOff) registerAsk(pi, oneShot);
@@ -27,9 +27,10 @@ export function install(pi: ExtensionAPI, settings: Settings): void {
   process.on("exit", onExit);
   // Every entry, not the active branch: an agent started on a branch the user
   // later left is still a process, and its record is the only handle on it.
-  pi.on("session_start", (_event, ctx) => {
+  // omo, a Pi fork, returns the entries as a Promise; Pi returns them directly.
+  pi.on("session_start", async (_event, ctx) => {
     runner.attachSession(ctx);
-    runner.restore(ctx.sessionManager.getEntries());
+    runner.restore(await ctx.sessionManager.getEntries());
   });
   pi.on("session_shutdown", async () => {
     process.off("exit", onExit);

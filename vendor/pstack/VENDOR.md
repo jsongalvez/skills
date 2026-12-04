@@ -2,8 +2,8 @@
 
 Copied as is, with the local changes listed below. Pin and paths are in `UPSTREAM`. `install.sh` at the repo root links every skill in skills/ into ~/.claude/skills, so Claude Code and opt-chat load them. OpenCode reads the same links through its Claude Code compatibility, so it gets them too. No hook is installed (hooks/ is unused).
 
-- Source: https://github.com/michael-denyer/pstack-claude (Claude Code port), plugins/pstack, commit b26c2b0, version 0.9.151 (updated 2026-11-23; was 412990b, 0.9.143)
-- Port tracks upstream https://github.com/cursor/plugins pstack at 0b46ec3 (v0.15.46; see the port's tools/upstream.json)
+- Source: https://github.com/michael-denyer/pstack-claude (Claude Code port), plugins/pstack, commit 51e1a45, version 0.9.176 (updated 2026-12-04; was b26c2b0, 0.9.151)
+- Port tracks upstream https://github.com/cursor/plugins pstack at 0b46ec3 (v0.15.46, as of port b26c2b0; not rechecked at 51e1a45; see the port's tools/upstream.json)
 - upstream-docs/ is the upstream guide and README from cursor/plugins at 190d287
 - Vendored 2026-10-21. License MIT, see LICENSE and NOTICE.md.
 
