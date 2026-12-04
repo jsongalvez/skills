@@ -23,7 +23,9 @@ Never cross shared ground uncontained. Parallel actors sharing one host, checkou
    - Write a compact, task-scoped brief instead of pasting raw parent chat history; point to files by path (`writing-for-agents`).
    - Check every requested step against the worker's real role and available tools, and resolve contradictions (such as requiring remote CI while forbidding pushes) before spawning.
    - Verify referenced files, paths, and CLI flags live (`ls`, `--help`, source) rather than assuming they exist.
-   Done when: the brief is compact, contradiction-free, matches the worker's real toolset, and its referenced paths and commands are verified live.
+   - Name the receiver: who gets each worker's completion and blocker reports, and what that report unlocks. "Launched in the background" or an ended turn with a live child job is unfinished, not done: keep it open until its output exists.
+   - For work that outlives one turn, make silence an event with one deadline, not a watcher: wrap the job in `timeout` at about 1.5x its expected time and run it under the harness's background/exit report, so a hung job ends and reports to the receiver. When it fires, read progress (log, output count) before deciding: still advancing gets one longer rerun or resume, stuck gets fixed. No sleep loops, heartbeats or boards, and never leave the owner to notice.
+   Done when: the brief is compact, contradiction-free, matches the worker's real toolset, its referenced paths and commands are verified live, and every dispatched item has a named receiver and, if it outlives the turn, a deadline that fires without its report.
 
 4. **Write a durable, trap-carrying handoff on every interruption or transfer (I-PASS).**
    - Whenever work pauses mid-flight (quota stop, reset, cancellation) or transfers to another actor/session, write a durable checkpoint file on disk—not only a chat message—containing:
