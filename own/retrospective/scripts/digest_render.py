@@ -66,11 +66,38 @@ def joins(p, names):
     return bits
 
 
-def users_section(users):
+BATCH_MIN = 3  # the same opening in this many logs = one batch of briefs, not human turns
+BRIEF_CHARS = 400  # only messages this long can be batch briefs; short replies ("yes", "continue") stay turns
+
+
+def users_section(users, budget=None):
+    """Human turns one per line; briefs sent with the same opening to BATCH_MIN+ logs (evaluator or
+    helper fan-outs) one line per batch (retro 2026-12-03 D03-4: 60 judge briefs pushed spend,
+    outcomes and skills past the cap). Over budget chars: shorter messages, then the newest are cut."""
     users = sorted(users, key=lambda u: u[0])
-    out = [f"## The user's messages ({len(users)}, verbatim, redacted)", ""]
-    out += [f"- {t:%H:%M} `{short(path)}:{n}`: {scrub(text, MSG_CHARS)}" for t, path, n, text in users]
-    return out if users else out + ["None in the chat logs for this window."]
+    groups = collections.defaultdict(list)
+    for u in users:
+        if len(u[3]) >= BRIEF_CHARS:
+            groups[" ".join(u[3].split())[:80]].append(u)
+    batches = [g for g in groups.values() if len(g) >= BATCH_MIN and len({u[1] for u in g}) >= BATCH_MIN]
+    in_batch = {id(u) for g in batches for u in g}
+    human = [u for u in users if id(u) not in in_batch]
+    head = [f"## The user's messages ({len(human)} turns, verbatim, redacted; plus {sum(map(len, batches))} "
+            f"briefs in {len(batches)} batches sent to {BATCH_MIN}+ logs with the same opening)", ""]
+    blines = [f"- {g[0][0]:%H:%M}–{g[-1][0]:%H:%M} batch: {len(g)} briefs in {len({u[1] for u in g})} logs "
+              f"(fan-out, not human turns), first `{short(g[0][1])}:{g[0][2]}`: {scrub(g[0][3], 300)}" for g in batches]
+    if not users:
+        return head + ["None in the chat logs for this window."]
+    for chars in (MSG_CHARS, 400, 160):
+        lines = [f"- {t:%H:%M} `{short(path)}:{n}`: {scrub(text, chars)}" for t, path, n, text in human]
+        if budget is None or sum(len(x) + 1 for x in head + blines + lines) <= budget:
+            return head + blines + lines
+    kept = []
+    for x in lines:
+        if sum(len(y) + 1 for y in head + blines + kept + [x]) > budget - 80:
+            break
+        kept.append(x)
+    return head + blines + kept + [f"- … {len(lines) - len(kept)} later turns cut to fit the digest; read the chat logs"]
 
 
 def value_section(items, lake, names, cite):
@@ -229,28 +256,40 @@ def proc_block(p, i, total, cite, quota, prov_cost, val, names=None):
     return "\n".join(out) + "\n", line
 
 
+KEEP_FULL = 10  # the largest spenders keep their full rows until every smaller row is gone (D03-4)
+
+
 def fit(head, blocks, tail, cap):
-    """Head always; process rows by spend. Over the cap: shorten lowest-spend full rows to
-    one-liners first, then drop the background list if still over, then drop lowest-spend one-liners."""
+    """Head always; process rows by spend. Over the cap: shorten lowest-spend full rows to one-liners
+    (the KEEP_FULL largest last), drop the background list, then drop lowest-spend one-liners."""
     body = [b[0] for b in blocks]
     text = lambda: "\n".join([head] + body + ([tail] if tail else [])) + "\n"
+    over = lambda: len(text()) > cap - 120
     cut = []
-    short_n = 0
-    for k in range(len(body) - 1, -1, -1):
-        if len(text()) <= cap - 120:
+    short_n = dropped = 0
+    for k in range(len(body) - 1, KEEP_FULL - 1, -1):
+        if not over():
             break
         if body[k] != blocks[k][1]:
             body[k] = blocks[k][1]
             short_n += 1
-    if short_n:
-        cut.append(f"{short_n} lowest-spend rows shortened to one line")
-    if tail and len(text()) > cap - 120:
+    if tail and over():
         tail = ""
         cut.append("background command list")
-    dropped = 0
-    while body and len(text()) > cap - 120:
+    while len(body) > KEEP_FULL and over():
         body.pop()
         dropped += 1
+    for k in range(len(body) - 1, -1, -1):
+        if not over():
+            break
+        if body[k] != blocks[k][1]:
+            body[k] = blocks[k][1]
+            short_n += 1
+    while body and over():
+        body.pop()
+        dropped += 1
+    if short_n:
+        cut.insert(0, f"{short_n} lowest-spend rows shortened to one line")
     if dropped:
         cut.append(f"{dropped} lowest-spend rows dropped")
     out = text() + (f"\n… cut at --max-chars: {', '.join(cut)}\n" if cut else "")

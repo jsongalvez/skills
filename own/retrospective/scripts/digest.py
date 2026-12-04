@@ -9,8 +9,9 @@ Usage:
 A process is a session, a helper run, a compactor, or a background command a session
 started. The digest counts what a script can count without judgement; the reviewing
 model judges. Sections: spend (usage ledgers reconciled with their sum, by role and
-provider/model), plan quota readings, the user's messages, value records, errors by
-kind, SKILL.md opens per skill and pathfinder cues, then one row per process (spend, quota points, value, repeats, waits, errors, how
+provider/model), plan quota readings, value records, errors by kind, SKILL.md opens per
+skill and pathfinder cues, background commands by harness, the user's messages (fan-out
+briefs folded into batches, bounded, last so bulk text never crowds out the rest), then one row per process (spend, quota points, value, repeats, waits, errors, how
 it ended, brief and final words), each with `path:line`. Logs are read in place,
 read-only. Modules: digest_logs (scan), digest_spend (usage, quota), digest_value (lake),
 digest_render (rows), digest_skills (SKILL.md opens, pathfinder cues). Shapes understood: Claude Code logs (type user/assistant, converted by from_claude); message logs ({"type": "message", "message":
@@ -126,10 +127,13 @@ def main():
     names = {id(p): f"P{i}" for i, p in enumerate(procs, 1)}
 
     total = sum(p.spend[0] for p in procs)
+    harness_n = collections.Counter(r.get("harness", "other") for r in bg)
     head = [f"# Process digest {a.since} → {a.until}", "",
             f"{len(procs)} processes from {len(paths)} log files and {len(ufiles)} usage ledgers, "
-            f"{len(bg)} background commands, {total:,} tokens in all. (Background command count covers OptChat "
-            "runs only; Antigravity background tasks are not separately tabulated.) Tokens include cache reads; "
+            f"{len(bg)} background commands, {total:,} tokens in all. (Background commands by harness: "
+            f"{', '.join(f'{h} {n}' for h, n in harness_n.most_common()) or 'none'}; OptChat exits come from "
+            ".exit files, Antigravity exits from task finish messages; Claude Code background shells are not "
+            "tabulated.) Tokens include cache reads; "
             "$ is the list price the harness recorded (a fixed plan bills quota, not $). Processes are listed by "
             "tokens, largest first; under 0.5% of the window and finished cleanly = one line. Joins and counts "
             "are mechanical; judge them.", ""]
@@ -138,7 +142,6 @@ def main():
     if a.usage or agy_globs:
         head += T.render_section(a.usage, agy_globs, until) + [""]
     head += ["## Quota", ""] + S.quota_lines(quota, a.quota, prov_cost) + [""]
-    head += R.users_section(users) + [""]
     head += R.value_section(items, a.lake, names, cite) + [""]
     head += R.errors_section(procs, names) + [""]
     head += K.section(procs, names, a.settings, a.cue_log, since, until) + [""]
@@ -155,15 +158,21 @@ def main():
         if corpus_lines:
             head += corpus_lines + [""]
     if bg:
+        # Non-zero and unknown exits first, all of them up to 40; then clean exits up to 20 (D03-4).
+        odd = [r for r in bg if str(r["exit"]) != "0"]
+        shown = sorted(odd[:40] + [r for r in bg if str(r["exit"]) == "0"][:20], key=lambda r: r["t"] or since)
         bg_lines = [
-            f"- `{cite(r['proc'])}:{r['line']}` {r['t']:%H:%M} [exit {r['exit'] if r['exit'] is not None else 'unknown'}] {R.scrub(r['what'], 120)}"
+            f"- `{cite(r['proc'])}:{r['line']}` {r['t']:%H:%M} {r.get('harness', '')} [exit {r['exit'] if r['exit'] is not None else 'unknown'}] {R.scrub(r['what'], 120)}"
             if r["proc"] else
-            f"- `{short(r['log'] or '-')}` {r['t']:%H:%M} [exit {r['exit'] if r['exit'] is not None else 'unknown'}] {R.scrub(r['what'], 120)}"
-            for r in bg[:20]
+            f"- `{short(r['log'] or '-')}` {r['t']:%H:%M} {r.get('harness', '')} [exit {r['exit'] if r['exit'] is not None else 'unknown'}] {R.scrub(r['what'], 120)}"
+            for r in shown
         ]
-        if len(bg) > 20:
-            bg_lines.append(f"- … {len(bg) - 20} more background commands")
+        if len(bg) > len(shown):
+            bg_lines.append(f"- … {len(bg) - len(shown)} more background commands, all exit 0 "
+                            f"(plus {len(odd) - min(len(odd), 40)} non-zero/unknown not listed)")
         head += ["## Background commands", ""] + bg_lines + [""]
+    # Bulk text last and bounded, so spend, stops, outcomes and skills survive the cap (D03-4).
+    head += R.users_section(users, a.max_chars // 6) + [""]
     blocks = [R.proc_block(p, i, total, cite, quota, prov_cost, value.get(id(p)), names)
               for i, p in enumerate(procs, 1)]
     sys.stdout.write(R.fit("\n".join(head), blocks, "", a.max_chars))

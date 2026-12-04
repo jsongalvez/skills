@@ -304,7 +304,7 @@ class DigestTests(unittest.TestCase):
         self.assertIn("not in window", R.proc_block(orphan, 3, 1005, lambda q: q.path, None, {}, None, names)[0])
         self.assertIn("Child processes 2: 1 joined", " ".join(R.child_lines(procs, names)))
 
-    def _agy(self, rows):
+    def _agy(self, rows, bg=None):
         with tempfile.TemporaryDirectory() as tmp:
             tdir = os.path.join(tmp, "brain", "s-1", ".system_generated", "logs")
             os.makedirs(tdir)
@@ -314,7 +314,22 @@ class DigestTests(unittest.TestCase):
                     fh.write(json.dumps({"step_index": i, "type": tp, "status": "DONE",
                                          "created_at": f"2026-12-01T13:06:{i:02d}Z", **extra}) + "\n")
             since, until = L.ts_of("2026-12-01T00:00:00Z"), L.ts_of("2026-12-02T00:00:00Z")
-            return L.scan(path, since, until, set(), {}, [], [])
+            return L.scan(path, since, until, set(), {}, [] if bg is None else bg, [])
+
+    def test_antigravity_background_tasks_keep_their_exit_and_unfinished_stay_unknown(self):
+        """Retro 2026-12-03 D03-4: the digest said 0 background commands while Antigravity tasks exited 1."""
+        plan = lambda cmd: ("PLANNER_RESPONSE", {"model": "m", "tool_calls": [{"name": "run_command", "args": {"CommandLine": cmd}}]})
+        run = lambda k: ("GENERIC", {"content": f"Tool is running as a background task with task id: s-1/task-{k}", "status": "RUNNING"})
+        bg = []
+        p = self._agy([
+            ("USER_INPUT", {"content": "<USER_REQUEST>go</USER_REQUEST>"}),
+            plan("make a"), run(2), plan("make b"), run(4),
+            ("SYSTEM_MESSAGE", {"content": 'Task id "s-1/task-2" finished with result:\nCommand exited with code 1.\n'}),
+        ], bg)
+        t0, t1 = L.ts_of("2026-12-01T00:00:00Z"), L.ts_of("2026-12-02T00:00:00Z")
+        rows = L.join_bg_exits(bg, [p], [], t0, t1)
+        self.assertEqual([(r["id"], r["exit"], r["harness"]) for r in rows],
+                         [("s-1/task-2", "1", "antigravity"), ("s-1/task-4", None, "antigravity")])  # None renders unknown
 
     def test_landed_git_writes_counted_from_git_output_not_command_words(self):
         """Retro 2026-12-01 D01-5: a commit run inside a check runner and `gh repo create --push` from a

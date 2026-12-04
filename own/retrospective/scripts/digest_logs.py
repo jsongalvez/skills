@@ -124,6 +124,7 @@ class Proc:
         self.unlanded = []      # (line, "commit" | "push", command, result text, t_call, t_result): no landing seen yet
         self.agy_calls = []     # Antigravity (name, command, t) of the last planner step, awaiting results in order
         self.agy_bg = {}        # Antigravity background task id -> (name, command, t) awaiting its finish message
+        self.agy_exits = {}     # Antigravity background task id -> exit code from its finish message, or "unknown"
 
     def seen(self, t, n):
         if t:
@@ -350,7 +351,7 @@ def _is_automated_agy_prompt(text):
     return text.startswith("Do not call any tools, read files, or run commands.")
 
 
-def on_antigravity(p, n, d, t, users):
+def on_antigravity(p, n, d, t, users, bg=None):
     """Consume one Antigravity transcript_full.jsonl row; dedupe by (step_index, type)."""
     p.cwd = p.cwd or "antigravity"
     p.sid = p.sid or _agy_session_id(p.path)
@@ -422,6 +423,8 @@ def on_antigravity(p, n, d, t, users):
         task = AGY_TASK.search(content) if d.get("status") == "RUNNING" else None
         if task:
             p.agy_bg[task.group(1)] = (name, cmd, t0)
+            if bg is not None:  # retro 2026-12-03 D03-4: Antigravity terminals read as zero background commands
+                bg.append((p, n, t0 or t, f"{task.group(1).rsplit('/', 1)[-1]}: {cmd or name}", task.group(1), None))
         else:
             _agy_result(p, n, t0, t, cmd, str(d.get("error") or content),
                         d.get("status") == "ERROR" or tp == "ERROR_MESSAGE" or bool(d.get("error")))
@@ -429,6 +432,9 @@ def on_antigravity(p, n, d, t, users):
             p.lastline = (n, f"{tp.lower()}: {content}")
     elif tp == "SYSTEM_MESSAGE":
         done = AGY_DONE.search(content)
+        if done:
+            code = AGY_EXIT.search(done.group(2))
+            p.agy_exits[done.group(1)] = code.group(1) if code else "unknown"
         if done and done.group(1) in p.agy_bg:
             name, cmd, t0 = p.agy_bg.pop(done.group(1))
             p.mention(done.group(2), t)
@@ -507,7 +513,7 @@ def scan(path, since, until, seen_ids, ranges, bg, users):
             if d.get("type") == "message":
                 on_message(p, n, d, t, bg)
             elif d.get("type") in ("USER_INPUT", "PLANNER_RESPONSE", "GENERIC", "ERROR_MESSAGE", "SYSTEM_MESSAGE") and "step_index" in d:
-                on_antigravity(p, n, d, t, users)
+                on_antigravity(p, n, d, t, users, bg)
             elif d.get("type") in ("assistant", "user") and isinstance(d.get("message"), dict):
                 p.cwd = p.cwd or d.get("cwd")
                 p.sid = p.sid or d.get("sessionId")
@@ -523,9 +529,22 @@ def scan(path, since, until, seen_ids, ranges, bg, users):
     return p if (p.turns or p.human or p.brief) else None
 
 
+def harness_of(path):
+    """Which harness wrote a log, from its path (background-command coverage differs by harness)."""
+    path = str(path or "")
+    if "transcript_full.jsonl" in path or "antigravity" in path:
+        return "antigravity"
+    if "/.claude/" in path:
+        return "claude-code"
+    if "/.optchat/" in path:
+        return "optchat"
+    return "pi" if "/.pi/" in path else "other"
+
+
 def join_bg_exits(bg, procs, bg_dirs, since, until):
-    """Join OptChat background commands with on-disk runs/background/*.exit files.
-    Preserves exit codes (or 'exit unknown' when absent) and adds window .exit files not seen in tool results."""
+    """Join background commands with their exits: OptChat runs/background/*.exit files, Antigravity task
+    finish messages. Keeps 'unknown' when no exit was recorded; adds window .exit files not seen in tool
+    results. Each row names its harness."""
     import glob as _glob
     by_id = {}
     out = []
@@ -535,7 +554,10 @@ def join_bg_exits(bg, procs, bg_dirs, since, until):
         log_path = entry[5] if len(entry) > 5 else None
         if bid and bid in by_id:
             continue
-        rec = {"proc": p, "line": n, "t": t, "what": what, "id": bid, "log": log_path, "exit": None}
+        rec = {"proc": p, "line": n, "t": t, "what": what, "id": bid, "log": log_path, "exit": None,
+               "harness": harness_of(p.path if p else log_path)}
+        if bid and p is not None and bid in getattr(p, "agy_exits", {}):
+            rec["exit"] = p.agy_exits[bid]
         if bid:
             by_id[bid] = rec
         out.append(rec)
@@ -569,7 +591,8 @@ def join_bg_exits(bg, procs, bg_dirs, since, until):
                 except OSError:
                     pass
             rec = {"proc": None, "line": 0, "t": et, "what": f"{bid}: {head or os.path.basename(ep)}",
-                   "id": bid, "log": lp if os.path.isfile(lp) else ep, "exit": code if code != "" else "unknown"}
+                   "id": bid, "log": lp if os.path.isfile(lp) else ep, "exit": code if code != "" else "unknown",
+                   "harness": harness_of(ep)}
             by_id[bid] = rec
             out.append(rec)
 
