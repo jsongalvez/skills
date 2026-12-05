@@ -1,7 +1,7 @@
 # Read by tools/vendor-update.sh and install.sh.
 REPO=https://github.com/heygen-com/hyperframes
 SUBDIR=
-SHA=f78cea8ed93844ee915fe077cbf29fe55180a019
+SHA=21019968049fb6ec49a424d16161f43ebeb37e85
 # Upstream paths under SUBDIR that we copy: core hyperframes contract (needed by
 # reverse-any-video's ../hyperframes/scripts/plugin-cli.mjs), CLI reference, and video reversing.
 PATHS="LICENSE skills/hyperframes skills/hyperframes-cli skills/reverse-any-video"
