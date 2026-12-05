@@ -1,0 +1,4 @@
+{"type": "session", "version": 3, "id": "probe", "timestamp": "2026-12-05T03:00:00.000Z", "cwd": "/tmp"}
+{"type": "message", "timestamp": "2026-12-05T03:00:00.100Z", "message": {"role": "system", "content": ""}}
+{"type": "message", "timestamp": "2026-12-05T03:00:00.100Z", "message": {"role": "user", "content": [{"type": "text", "text": "Reply with exactly: ok"}]}}
+{"type": "message", "timestamp": "2026-12-05T03:00:01.000Z", "message": {"role": "assistant", "provider": "demo", "model": "demo-model", "usage": {"totalTokens": 5}, "content": [{"type": "text", "text": "ok"}]}}

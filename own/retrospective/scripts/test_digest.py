@@ -491,5 +491,56 @@ class DigestTests(unittest.TestCase):
             self.assertIn("empty", items["20261202T190200Z-bbbbbb"]["reason"])
 
 
+class OwnerTurnsAndSkillReadsTests(unittest.TestCase):
+    """Protects review-record completeness (retro 2026-12-05 AM-4): the 12-05 00:00-08:15Z digest listed 1 of
+    68 owner turns, no codemode SKILL.md reads, and a phantom '{charter,...}' skill. testdata/am4 is that
+    window's logs reduced and redacted (owner text -> 'owner turn N', code -> its tools.read calls, results ->
+    front-matter name lines), plus a forked mirror, a chat-log mirror, a relay, a probe and failed/unseen reads."""
+
+    def test_saved_sample_counts_each_owner_turn_once_and_confirmed_skill_reads(self):
+        import shutil
+        import subprocess
+        here = os.path.dirname(os.path.abspath(__file__))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = os.path.join(tmp, "am4")
+            shutil.copytree(os.path.join(here, "testdata", "am4"), root)
+            fake_key = "sk-" + "a1b2c3d4e5f6g7h8i9"
+            s6 = os.path.join(root, "home/.pi/agent/sessions/--home--/2026-12-05T05-24-03Z_s6.jsonl")
+            with open(s6, "a") as fh:
+                fh.write(json.dumps({"type": "message", "timestamp": "2026-12-05T08:14:00Z", "message": {
+                    "role": "user", "content": [{"type": "text", "text": f"owner turn 68 key={fake_key}"}]}}) + "\n")
+            h = os.path.join(root, "home")
+            out = subprocess.run(
+                [sys.executable, os.path.join(here, "digest.py"), "--since", "2026-12-05T00:00:00Z",
+                 "--until", "2026-12-05T08:15:00Z", "--max-chars", "400000",
+                 "--settings", os.path.join(root, "settings.json"),
+                 "--records", f"{h}/.optchat/profiles/*/runs/*.optchat.json",
+                 f"{h}/.pi/agent/sessions/**/*.jsonl", f"{h}/.optchat/profiles/*/runs/*.jsonl",
+                 f"{h}/.optchat/profiles/*/main/*.jsonl",
+                 f"{h}/.gemini/antigravity-cli/brain/*/.system_generated/logs/transcript_full.jsonl"],
+                capture_output=True, text=True, check=True).stdout
+        users = out.split("## The user's messages", 1)[1].split("\n## ", 1)[0]
+        turns = [ln for ln in users.splitlines() if ln.startswith("- ")]
+        self.assertIn("(69 turns,", users)  # 67 Pi + the added one + 1 Antigravity
+        said = [ln.rsplit("\x60: ", 1)[1] for ln in turns]
+        pi = [s for s in said if s.startswith("owner turn ")]
+        self.assertEqual(len(pi), 68)
+        self.assertEqual(len(set(pi)), 68)  # mirrors (fork copy, chat-log copy) listed once
+        self.assertEqual(said.count("antigravity owner turn"), 1)
+        for gone in ("_fork.jsonl", "/main/", "/runs/", "probe", "helper brief", "T3 Code", "Reply with exactly"):
+            self.assertNotIn(gone, users)
+        self.assertNotIn(fake_key, out)
+        self.assertIn("[REDACTED]", users)
+        skills = out.split("## Skills:", 1)[1].split("\n## ", 1)[0]
+        rows = {ln.split(" | ")[0][2:]: ln for ln in skills.splitlines() if ln.startswith("| ") and "---" not in ln}
+        self.assertEqual([k for k in rows if "not installed" not in k][1:], ["pathfinder", "climb", "orient"])
+        self.assertFalse(any("{" in k for k in rows))  # brace rows expanded, '!' rows excluded
+        self.assertIn("| pathfinder | 3 | 2 |", rows["pathfinder"])  # codemode reads, confirmed by front matter
+        self.assertIn("| climb | 1 | 1 | P5:7 (codemode partial) |", rows["climb"])
+        self.assertIn("(read partial)", rows["gauge (not installed)"])
+        self.assertIn("| 0 | 0 | P5:7 (codemode unseen) |", rows["locate (not installed)"])
+        self.assertFalse(any(k.startswith(("missing", "optimize")) for k in rows))  # failed read; a brief's words
+
+
 if __name__ == "__main__":
     unittest.main()

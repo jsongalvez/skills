@@ -1,0 +1,19 @@
+{"type": "session", "version": 3, "id": "s6", "timestamp": "2026-12-05T05:24:03.143Z", "cwd": "/home/owner"}
+{"type": "custom", "customType": "optchat.profile", "data": {"name": "demo"}, "timestamp": "2026-12-05T05:24:08.545Z"}
+{"type": "message", "timestamp": "2026-12-05T05:24:20.169Z", "message": {"role": "user", "content": [{"type": "text", "text": "owner turn 55"}]}}
+{"type": "message", "timestamp": "2026-12-05T05:44:25.430Z", "message": {"role": "user", "content": [{"type": "text", "text": "owner turn 56"}]}}
+{"type": "message", "timestamp": "2026-12-05T05:46:26.256Z", "message": {"role": "user", "content": [{"type": "text", "text": "owner turn 57"}]}}
+{"type": "message", "timestamp": "2026-12-05T05:47:55.210Z", "message": {"role": "user", "content": [{"type": "text", "text": "owner turn 58"}]}}
+{"type": "message", "timestamp": "2026-12-05T07:18:19.359Z", "message": {"role": "user", "content": [{"type": "text", "text": "owner turn 59"}]}}
+{"type": "message", "timestamp": "2026-12-05T07:18:56.679Z", "message": {"role": "user", "content": [{"type": "text", "text": "owner turn 60"}]}}
+{"type": "message", "timestamp": "2026-12-05T07:38:22.910Z", "message": {"role": "user", "content": [{"type": "text", "text": "owner turn 61"}]}}
+{"type": "message", "timestamp": "2026-12-05T07:53:31.524Z", "message": {"role": "user", "content": [{"type": "text", "text": "owner turn 62"}]}}
+{"type": "message", "timestamp": "2026-12-05T07:57:42.187Z", "message": {"role": "user", "content": [{"type": "text", "text": "owner turn 63"}]}}
+{"type": "message", "timestamp": "2026-12-05T07:58:10.434Z", "message": {"role": "user", "content": [{"type": "text", "text": "owner turn 64"}]}}
+{"type": "message", "timestamp": "2026-12-05T07:58:37.498Z", "message": {"role": "user", "content": [{"type": "text", "text": "owner turn 65"}]}}
+{"type": "message", "timestamp": "2026-12-05T08:09:04.341Z", "message": {"role": "user", "content": [{"type": "text", "text": "owner turn 66"}]}}
+{"type": "message", "timestamp": "2026-12-05T08:09:06.983Z", "message": {"role": "assistant", "provider": "demo", "model": "demo-model", "usage": {"totalTokens": 0}, "content": [{"type": "toolCall", "id": "toolu_018fPMeTdBDm4q3Qiwi8vM6u", "name": "codemode", "arguments": {"code": "await tools.read({path:\"/home/owner/Work/skills/own/retrospective/SKILL.md\"});"}}]}}
+{"type": "message", "timestamp": "2026-12-05T08:09:07.058Z", "message": {"role": "toolResult", "toolCallId": "toolu_018fPMeTdBDm4q3Qiwi8vM6u", "isError": false, "content": [{"type": "text", "text": "Script completed\n---\nname: retrospective\n(redacted)"}]}}
+{"type": "message", "timestamp": "2026-12-05T08:13:15.080Z", "message": {"role": "user", "content": [{"type": "text", "text": "owner turn 67"}]}}
+{"type": "message", "timestamp": "2026-12-05T08:13:19.435Z", "message": {"role": "assistant", "provider": "demo", "model": "demo-model", "usage": {"totalTokens": 0}, "content": [{"type": "toolCall", "id": "toolu_01NmmYYD3n65LnZ9HvhWS5G4", "name": "codemode", "arguments": {"code": "await tools.read({path:\"/home/owner/Work/skills/own/orient/SKILL.md\"});"}}]}}
+{"type": "message", "timestamp": "2026-12-05T08:13:20.450Z", "message": {"role": "toolResult", "toolCallId": "toolu_01NmmYYD3n65LnZ9HvhWS5G4", "isError": false, "content": [{"type": "text", "text": "Script completed\n---\nname: orient\n(redacted)"}]}}
