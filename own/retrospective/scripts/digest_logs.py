@@ -23,6 +23,13 @@ RUN_ID = re.compile(r"\b\d{8}T\d{6}Z-[0-9a-f]{6}\b")  # litmt lake run ids
 SLEEP = re.compile(r"\bsleep\s+(\d+(?:\.\d+)?)")
 BASH_READ = re.compile(r"\b(?:cat|sed|head|tail|less|nl|bat)\b[^|;&\n]*?([\w./~-]+/SKILL\.md)")  # a bash open
 SKILL_TAG = re.compile(r'<skill name="[^"]+" location="([^"]+)"')  # pi's /skill:<name> expansion
+SKILL_BODY = re.compile(r'<skill name="([^"]+)"[^>]*>.*?</skill>', re.S)  # shown as /skill:<name> in owner turns
+# A read inside a codemode script: tools.read({path: "...SKILL.md", offset?, limit?}) (retro 2026-12-05 AM-4).
+CODEMODE_READ = re.compile(r"tools\.read\(\s*\{([^{}]*)\}")
+CODEMODE_PATH = re.compile(r"""\bpath\s*:\s*(["'`])([^"'`$]+?SKILL\.md)\1""")
+PARTIAL_ARG = re.compile(r"\b(?:offset|limit)\s*:\s*[^\s,}]")
+RELAY = re.compile(r"^\[[\w .-]{2,30}: ")  # "[T3 Code: the agent in ...]": a machine relay, not the owner typing
+MIRROR_S = 120  # the same owner text in another log this close in time is a mirror, listed once
 GAP_S = 120  # a pause between two log entries at least this long is listed
 # Landed commits and pushes are counted from what git printed, never from the command's words: a
 # rejected or masked attempt prints no landing line, a commit run through another tool still does
@@ -116,7 +123,10 @@ class Proc:
         self.after = False    # the log goes on past the window
         self.pending = {}
         self.usage = []       # usage.jsonl rows joined to this process (digest_spend)
-        self.skill_reads = [] # (line, t, SKILL.md path, "read" | "bash" | "/skill" | "Skill tool") for digest_skills
+        self.skill_reads = [] # (line, t, SKILL.md path, how) for digest_skills; how in SKILL_HOW
+        self.skill_calls = {} # tool call id -> [(line, t, path, how)] awaiting the result that confirms them
+        self.owner_msgs = []  # (t, path, line, text) user-role messages; owner turns only in an owner store
+        self.chat_bound = False  # an OptChat profile binding (custom optchat.profile): the owner's chat
         self.cues = []        # (line, t) of pathfinder-cue messages the pi-cue hook added
         self.parent_sid = None  # session id of the process that started this one (helper record parentSession)
         self.parent, self.children = None, []  # joined Procs (digest_spend.link_children); spend stays per row
@@ -248,8 +258,18 @@ def on_message(p, n, d, t, bg):
                     p.cmds[" ".join(cmd.split())].append((t, n))
                     p.sleeps += [float(s) for s in SLEEP.findall(cmd)]
                     p.skill_reads += [(n, t, path, "bash") for path in BASH_READ.findall(cmd)]
+                calls = []
                 if name == "read" and str(args.get("path", "")).endswith("SKILL.md"):
-                    p.skill_reads.append((n, t, str(args["path"]), "read"))
+                    part = args.get("offset") is not None or args.get("limit") is not None
+                    calls.append((n, t, str(args["path"]), "read partial" if part else "read"))
+                if name == "codemode":
+                    for body in CODEMODE_READ.findall(cmd):
+                        m_path = CODEMODE_PATH.search(body)
+                        if m_path:
+                            calls.append((n, t, m_path.group(2),
+                                          "codemode partial" if PARTIAL_ARG.search(body) else "codemode"))
+                if calls:
+                    p.skill_calls[c.get("id")] = calls
                 if name == "skill" and args.get("skill"):  # Claude Code's Skill tool names the skill, not a path
                     p.skill_reads.append((n, t, f'{args["skill"]}/SKILL.md', "Skill tool"))
                 if name in ("write", "edit") and args.get("path"):
@@ -285,16 +305,61 @@ def on_message(p, n, d, t, bg):
         if m.get("isError"):
             p.errors += 1
             p.errs.append((t, n, error_kind(text, cmd), cmd or name))
+        confirm_skill_reads(p, p.skill_calls.pop(m.get("toolCallId"), []), text, bool(m.get("isError")))
         tool_result(p, n, cmd, text, t0, t)
         p.lastline = (n, f"{name} result: {text}")
     elif role == "user":
         text = text_of(m.get("content"))
         p.skill_reads += [(n, t, loc, "/skill") for loc in SKILL_TAG.findall(text)]
+        said = SKILL_BODY.sub(lambda s: "/skill:" + s.group(1), text).strip()
+        if t and said and not RELAY.match(said):
+            p.owner_msgs.append((t, p.path, n, said))
         if p.brief is None:
             p.brief = (n, text)
         else:
             p.human += 1
         p.lastline = (n, "user: " + text)
+
+
+def confirm_skill_reads(p, calls, text, failed):
+    """Keep a SKILL.md read only as its result shows it: a read tool call that did not fail; a codemode read
+    whose output shows the file's front matter (name: <skill>), or, for a partial read (offset/limit) that
+    may skip the front matter, a script that did not fail. Anything else is kept as "unseen": the call ran
+    but the model may never have seen the file (an awaited read whose value was not returned)."""
+    for n, t, path, how in calls:
+        if how.startswith("read"):
+            ok = not failed
+        else:
+            name = os.path.basename(os.path.dirname(os.path.normpath(path)))
+            ok = bool(re.search(r"^name:\s*['\"]?" + re.escape(name) + r"['\"]?\s*$", text, re.M)) or (
+                how.endswith("partial") and not failed)
+        if ok:
+            p.skill_reads.append((n, t, path, how))
+        elif not failed or how.startswith("codemode"):
+            p.skill_reads.append((n, t, path, how + " unseen"))
+
+
+def owner_store(p):
+    """Does this log hold the owner's own chat? Pi's session store, bound to an OptChat profile, and not a
+    helper run (no helper record). Agents' own `pi -p` probes in the same store carry no binding; helper
+    briefs and guidance live in helper logs. Chat logs and Antigravity transcripts add their user messages
+    during the scan. (A plain-pi chat with no OptChat binding is not counted: none on this host, 2026-12-05.)"""
+    return "/.pi/agent/sessions/" in str(p.path) and p.rec is None and p.chat_bound
+
+
+def dedupe_users(users):
+    """One row per owner turn: drop exact repeats (same log, time, text) and mirrors (the same text in
+    another log within MIRROR_S seconds, e.g. a forked session or a chat-log copy); the first copy stays."""
+    out, last = [], {}
+    for u in sorted(users, key=lambda u: (u[0], u[1], u[2])):
+        key = " ".join(str(u[3]).split())
+        prev = last.get(key)
+        if prev and ((prev[1] == u[1] and prev[0] == u[0]) or
+                     (prev[1] != u[1] and abs((u[0] - prev[0]).total_seconds()) <= MIRROR_S)):
+            continue
+        last[key] = u
+        out.append(u)
+    return out
 
 
 def _claude_args(a):
@@ -483,6 +548,8 @@ def scan(path, since, until, seen_ids, ranges, bg, users):
                 continue
             if d.get("type") == "session":
                 p.cwd, p.sid = d.get("cwd"), d.get("id")
+            if d.get("type") == "custom" and d.get("customType") == "optchat.profile":
+                p.chat_bound = True  # written before the window opens too, so read it outside the window check
             if d.get("type") == "thinking_level_change":
                 p.thinking.add(str(d.get("thinkingLevel")))
             if d.get("type") == "cost-state" and d.get("totalCostUSD") is not None:
@@ -521,6 +588,9 @@ def scan(path, since, until, seen_ids, ranges, bg, users):
                     on_message(p, n, {"message": m}, t, bg)
             elif "text" in d:
                 on_chat(p, n, d, t, users)
+    for calls in p.skill_calls.values():  # no result in the log: the read was never seen
+        p.skill_reads += [(n, t, path, how + " unseen") for n, t, path, how in calls]
+    p.skill_calls = {}
     if p.cost == 0.0 and claude_cost > 0.0 and (p.turns or p.human or p.brief):
         p.cost = claude_cost
         if p.log_spend:

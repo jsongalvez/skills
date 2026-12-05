@@ -10,7 +10,9 @@ A process is a session, a helper run, a compactor, or a background command a ses
 started. The digest counts what a script can count without judgement; the reviewing
 model judges. Sections: spend (usage ledgers reconciled with their sum, by role and
 provider/model), plan quota readings, value records, errors by kind, SKILL.md opens per
-skill and pathfinder cues, background commands by harness, the user's messages (fan-out
+skill and pathfinder cues, background commands by harness, the user's messages (Pi session
+store sessions bound to OptChat, chat logs and Antigravity; helper logs and agents' probes excluded;
+mirrors listed once; fan-out
 briefs folded into batches, bounded, last so bulk text never crowds out the rest), then one row per process (spend, quota points, value, repeats, waits, errors, how
 it ended, brief and final words), each with `path:line`. Logs are read in place,
 read-only. Modules: digest_logs (scan), digest_spend (usage, quota), digest_value (lake),
@@ -32,7 +34,7 @@ import digest_skills as K  # noqa: E402
 import digest_spend as S  # noqa: E402
 import digest_value as V  # noqa: E402
 import task_cost_trend as T  # noqa: E402
-from digest_logs import SECRET, join_bg_exits, reconcile, scan, short, ts_of
+from digest_logs import SECRET, dedupe_users, join_bg_exits, owner_store, reconcile, scan, short, ts_of
 
 
 def load_records(globs, since):
@@ -89,6 +91,9 @@ def main():
         p.rec = recs.get(os.path.realpath(path)) or recs.get(os.path.basename(path))
         p.kind = f"helper {p.rec.get('id')} ({p.rec.get('state')})" if p.rec else "session"
         procs.append(p)
+        if owner_store(p):  # retro 2026-12-05 AM-4: Pi owner turns were missing (67 of 68 omitted)
+            users += p.owner_msgs
+    users = dedupe_users(users)
     reconcile(procs, since, until, a.repo)  # quiet commits: landed only if git history has them
     bg_dirs = {os.path.join(os.path.dirname(os.path.expanduser(g)), "background")
                for g in a.records if "/runs/" in g}
