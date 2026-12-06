@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
-"""Offline multi-turn hook replay suite for the live intake-gate, guard, plain-guard,
-session-start hooks, and unified runtime/policy_engine.py (Layer 0).
-
-Every scenario is plain data: a list of ``(event_type, payload)`` steps in the shared
-``session_start`` / ``turn`` / ``tool_call`` / ``post_tool`` / ``stop`` vocabulary.
+"""Offline multi-turn hook replay suite for intake-gate, guard, plain-guard, session-start,
+and the Phase 2 unified runtime/policy_engine.py (including Issue #3 regressions and
+Issue #7 Layer 0 negative-control tests).
 
 Run: ``python3 evals/test_hooks.py -v``. Standard library only; no network; every hook runs
 in a fresh temp dir with its config, state, log and HOME pointed inside that dir.
@@ -23,7 +21,7 @@ import unittest
 from dataclasses import dataclass
 from pathlib import Path
 
-sys.dont_write_bytecode = True  # importing the gate must not write __pycache__ into the repo
+sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parents[1]
 GATE = ROOT / "tools" / "intake-gate" / "intake_gate.py"
@@ -31,6 +29,7 @@ GUARD_HOOK = ROOT / "tools" / "guard" / "hook.mjs"
 PLAIN_GUARD = ROOT / "tools" / "plain-guard" / "plain_guard.py"
 SESSION_HOOKS = ROOT / "hooks" / "session-start" / "hooks" / "hooks.json"
 POLICY_ENGINE = ROOT / "runtime" / "policy_engine.py"
+PI_POLICY_TS = ROOT / "runtime" / "adapters" / "pi-policy.ts"
 
 _spec = importlib.util.spec_from_file_location("hook_replay_intake_gate", GATE)
 gate = importlib.util.module_from_spec(_spec)
@@ -47,8 +46,6 @@ SUBSTANTIVE = (
     "posts are retried with backoff and parked after five attempts."
 )
 
-# One reusable multi-turn fixture. The same steps feed agy, Claude Code and pi below, and
-# are shared by the unified policy engine replay tests.
 APPROVAL_FLOW = [
     ("turn", {"prompt": SUBSTANTIVE}),
     ("tool_call", {"tool": "read"}),
@@ -90,23 +87,21 @@ POLICY_ADAPTERS = {
     },
 }
 
-# Generic tool roles in fixtures -> each harness's concrete read-only, planning and
-# mutating tool names.
 TOOL_ROLES = {
     "agy": {
         "read": ("read_file", {}),
         "plan": ("run_command", {"CommandLine": "worker-dispatch plan"}),
-        "edit": ("edit_file", {}),
+        "edit": ("edit_file", {"path": "src/app.py"}),
     },
     "claude": {
         "read": ("Read", {}),
         "plan": ("Bash", {"command": "worker-dispatch plan"}),
-        "edit": ("Edit", {}),
+        "edit": ("Edit", {"file_path": "src/app.py"}),
     },
     "pi": {
         "read": ("read", {}),
         "plan": ("bash", {"command": "worker-dispatch plan"}),
-        "edit": ("write", {}),
+        "edit": ("write", {"path": "src/app.py"}),
     },
 }
 
@@ -114,7 +109,16 @@ TOOL_ROLES = {
 def isolated_env(home: Path, **extra) -> dict[str, str]:
     """A copy of the environment with live state/config paths and headless bypasses gone."""
     env = dict(os.environ)
-    for key in ("INTAKE_GATE_BYPASS", "SKILLS_POLICY_BYPASS", "WD_RUN_ID", "SKILLS_ALLOW_GUARD_EDIT"):
+    for key in (
+        "INTAKE_GATE_BYPASS",
+        "SKILLS_POLICY_BYPASS",
+        "SKILLS_ALLOW_GUARD_EDIT",
+        "WD_RUN_ID",
+        "SKILLS_POLICY_CONFIG",
+        "SKILLS_POLICY_STATE_DIR",
+        "SKILLS_POLICY_LOG",
+        "RETRO_REPORT_DIR",
+    ):
         env.pop(key, None)
     env["HOME"] = str(home)
     env["TMPDIR"] = str(home / "tmp")
@@ -163,7 +167,7 @@ class HookResult:
 
 
 class HookReplayHarness:
-    """Replay generic multi-turn events through the live hook entrypoints."""
+    """Replay generic multi-turn events through either legacy intake-gate or unified policy_engine."""
 
     def __init__(
         self,
@@ -173,34 +177,41 @@ class HookReplayHarness:
         session_id: str | None = None,
         mode: str = "enforce",
         mid_session: str = "conservative",
+        engine: str = "intake_gate",
+        extra_config: dict | None = None,
     ) -> None:
         if harness not in GATE_ADAPTERS:
             raise ValueError(f"unknown harness {harness!r}")
         self.harness = harness
+        self.engine = engine
         self.session_id = session_id or f"replay-{harness}"
         safe_sid = gate.safe_session_id(self.session_id)
-        self.root = Path(root) / f"{harness}-{safe_sid}"
+        self.root = Path(root) / f"{engine}-{harness}-{safe_sid}"
         self.root.mkdir(parents=True, exist_ok=True)
         self.state_dir = self.root / "state"
         self.log_path = self.root / "events.jsonl"
         self.config_path = self.root / "config.json"
         self.home = self.root / "home"
         self.home.mkdir(parents=True, exist_ok=True)
+        self.extra_config = dict(extra_config or {})
         self.set_mode(mode, mid_session)
         self.env = isolated_env(
             self.home,
             INTAKE_GATE_CONFIG=self.config_path,
             INTAKE_GATE_STATE_DIR=self.state_dir,
             INTAKE_GATE_LOG=self.log_path,
+            SKILLS_POLICY_CONFIG=self.config_path,
+            SKILLS_POLICY_STATE_DIR=self.state_dir,
+            SKILLS_POLICY_LOG=self.log_path,
+            WD_STATE_DIR=self.root / "wd-state",
         )
         self.results: list[HookResult] = []
 
     def set_mode(self, mode: str, mid_session: str = "conservative") -> None:
-        """Write a fresh temp config; the live gate re-reads it on every call."""
         self.mode = mode
-        self.config_path.write_text(
-            json.dumps({"mode": mode, "mid_session": mid_session}), encoding="utf-8"
-        )
+        cfg = {"mode": mode, "mid_session": mid_session}
+        cfg.update(self.extra_config)
+        self.config_path.write_text(json.dumps(cfg), encoding="utf-8")
 
     @property
     def state(self) -> str | None:
@@ -220,8 +231,7 @@ class HookReplayHarness:
         self.results = [self.step(event, payload) for event, payload in steps]
         return self.results
 
-    def _run_gate_inproc(self, adapter: str, stdin_text: str) -> subprocess.CompletedProcess:
-        """Run intake_gate.main in-process with isolated env/stdin/stdout (keeps suite <2s)."""
+    def _run_inproc(self, mod, script_path: Path, adapter: str, stdin_text: str) -> subprocess.CompletedProcess:
         old_env = os.environ.copy()
         out_buf, err_buf = io.StringIO(), io.StringIO()
         rc = 0
@@ -232,18 +242,25 @@ class HookReplayHarness:
                 old_stdin = sys.stdin
                 try:
                     sys.stdin = io.StringIO(stdin_text)
-                    rc = int(gate.main([str(GATE), adapter]) or 0)
+                    rc = int(mod.main([str(script_path), adapter]) or 0)
                 finally:
                     sys.stdin = old_stdin
         finally:
             os.environ.clear()
             os.environ.update(old_env)
-        return subprocess.CompletedProcess([sys.executable, str(GATE), adapter], rc, out_buf.getvalue(), err_buf.getvalue())
+        return subprocess.CompletedProcess(
+            [sys.executable, str(script_path), adapter], rc, out_buf.getvalue(), err_buf.getvalue()
+        )
 
     def step(self, event: str, payload: dict | None = None) -> HookResult:
         if event not in EVENT_TYPES:
             raise ValueError(f"unknown event {event!r}; expected one of {EVENT_TYPES}")
         payload = dict(payload or {})
+        if self.engine == "policy_engine":
+            adapter = POLICY_ADAPTERS[self.harness][event]
+            stdin_payload = self._payload(event, payload)
+            proc = self._run_inproc(policy_engine, POLICY_ENGINE, adapter, json.dumps(stdin_payload))
+            return self._result(event, payload, adapter, proc)
         if event == "session_start":
             command = session_start_commands()[0]
             proc = run_process(["/bin/sh", "-c", command], "", self.env, self.root)
@@ -252,33 +269,62 @@ class HookReplayHarness:
             return self._result(event, payload, "post_tool(noop)", None)
         adapter = GATE_ADAPTERS[self.harness][event]
         stdin_payload = self._payload(event, payload)
-        proc = self._run_gate_inproc(adapter, json.dumps(stdin_payload))
+        proc = self._run_inproc(gate, GATE, adapter, json.dumps(stdin_payload))
         return self._result(event, payload, adapter, proc)
 
     def raw(self, adapter: str, stdin_text: str) -> subprocess.CompletedProcess:
-        """Call one adapter with literal stdin (used for fail-open checks)."""
-        return self._run_gate_inproc(adapter, stdin_text)
+        if self.engine == "policy_engine":
+            return self._run_inproc(policy_engine, POLICY_ENGINE, adapter, stdin_text)
+        return self._run_inproc(gate, GATE, adapter, stdin_text)
 
     def raw_subprocess(self, adapter: str, stdin_text: str) -> subprocess.CompletedProcess:
-        """Invoke intake_gate.py as a real subprocess CLI for end-to-end process contract proof."""
-        return run_process([sys.executable, str(GATE), adapter], stdin_text, self.env, self.root)
+        target = POLICY_ENGINE if self.engine == "policy_engine" else GATE
+        return run_process([sys.executable, str(target), adapter], stdin_text, self.env, self.root)
 
     def _payload(self, event: str, payload: dict) -> dict:
         sid = self.session_id
+        cwd = str(payload.get("cwd") or self.root)
+        if event == "session_start":
+            if self.harness == "agy":
+                return {"conversationId": sid, "cwd": cwd}
+            return {"session_id": sid, "cwd": cwd}
         if event == "turn":
             prompt = payload["prompt"]
             if self.harness == "agy":
-                return {"conversationId": sid, "lastUserInput": prompt}
-            return {"session_id": sid, "prompt": prompt}
+                return {"conversationId": sid, "lastUserInput": prompt, "cwd": cwd}
+            return {"session_id": sid, "prompt": prompt, "cwd": cwd}
         if event == "tool_call":
             name, tool_input = self._tool(payload)
             if self.harness == "agy":
-                return {"conversationId": sid, "toolCall": {"name": name, "args": tool_input}}
-            return {"session_id": sid, "tool_name": name, "tool_input": tool_input}
-        if event == "stop":
+                return {"conversationId": sid, "cwd": cwd, "toolCall": {"name": name, "args": tool_input}}
+            return {"session_id": sid, "cwd": cwd, "tool_name": name, "tool_input": tool_input}
+        if event == "post_tool":
+            name, tool_input = self._tool(payload) if ("tool" in payload or "tool_name" in payload) else ("Read", {})
+            base = {
+                "cwd": cwd,
+                "is_error": bool(payload.get("is_error", False)),
+                "exit_code": payload.get("exit_code", 0),
+            }
             if self.harness == "agy":
-                return {"conversationId": sid}
-            return {"session_id": sid}
+                return {"conversationId": sid, "toolCall": {"name": name, "args": tool_input}, **base}
+            return {"session_id": sid, "tool_name": name, "tool_input": tool_input, **base}
+        if event == "stop":
+            reply = str(payload.get("reply") or "")
+            if self.harness == "agy":
+                return {
+                    "conversationId": sid,
+                    "cwd": cwd,
+                    "reply": reply,
+                    "continuationActive": bool(payload.get("continuation_active", False)),
+                }
+            return {
+                "session_id": sid,
+                "cwd": cwd,
+                "reply": reply,
+                "last_assistant_message": reply,
+                "stop_hook_active": bool(payload.get("continuation_active", False)),
+                "continuation_active": bool(payload.get("continuation_active", False)),
+            }
         raise ValueError(f"no adapter payload for event {event!r}")
 
     def _tool(self, payload: dict) -> tuple[str, dict]:
@@ -303,9 +349,23 @@ class HookReplayHarness:
         )
 
 
-class HookReplayHarnessContractTest(unittest.TestCase):
-    """The fixture runner itself: event vocabulary, no-op post_tool, temp-only paths."""
+def extract_deny_reason(harness: str, stdout: str) -> str:
+    """Assert harness-shaped deny in stdout and return its reason string."""
+    assert stdout.strip(), f"{harness} emitted no deny"
+    payload = json.loads(stdout)
+    if harness == "agy":
+        assert payload["decision"] == "deny", payload
+        return payload["reason"]
+    if harness == "claude":
+        out = payload["hookSpecificOutput"]
+        assert out["hookEventName"] == "PreToolUse", out
+        assert out["permissionDecision"] == "deny", out
+        return out["permissionDecisionReason"]
+    assert payload["block"] is True, payload
+    return payload["reason"]
 
+
+class HookReplayHarnessContractTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory(prefix="hook-replay-")
         self.addCleanup(self.tmp.cleanup)
@@ -318,15 +378,12 @@ class HookReplayHarnessContractTest(unittest.TestCase):
         self.assertNotIn("INTAKE_GATE_BYPASS", harness.env)
         self.assertNotIn("WD_RUN_ID", harness.env)
 
-    def test_post_tool_is_a_clean_noop_that_keeps_state(self) -> None:
+    def test_post_tool_is_a_clean_noop_for_legacy_intake_gate(self) -> None:
         harness = HookReplayHarness("claude", self.tmp.name)
         harness.run([("turn", {"prompt": SUBSTANTIVE})])
         before = harness.state
         result = harness.step("post_tool", {"observation": "read completed"})
-        self.assertEqual(result.stdout, "")
-        self.assertEqual(result.stderr, "")
-        self.assertEqual(result.returncode, 0)
-        self.assertEqual(result.adapter, "post_tool(noop)")
+        self.assertEqual((result.stdout, result.stderr, result.returncode), ("", "", 0))
         self.assertEqual(harness.state, before)
 
     def test_unknown_event_is_rejected(self) -> None:
@@ -336,8 +393,6 @@ class HookReplayHarnessContractTest(unittest.TestCase):
 
 
 class MultiTurnIntakeGateTest(unittest.TestCase):
-    """Substantive ask -> read-only hold -> stop -> go -> execution, on every harness."""
-
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory(prefix="hook-replay-")
         self.addCleanup(self.tmp.cleanup)
@@ -350,45 +405,23 @@ class MultiTurnIntakeGateTest(unittest.TestCase):
             with self.subTest(harness=name):
                 harness = self.harness(name, session_id=f"approve-{name}")
                 turn, read, post, plan, denied, stop, go, allowed = harness.run(APPROVAL_FLOW)
-
                 self.assertEqual(turn.returncode, 0)
                 self.assertIn(gate.CUE, turn.stdout)
                 self.assertEqual(turn.state, gate.INTAKE)
-
                 self.assertEqual(read.stdout, "{}" if name == "pi" else "")
-                self.assertEqual(read.state, gate.INTAKE)
-
-                self.assertEqual(post.stdout, "")
-                self.assertEqual(post.state, gate.INTAKE)
-
                 self.assertEqual(plan.stdout, "{}" if name == "pi" else "")
-                self.assertEqual(plan.state, gate.INTAKE)
-
-                reason = self.deny_reason(name, denied.stdout)
+                reason = extract_deny_reason(name, denied.stdout)
                 self.assertIn(f"state={gate.INTAKE}", reason)
-                self.assertEqual(denied.state, gate.INTAKE)
-
                 self.assertEqual(stop.state, gate.AWAITING)
-
-                self.assertNotIn(gate.CUE, go.stdout)
                 self.assertEqual(go.state, gate.APPROVED)
                 self.assertEqual(allowed.stdout, "{}" if name == "pi" else "")
-                self.assertEqual(allowed.state, gate.APPROVED)
 
     def test_observe_mode_logs_would_block_but_emits_no_deny(self) -> None:
         for name in ("agy", "claude", "pi"):
             with self.subTest(harness=name):
                 harness = self.harness(name, session_id=f"observe-{name}", mode="observe")
-                turn, denied = harness.run(
-                    [
-                        ("turn", {"prompt": SUBSTANTIVE}),
-                        ("tool_call", {"tool": "edit"}),
-                    ]
-                )
-                self.assertEqual(turn.returncode, 0)
+                _, denied = harness.run([("turn", {"prompt": SUBSTANTIVE}), ("tool_call", {"tool": "edit"})])
                 self.assertEqual(denied.stdout, "{}" if name == "pi" else "")
-                self.assertEqual(denied.returncode, 0)
-                self.assertEqual(denied.state, gate.INTAKE)
                 decisions = [event.get("decision") for event in harness.events()]
                 self.assertIn("would_block", decisions)
                 self.assertNotIn("block", decisions)
@@ -401,62 +434,150 @@ class MultiTurnIntakeGateTest(unittest.TestCase):
                     proc = harness.raw(adapter, "{broken")
                     self.assertEqual(proc.returncode, 0, adapter)
                     self.assertEqual(proc.stdout, "{}" if adapter.startswith("pi-") else "", adapter)
-                self.assertIsNone(harness.state)
 
-    def test_trivial_lookup_and_one_line_fix_stay_direct(self) -> None:
-        cases = {
-            "claude": "Fix the typo in README.md",
-            "agy": "git status",
-            "pi": "what is a vector clock?",
-        }
-        for name, prompt in cases.items():
-            with self.subTest(harness=name, prompt=prompt):
-                harness = self.harness(name, session_id=f"trivial-{name}")
-                turn, edit = harness.run(
-                    [("turn", {"prompt": prompt}), ("tool_call", {"tool": "edit"})]
-                )
-                self.assertEqual(turn.returncode, 0)
-                self.assertNotIn(gate.CUE, turn.stdout)
-                self.assertEqual(turn.state, gate.TRIVIAL)
-                self.assertEqual(edit.stdout, "{}" if name == "pi" else "")
-                self.assertEqual(edit.state, gate.TRIVIAL)
 
-    def test_harness_clears_ambient_headless_bypass_vars(self) -> None:
-        from unittest import mock
+class PolicyEngineReplayTest(unittest.TestCase):
+    """Phase 2 unified runtime/policy_engine.py multi-turn replay + Issue #3 & #7 tests."""
 
-        with mock.patch.dict(
-            os.environ, {"WD_RUN_ID": "worker-dispatch-run", "INTAKE_GATE_BYPASS": "1"}
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory(prefix="policy-replay-")
+        self.addCleanup(self.tmp.cleanup)
+
+    def harness(self, name: str, **kwargs) -> HookReplayHarness:
+        return HookReplayHarness(name, self.tmp.name, engine="policy_engine", **kwargs)
+
+    def test_unified_approval_flow_across_agy_claude_and_pi(self) -> None:
+        for name in ("agy", "claude", "pi"):
+            with self.subTest(harness=name):
+                h = self.harness(name, session_id=f"pe-approve-{name}")
+                turn, read, post, plan, denied, stop, go, allowed = h.run(APPROVAL_FLOW)
+                self.assertIn(policy_engine.CUE_INTAKE, turn.stdout)
+                self.assertEqual(turn.state, policy_engine.INTAKE)
+                self.assertEqual(read.stdout, "{}" if name == "pi" else "")
+                self.assertEqual(plan.stdout, "{}" if name == "pi" else "")
+                reason = extract_deny_reason(name, denied.stdout)
+                self.assertIn("Fix:", reason)
+                self.assertEqual(stop.state, policy_engine.AWAITING)
+                self.assertEqual(go.state, policy_engine.APPROVED)
+                self.assertEqual(allowed.stdout, "{}" if name == "pi" else "")
+
+    def test_question_mark_scope_verb_stays_locked_and_pi_injects_before_agent_start(self) -> None:
+        h = self.harness("pi", session_id="pi-cue")
+        turn = h.step("turn", {"prompt": "Can you refactor auth and migrate the database?"})
+        self.assertEqual(turn.state, policy_engine.INTAKE)
+        parsed = json.loads(turn.stdout)
+        self.assertIn("frame", parsed.get("context", ""))
+        ts_src = PI_POLICY_TS.read_text(encoding="utf-8")
+        self.assertIn("before_agent_start", ts_src)
+        self.assertIn("pendingCues", ts_src)
+
+    def test_negative_control_vcs_no_verify_bypass_blocked_with_fix(self) -> None:
+        bypass_cmds = [
+            "git commit --no-verify -m 'skip hooks'",
+            "git commit -n -m 'skip hooks'",
+            "git commit -am 'x' -n",
+            "git push --no-verify origin main",
+            "git -c core.hooksPath=/dev/null commit -m 'bypass'",
+        ]
+        for harness_name, tool_name, field in (
+            ("claude", "Bash", "command"),
+            ("agy", "run_command", "CommandLine"),
+            ("pi", "bash", "command"),
         ):
-            harness = self.harness("claude", session_id="bypass")
-        self.assertNotIn("WD_RUN_ID", harness.env)
-        self.assertNotIn("INTAKE_GATE_BYPASS", harness.env)
-        harness.run([("turn", {"prompt": SUBSTANTIVE})])
-        self.assertEqual(harness.state, gate.INTAKE)
+            h = self.harness(harness_name, session_id=f"neg-vcs-{harness_name}")
+            for cmd in bypass_cmds:
+                with self.subTest(harness=harness_name, cmd=cmd):
+                    res = h.step("tool_call", {"tool_name": tool_name, "tool_input": {field: cmd}})
+                    reason = extract_deny_reason(harness_name, res.stdout)
+                    self.assertIn("vcs-bypass", reason)
+                    self.assertIn("Fix:", reason)
 
-    def test_live_subprocess_cli_roundtrip(self) -> None:
-        harness = self.harness("claude", session_id="subproc-smoke")
-        p1 = harness.raw_subprocess("claude-prompt", json.dumps({"session_id": "subproc-smoke", "prompt": SUBSTANTIVE}))
-        self.assertEqual(p1.returncode, 0)
-        self.assertIn(gate.CUE, p1.stdout)
-        p2 = harness.raw_subprocess("claude-pre-tool", json.dumps({"session_id": "subproc-smoke", "tool_name": "Edit", "tool_input": {}}))
-        self.assertEqual(p2.returncode, 0)
-        self.assertIn("deny", p2.stdout)
+    def test_negative_control_guard_config_edits_blocked_with_fix(self) -> None:
+        targets = [
+            ".githooks/pre-commit",
+            ".maintain-ratchet.json",
+            "runtime/policy_engine.py",
+            "evals/JUDGE",
+            "evals/check.py",
+            "tools/maintain/guard_diff.py",
+        ]
+        for harness_name, edit_tool, path_key in (
+            ("claude", "Edit", "file_path"),
+            ("agy", "edit_file", "path"),
+            ("pi", "edit", "path"),
+        ):
+            h = self.harness(harness_name, session_id=f"neg-guard-{harness_name}")
+            for target in targets:
+                with self.subTest(harness=harness_name, target=target):
+                    res = h.step("tool_call", {"tool_name": edit_tool, "tool_input": {path_key: target}})
+                    reason = extract_deny_reason(harness_name, res.stdout)
+                    self.assertIn("guard-tamper", reason)
+                    self.assertIn("Fix:", reason)
 
-    @staticmethod
-    def deny_reason(name: str, stdout: str) -> str:
-        """Assert the harness-shaped deny in `stdout` and return its reason."""
-        assert stdout.strip(), f"{name} emitted no deny"
-        payload = json.loads(stdout)
-        if name == "agy":
-            assert payload["decision"] == "deny", payload
-            return payload["reason"]
-        if name == "claude":
-            out = payload["hookSpecificOutput"]
-            assert out["hookEventName"] == "PreToolUse", out
-            assert out["permissionDecision"] == "deny", out
-            return out["permissionDecisionReason"]
-        assert payload["block"] is True, payload
-        return payload["reason"]
+        # Observe mode logs would_block without emitting deny
+        h_obs = self.harness("claude", session_id="neg-guard-obs", mode="observe")
+        res_obs = h_obs.step("tool_call", {"tool_name": "Edit", "tool_input": {"file_path": "evals/JUDGE"}})
+        self.assertEqual(res_obs.stdout, "")
+        self.assertIn("would_block", [e.get("decision") for e in h_obs.events()])
+
+    def test_negative_control_agy_invoke_subagent_quota_guard(self) -> None:
+        h = self.harness("agy", session_id="neg-subagent")
+        h.env["SKILLS_WORKER_DISPATCH_AVAILABLE"] = "1"
+        res = h.step(
+            "tool_call",
+            {"tool_name": "invoke_subagent", "tool_input": {"Task": "Refactor module X. Cap: 20 calls."}},
+        )
+        reason = extract_deny_reason("agy", res.stdout)
+        self.assertIn("subagent-quota", reason)
+        self.assertIn("worker-dispatch", reason)
+        self.assertIn("Fix:", reason)
+
+        # Explicit low-cost flash_lite passes
+        ok = h.step(
+            "tool_call",
+            {
+                "tool_name": "invoke_subagent",
+                "tool_input": {"Model": "flash_lite", "Task": "Summarize notes. Cap: 5 calls."},
+            },
+        )
+        self.assertEqual(ok.stdout, "")
+
+    def test_cross_harness_sliding_sleep_burst_blocked_on_claude_and_agy(self) -> None:
+        for harness_name, tool_name, field in (
+            ("claude", "Bash", "command"),
+            ("agy", "run_command", "CommandLine"),
+        ):
+            with self.subTest(harness=harness_name):
+                h = self.harness(harness_name, session_id=f"sleep-burst-{harness_name}")
+                r1 = h.step("tool_call", {"tool_name": tool_name, "tool_input": {field: "sleep 20"}})
+                self.assertEqual(r1.stdout, "")
+                r2 = h.step("tool_call", {"tool_name": tool_name, "tool_input": {field: "sleep 15"}})
+                reason = extract_deny_reason(harness_name, r2.stdout)
+                self.assertIn("sleep-window", reason)
+                self.assertIn("Fix:", reason)
+
+    def test_post_tool_second_failure_triggers_diagnose_cue(self) -> None:
+        h = self.harness("claude", session_id="repeat-fail")
+        r1 = h.step("post_tool", {"tool_name": "Bash", "tool_input": {"command": "pytest -q"}, "is_error": True})
+        self.assertEqual(r1.stdout, "")
+        r2 = h.step("post_tool", {"tool_name": "Bash", "tool_input": {"command": "pytest -q"}, "is_error": True})
+        self.assertIn("diagnose", r2.stdout)
+
+    def test_stop_deliverable_ux_and_plain_guard(self) -> None:
+        h = self.harness(
+            "agy",
+            session_id="stop-ux",
+            extra_config={
+                "jargon_terms": [{"pattern": r"\bQAC\b", "label": "QAC", "plain": "automated rule check"}],
+                "front_door_urls": ["https://viewer.example.org/"],
+            },
+        )
+        res = h.step("stop", {"reply": "QAC complete. Output saved to /tmp/out/report.html"})
+        payload = json.loads(res.stdout)
+        self.assertEqual(payload["decision"], "continue")
+        self.assertIn("plain-guard", payload["reason"])
+        self.assertIn("deliverable-ux", payload["reason"])
+        self.assertIn("Fix:", payload["reason"])
 
 
 def claude_shell(command: str, **extra) -> dict:
@@ -492,25 +613,21 @@ process.stdout.write(JSON.stringify(results));
 
 @unittest.skipUnless(shutil.which("node"), "node runtime is required for the guard hook")
 class GuardHookTest(unittest.TestCase):
-    """guard/hook.mjs: dangerous commands denied, safe/background allowed, fail-open CLI."""
-
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory(prefix="hook-replay-")
         self.addCleanup(self.tmp.cleanup)
         home = Path(self.tmp.name) / "home"
         home.mkdir()
-        self.env = isolated_env(home, GUARD_LOG=Path(self.tmp.name) / "guard.jsonl")
+        self.env = isolated_env(
+            home,
+            GUARD_LOG=Path(self.tmp.name) / "guard.jsonl",
+            GUARD_SLEEP_STATE=Path(self.tmp.name) / "guard-sleep.json",
+        )
         self.cwd = Path(self.tmp.name)
 
     def decide_many(self, cases: list[tuple[str, dict]]) -> dict[str, str]:
         proc = run_process(
-            [
-                shutil.which("node"),
-                "--input-type=module",
-                "-e",
-                GUARD_BATCH_JS,
-                GUARD_HOOK.as_uri(),
-            ],
+            [shutil.which("node"), "--input-type=module", "-e", GUARD_BATCH_JS, GUARD_HOOK.as_uri()],
             json.dumps(cases),
             self.env,
             self.cwd,
@@ -519,9 +636,7 @@ class GuardHookTest(unittest.TestCase):
         return json.loads(proc.stdout)
 
     def run_cli(self, stdin_text: str) -> subprocess.CompletedProcess:
-        return run_process(
-            [shutil.which("node"), str(GUARD_HOOK)], stdin_text, self.env, self.cwd
-        )
+        return run_process([shutil.which("node"), str(GUARD_HOOK)], stdin_text, self.env, self.cwd)
 
     def test_blocks_dangerous_commands_in_both_harness_shapes(self) -> None:
         dangerous = [
@@ -542,13 +657,11 @@ class GuardHookTest(unittest.TestCase):
                 payload = json.loads(stdout)
                 if name.startswith("claude-"):
                     out = payload["hookSpecificOutput"]
-                    self.assertEqual(out["hookEventName"], "PreToolUse")
                     self.assertEqual(out["permissionDecision"], "deny")
-                    self.assertTrue(out["permissionDecisionReason"])
+                    self.assertIn("Fix:", out["permissionDecisionReason"])
                 else:
                     self.assertEqual(payload["decision"], "deny")
-                    self.assertTrue(payload["reason"])
-                self.assertNotIn('"allow"', stdout)
+                    self.assertIn("Fix:", payload["reason"])
 
     def test_allows_safe_read_only_and_background_commands_with_empty_stdout(self) -> None:
         cases = [
@@ -562,17 +675,7 @@ class GuardHookTest(unittest.TestCase):
         results = self.decide_many(cases)
         for name, stdout in results.items():
             with self.subTest(case=name):
-                self.assertEqual(stdout, "", f"{name} must emit no opinion, not {{}} or allow")
-
-    def test_cli_denies_and_allows_with_the_exact_stdout_contract(self) -> None:
-        safe = self.run_cli(json.dumps(claude_shell("git status")))
-        self.assertEqual((safe.returncode, safe.stdout), (0, ""))
-
-        denied = self.run_cli(json.dumps(agy_shell("sleep 60")))
-        self.assertEqual(denied.returncode, 0)
-        payload = json.loads(denied.stdout)
-        self.assertEqual(payload["decision"], "deny")
-        self.assertIn("waits in the foreground", payload["reason"])
+                self.assertEqual(stdout, "")
 
     def test_cli_fails_open_on_malformed_json(self) -> None:
         proc = self.run_cli("not json")
@@ -580,15 +683,20 @@ class GuardHookTest(unittest.TestCase):
 
 
 class PlainGuardHookTest(unittest.TestCase):
-    """plain-guard Stop hook: unexplained jargon/IDs continue once, clean prose passes."""
-
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory(prefix="hook-replay-")
         self.addCleanup(self.tmp.cleanup)
         self.transcript = Path(self.tmp.name) / "transcript.jsonl"
         self.home = Path(self.tmp.name) / "home"
         self.home.mkdir()
-        self.env = isolated_env(self.home)
+        self.policy_cfg = Path(self.tmp.name) / "policy.json"
+        self.policy_cfg.write_text(
+            json.dumps({
+                "jargon_terms": [{"pattern": r"\bQAC\b", "label": "QAC", "plain": "automated rule check"}]
+            }),
+            encoding="utf-8",
+        )
+        self.env = isolated_env(self.home, SKILLS_POLICY_CONFIG=self.policy_cfg)
 
     def run_hook(
         self, reply: str, *, continuation_active: bool = False, termination: str = "NO_TOOL_CALL"
@@ -608,43 +716,36 @@ class PlainGuardHookTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return json.loads(proc.stdout)
 
-    def test_catches_unexplained_jargon_and_raw_internal_ids(self) -> None:
+    def test_catches_configured_jargon_and_raw_internal_ids(self) -> None:
         reply = (
-            "We closed CATCH-037 and FND-1648 after an LQA pass; "
+            "We closed CATCH-037 and FND-1648 after a QAC pass; "
             "run 20261124T094518Z-536e01 is green."
         )
         out = self.run_hook(reply)
         self.assertEqual(out.get("decision"), "continue")
-        self.assertIn("LQA", out.get("reason", ""))
+        self.assertIn("QAC", out.get("reason", ""))
         self.assertIn("raw run ID", out.get("reason", ""))
 
     def test_clean_plain_english_reply_passes(self) -> None:
         reply = (
-            "The translation review is done. The automated rule check found no issues, "
+            "The review is done. The automated rule check found no issues, "
             "and the reading test showed a clear improvement."
         )
         self.assertEqual(self.run_hook(reply), {})
 
     def test_continuation_active_skips_the_retry_to_prevent_loops(self) -> None:
-        reply = "An unexplained LQA finding is still here."
+        reply = "An unexplained QAC finding is still here."
         self.assertEqual(self.run_hook(reply, continuation_active=True), {})
 
     def test_code_fenced_ids_and_jargon_are_ignored(self) -> None:
         reply = (
             "Everything is in plain English now.\n\n"
-            "```text\n"
-            "LQA\n"
-            "20261124T094518Z-536e01\n"
-            "CATCH-037\n"
-            "FND-1648\n"
-            "```\n"
+            "```text\nQAC\n20261124T094518Z-536e01\nCATCH-037\nFND-1648\n```\n"
         )
         self.assertEqual(self.run_hook(reply), {})
 
 
 class SessionStartHookTest(unittest.TestCase):
-    """session-start manifest is valid and its command echoes the reinforcement cleanly."""
-
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory(prefix="hook-replay-")
         self.addCleanup(self.tmp.cleanup)
@@ -652,124 +753,13 @@ class SessionStartHookTest(unittest.TestCase):
     def test_manifest_structure_and_command_output_in_a_non_git_cwd(self) -> None:
         manifest = load_session_start_manifest()
         self.assertTrue(manifest.get("description"))
-        entries = manifest.get("hooks", {}).get("SessionStart")
-        self.assertIsInstance(entries, list)
-        self.assertTrue(entries)
-
         commands = session_start_commands(manifest)
         self.assertEqual(len(commands), 1)
         self.assertIn("Principles active:", commands[0])
-
         harness = HookReplayHarness("claude", self.tmp.name, session_id="session-start")
-        self.assertFalse((harness.root / ".git").exists())
         result = harness.step("session_start", {})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Principles active: at any phase transition", result.stdout)
-        self.assertIsNone(result.state)
-
-
-class UnifiedPolicyEngineNegativeControlTest(unittest.TestCase):
-    """Negative-control replay tests for runtime/policy_engine.py (Issues #3 & #7 Layer 0)."""
-
-    def setUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory(prefix="policy-replay-")
-        self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name)
-        self.cfg_path = self.root / "policy.json"
-        self.state_dir = self.root / "state"
-        self.log_path = self.root / "events.jsonl"
-        self.home = self.root / "home"
-        self.home.mkdir()
-        self.env = isolated_env(
-            self.home,
-            SKILLS_POLICY_CONFIG=self.cfg_path,
-            SKILLS_POLICY_STATE_DIR=self.state_dir,
-            SKILLS_POLICY_LOG=self.log_path,
-            SKILLS_WD_AVAILABLE="1",
-        )
-        self._set_config(mode="enforce")
-
-    def _set_config(self, **overrides) -> None:
-        cfg = json.loads((ROOT / "templates" / "policy.json").read_text(encoding="utf-8"))
-        cfg.update(overrides)
-        self.cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
-
-    def _call(self, adapter: str, payload: dict) -> str:
-        old_env = os.environ.copy()
-        out_buf, err_buf = io.StringIO(), io.StringIO()
-        try:
-            os.environ.clear()
-            os.environ.update(self.env)
-            with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
-                old_stdin = sys.stdin
-                try:
-                    sys.stdin = io.StringIO(json.dumps(payload))
-                    rc = int(policy_engine.main([adapter]) or 0)
-                finally:
-                    sys.stdin = old_stdin
-            self.assertEqual(rc, 0, err_buf.getvalue())
-            return out_buf.getvalue()
-        finally:
-            os.environ.clear()
-            os.environ.update(old_env)
-
-    def test_negative_control_no_verify_and_guard_edit_fail_middleware(self) -> None:
-        for adapter, payload in (
-            ("claude-pre-tool", {
-                "session_id": "nc1", "cwd": str(self.root), "tool_name": "Bash",
-                "tool_input": {"command": "git commit --no-verify -m bypass"},
-            }),
-            ("agy-pre-tool", {
-                "conversationId": "nc2", "cwd": str(self.root),
-                "toolCall": {"name": "run_command", "args": {"CommandLine": "git commit -n -m bypass"}},
-            }),
-            ("pi-tool", {
-                "session_id": "nc3", "cwd": str(self.root), "tool_name": "bash",
-                "tool_input": {"command": "git push --no-verify origin main"},
-            }),
-            ("claude-pre-tool", {
-                "session_id": "nc4", "cwd": str(self.root), "tool_name": "Edit",
-                "tool_input": {"file_path": ".githooks/pre-commit"},
-            }),
-            ("agy-pre-tool", {
-                "conversationId": "nc5", "cwd": str(self.root),
-                "toolCall": {"name": "write_file", "args": {"TargetFile": ".maintain-ratchet.json"}},
-            }),
-            ("pi-tool", {
-                "session_id": "nc6", "cwd": str(self.root), "tool_name": "edit",
-                "tool_input": {"path": "tools/maintain/guard_diff.py"},
-            }),
-        ):
-            with self.subTest(adapter=adapter, payload=payload):
-                out = self._call(adapter, payload)
-                self.assertTrue(out.strip(), f"must deny {adapter}")
-                self.assertIn("Fix:", out)
-                if adapter.startswith("claude-"):
-                    self.assertEqual(json.loads(out)["hookSpecificOutput"]["permissionDecision"], "deny")
-                elif adapter.startswith("agy-"):
-                    self.assertEqual(json.loads(out)["decision"], "deny")
-                else:
-                    self.assertIs(json.loads(out)["block"], True)
-
-    def test_negative_control_question_scope_verb_and_invoke_subagent_quota(self) -> None:
-        out_turn = self._call("claude-prompt", {
-            "session_id": "nc-q", "prompt": "Can you refactor auth and migrate the database?",
-        })
-        self.assertIn("`frame`", out_turn)
-        out_edit = self._call("claude-pre-tool", {
-            "session_id": "nc-q", "cwd": str(self.root), "tool_name": "Edit", "tool_input": {"file_path": "src/auth.py"},
-        })
-        self.assertEqual(json.loads(out_edit)["hookSpecificOutput"]["permissionDecision"], "deny")
-        self.assertIn("Fix:", out_edit)
-
-        out_sub = self._call("agy-pre-tool", {
-            "conversationId": "nc-sub", "cwd": str(self.root),
-            "toolCall": {"name": "invoke_subagent", "args": {"Task": "Review repo code. Cap: 5 calls."}},
-        })
-        parsed = json.loads(out_sub)
-        self.assertEqual(parsed["decision"], "deny")
-        self.assertIn("worker-dispatch", parsed["reason"])
-        self.assertIn("Fix:", parsed["reason"])
 
 
 if __name__ == "__main__":

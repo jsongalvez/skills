@@ -1,34 +1,16 @@
 #!/usr/bin/env bash
-# Link every skill in this repo into ~/.claude/skills. Safe to rerun.
+# Link every skill in this repo into ~/.claude/skills and optionally wire runtime policy hooks.
+# Safe to rerun (idempotent, non-clobbering).
 #
 # Fresh machine:
 #   gh repo clone jsongalvez/skills ~/skills && ~/skills/install.sh
 # Later:
-#   ~/skills/install.sh              pulls, then relinks
-#   ~/skills/install.sh --relink-only relinks only (sets SKILLS_NO_PULL=1; the flag is the
-#                                    one spell of the same switch, so a caller that prunes a
-#                                    skill can relink without reaching the network)
-#   ~/skills/install.sh --context FILE  also keep the always-on skills (CONTEXT_SKILLS:
-#                                    principles; SKILLS_CONTEXT overrides) in FILE, your agent's
-#                                    always-loaded context file (~/.claude/CLAUDE.md,
-#                                    ~/.pi/agent/AGENTS.md, ...). The list only works in context.
-#                                    FILE is remembered; every later run refreshes it.
-#   ~/skills/install.sh --hooks <pi|claude|agy|all>  wire the unified runtime policy engine hooks
-#                                    idempotently (seeds ~/.config/skills/policy.json in observe mode
-#                                    if absent, never clobbering existing user settings).
-#   ~/skills/install.sh --check-tools [name...]   check host CLI tools listed in tools.tsv
+#   ~/skills/install.sh                         pulls, then relinks
+#   ~/skills/install.sh --relink-only           relinks only (sets SKILLS_NO_PULL=1)
+#   ~/skills/install.sh --context FILE          syncs always-on skills into FILE
+#   ~/skills/install.sh --hooks <pi|claude|agy|all>  wire runtime/policy_engine.py hooks (repeatable or comma-separated)
+#   ~/skills/install.sh --check-tools [name...] check host CLI tools listed in tools.tsv
 #   ~/skills/install.sh --install-tools [--dry-run] [name...]  install missing tools from tools.tsv
-#
-# Each skill is linked under the `name:` in its SKILL.md. An entry already in
-# the destination is replaced only when it is our link or holds the same files
-# (a plain copy or a link to the same content); anything else is reported as a
-# collision and left alone. Links into this repo whose skill is gone are removed.
-#
-# Env: CLAUDE_SKILLS_DIR (default ~/.claude/skills), AGENTS_SKILLS_DIR (default ~/.agents/skills;
-#      set to "none" to skip), BIN_DIR (default ~/.local/bin for `skills-maintain`; "none" to skip),
-#      SKILLS_NO_PULL=1 to skip the pull, SKILLS_VENDOR (vendor skills to link, space-separated names or
-#      "all"; default only writing-for-agents, the one vendor skill own/ skills point to: every linked
-#      skill's description costs tokens on every turn in Claude Code, agy and other readers of these folders).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 DEST="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"
@@ -36,13 +18,25 @@ AGENTS_DEST="${AGENTS_SKILLS_DIR:-$HOME/.agents/skills}"
 BIN_DEST="${BIN_DIR:-$HOME/.local/bin}"
 
 CTX_LIST="${XDG_CONFIG_HOME:-$HOME/.config}/skills/context-files"
+POLICY_CFG="${SKILLS_POLICY_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/skills/policy.json}"
 new_ctx=()
 hook_targets=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --relink-only) SKILLS_NO_PULL=1 ;;
     --context) [ $# -ge 2 ] || { echo "--context needs a file" >&2; exit 2; }; new_ctx+=("$2"); shift ;;
-    --hooks) [ $# -ge 2 ] || { echo "--hooks needs pi, claude, agy, or all" >&2; exit 2; }; hook_targets+=("$2"); shift ;;
+    --hooks)
+      [ $# -ge 2 ] || { echo "--hooks needs a target (pi|claude|agy|all)" >&2; exit 2; }
+      IFS=',' read -r -a _ht <<< "$2"
+      for _t in "${_ht[@]}"; do
+        case "$_t" in
+          pi|claude|agy) hook_targets+=("$_t") ;;
+          all) hook_targets+=("pi" "claude" "agy") ;;
+          *) echo "unknown --hooks target: $_t (expected pi, claude, agy, or all)" >&2; exit 2 ;;
+        esac
+      done
+      shift
+      ;;
     --check-tools) shift; exec python3 "$ROOT/tools/deps/deps.py" check "$@" ;;
     --install-tools) shift; exec python3 "$ROOT/tools/deps/deps.py" install "$@" ;;
     *) echo "unknown argument: $1 (usage: install.sh [--relink-only] [--context FILE] [--hooks pi|claude|agy|all] | --check-tools [tool...] | --install-tools [--dry-run] [tool...])" >&2; exit 2 ;;
@@ -55,10 +49,8 @@ if [ -z "${SKILLS_NO_PULL:-}" ] && git -C "$ROOT" remote get-url origin >/dev/nu
   git -C "$ROOT" pull -q --ff-only || echo "note: $ROOT did not fast-forward; using it as is" >&2
 fi
 
-# Repo hooks live in .githooks (commit-msg: a cut from own/*/SKILL.md needs a "Cuts:" line; pre-commit: gitleaks).
 git -C "$ROOT" config core.hooksPath .githooks
 
-# name<TAB>dir for every skill: own/*, then each vendor's SKILLS glob.
 list() {
   local d
   for d in "$ROOT"/own/*/; do [ -f "$d/SKILL.md" ] && printf '%s\n' "${d%/}"; done
@@ -110,7 +102,6 @@ if [ "$AGENTS_DEST" != "none" ] && [ "$(realpath -m "$AGENTS_DEST")" != "$(realp
   link_into "$AGENTS_DEST"
 fi
 
-# Portable CLI (`skills-maintain`, `worker-dispatch`) linked into $BIN_DEST; host-specific `optchat-mem` only when pi-optchat exists.
 link_bin() {
   local name="$1" src="$2"
   [ "$BIN_DEST" != "none" ] && [ -f "$src" ] || return 0
@@ -129,25 +120,119 @@ link_bin() {
 }
 link_bin skills-maintain "$ROOT/tools/maintain/maintain.py"
 link_bin worker-dispatch "$ROOT/tools/worker-dispatch/worker_dispatch.py"
-if [ -d "$HOME/Work/pi-optchat" ]; then
+if [ -n "${SKILLS_OPTCHAT_DIR:-}" ] && [ -d "$SKILLS_OPTCHAT_DIR" ]; then
   link_bin optchat-mem "$ROOT/tools/optchat-agy/optchat-mem"
 fi
 
-# pi loads skills from the "skills" list in its settings; its own/ entries are derived from the
-# tracked own/*/SKILL.md (others kept), so a new or retired skill needs no hand edit there. Our links in
-# $AGENTS_DEST are hidden from pi by one derived "!" entry, so vendor packs don't load on every turn.
 AGENTS_SKILLS_DIR="$AGENTS_DEST" python3 "$ROOT/tools/derive/derive.py" pi-settings "${PI_SETTINGS:-$HOME/.pi/agent/settings.json}"
 
-# Optional unified runtime policy hook wiring (--hooks pi|claude|agy|all).
-if [ "${#hook_targets[@]}" -gt 0 ] && [ -f "$ROOT/runtime/policy_engine.py" ]; then
-  for adapter in "$ROOT/runtime/adapters/claude-policy" "$ROOT/runtime/adapters/agy-policy"; do
-    [ -f "$adapter" ] && chmod +x "$adapter"
-  done
-  python3 "$ROOT/runtime/policy_engine.py" install-hooks --root "$ROOT" "${hook_targets[@]}"
+# Optional runtime policy hooks wiring (--hooks pi|claude|agy|all): idempotent & non-clobbering.
+if [ "${#hook_targets[@]}" -gt 0 ]; then
+  chmod +x "$ROOT/runtime/policy_engine.py" "$ROOT/runtime/adapters/claude-policy" "$ROOT/runtime/adapters/agy-policy" 2>/dev/null || true
+  if [ ! -f "$POLICY_CFG" ] && [ -f "$ROOT/templates/policy.json" ]; then
+    mkdir -p "$(dirname "$POLICY_CFG")"
+    cp "$ROOT/templates/policy.json" "$POLICY_CFG"
+    echo "policy: seeded $POLICY_CFG (mode: observe)"
+  fi
+  python3 - "$ROOT" "${PI_SETTINGS:-$HOME/.pi/agent/settings.json}" "${CLAUDE_SETTINGS:-$HOME/.claude/settings.json}" "${AGY_HOOKS:-$HOME/.gemini/config/hooks.json}" "${hook_targets[@]}" <<'PY'
+import json, os, sys
+
+root, pi_path, claude_path, agy_path, *targets = sys.argv[1:]
+seen_targets = []
+for t in targets:
+    if t not in seen_targets:
+        seen_targets.append(t)
+
+def load_json(path):
+    if not os.path.isfile(path):
+        return {}
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    return data if isinstance(data, dict) else {}
+
+def save_if_changed(path, data, old_text):
+    new_text = json.dumps(data, indent=2) + "\n"
+    if new_text == old_text:
+        return False
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(new_text)
+    return True
+
+for target in seen_targets:
+    if target == "pi":
+        old = open(pi_path, encoding="utf-8").read() if os.path.isfile(pi_path) else ""
+        data = load_json(pi_path)
+        exts = list(data.get("extensions") or [])
+        ext_abs = os.path.join(root, "runtime", "adapters", "pi-policy.ts")
+        home = os.path.expanduser("~")
+        ext_entry = ("~" + ext_abs[len(home):]) if ext_abs.startswith(home + "/") else ext_abs
+        if not any(os.path.expanduser(e) == ext_abs for e in exts):
+            exts.append(ext_entry)
+        data["extensions"] = exts
+        changed = save_if_changed(pi_path, data, old)
+        print(f"hooks[pi] -> {pi_path}" + ("" if changed else " (unchanged)"))
+
+    elif target == "claude":
+        old = open(claude_path, encoding="utf-8").read() if os.path.isfile(claude_path) else ""
+        data = load_json(claude_path)
+        hooks = dict(data.get("hooks") or {})
+        shim = os.path.join(root, "runtime", "adapters", "claude-policy")
+        spec = [
+            ("SessionStart", None, f"bash {shim} session-start"),
+            ("UserPromptSubmit", None, f"bash {shim} prompt"),
+            ("PreToolUse", "*", f"bash {shim} pre-tool"),
+            ("PostToolUse", "*", f"bash {shim} post-tool"),
+            ("Stop", None, f"bash {shim} stop"),
+        ]
+        for ev, matcher, cmd in spec:
+            entries = list(hooks.get(ev) or [])
+            exists = any(
+                isinstance(e, dict)
+                and any(isinstance(h, dict) and h.get("command") == cmd for h in (e.get("hooks") or []))
+                for e in entries
+            )
+            if not exists:
+                item = {"hooks": [{"type": "command", "command": cmd, "timeout": 10}]}
+                if matcher is not None:
+                    item["matcher"] = matcher
+                entries.append(item)
+            hooks[ev] = entries
+        data["hooks"] = hooks
+        changed = save_if_changed(claude_path, data, old)
+        print(f"hooks[claude] -> {claude_path}" + ("" if changed else " (unchanged)"))
+
+    elif target == "agy":
+        old = open(agy_path, encoding="utf-8").read() if os.path.isfile(agy_path) else ""
+        data = load_json(agy_path)
+        shim = os.path.join(root, "runtime", "adapters", "agy-policy")
+        group = dict(data.get("skills-policy") or {})
+        spec = [
+            ("SessionStart", None, f"bash {shim} session-start"),
+            ("PreInvocation", None, f"bash {shim} pre-invocation"),
+            ("PreToolUse", "*", f"bash {shim} pre-tool"),
+            ("PostToolUse", "*", f"bash {shim} post-tool"),
+            ("Stop", None, f"bash {shim} stop"),
+        ]
+        for ev, matcher, cmd in spec:
+            entries = list(group.get(ev) or [])
+            exists = any(
+                isinstance(e, dict)
+                and any(isinstance(h, dict) and h.get("command") == cmd for h in (e.get("hooks") or []))
+                for e in entries
+            )
+            if not exists:
+                item = {"hooks": [{"type": "command", "command": cmd, "timeout": 10}]}
+                if matcher is not None:
+                    item["matcher"] = matcher
+                entries.append(item)
+            group[ev] = entries
+        data["skills-policy"] = group
+        changed = save_if_changed(agy_path, data, old)
+        print(f"hooks[agy] -> {agy_path}" + ("" if changed else " (unchanged)"))
+PY
 fi
 
-# Always-on skills (CONTEXT_SKILLS, in order) live only in own/<name>/SKILL.md. Each context file
-# gets a copy of each body between markers; edit the skill, not the copy, and rerun.
 CONTEXT_SKILLS="${SKILLS_CONTEXT:-principles}"
 mkdir -p "$(dirname "$CTX_LIST")"; touch "$CTX_LIST"
 for f in "${new_ctx[@]}"; do
