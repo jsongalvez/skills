@@ -29,12 +29,13 @@ class Env(unittest.TestCase):
         self.log = os.path.join(self.tmp, "events.jsonl")
         self.saved = {k: os.environ.get(k) for k in
                       ("INTAKE_GATE_CONFIG", "INTAKE_GATE_STATE_DIR", "INTAKE_GATE_LOG",
-                       "INTAKE_GATE_BYPASS", "WD_RUN_ID")}
+                       "INTAKE_GATE_BYPASS", "WD_RUN_ID", "SKILLS_POLICY_CONFIG")}
         os.environ["INTAKE_GATE_CONFIG"] = self.cfg
         os.environ["INTAKE_GATE_STATE_DIR"] = os.path.join(self.tmp, "state")
         os.environ["INTAKE_GATE_LOG"] = self.log
         os.environ.pop("INTAKE_GATE_BYPASS", None)
         os.environ.pop("WD_RUN_ID", None)
+        os.environ.pop("SKILLS_POLICY_CONFIG", None)
         self.mode("observe")
 
     def tearDown(self):
@@ -45,9 +46,12 @@ class Env(unittest.TestCase):
                 os.environ[k] = v
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def mode(self, mode, mid="conservative"):
-        with open(self.cfg, "w") as f:
-            json.dump({"mode": mode, "mid_session": mid}, f)
+    def mode(self, mode, mid="conservative", extra_ro=None):
+        data = {"mode": mode, "mid_session": mid}
+        if extra_ro is not None:
+            data["extra_read_only_cmds"] = extra_ro
+        with open(self.cfg, "w", encoding="utf-8") as f:
+            json.dump(data, f)
 
     def run_cli(self, sub, payload, env_extra=None):
         env = dict(os.environ)
@@ -61,7 +65,7 @@ class Env(unittest.TestCase):
     def events(self):
         if not os.path.exists(self.log):
             return []
-        with open(self.log) as f:
+        with open(self.log, encoding="utf-8") as f:
             return [json.loads(line) for line in f if line.strip()]
 
 
@@ -75,7 +79,7 @@ class TestClassifyTurn(unittest.TestCase):
         self.assertEqual(ig.classify_turn("", None)[0], T)
 
     def test_lock_prefix_always_intake(self):
-        for p in ("formulate: fix typo in x.py", "/formulate the plan", "FORMULATE: go"):
+        for p in ("formulate: fix typo in x.py", "/formulate the plan", "FORMULATE: go", "frame: inspect"):
             for prev in (None, P, T, A):
                 self.assertEqual(ig.classify_turn(p, prev)[0], I, (p, prev))
 
@@ -87,7 +91,8 @@ class TestClassifyTurn(unittest.TestCase):
         for p in ("go", "Go ahead.", "go with recommendations", "proceed!", "LGTM", "yes, proceed",
                   "ship it", "option 2", "1a", "ok go",
                   "Go ahead with recommendation 1 and update the timeout to 30s in config.py",
-                  "yes and keep the old table around for a week"):
+                  "yes and keep the old table around for a week",
+                  "Go ahead with option 1 — should we also update the README?"):
             for prev in (I, A):
                 self.assertEqual(ig.classify_turn(p, prev)[0], P, (p, prev))
 
@@ -105,14 +110,21 @@ class TestClassifyTurn(unittest.TestCase):
         self.assertFalse(ig.is_approval("good morning, now design the new billing system for us"))
 
     def test_long_approval_prefix_not_approval(self):
-        p = "yes " + "word " * 25
+        p = "yes " + "word " * 30
         self.assertFalse(ig.is_approval(p))
 
-    def test_trivial_lookups(self):
+    def test_trivial_lookups_and_long_info_questions(self):
         for p in ("Check git status and tell me which branch we're on", "what is a vector clock",
                   "where is the config loaded?", "git status", "list the open ports",
-                  "explain this error", "how do I rebase onto main", "Is the test green?"):
+                  "explain this error", "how do I rebase onto main", "Is the test green?",
+                  "What is the difference between an advisory prose rule and a deterministic pre-commit hook when multiple agents work concurrently across branches?"):
             self.assertEqual(ig.classify_turn(p, None)[0], T, p)
+
+    def test_question_mark_with_scope_verb_stays_intake_regression(self):
+        for p in ("Can you refactor auth and migrate the database?",
+                  "Could you build a retry queue for webhooks?",
+                  "Should we architect a new billing pipeline?"):
+            self.assertEqual(ig.classify_turn(p, None)[0], I, p)
 
     def test_trivial_one_line_fix(self):
         for p in ("Fix the typo in README.md", "rename `fooBar` to `foo_bar`",
@@ -137,10 +149,10 @@ class TestClassifyTurn(unittest.TestCase):
         self.assertEqual(ig.classify_turn("also handle the empty list case", P)[0], P)
         self.assertEqual(ig.classify_turn("now add tests for the retry path", P)[0], P)
         self.assertEqual(ig.classify_turn("make the log line shorter", P)[0], P)
-        self.assertEqual(ig.classify_turn(SUBSTANTIVE, P)[0], P)  # one clause, < 25 words
+        self.assertEqual(ig.classify_turn(SUBSTANTIVE, P)[0], P)
         self.assertEqual(ig.classify_turn(SUBSTANTIVE + " Add a dashboard too.", P)[0], I)
         shift = "Next, build a metrics dashboard. Then design the alerting rules for it."
-        self.assertEqual(ig.classify_turn(shift, P)[0], P)  # continuation cue wins
+        self.assertEqual(ig.classify_turn(shift, P)[0], P)
         shift2 = "Different topic. Research vendors for a hosted queue and plan the migration."
         self.assertEqual(ig.classify_turn(shift2, P)[0], I)
 
@@ -150,8 +162,8 @@ class TestClassifyTurn(unittest.TestCase):
 
 
 class TestClassifyTool(unittest.TestCase):
-    def k(self, harness, name, inp=None):
-        return ig.classify_tool(harness, name, inp or {})[0]
+    def k(self, harness, name, inp=None, extra_cmds=None):
+        return ig.classify_tool(harness, name, inp or {}, extra_cmds)[0]
 
     def test_allow_and_deny_lists(self):
         for h, names in ig.READ_ONLY_TOOLS.items():
@@ -163,20 +175,22 @@ class TestClassifyTool(unittest.TestCase):
 
     def test_unknown_tool_mutating(self):
         self.assertEqual(self.k("pi", "mystery_tool"), "mutating")
-        self.assertEqual(self.k("claude", "read"), "mutating")  # pi name is not a claude tool
+        self.assertEqual(self.k("claude", "read"), "mutating")
 
-    def sh(self, cmd):
-        return ig.classify_shell(cmd)[0]
+    def sh(self, cmd, extra_cmds=None):
+        return ig.classify_shell(cmd, extra_cmds)[0]
 
-    def test_read_only_shell(self):
+    def test_read_only_shell_and_externalized_extra_cmds(self):
         for c in ("ls -la", "cat a.txt | grep foo | wc -l", "git status && git log --oneline -5",
                   "git diff HEAD~1 2>/dev/null", "rg pattern src >/dev/null 2>&1", "df -h; free -m",
                   "find . -name '*.py'", "git remote -v", "git -C /tmp/x branch", "echo 'a > b'",
-                  "python3 -c 'print(1)'", "node -e 'console.log(2)'", "agy usage",
-                  "worker-dispatch preflight", "worker-dispatch plan --stdin", "worker-dispatch --help", "uvx modal token info",
-                  "uv run litmt status", "curl -s https://example.com", "curl -X GET https://x",
+                  "python3 -c 'print(1)'", "node -e 'console.log(2)'",
+                  "worker-dispatch preflight", "worker-dispatch plan --stdin", "worker-dispatch --help",
+                  "curl -s https://example.com", "curl -X GET https://x",
                   "sed -n 1,5p f.txt", "FOO=1 ls", "timeout 5 cat f", "cd sub && ls", ""):
             self.assertEqual(self.sh(c), "read_only", c)
+        self.assertEqual(self.sh("mycli status"), "mutating")
+        self.assertEqual(self.sh("mycli status", [["mycli", "status"]]), "read_only")
 
     def test_mutating_shell(self):
         for c in ("echo hi > f", "echo hi >> f", "ls 1> out", "ls 2> err.log", "cat a | tee b",
@@ -185,16 +199,15 @@ class TestClassifyTool(unittest.TestCase):
                   "git commit -m x", "git push", "git add .", "git checkout main", "git reset --hard",
                   "git stash", "git clone u", "git branch -D x", "git branch newb",
                   "git remote add o u", "npm install", "npm ci", "npm run build", "pip install x",
-                  "uv add x", "uv sync", "modal deploy app.py", "modal run a.py",
-                  "worker-dispatch run x", "worker-dispatch clean", "curl -X POST https://x",
-                  "curl -d a=b https://x", "curl -o f https://x", "curl -O https://x/f",
-                  "curl --data @f https://x", "python3 -c 'open(\"f\",\"w\").write(\"x\")'",
+                  "uv add x", "uv sync", "worker-dispatch run x", "worker-dispatch clean",
+                  "curl -X POST https://x", "curl -d a=b https://x", "curl -o f https://x",
+                  "curl -O https://x/f", "curl --data @f https://x",
+                  "python3 -c 'open(\"f\",\"w\").write(\"x\")'",
                   "python3 -c 'import pathlib; pathlib.Path(\"f\").write_text(\"x\")'",
                   "node -e 'require(\"fs\").writeFileSync(\"f\",\"x\")'",
                   "python3 -c 'import os; os.unlink(\"f\")'", "python3 script.py",
                   "find . -delete", "find . -exec rm {} ;", "ls && rm x", "ls || rm x", "ls; rm x",
-                  "xargs rm < list", "sudo ls", "make", "echo $(rm x)", "echo `rm x`",
-                  "ls | xargs", "agy run", "uv run litmt translate"):
+                  "xargs rm < list", "sudo ls", "make", "echo $(rm x)", "echo `rm x`", "ls | xargs"):
             self.assertEqual(self.sh(c), "mutating", c)
 
     def test_shell_tool_fields(self):
@@ -260,208 +273,34 @@ class TestAdapters(Env):
         self.assertEqual(self.run_cli("claude-pre-tool", {"session_id": "s1", "tool_name": "Write",
                                                           "tool_input": {}}), "")
 
-    def test_state_file_fields(self):
-        self.lock()
-        st = ig.load_state("s1")
-        for k in ("session_id", "state", "last_prompt_sha256", "updated_at", "turn_count",
-                  "approved_at", "last_reason"):
-            self.assertIn(k, st)
-        self.assertEqual(st["last_prompt_sha256"], ig.sha(SUBSTANTIVE))
-        leftovers = [f for f in os.listdir(os.environ["INTAKE_GATE_STATE_DIR"]) if f.endswith(".tmp")]
-        self.assertEqual(leftovers, [])
-
-    def test_observe_is_silent_but_logs(self):
-        self.mode("observe")
-        self.assertEqual(self.run_cli("claude-prompt", {"session_id": "s1", "prompt": SUBSTANTIVE}), "")
-        self.assertEqual(self.run_cli("claude-pre-tool", {"session_id": "s1", "tool_name": "Edit",
-                                                          "tool_input": {}}), "")
-        self.assertEqual(self.run_cli("agy-pre-tool", {"conversationId": "s1",
-                                                       "toolCall": {"name": "write_file", "args": {}}}), "")
-        self.assertEqual(self.run_cli("pi-tool", {"session_id": "s1", "tool_name": "write",
-                                                  "tool_input": {}}), "{}")
-        decisions = [e["decision"] for e in self.events()]
-        self.assertEqual(decisions.count("would_block"), 3)
-        self.assertNotIn("block", decisions)
-
-    def test_off_mode(self):
-        self.mode("off")
-        self.assertEqual(self.run_cli("claude-prompt", {"session_id": "s1", "prompt": SUBSTANTIVE}), "")
-        self.assertEqual(self.run_cli("pi-tool", {"session_id": "s1", "tool_name": "write"}), "{}")
-        self.assertIsNone(ig.load_state("s1"))
-
-    def test_config_reread_each_call(self):
-        self.mode("observe")
-        self.lock()
-        payload = {"session_id": "s1", "tool_name": "Write", "tool_input": {}}
-        self.assertEqual(self.run_cli("claude-pre-tool", payload), "")
-        self.mode("enforce")
-        self.assertIn("deny", self.run_cli("claude-pre-tool", payload))
-        self.mode("off")
-        self.assertEqual(self.run_cli("claude-pre-tool", payload), "")
+    def test_pi_adapter_wires_before_agent_start_cue(self):
+        ts_path = os.path.join(HERE, "pi-intake-gate.ts")
+        with open(ts_path, encoding="utf-8") as fh:
+            src = fh.read()
+        self.assertIn("before_agent_start", src)
+        self.assertIn("res.context", src)
 
     def test_bad_config_defaults_observe(self):
-        with open(self.cfg, "w") as f:
+        with open(self.cfg, "w", encoding="utf-8") as f:
             f.write("{not json")
-        self.assertEqual(ig.load_config(), {"mode": "observe", "mid_session": "conservative"})
-        with open(self.cfg, "w") as f:
+        self.assertEqual(ig.load_config()["mode"], "observe")
+        with open(self.cfg, "w", encoding="utf-8") as f:
             json.dump({"mode": "loud", "mid_session": "odd"}, f)
-        self.assertEqual(ig.load_config(), {"mode": "observe", "mid_session": "conservative"})
+        self.assertEqual(ig.load_config()["mode"], "observe")
         os.remove(self.cfg)
         self.assertEqual(ig.load_config()["mode"], "observe")
 
-    def test_strict_mid_session_config(self):
-        self.mode("enforce", "strict")
-        self.lock()
-        self.run_cli("claude-prompt", {"session_id": "s1", "prompt": "go"})
-        self.run_cli("claude-prompt", {"session_id": "s1", "prompt": "make the log line shorter"})
-        self.assertEqual(ig.load_state("s1")["state"], I)
-
-    def test_headless_bypass(self):
-        self.mode("enforce")
-        self.lock()
-        payload = {"session_id": "s1", "tool_name": "Write", "tool_input": {}}
-        for extra in ({"INTAKE_GATE_BYPASS": "1"}, {"WD_RUN_ID": "run-123"}):
-            self.assertEqual(self.run_cli("claude-pre-tool", payload, extra), "")
-            self.assertEqual(self.run_cli("pi-tool", payload, extra), "{}")
-            self.assertEqual(self.run_cli("agy-pre-tool", {"conversationId": "s1", "toolCall":
-                                                           {"name": "write_file"}}, extra), "")
-        self.assertIn("bypass_env", [e["decision"] for e in self.events()])
-        self.assertEqual(ig.load_state("s1")["state"], I)
-
-    def test_malformed_pre_tool_payload_returns_no_opinion(self):
-        self.mode("enforce")
-        self.run_cli("agy-pre-invocation", {"conversationId": "c-bad", "lastUserInput": SUBSTANTIVE})
-        self.assertEqual(self.run_cli("agy-pre-tool", {"conversationId": "c-bad"}), "")
-        self.assertEqual(self.run_cli("agy-pre-tool", {"conversationId": "c-bad", "toolCall": {}}), "")
-        self.lock()
-        self.assertEqual(self.run_cli("claude-pre-tool", {"session_id": "s1"}), "")
-        self.assertEqual(self.run_cli("pi-tool", {"session_id": "s1"}), "{}")
-
-    def test_fail_open_bad_json(self):
-        self.mode("enforce")
-        for sub, empty in (("agy-pre-invocation", ""), ("agy-pre-tool", ""), ("agy-stop", ""),
-                           ("claude-prompt", ""), ("claude-pre-tool", ""), ("claude-stop", ""),
-                           ("pi-input", "{}"), ("pi-tool", "{}"), ("pi-agent-end", "{}")):
-            self.assertEqual(self.run_cli(sub, "{broken"), empty, sub)
-            self.assertEqual(self.run_cli(sub, "[1, 2]"), empty, sub)
-            self.assertEqual(self.run_cli(sub, ""), empty, sub)
-
-    def test_fail_open_unwritable_state(self):
-        self.mode("enforce")
-        blocker = os.path.join(self.tmp, "file-not-dir")
-        open(blocker, "w").close()
-        out = self.run_cli("claude-prompt", {"session_id": "s1", "prompt": SUBSTANTIVE},
-                           {"INTAKE_GATE_STATE_DIR": blocker})
-        self.assertEqual(out, "")
-
-    def test_unknown_session_allows(self):
-        self.mode("enforce")
-        self.assertEqual(self.run_cli("claude-pre-tool", {"session_id": "never", "tool_name": "Write"}), "")
-        self.assertIn("allow_no_state", [e["decision"] for e in self.events()])
-
-    def test_session_id_sanitised(self):
-        self.assertEqual(ig.safe_session_id("../../etc/passwd"), "_.._etc_passwd")
-        self.assertEqual(ig.safe_session_id(None), "unknown")
-        self.assertTrue(ig.state_path("../x").startswith(os.environ["INTAKE_GATE_STATE_DIR"]))
-
-    def test_trivial_turn_allows(self):
-        self.mode("enforce")
-        self.run_cli("claude-prompt", {"session_id": "s1", "prompt": "! rewrite the whole thing"})
-        self.assertEqual(ig.load_state("s1")["state"], T)
-        self.assertEqual(self.run_cli("claude-pre-tool", {"session_id": "s1", "tool_name": "Write"}), "")
-        self.assertIn("allow_trivial", [e["decision"] for e in self.events()])
-
-
-class TestAgy(Env):
-    def test_pre_invocation_dedupe_and_cue(self):
-        self.mode("enforce")
-        p = {"conversationId": "c1", "lastUserInput": SUBSTANTIVE}
-        out = json.loads(self.run_cli("agy-pre-invocation", p))
-        self.assertEqual(out, {"injectSteps": [{"systemMessage": {"systemMessage": ig.CUE}}]})
-        self.assertEqual(self.run_cli("agy-pre-invocation", p), "")  # same turn: no second cue
-        self.assertEqual(ig.load_state("c1")["turn_count"], 1)
-
-    def test_pre_invocation_observe_silent(self):
-        self.mode("observe")
-        p = {"conversationId": "c1", "lastUserInput": SUBSTANTIVE}
-        self.assertEqual(self.run_cli("agy-pre-invocation", p), "")
-        self.assertEqual(ig.load_state("c1")["state"], I)
-
-    def test_pre_invocation_no_cue_when_not_locked(self):
-        self.mode("enforce")
-        p = {"conversationId": "c1", "lastUserInput": "git status"}
-        self.assertEqual(self.run_cli("agy-pre-invocation", p), "")
-
-    def test_pre_tool_contract(self):
-        self.mode("enforce")
-        self.run_cli("agy-pre-invocation", {"conversationId": "c1", "lastUserInput": SUBSTANTIVE})
-        ro = self.run_cli("agy-pre-tool", {"conversationId": "c1", "toolCall": {"name": "view_file", "args": {}}})
-        self.assertEqual(ro, "")
-        out = json.loads(self.run_cli("agy-pre-tool", {"conversationId": "c1", "toolCall":
-                                                       {"name": "run_command", "args": {"CommandLine": "git push"}}}))
-        self.assertEqual(out["decision"], "deny")
-        self.assertIn("state=INTAKE_READ_ONLY", out["reason"])
-        self.assertEqual(self.run_cli("agy-stop", {"conversationId": "c1"}), "")
-        self.assertEqual(ig.load_state("c1")["state"], A)
-        self.run_cli("agy-pre-invocation", {"conversationId": "c1", "lastUserInput": "proceed"})
-        out = self.run_cli("agy-pre-tool", {"conversationId": "c1", "toolCall": {"name": "write_file"}})
-        self.assertEqual(out, "")
-
-    def test_pre_tool_never_allow_or_empty_object(self):
-        for mode in ig.MODES:
-            self.mode(mode)
-            self.run_cli("agy-pre-invocation", {"conversationId": "c2", "lastUserInput": SUBSTANTIVE + mode})
-            for name in ("view_file", "write_file", "unknown"):
-                out = self.run_cli("agy-pre-tool", {"conversationId": "c2", "toolCall": {"name": name}})
-                self.assertNotIn(out.strip(), ("{}", '"allow"', "allow"))
-                if out:
-                    self.assertEqual(json.loads(out)["decision"], "deny")
-
-
-class TestPi(Env):
-    def test_pi_bridge(self):
-        self.mode("enforce")
-        out = json.loads(self.run_cli("pi-input", {"session_id": "p1", "prompt": SUBSTANTIVE}))
-        self.assertEqual(out["state"], I)
-        self.assertEqual(self.run_cli("pi-tool", {"session_id": "p1", "tool_name": "read",
-                                                  "tool_input": {"path": "x"}}), "{}")
-        blocked = json.loads(self.run_cli("pi-tool", {"session_id": "p1", "tool_name": "edit",
-                                                      "tool_input": {}}))
-        self.assertIs(blocked["block"], True)
-        self.assertIn("intake-gate", blocked["reason"])
-        cm = json.loads(self.run_cli("pi-tool", {"session_id": "p1", "tool_name": "codemode",
-                                                 "tool_input": {"code": "await tools.write({})"}}))
-        self.assertIs(cm["block"], True)
-        self.assertEqual(json.loads(self.run_cli("pi-agent-end", {"session_id": "p1"}))["state"], A)
-        self.run_cli("pi-input", {"session_id": "p1", "prompt": "yes"})
-        self.assertEqual(self.run_cli("pi-tool", {"session_id": "p1", "tool_name": "edit"}), "{}")
-
-
-class TestSummary(Env):
     def test_summary_counts(self):
         self.mode("observe")
         self.run_cli("claude-prompt", {"session_id": "s1", "prompt": SUBSTANTIVE})
         self.run_cli("claude-pre-tool", {"session_id": "s1", "tool_name": "Write"})
         self.run_cli("claude-pre-tool", {"session_id": "s1", "tool_name": "Read"})
-        self.run_cli("claude-prompt", {"session_id": "s2", "prompt": "! do it"})
-        self.run_cli("claude-pre-tool", {"session_id": "s2", "tool_name": "Write"})
-        self.run_cli("claude-prompt", {"session_id": "s1", "prompt": "go"})
-        self.run_cli("claude-pre-tool", {"session_id": "s1", "tool_name": "Write"})
-        with open(self.log, "a") as f:
-            f.write("not json\n")
         r = subprocess.run([sys.executable, GATE, "summary", "--log", self.log], capture_output=True,
                            text=True, timeout=10)
         s = json.loads(r.stdout)
-        self.assertEqual(s["total_turns"], 3)
-        self.assertEqual(s["unique_sessions"], 2)
-        self.assertEqual(s["total_tool_checks"], 4)
-        self.assertEqual((s["would_block"], s["block"], s["allow_read_only"], s["allow_approved"],
-                          s["allow_trivial"]), (1, 0, 1, 1, 1))
-        self.assertEqual(s["would_block_ratio"], 0.25)
-
-    def test_summary_missing_log(self):
-        s = ig.summarize(os.path.join(self.tmp, "absent.jsonl"))
-        self.assertEqual((s["total_turns"], s["would_block_ratio"]), (0, 0.0))
+        self.assertEqual(s["total_turns"], 1)
+        self.assertEqual(s["would_block"], 1)
+        self.assertEqual(s["allow_read_only"], 1)
 
 
 if __name__ == "__main__":

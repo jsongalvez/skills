@@ -1,94 +1,84 @@
 // Run: node --test tools/plain-guard/test_pi_egress.mjs
-// pi-egress.ts glossMarkdown/loadTerms, imported directly (Node strips the TypeScript types).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { glossMarkdown, loadTerms, TERMS_PATH } from "./pi-egress.ts";
+import { glossMarkdown, loadTerms } from "./pi-egress.ts";
 
 const TERMS = [
-  { pattern: "\\bLQA\\b", label: "LQA", plain: "automated rule check" },
-  { pattern: "\\bWCT\\b", label: "WCT", plain: "Witch Cult Translations (fan human reference)" },
+  { pattern: "\\bQAC\\b", label: "QAC", plain: "automated rule check" },
+  { pattern: "\\bREFX\\b", label: "REFX", plain: "human reference baseline" },
 ];
 
 test("first use is glossed", () => {
-  assert.equal(glossMarkdown("Run LQA now.", TERMS), "Run LQA (automated rule check) now.");
+  assert.equal(glossMarkdown("Run QAC now.", TERMS), "Run QAC (automated rule check) now.");
 });
 
 test("second use in the same message is untouched", () => {
   assert.equal(
-    glossMarkdown("LQA first, then LQA again.", TERMS),
-    "LQA (automated rule check) first, then LQA again.",
+    glossMarkdown("QAC first, then QAC again.", TERMS),
+    "QAC (automated rule check) first, then QAC again.",
   );
 });
 
 test("several terms each glossed once", () => {
   assert.equal(
-    glossMarkdown("WCT vs LQA; WCT and LQA.", TERMS),
-    "WCT (Witch Cult Translations (fan human reference)) vs LQA (automated rule check); WCT and LQA.",
+    glossMarkdown("REFX vs QAC; REFX and QAC.", TERMS),
+    "REFX (human reference baseline) vs QAC (automated rule check); REFX and QAC.",
   );
 });
 
 test("already glossed use is left alone and counts as seen", () => {
-  const md = "LQA (rule check) passed. LQA failed later.";
+  const md = "QAC (rule check) passed. QAC failed later.";
   assert.equal(glossMarkdown(md, TERMS), md);
 });
 
 test("fenced code block untouched; first prose use after it is glossed", () => {
-  const md = "```\nrun LQA here\n```\nThen LQA.";
-  assert.equal(glossMarkdown(md, TERMS), "```\nrun LQA here\n```\nThen LQA (automated rule check).");
+  const md = "```\nrun QAC here\n```\nThen QAC.";
+  assert.equal(glossMarkdown(md, TERMS), "```\nrun QAC here\n```\nThen QAC (automated rule check).");
 });
 
 test("unclosed fence (streaming) is protected to the end", () => {
-  const md = "Text.\n```\nLQA inside";
+  const md = "Text.\n```\nQAC inside";
   assert.equal(glossMarkdown(md, TERMS), md);
 });
 
 test("four-backtick fence containing three-backtick line stays protected", () => {
-  const md = "````markdown\n```\nLQA inner\n```\nLQA still fenced\n````\nThen LQA.";
+  const md = "````markdown\n```\nQAC inner\n```\nQAC still fenced\n````\nThen QAC.";
   assert.equal(
     glossMarkdown(md, TERMS),
-    "````markdown\n```\nLQA inner\n```\nLQA still fenced\n````\nThen LQA (automated rule check).",
+    "````markdown\n```\nQAC inner\n```\nQAC still fenced\n````\nThen QAC (automated rule check).",
   );
 });
 
 test("inline code untouched", () => {
-  assert.equal(glossMarkdown("Use `LQA` then LQA.", TERMS), "Use `LQA` then LQA (automated rule check).");
+  assert.equal(glossMarkdown("Use `QAC` then QAC.", TERMS), "Use `QAC` then QAC (automated rule check).");
 });
 
 test("markdown links and bare URLs untouched", () => {
-  const md = "See [LQA docs](https://x.example/LQA) and https://y.example/WCT/page.";
+  const md = "See [QAC docs](https://x.example/QAC) and https://y.example/REFX/page.";
   assert.equal(glossMarkdown(md, TERMS), md);
 });
 
 test("word boundary respected", () => {
-  assert.equal(glossMarkdown("LQAX is not a term.", TERMS), "LQAX is not a term.");
+  assert.equal(glossMarkdown("QACX is not a term.", TERMS), "QACX is not a term.");
 });
 
 test("bad pattern skipped, empty input passes", () => {
-  assert.equal(glossMarkdown("LQA", [{ pattern: "(", plain: "x" }, ...TERMS]), "LQA (automated rule check)");
+  assert.equal(glossMarkdown("QAC", [{ pattern: "(", plain: "x" }, ...TERMS]), "QAC (automated rule check)");
   assert.equal(glossMarkdown("", TERMS), "");
-  assert.equal(glossMarkdown("LQA", []), "LQA");
+  assert.equal(glossMarkdown("QAC", []), "QAC");
 });
 
-test("real terms.json loads and glosses", () => {
-  const terms = loadTerms();
-  assert.ok(terms.length >= 5, `terms from ${TERMS_PATH}`);
-  assert.ok(terms.every((t) => typeof t.pattern === "string" && typeof t.plain === "string"));
-  const out = glossMarkdown("The MELT pass and Rung 1 check.", terms);
-  assert.match(out, /MELT \(2-pass source-checked line edit\)/);
-  assert.match(out, /Rung 1 \(rule check \/ English craft pre-filter \/ bilingual audit\)/);
-});
-
-test("loadTerms reloads when mtime changes and survives a missing file", () => {
+test("loadTerms reads policy.json jargon_terms, reloads on mtime change, and survives missing file", () => {
   const dir = mkdtempSync(join(tmpdir(), "pi-egress-test-"));
   try {
-    const p = join(dir, "terms.json");
-    writeFileSync(p, JSON.stringify({ terms: [{ pattern: "A", plain: "one" }] }));
+    const p = join(dir, "policy.json");
+    writeFileSync(p, JSON.stringify({ jargon_terms: [{ pattern: "\\bA\\b", plain: "one" }] }));
     utimesSync(p, 1000, 1000);
     assert.equal(loadTerms(p)[0].plain, "one");
-    writeFileSync(p, JSON.stringify({ terms: [{ pattern: "A", plain: "two" }] }));
+    writeFileSync(p, JSON.stringify({ jargon_terms: [{ pattern: "\\bA\\b", plain: "two" }] }));
     utimesSync(p, 2000, 2000);
     assert.equal(loadTerms(p)[0].plain, "two");
     assert.deepEqual(loadTerms(join(dir, "absent.json")), []);

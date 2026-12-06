@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Antigravity Stop hook: catches unexplained project acronyms/jargon & raw internal IDs.
+"""Stop hook: catches unexplained configured acronyms/jargon and generic raw internal IDs.
 
-Reads Antigravity Stop hook JSON on stdin, inspects the assistant's latest visible reply
-in transcriptPath, and blocks once (when continuationActive is False) if tracked jargon
-or raw internal IDs leaked without plain-English explanation.
+Reads generic id_patterns from terms.json and merges user-configured `jargon_terms`
+(and optional `id_patterns`) from $SKILLS_POLICY_CONFIG or ~/.config/skills/policy.json
+(or $PLAIN_GUARD_TERMS for tests). Zero project-specific acronyms live in repo source.
 """
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -20,8 +21,44 @@ URL_RE = re.compile(r"https?://\S+")
 CODE_PATH_RE = re.compile(r"`[^`]*(?:/|\.(?:py|md|json|jsonl|ts|js|sh|html|tsv|yaml|yml))[^`]*`")
 
 
+def _policy_config_path() -> Path:
+    return Path(os.path.expanduser(os.environ.get("SKILLS_POLICY_CONFIG") or "~/.config/skills/policy.json"))
+
+
 def load_rules() -> dict:
-    return json.loads(TERMS_FILE.read_text("utf-8"))
+    base = {"terms": [], "id_patterns": []}
+    if TERMS_FILE.is_file():
+        try:
+            raw = json.loads(TERMS_FILE.read_text("utf-8"))
+            if isinstance(raw, dict):
+                base["terms"] = list(raw.get("terms") or [])
+                base["id_patterns"] = list(raw.get("id_patterns") or [])
+        except (OSError, ValueError):
+            pass
+
+    extra_path = os.environ.get("PLAIN_GUARD_TERMS")
+    if extra_path and Path(extra_path).is_file():
+        try:
+            raw = json.loads(Path(extra_path).read_text("utf-8"))
+            if isinstance(raw, dict):
+                base["terms"].extend(raw.get("terms") or raw.get("jargon_terms") or [])
+                if raw.get("id_patterns"):
+                    base["id_patterns"].extend(raw["id_patterns"])
+        except (OSError, ValueError):
+            pass
+
+    cfg_path = _policy_config_path()
+    if cfg_path.is_file():
+        try:
+            cfg = json.loads(cfg_path.read_text("utf-8"))
+            if isinstance(cfg, dict):
+                base["terms"].extend(cfg.get("jargon_terms") or [])
+                if cfg.get("id_patterns"):
+                    base["id_patterns"] = list(cfg["id_patterns"])
+        except (OSError, ValueError):
+            pass
+
+    return base
 
 
 def strip_non_prose(text: str) -> str:
@@ -38,17 +75,14 @@ def _is_explained_in_line(line: str, match: re.Match) -> bool:
     low = line.lower()
     if re.search(r"\b(?:stands for|means|which is|i\.e\.|short for)\b", low):
         return True
-    # Case 1: Term immediately followed by a plain-word parenthetical, e.g. "LQA (Localization Quality Assurance...)"
     after = line[match.end():match.end() + 140]
     m_after = re.match(r"[\s`*\"':]*\(([^)]{6,120})\)", after)
     if m_after and not m_after.group(1).strip("` ").startswith("--"):
         return True
-    # Case 2: Plain words immediately followed by "(Term)", e.g. "automated rule check (LQA)"
     before = line[max(0, match.start() - 80):match.start()]
     after_close = line[match.end():match.end() + 8]
     if re.search(r"[A-Za-z]{3,}\s+[A-Za-z]{2,}[\s`*\"']*\($", before) and after_close.lstrip("`*'\" ").startswith(")"):
         return True
-    # Case 3: Glossary bullet/heading definition right for this term: "- **LQA:** ..."
     if match.start() < 25 and re.match(r"^\s*[-*]\s*\*\*[^*]{1,40}\*\*\s*:", line):
         return True
     return False
@@ -63,7 +97,11 @@ def check_text(text: str, rules: dict | None = None) -> list[dict[str, str]]:
     seen: set[str] = set()
 
     for spec in rules.get("terms") or []:
-        rx = re.compile(spec["pattern"], re.I if spec["pattern"].startswith("defect") else 0)
+        if not isinstance(spec, dict) or not spec.get("pattern"):
+            continue
+        rx = re.compile(spec["pattern"], re.I if spec.get("ignore_case") else 0)
+        label = str(spec.get("label") or spec["pattern"])
+        plain = str(spec.get("plain") or "plain English explanation")
         first_match = None
         explained_anywhere = False
         for line in lines:
@@ -75,23 +113,22 @@ def check_text(text: str, rules: dict | None = None) -> list[dict[str, str]]:
             if _is_explained_in_line(line, m):
                 explained_anywhere = True
                 break
-        if first_match and not explained_anywhere and spec["label"] not in seen:
-            seen.add(spec["label"])
-            findings.append({
-                "kind": "jargon",
-                "label": spec["label"],
-                "plain": spec["plain"],
-            })
+        if first_match and not explained_anywhere and label not in seen:
+            seen.add(label)
+            findings.append({"kind": "jargon", "label": label, "plain": plain})
 
     for spec in rules.get("id_patterns") or []:
+        if not isinstance(spec, dict) or not spec.get("pattern"):
+            continue
         rx = re.compile(spec["pattern"])
+        label = str(spec.get("label") or "internal ID")
         for line in lines:
             m = rx.search(line)
-            if m and spec["label"] not in seen:
-                seen.add(spec["label"])
+            if m and label not in seen:
+                seen.add(label)
                 findings.append({
                     "kind": "internal_id",
-                    "label": f"{spec['label']} ({m.group(0)})",
+                    "label": f"{label} ({m.group(0)})",
                     "plain": "plain description of what the work was",
                 })
                 break
@@ -113,7 +150,7 @@ def _latest_assistant_reply(transcript_path: str) -> str:
             continue
         try:
             row = json.loads(raw)
-        except Exception:
+        except ValueError:
             continue
         if row.get("type") == "PLANNER_RESPONSE" and not row.get("tool_calls"):
             val = row.get("content")
@@ -127,7 +164,7 @@ def _latest_assistant_reply(transcript_path: str) -> str:
                 continue
             try:
                 row = json.loads(raw)
-            except Exception:
+            except ValueError:
                 continue
             if row.get("step_index") == target_idx and isinstance(row.get("content"), str):
                 return row["content"]
@@ -135,7 +172,7 @@ def _latest_assistant_reply(transcript_path: str) -> str:
 
 
 def run_hook(payload: dict) -> dict:
-    """Evaluate Antigravity Stop hook stdin payload and return hook JSON."""
+    """Evaluate Stop hook stdin payload and return hook JSON."""
     if payload.get("terminationReason") != "NO_TOOL_CALL":
         return {}
     if payload.get("continuationActive"):
@@ -152,7 +189,7 @@ def run_hook(payload: dict) -> dict:
         "decision": "continue",
         "reason": (
             "Plain-language guard caught unexplained internal jargon or IDs in your reply: "
-            f"{items}. Rewrite those terms in plain English (or explain them inline on first use) "
+            f"{items}. Fix: rewrite those terms in plain English (or explain them inline on first use) "
             "before ending the turn."
         ),
     }
@@ -163,7 +200,7 @@ def main() -> int:
         raw = sys.stdin.read()
         payload = json.loads(raw) if raw.strip() else {}
         out = run_hook(payload)
-    except Exception:
+    except (OSError, ValueError):
         out = {}
     sys.stdout.write(json.dumps(out))
     return 0

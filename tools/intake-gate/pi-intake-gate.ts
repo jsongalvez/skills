@@ -1,15 +1,8 @@
 /**
  * pi-intake-gate: Pi adapter for intake_gate.py (the shared read-only intake state machine).
  *
- * Design: ~/Work/tries/formulate-intake-gate/design.md (Option 4). Every decision lives in
- * intake_gate.py; this file only forwards three events to it:
- *   input       -> `pi-input`      (classifies the new user turn)
- *   tool_call   -> `pi-tool`       (direct calls and calls nested under `codemode`; blocks only
- *                                   when the config says enforce and the session is held)
- *   agent_end   -> `pi-agent-end`  (an intake turn ended: wait for the go-ahead)
- * Any subprocess error passes the call through, so Pi never hangs on the gate.
- * Headless workers (INTAKE_GATE_BYPASS=1 or WD_RUN_ID set) skip the gate entirely.
- * Install: list this file under `extensions` in ~/.pi/agent/settings.json, then /reload.
+ * Forwards input, before_agent_start (injecting the returned intake cue), tool_call, and
+ * agent_end. Any subprocess error fails open so Pi never hangs on the gate.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { execFileSync } from "node:child_process";
@@ -45,9 +38,30 @@ function callGate(subcmd: string, payload: Record<string, unknown>): Record<stri
 }
 
 export default function (pi: ExtensionAPI) {
+  let pendingCue: string | null = null;
+
   pi.on("input", (event: any, ctx: any) => {
-    if (!skipped()) callGate("pi-input", { session_id: sessionId(ctx), prompt: event?.text ?? "" });
+    pendingCue = null;
+    if (!skipped()) {
+      const res = callGate("pi-input", { session_id: sessionId(ctx), prompt: event?.text ?? "" });
+      if (typeof res.context === "string" && res.context.trim()) {
+        pendingCue = res.context.trim();
+      }
+    }
     return { action: "continue" };
+  });
+
+  pi.on("before_agent_start", async (event: any) => {
+    if (!pendingCue || event?.messageType !== "user") return;
+    const content = pendingCue;
+    pendingCue = null;
+    return {
+      message: {
+        customType: "intake-gate-cue",
+        content,
+        display: false,
+      },
+    };
   });
 
   pi.on("tool_call", (event: any, ctx: any) => {
@@ -62,6 +76,7 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("agent_end", (_event: any, ctx: any) => {
+    pendingCue = null;
     if (!skipped()) callGate("pi-agent-end", { session_id: sessionId(ctx) });
   });
 }

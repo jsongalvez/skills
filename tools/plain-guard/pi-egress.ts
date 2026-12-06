@@ -1,16 +1,13 @@
 /**
  * pi-egress: gloss first-use jargon in assistant messages before Pi shows them.
  *
- * plain_guard.py checks a finished report against terms.json; this extension uses the same list
- * (one home: terms.json next to this file) to add the plain meaning on screen, so the owner never
- * meets a bare acronym. Display only: the session and model context keep the original text, and
- * no model is called. On the first use of a term in a message, `LQA` becomes `LQA (automated rule
- * check)`; later uses, uses already followed by ` (`, code, links and URLs are left alone.
- * Tests: node --test tools/plain-guard/test_pi_egress.mjs
- * Install: list this file under `extensions` in ~/.pi/agent/settings.json, then /reload.
+ * Reads user-configured jargon terms from $SKILLS_POLICY_CONFIG / ~/.config/skills/policy.json
+ * (and optional terms.json next to this file). Display only: zero LLM calls, leaves code/URLs
+ * and already-glossed terms untouched.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -20,15 +17,20 @@ export const TERMS_PATH = join(dirname(fileURLToPath(import.meta.url)), "terms.j
 
 let cache: { path: string; mtimeMs: number; terms: TermEntry[] } | undefined;
 
-/** Read the `terms` list from terms.json, re-reading only when the file's mtime changes. */
-export function loadTerms(path: string = TERMS_PATH): TermEntry[] {
+function defaultTermsPath(): string {
+  return process.env.SKILLS_POLICY_CONFIG || join(homedir(), ".config", "skills", "policy.json");
+}
+
+/** Read terms from policy.json (`jargon_terms`) or a terms JSON (`terms`), caching by mtime. */
+export function loadTerms(path: string = defaultTermsPath()): TermEntry[] {
   try {
     const mtimeMs = statSync(path).mtimeMs;
     if (cache && cache.path === path && cache.mtimeMs === mtimeMs) return cache.terms;
     const raw = JSON.parse(readFileSync(path, "utf8"));
-    const terms: TermEntry[] = Array.isArray(raw?.terms)
-      ? raw.terms.filter((t: any) => typeof t?.pattern === "string" && typeof t?.plain === "string")
-      : [];
+    const list = Array.isArray(raw?.jargon_terms) ? raw.jargon_terms : (Array.isArray(raw?.terms) ? raw.terms : []);
+    const terms: TermEntry[] = list.filter(
+      (t: any) => typeof t?.pattern === "string" && typeof t?.plain === "string",
+    );
     cache = { path, mtimeMs, terms };
     return terms;
   } catch {
@@ -36,7 +38,6 @@ export function loadTerms(path: string = TERMS_PATH): TermEntry[] {
   }
 }
 
-// Inline protected spans outside fenced blocks: inline code, markdown links, bare URLs.
 const INLINE_PROTECTED = /`[^`\n]*`|!?\[[^\]\n]*\]\([^)\n]*\)|https?:\/\/[^\s<>)\]]+/g;
 const OPEN_FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 

@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """intake-gate: hold mutating and delegated tool calls until the owner says go.
 
-Design: ~/Work/tries/formulate-intake-gate/design.md (Option 4). The `formulate` skill asks the
-agent to read, reaffirm the plan and stop for a go-ahead on substantive asks; this script is the
-machine layer under that text. One deterministic per-session state machine, shared by thin
-adapters for agy hooks, Claude Code hooks and the Pi extension (pi-intake-gate.ts).
+One deterministic per-session state machine shared by thin adapters for agy hooks,
+Claude Code hooks, and the Pi extension (pi-intake-gate.ts). Delegates to the same
+rules as runtime/policy_engine.py with externalized config.
 
 States (closed set):
   INTAKE_READ_ONLY  new substantive ask: read-only tools pass, mutating/delegation tools held
@@ -12,18 +11,14 @@ States (closed set):
   APPROVED_EXEC     owner approved; every tool passes
   BYPASS_TRIVIAL    '!' / 'quick:' / 'just:' prefix or a trivial lookup / 1-line fix; every tool passes
 
-Config (re-read on every call): $INTAKE_GATE_CONFIG or ~/.config/intake-gate/config.json
-  {"mode": "observe" | "enforce" | "off", "mid_session": "conservative" | "strict"}
-  observe (default): state is tracked and held calls are logged as would_block; nothing is shown.
+Config (re-read on every call): $INTAKE_GATE_CONFIG or ~/.config/skills/policy.json
+  (or ~/.config/intake-gate/config.json if present)
+  {"mode": "observe" | "enforce" | "off", "mid_session": "conservative" | "strict",
+   "extra_read_only_cmds": []}
 Headless workers: INTAKE_GATE_BYPASS=1 or a nonempty WD_RUN_ID turns the gate into a no-op.
 State: $INTAKE_GATE_STATE_DIR or ~/.local/state/intake-gate/<session>.json (atomic replace).
 Log:   $INTAKE_GATE_LOG or ~/.local/state/intake-gate/events.jsonl; `intake_gate.py summary`.
 Any error fails open: empty stdout (`{}` for the pi bridge), exit 0.
-
-  intake_gate.py agy-pre-invocation|agy-pre-tool|agy-stop        < hook JSON
-  intake_gate.py claude-prompt|claude-pre-tool|claude-stop       < hook JSON
-  intake_gate.py pi-input|pi-tool|pi-agent-end                   < bridge JSON
-  intake_gate.py summary [--log PATH]
 """
 from __future__ import annotations
 
@@ -45,14 +40,18 @@ LOCKED = (INTAKE, AWAITING)
 MODES = ("observe", "enforce", "off")
 MID_MODES = ("conservative", "strict")
 
-CUE = ("[intake-gate] Read-only intake active: inspect raw files, reaffirm scope, risks, and open "
-       "decisions, then stop for the owner's go-ahead before editing files or running "
-       "mutating/delegated jobs.")
+CUE = (
+    "[intake-gate] Read-only intake active: open `frame`, inspect raw files, reaffirm scope, "
+    "risks, and open decisions, then stop for the owner's go-ahead before editing files or "
+    "running mutating/delegated jobs."
+)
 
 
 def deny_reason(state: str) -> str:
-    return (f"intake-gate: read-only formulation hold active (state={state}). Reaffirm plan and "
-            "wait for go-ahead, or prefix next message with '!' / 'go'.")
+    return (
+        f"intake-gate: read-only formulation hold active (state={state}). "
+        "Fix: reaffirm plan and wait for go-ahead, or prefix next message with '!' / 'go'."
+    )
 
 
 # ---------------------------------------------------------------- config, state, log
@@ -61,18 +60,35 @@ def _path(env: str, default: str) -> str:
     return os.path.expanduser(os.environ.get(env) or default)
 
 
+def _config_candidates() -> list[str]:
+    if os.environ.get("INTAKE_GATE_CONFIG"):
+        return [os.path.expanduser(os.environ["INTAKE_GATE_CONFIG"])]
+    if os.environ.get("SKILLS_POLICY_CONFIG"):
+        return [os.path.expanduser(os.environ["SKILLS_POLICY_CONFIG"])]
+    return [
+        os.path.expanduser("~/.config/skills/policy.json"),
+        os.path.expanduser("~/.config/intake-gate/config.json"),
+    ]
+
+
 def load_config() -> dict:
-    cfg = {"mode": "observe", "mid_session": "conservative"}
-    try:
-        with open(_path("INTAKE_GATE_CONFIG", "~/.config/intake-gate/config.json")) as f:
-            raw = json.load(f)
-        if isinstance(raw, dict):
-            if raw.get("mode") in MODES:
-                cfg["mode"] = raw["mode"]
-            if raw.get("mid_session") in MID_MODES:
-                cfg["mid_session"] = raw["mid_session"]
-    except (OSError, ValueError):
-        pass
+    cfg: dict = {"mode": "observe", "mid_session": "conservative", "extra_read_only_cmds": []}
+    for target in _config_candidates():
+        if not os.path.isfile(target):
+            continue
+        try:
+            with open(target, encoding="utf-8") as f:
+                raw = json.load(f)
+            if isinstance(raw, dict):
+                if raw.get("mode") in MODES:
+                    cfg["mode"] = raw["mode"]
+                if raw.get("mid_session") in MID_MODES:
+                    cfg["mid_session"] = raw["mid_session"]
+                if isinstance(raw.get("extra_read_only_cmds"), list):
+                    cfg["extra_read_only_cmds"] = raw["extra_read_only_cmds"]
+            break
+        except (OSError, ValueError):
+            break
     return cfg
 
 
@@ -95,12 +111,12 @@ def state_path(sid) -> str:
 
 def load_state(sid) -> dict | None:
     try:
-        with open(state_path(sid)) as f:
+        with open(state_path(sid), encoding="utf-8") as f:
             st = json.load(f)
         if isinstance(st, dict) and st.get("state") in STATES:
             return st
     except (OSError, ValueError):
-        pass
+        return None
     return None
 
 
@@ -108,7 +124,7 @@ def save_state(st: dict) -> None:
     path = state_path(st["session_id"])
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = f"{path}.{os.getpid()}.tmp"
-    with open(tmp, "w") as f:
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(st, f, sort_keys=True)
     os.replace(tmp, path)
 
@@ -118,10 +134,10 @@ def log_event(**fields) -> None:
         path = _path("INTAKE_GATE_LOG", "~/.local/state/intake-gate/events.jsonl")
         os.makedirs(os.path.dirname(path), exist_ok=True)
         fields["ts"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        with open(path, "a") as f:
+        with open(path, "a", encoding="utf-8") as f:
             f.write(json.dumps(fields, sort_keys=True) + "\n")
     except OSError:
-        pass
+        return
 
 
 def sha(text: str) -> str:
@@ -136,15 +152,27 @@ APPROVAL_EXACT = {
     "lgtm", "looks good", "ship it", "do it", "start", "build it", "run it", "sounds good",
     "option 1", "option 2", "1a",
 }
-APPROVAL_PREFIX = re.compile(r"^(go with|go|proceed|yes|approved|looks good)\b")
-APPROVAL_BLOCKER = re.compile(r"\b(no|don't|dont|wait|stop|hold|cancel|not yet)\b|\?")
-LOCK_PREFIX = re.compile(r"^(formulate:|/formulate\b)", re.I)
+APPROVAL_PREFIX = re.compile(r"^(go ahead|go with|go|proceed|yes|approved|approve|ok(?:ay)?|lgtm|looks good|ship it)\b", re.I)
+APPROVAL_HARD_BLOCKER = re.compile(r"\b(no|don't|dont|wait|stop|hold|cancel|not yet|not sure)\b", re.I)
+APPROVAL_DOUBT_Q = re.compile(r"^(?:go|proceed|yes|ok(?:ay)?|approve[d]?)\s*\?", re.I)
+LOCK_PREFIX = re.compile(r"^(formulate:|/formulate\b|frame:|/frame\b)", re.I)
 BYPASS_PREFIX = re.compile(r"^(!|quick:|just:)", re.I)
 LOOKUP_START = re.compile(
-    r"^(what is|what's|where is|show me|git status|check |list |explain |why does|how do i)", re.I)
+    r"^(what is|what's|where is|show me|git status|check |list |explain |why does|why is|how do i|how does|which |who |when )",
+    re.I,
+)
+INFO_QUESTION_START = re.compile(
+    r"^(what|where|why|how|which|who|when|does|is|are|can you explain|could you explain|tell me)\b",
+    re.I,
+)
 SCOPE_VERB = re.compile(
     r"\b(design|architect|build|refactor|migrate|research|pipeline|system|deliverable|implement)\w*",
-    re.I)
+    re.I,
+)
+MUTATE_VERB = re.compile(
+    r"\b(edit|write|modify|delete|remove|rename|change|update|replace|create|deploy|fix|add)\b",
+    re.I,
+)
 TINY_EDIT_VERB = re.compile(
     r"\b(fix|rename|change|update|replace|bump|set|correct|remove|delete|add)\b", re.I)
 SPECIFIC_TARGET = re.compile(
@@ -165,25 +193,45 @@ def _clauses(text: str) -> list[str]:
 
 
 def is_approval(prompt: str) -> bool:
-    p = prompt.strip().lower()
-    p = re.sub(r"[.!,\s]+$", "", p)
-    if not p:
+    raw = prompt.strip()
+    if not raw:
         return False
-    if p in APPROVAL_EXACT:
+    low = raw.lower()
+    stripped = re.sub(r"[.!,\s]+$", "", low)
+    if stripped in APPROVAL_EXACT:
         return True
-    if len(_words(p)) > 20 or APPROVAL_BLOCKER.search(p):
+    if APPROVAL_DOUBT_Q.match(low):
         return False
-    return bool(APPROVAL_PREFIX.match(p))
+    if APPROVAL_HARD_BLOCKER.search(low):
+        return False
+    if len(_words(low)) > 28:
+        return False
+    if not APPROVAL_PREFIX.match(low):
+        return False
+    if "?" in low:
+        head = re.split(r"[—–\-\n.;:!?]", low, maxsplit=1)[0].strip()
+        return bool(head and APPROVAL_PREFIX.match(head))
+    return True
 
 
 def is_trivial(prompt: str) -> bool:
     p = prompt.strip()
     n = len(_words(p))
-    if p.endswith("?") and n <= 20:
+    has_scope = bool(SCOPE_VERB.search(p))
+    # Fix (#3): check SCOPE_VERB before the `?` shortcut so scoped questions stay locked.
+    if p.endswith("?"):
+        if has_scope:
+            return False
+        if n <= 20 and not MUTATE_VERB.search(p):
+            return True
+        if n <= 20 and TINY_EDIT_VERB.search(p) and SPECIFIC_TARGET.search(p):
+            return True
+        if INFO_QUESTION_START.match(p) and not MUTATE_VERB.search(p):
+            return True
+        return False
+    if LOOKUP_START.match(p) and not has_scope:
         return True
-    if LOOKUP_START.match(p):
-        return True
-    if n <= 18 and not SCOPE_VERB.search(p) and TINY_EDIT_VERB.search(p) and SPECIFIC_TARGET.search(p):
+    if n <= 18 and not has_scope and TINY_EDIT_VERB.search(p) and SPECIFIC_TARGET.search(p):
         return True
     return False
 
@@ -300,7 +348,16 @@ def _split_segments(cmd: str) -> tuple[list[str], list[str], bool]:
     return [s for s, _ in pairs], [m for _, m in pairs], subst
 
 
-def _segment_words_read_only(words: list[str]) -> tuple[bool, str]:
+def _matches_extra_ro(head: str, args: list[str], extra_cmds: list) -> bool:
+    full = [head, *args]
+    for entry in extra_cmds:
+        prefix = shlex.split(entry) if isinstance(entry, str) else ([str(x) for x in entry] if isinstance(entry, list) else [])
+        if prefix and len(full) >= len(prefix) and full[:len(prefix)] == prefix:
+            return True
+    return False
+
+
+def _segment_words_read_only(words: list[str], extra_cmds: list | None = None) -> tuple[bool, str]:
     while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
         words = words[1:]
     if not words:
@@ -317,7 +374,7 @@ def _segment_words_read_only(words: list[str]) -> tuple[bool, str]:
                 return True, "env"
         if not rest:
             return head != "xargs", head
-        return _segment_words_read_only(rest)
+        return _segment_words_read_only(rest, extra_cmds)
     if head == "sort":
         for a in args:
             if a == "--":
@@ -371,22 +428,17 @@ def _segment_words_read_only(words: list[str]) -> tuple[bool, str]:
         if len(args) >= 2 and args[0] in (flag, "--eval", "-p", "--print") and not CODE_WRITE.search(args[1]):
             return True, f"{head} {args[0]}"
         return False, f"{head} script"
-    if head == "agy":
-        return bool(args) and args[0] in ("usage", "models", "status"), "agy " + " ".join(args[:1])
     if head == "worker-dispatch":
         ok = bool(args) and args[0] in ("preflight", "plan", "status", "--help", "-h")
         return ok, "worker-dispatch " + " ".join(args[:1])
-    if head == "uvx":
-        return args[:3] == ["modal", "token", "info"], "uvx " + " ".join(args[:3])
-    if head == "uv":
-        ok = len(args) >= 3 and args[0] == "run" and args[1] == "litmt" and args[2] in ("status", "memory")
-        return ok, "uv " + " ".join(args[:3])
+    if extra_cmds and _matches_extra_ro(head, args, extra_cmds):
+        return True, f"configured read-only {head}"
     if head in READ_ONLY_CMDS:
         return True, head
     return False, f"unknown command {head}"
 
 
-def classify_shell(cmd) -> tuple[str, str]:
+def classify_shell(cmd, extra_cmds: list | None = None) -> tuple[str, str]:
     if not isinstance(cmd, str) or not cmd.strip():
         return "read_only", "empty command"
     segs, masks, subst = _split_segments(cmd)
@@ -399,7 +451,7 @@ def classify_shell(cmd) -> tuple[str, str]:
             words = shlex.split(seg, comments=True)
         except ValueError:
             return "mutating", "unparsable command"
-        ok, why = _segment_words_read_only(words)
+        ok, why = _segment_words_read_only(words, extra_cmds)
         if not ok:
             return "mutating", why
     return "read_only", "read-only shell"
@@ -450,7 +502,7 @@ def _strip_js_strings_and_comments(code: str) -> str:
     return "".join(out)
 
 
-def classify_codemode(code) -> tuple[str, str]:
+def classify_codemode(code, extra_cmds: list | None = None) -> tuple[str, str]:
     code = code if isinstance(code, str) else ""
     bash_cmds = [(q, c) for q, c in CODEMODE_BASH.findall(code)]
     stripped = _strip_js_strings_and_comments(code)
@@ -468,29 +520,29 @@ def classify_codemode(code) -> tuple[str, str]:
     for q, c in bash_cmds:
         if q == "`" and "${" in c:
             return "mutating", "codemode tools.bash with interpolated command"
-        kind, why = classify_shell(c)
+        kind, why = classify_shell(c, extra_cmds)
         if kind == "mutating":
             return "mutating", f"codemode tools.bash: {why}"
     return "read_only", "codemode read-only calls"
 
 
-def classify_tool(harness: str, tool_name, tool_input) -> tuple[str, str]:
+def classify_tool(harness: str, tool_name, tool_input, extra_cmds: list | None = None) -> tuple[str, str]:
     inp = tool_input if isinstance(tool_input, dict) else {}
     name = str(tool_name or "")
     if name in SHELL_TOOLS:
-        return classify_shell(inp.get(SHELL_TOOLS[name], ""))
+        return classify_shell(inp.get(SHELL_TOOLS[name], ""), extra_cmds)
     if name == BATCH_TOOL:
         cmds = inp.get("commands")
         if not isinstance(cmds, list):
             return "mutating", "run_checks without commands"
         for item in cmds:
             c = item.get("command") if isinstance(item, dict) else item
-            kind, why = classify_shell(c)
+            kind, why = classify_shell(c, extra_cmds)
             if kind == "mutating":
                 return kind, why
         return "read_only", "read-only checks"
     if name == "codemode":
-        return classify_codemode(inp.get("code", ""))
+        return classify_codemode(inp.get("code", ""), extra_cmds)
     allow = READ_ONLY_TOOLS.get(harness) or set().union(*READ_ONLY_TOOLS.values())
     deny = MUTATING_TOOLS.get(harness) or set().union(*MUTATING_TOOLS.values())
     if name in deny:
@@ -532,7 +584,7 @@ def on_tool(harness: str, sid, tool_name, tool_input, cfg: dict) -> tuple[bool, 
     """Return (block, state). Logs the decision."""
     st = load_state(sid)
     state = st["state"] if st else None
-    kind, why = classify_tool(harness, tool_name, tool_input)
+    kind, why = classify_tool(harness, tool_name, tool_input, cfg.get("extra_read_only_cmds"))
     if state in LOCKED:
         if kind == "mutating":
             decision = "block" if cfg["mode"] == "enforce" else "would_block"
@@ -646,7 +698,7 @@ def summarize(log_path: str) -> dict:
               "allow_trivial": 0, "allow_no_state": 0, "bypass_env": 0}
     turns, tool_checks, sessions = 0, 0, set()
     try:
-        with open(log_path) as f:
+        with open(log_path, encoding="utf-8") as f:
             for line in f:
                 try:
                     ev = json.loads(line)
@@ -664,7 +716,10 @@ def summarize(log_path: str) -> dict:
                 if d in counts:
                     counts[d] += 1
     except OSError:
-        pass
+        return {
+            "total_turns": 0, "unique_sessions": 0, "total_tool_checks": 0,
+            **counts, "would_block_ratio": 0.0,
+        }
     out = {"total_turns": turns, "unique_sessions": len(sessions), "total_tool_checks": tool_checks}
     out.update(counts)
     out["would_block_ratio"] = round(counts["would_block"] / tool_checks, 4) if tool_checks else 0.0
@@ -686,8 +741,9 @@ def main(argv: list[str]) -> int:
         raw = sys.stdin.read()
         payload = json.loads(raw) if raw.strip() else None
         out = run_adapter(sub, payload)
-    except Exception:  # fail open: a gate error never stalls the harness
-        pass
+    except Exception as exc:
+        log_event(harness=sub.split("-")[0] if sub else "unknown", event=sub or "unknown",
+                  decision="unchecked", error=str(exc)[:200])
     if out:
         sys.stdout.write(out)
     return 0
