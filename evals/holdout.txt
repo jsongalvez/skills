@@ -1,0 +1,15 @@
+# Frozen holdout manifest, 2026-12-06.
+# Never used during Phase 4 skill drafting; do not edit or reorder these rows.
+catch-037
+catch-045
+catch-063
+catch-065
+catch-070
+catch-078
+catch-086
+catch-089
+coordinate-P8
+formulate-P7
+holdout-vis-P1
+holdout-vis-P2
+holdout-vis-N1

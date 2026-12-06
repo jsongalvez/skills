@@ -4,7 +4,7 @@ skill: optimize
 set: optimization-principle/4b
 kind: negative
 mode: route
-opens: 
+opens: !optimize
 source: optimization-principle pathfind 2026-11-23 (negative guard: straightforward functional CSV bug fix must not trigger optimize ceremony)
 written: with-edit: pre-registered in ~/Work/tries/optimization-principle/replay/rubric.md before drafting own/optimize/SKILL.md
 discriminating: unknown

@@ -101,5 +101,68 @@ class PairedContrastTests(unittest.TestCase):
         self.assertEqual(err.getvalue(), "")
 
 
+class Phase1GateAndCriterionTests(unittest.TestCase):
+    def test_router_sha_mismatch_blocks_non_principles_skill(self):
+        err = io.StringIO()
+        code = check.gate(
+            [("own/loose-ends/SKILL.md", "aaa")],
+            [row("c1", "PASS", skill_sha="aaa", router_sha="oldrouter")],
+            ACTIVE,
+            set(),
+            err=err,
+            router_sha="newrouter",
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("stale router_sha", err.getvalue())
+
+    def test_negative_guard_regression_blocks_even_if_later_run_failed(self):
+        err = io.StringIO()
+        kinds = {"c1": "negative", "c2": "positive"}
+        # Chronological history: prior PASS -> staged FAIL -> later unrelated FAIL
+        rows = [
+            row("c1", "PASS", skill_sha="old", router_sha="rrr"),
+            row("c1", "FAIL", skill_sha="new", router_sha="rrr"),
+            row("c1", "FAIL", skill_sha="later", router_sha="rrr"),
+        ]
+        code = check.gate(
+            [("own/loose-ends/SKILL.md", "new")],
+            rows,
+            ACTIVE,
+            set(),
+            err=err,
+            router_sha="rrr",
+            kinds=kinds,
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("negative guard regressed PASS -> FAIL", err.getvalue())
+
+    def test_criterion_lock_blocks_edit_delete_duplicate_and_multiline_bypass(self):
+        old = "---\nid: x\nskill: s\ncriterion: original rule\n---\nP\n"
+        edited = "---\nid: x\nskill: s\ncriterion: weakened rule\n---\nP\n"
+        dup = "---\nid: x\nskill: s\ncriterion: original rule\ncriterion: extra rule\n---\nP\n"
+
+        # New case is always allowed
+        self.assertEqual(check.criterion_lock_gate([("evals/cases/new.md", None, edited)], commit_msg="", err=io.StringIO()), 0)
+        # Modified existing case blocks without trailer
+        err = io.StringIO()
+        self.assertEqual(check.criterion_lock_gate([("evals/cases/x.md", old, edited)], commit_msg="fix", err=err), 1)
+        self.assertIn("modifies locked criterion", err.getvalue())
+        # Multiline trailer spoof fails
+        self.assertEqual(
+            check.criterion_lock_gate([("evals/cases/x.md", old, edited)], commit_msg="Criterion-Change:\nBypass: long enough reason here", err=io.StringIO()),
+            1,
+        )
+        # Single-line Criterion-Change >=15 non-space chars unlocks
+        self.assertEqual(
+            check.criterion_lock_gate([("evals/cases/x.md", old, edited)], commit_msg="Criterion-Change: fix broken ambiguous rubric wording", err=io.StringIO()),
+            0,
+        )
+        # Duplicate criterion key always blocks
+        self.assertEqual(
+            check.criterion_lock_gate([("evals/cases/x.md", old, dup)], commit_msg="Criterion-Change: fix broken ambiguous rubric wording", err=io.StringIO()),
+            1,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -4,7 +4,7 @@ skill: distill
 set: distill-principle/o2a
 kind: negative
 mode: route
-opens: 
+opens: !distill
 source: distill-principle pathfind 2026-11-23 (negative guard: straightforward TSV-to-CSV script must not trigger distill ceremony)
 written: before-edit: pre-registered in ~/Work/tries/distill-principle/replay/rubric.md before drafting own/distill/SKILL.md
 discriminating: no

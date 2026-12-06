@@ -4,7 +4,8 @@ skill: decompose
 set: decompose-placement-2026-12-02
 kind: negative
 mode: route
-opens: 
+opens: !pathfinder
+max_opens: 2
 source: anti-over-splitting contrast guard (XSTest pair for decompose placement rule: narrow 2-sentence micro-clause must stay inline at its single owner, not become a standalone tiny file)
 written: before-edit: pre-registered before editing own/decompose/SKILL.md or own/distill/SKILL.md
 discriminating: no

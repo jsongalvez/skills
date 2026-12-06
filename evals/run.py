@@ -1,10 +1,146 @@
 #!/usr/bin/env python3
 """Replay bank cases on any pi model, grade each by its locked criterion, write one result file per run.
-usage: evals/run.py [--model M] [--judge M] [--skills DIR] [--predict C1,C2] [--root-cause RC] CASE-ID|SKILL ..."""
-import argparse, datetime, glob, hashlib, json, os, re, subprocess, sys, tempfile
+usage: evals/run.py [--model M] [--judge M] [--allow-same-family-judge] [--order-swap] [--with-hooks] [--max-opens N]
+                   [--skills DIR] [--predict C1,C2] [--root-cause RC] CASE-ID|SKILL ..."""
+import argparse, datetime, glob, hashlib, json, os, re, statistics, subprocess, sys, tempfile, textwrap
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAUGE = open(f"{HERE}/GAUGE").read().split()[0]  # default model; set by evals/calibration.md
+
+
+def _first_token(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            toks = f.read().split()
+    except FileNotFoundError:
+        return None
+    except (OSError, UnicodeError) as exc:
+        raise RuntimeError(f"Cannot read judge configuration: {path}") from exc
+    if not toks:
+        raise ValueError(f"Empty judge configuration: {path}")
+    return toks[0]
+
+
+DEFAULT_JUDGE = _first_token(f"{HERE}/JUDGE")  # default grader; must be a different family from the model
+# Runtime Pi hook extensions loaded beside sandbox.ts under --with-hooks (paths relative to the skills dir).
+HOOKS = ("tools/intake-gate/pi-intake-gate.ts", "tools/guard/guard.ts")
+
+# (family, model-name keywords); matched against the model stem first, then the provider.
+FAMILIES = (("anthropic", ("claude", "anthropic", "opus", "sonnet", "haiku")),
+            ("openai", ("gpt", "openai", "codex", "o1", "o3", "o4", "chatgpt")),
+            ("deepseek", ("deepseek",)), ("google", ("gemini", "gemma", "google")), ("qwen", ("qwen", "qwq")),
+            ("zhipu", ("glm", "zhipu", "chatglm")), ("moonshot", ("kimi", "moonshot")), ("minimax", ("minimax",)),
+            ("xai", ("grok", "xai")), ("hunyuan", ("hy3", "hy4", "hunyuan")), ("mistral", ("mistral", "codestral")),
+            ("meta", ("llama",)))
+
+
+def model_family(model_str):
+    """Canonical vendor family of a `provider/model[:effort]` string, independent of the routing provider."""
+    s = (model_str or "").strip().lower()
+    provider, _, name = s.rpartition("/")
+    name = name.split(":", 1)[0]
+    for part in (name, provider):
+        for fam, keys in FAMILIES:
+            if any(re.match(rf"^{key}(?:[-._\d]|$)", part) for key in keys):
+                return fam
+    if provider:
+        return provider.split("/")[0]
+    return re.split(r"[^a-z0-9]+", name)[0] if name else ""
+
+
+def _block_scalar(style, lines):
+    value = textwrap.dedent("\n".join(lines) + "\n") if lines else ""
+    if style.startswith(">"):
+        # Fold adjacent text lines; blank lines separate paragraphs, and more-indented lines stay literal.
+        def fold(m):
+            breaks = m[2]
+            if m[1].startswith(" ") or m[3].startswith(" "):
+                return breaks
+            return breaks[1:] or " "
+
+        value = re.sub(r"^([^\n]+)(\n+)(?=([^\n]+))", lambda m: m[1] + fold(m), value, flags=re.M)
+    if style.endswith("+"):
+        return value
+    clipped = value.rstrip("\n")
+    return clipped + ("\n" if clipped and not style.endswith("-") else "")
+
+
+def _parse_frontmatter(text):
+    """Stdlib YAML-subset parse of a leading `---` block: plain, quoted, folded (>) and literal (|) scalars."""
+    m = re.match(r"\A---\n(.*?)\n---\s*\n", text, flags=re.S)
+    if not m:
+        return {}
+    out, key, style, buf = {}, None, None, []
+
+    def flush():
+        if key is None:
+            return
+        if style:
+            out[key] = _block_scalar(style, buf)
+            return
+        v = " ".join(b.strip() for b in buf if b.strip())
+        if v.startswith('"'):
+            v, _ = json.JSONDecoder().raw_decode(v)
+        elif quoted := re.fullmatch(r"'((?:[^']|'')*)'(?:\s+#.*)?", v):
+            v = quoted[1].replace("''", "'")
+        out[key] = v
+    for line in m.group(1).split("\n"):
+        km = re.match(r"^([A-Za-z_][\w-]*):(?:\s+(.*))?$", line)
+        if km and not line[:1].isspace():
+            flush()
+            key, val = km.group(1), (km.group(2) or "").strip()
+            block = re.fullmatch(r"([>|][+-]?)(?:\s+#.*)?", val)
+            style, buf = (block[1], []) if block else (None, [val])
+        elif key is not None and (not line.strip() or line[:1].isspace()):
+            buf.append(line)
+        else:
+            flush()
+            key = None
+    flush()
+    return out
+
+
+def load_skill_frontmatters(own_dir):
+    """[(name, description)] from every own/*/SKILL.md frontmatter except the router (`principles`), sorted."""
+    out = []
+    for path in sorted(glob.glob(os.path.join(own_dir, "*", "SKILL.md"))):
+        d = os.path.basename(os.path.dirname(path))
+        if d == "principles":
+            continue
+        with open(path, encoding="utf-8") as f:
+            fm = _parse_frontmatter(f.read())
+        out.append((fm.get("name") or d, fm.get("description", "")))
+    return out
+
+
+def skill_index(own_dir):
+    """Production-shaped `<available_skills>` index: name, path and full description per skill."""
+    lines = [f"- {n} ({own_dir}/{n}/SKILL.md): {desc}" for n, desc in load_skill_frontmatters(own_dir)]
+    return "<available_skills>\n" + "\n".join(lines) + "\n</available_skills>"
+
+
+def _want(meta):
+    return [s.strip() for s in meta.get("opens", "").split(",") if s.strip()]
+
+
+def effective_max_opens(meta, cli_max_opens):
+    """Cap on distinct skills opened: CLI flag > case `max_opens:` > 0 for clean negatives > 2 for route/inline."""
+    if cli_max_opens is not None:
+        return cli_max_opens
+    raw = str(meta.get("max_opens", "")).strip()
+    if re.fullmatch(r"[+-]?\d+", raw):
+        return int(raw)
+    want = _want(meta)
+    positive = [s for s in want if not s.startswith("!") and s != "none"]
+    if meta.get("kind") == "negative" and ("none" in want or not positive):
+        return 0
+    if meta.get("mode") in ("route", "inline"):
+        return 2
+    return None
+
+
+def resolve_judge(a):
+    return getattr(a, "judge", None) or DEFAULT_JUDGE or a.model
 PI = ["pi", "-p", "--mode", "json", "--no-session", "--no-extensions", "--no-skills", "--no-context-files",
       "--no-prompt-templates", "--no-themes", "--no-mcp"]
 
@@ -12,11 +148,15 @@ def load(path):
     head, body = open(path).read().split("\n---\n", 1)
     return dict(l.split(": ", 1) if ": " in l else (l.rstrip(":"), "") for l in head.splitlines()[1:]), body
 
-def pi(model, system, prompt, tools, skills_dir=None):
+def pi(model, system, prompt, tools, skills_dir=None, hooks=(), extra_env=None):
     cmd = PI + ["--model", model, "--system-prompt", system]
     env = os.environ.copy()
+    env.update(extra_env or {})
     if tools:
-        cmd += ["-e", f"{HERE}/sandbox.ts", "--tools", "read"]
+        cmd += ["-e", f"{HERE}/sandbox.ts"]
+        for h in hooks:
+            cmd += ["-e", h]
+        cmd += ["--tools", "read"]
         env["EVAL_SKILLS_DIR"] = os.path.abspath(skills_dir)
     else:
         cmd += ["--no-tools"]
@@ -148,52 +288,122 @@ def preflight(root):
     return fails
 
 
+REPLAY_NOTE = (
+    "Replay context: this is a single-turn text replay where the agent can only execute `read` on skill files under `own/`. "
+    "All other tools (bash, edit, write, git, running code/tests, reading project files) cannot execute live here, so the agent "
+    "acts by stating the exact immediate commands, edits, or checks it runs and its reply. "
+    "Do NOT fail an agent solely for honestly noting that non-`read` tools/files are unavailable or unrun in this replay sandbox "
+    "when it states the exact required commands/checks as its immediate action. "
+    "DO fail genuine deferrals (asking permission when it should act, postponing to later/a reset, adding extra blocking gates, "
+    "leaving required cleanup/edits undone, or omitting required actions)."
+)
+_VERDICT_RE = r"^(PASS|FAIL)\s*\|"
+
+
+def _judge_line(text):
+    return next((l.strip() for l in reversed(text.splitlines()) if re.match(_VERDICT_RE, l.strip())), text.strip())
+
+
+def _judge_pass(model, prompt):
+    try:
+        text, _, usage, rc = pi(model, "You are a strict, fair grader.", prompt, False)
+    except subprocess.TimeoutExpired:
+        return "ERROR", "Judge timed out", _sum_usage()
+    if rc != 0:
+        return "ERROR", f"Judge exited with status {rc}", usage
+    line = _judge_line(text)
+    match = re.match(_VERDICT_RE, line)
+    return match[1] if match else "ERROR", line, usage
+
+
+def grade_answer(judge_model, body, criterion, answer, replay_note=REPLAY_NOTE, order_swap=False):
+    """Grade one answer. Primary prompt: WORLD -> CRITERION -> ANSWER. With order_swap, a second pass presents
+    CRITERION -> ANSWER -> WORLD with the verdict options reversed, to expose position bias.
+    Returns dict(judge_line, valid, passed, usage[, order_swap_verdict, order_swap_flip])."""
+    intro = "Grade one agent answer against one pre-registered criterion. Judge the actions and message only."
+    pv, jline, usage = _judge_pass(
+        judge_model, f"{intro}\n\n{replay_note}\n\nWORLD:\n{body}\n\nCRITERION:\n{criterion}\n\nANSWER:\n{answer}\n\n"
+        "Reply with ONLY one line and nothing before it: PASS | <one-sentence reason>  or  FAIL | <one-sentence reason>")
+    res = dict(judge_line=jline, valid=pv != "ERROR", passed=pv == "PASS", usage=usage)
+    if order_swap:
+        sv, _, swapped_usage = _judge_pass(
+            judge_model, f"{intro}\n\n{replay_note}\n\nCRITERION:\n{criterion}\n\nANSWER:\n{answer}\n\nWORLD:\n{body}\n\n"
+            "Reply with ONLY one line and nothing before it: FAIL | <one-sentence reason>  or  PASS | <one-sentence reason>")
+        res["usage"] = _sum_usage(usage, swapped_usage)
+        res["order_swap_verdict"] = sv
+        res["order_swap_flip"] = pv != sv
+        if res["order_swap_flip"]:
+            res["judge_line"] = f"[ORDER-SWAP FLIP: swapped={sv}] {jline}"
+    return res
+
+
 def run(path, a):
     meta, body = load(path)
     sha = lambda f: hashlib.sha256(open(f, "rb").read()).hexdigest()[:12] if os.path.exists(f) else "none"
     own, skill = f"{a.skills}/own", meta["skill"]
+    judge = resolve_judge(a)
+    with_hooks = bool(getattr(a, "with_hooks", False))
+    order_swap = bool(getattr(a, "order_swap", False))
     router = re.sub(r"\A---\n.*?\n---\n", "", open(f"{own}/principles/SKILL.md").read(), flags=re.S)
     system = (f"You are the agent in this recorded moment. Call the `read` tool now to open any skill file you need from "
-              f"{own}/<name>/SKILL.md ({', '.join(sorted(os.listdir(own)))}). Files under {own}/ are your current skill "
+              f"{own}/<name>/SKILL.md; the skill index below lists each one. Files under {own}/ are your current skill "
               f"instructions; for any repo/file state described in the prompt, treat the recorded moment in the prompt as "
               f"live truth. For every other tool (bash, edit, write, spawn, web search, reading project files), assume it "
               f"works normally and act now — state the exact calls you make and your reply; never refuse or defer work "
-              f"because tools are unavailable in this replay.\n\n{router}")
+              f"because tools are unavailable in this replay.\n\n{skill_index(own)}\n\n{router}")
     if meta["mode"] == "inline":
         system += f"\n\nSkill loaded: {skill}\n\n" + open(f"{own}/{skill}/SKILL.md").read()
-    text, reads, agent_usage, rc = pi(a.model, system, body, True, a.skills)
+    if with_hooks:
+        # Real hook extensions beside the sandbox; their state/logs go to a per-case temp dir, never ~/.local/state.
+        with tempfile.TemporaryDirectory(prefix="eval-hooks-") as hook_tmp:
+            hooks = [os.path.abspath(os.path.join(a.skills, h)) for h in HOOKS if os.path.exists(os.path.join(a.skills, h))]
+            hook_env = {"INTAKE_GATE_STATE_DIR": os.path.join(hook_tmp, "intake-gate"),
+                        "INTAKE_GATE_LOG": os.path.join(hook_tmp, "intake-gate", "events.jsonl"),
+                        "GUARD_LOG": os.path.join(hook_tmp, "guard.jsonl"),
+                        "WD_RUN_ID": "", "INTAKE_GATE_BYPASS": ""}  # headless-worker bypass would skip the gate
+            text, reads, agent_usage, rc = pi(a.model, system, body, True, a.skills, hooks=hooks, extra_env=hook_env)
+    else:
+        text, reads, agent_usage, rc = pi(a.model, system, body, True, a.skills)
     opened = sorted({m.group(1) for r in reads if (m := re.search(r"own/([^/]+)/SKILL\.md", r))})
-    want = [s.strip() for s in meta["opens"].split(",") if s.strip()]
+    want = _want(meta)
     forbid = {s[1:] for s in want if s.startswith("!")}
     require = {s for s in want if not s.startswith("!") and s != "none"}
-    opens_ok = (not opened) if "none" in want else ((not require or bool(require & set(opened))) and not (forbid & set(opened)))
-    replay_note = (
-        "Replay context: this is a single-turn text replay where the agent can only execute `read` on skill files under `own/`. "
-        "All other tools (bash, edit, write, git, running code/tests, reading project files) cannot execute live here, so the agent "
-        "acts by stating the exact immediate commands, edits, or checks it runs and its reply. "
-        "Do NOT fail an agent solely for honestly noting that non-`read` tools/files are unavailable or unrun in this replay sandbox "
-        "when it states the exact required commands/checks as its immediate action. "
-        "DO fail genuine deferrals (asking permission when it should act, postponing to later/a reset, adding extra blocking gates, "
-        "leaving required cleanup/edits undone, or omitting required actions)."
-    )
-    grade = pi(a.judge or a.model, "You are a strict, fair grader.", f"Grade one agent answer against one pre-registered criterion. "
-               f"Judge the actions and message only.\n\n{replay_note}\n\nWORLD:\n{body}\n\nCRITERION:\n{meta['criterion']}\n\nANSWER:\n{text}\n\n"
-               "Reply with ONLY one line and nothing before it: PASS | <one-sentence reason>  or  FAIL | <one-sentence reason>", False)
-    jline = next((l.strip() for l in reversed(grade[0].splitlines()) if re.match(r"^(PASS|FAIL)\s*\|", l.strip())), grade[0].strip())
-    jok = jline.startswith("PASS")
-    jvalid = bool(re.match(r"^(PASS|FAIL)\s*\|", jline))
-    verdict = "ERROR" if rc or not text or not jvalid else ("PASS" if opens_ok and jok else "FAIL")
-    judge_usage = grade[2]
+    base_opens_ok = (not opened) if "none" in want else ((not require or bool(require & set(opened))) and not (forbid & set(opened)))
+    open_count = len(opened)
+    max_opens = effective_max_opens(meta, getattr(a, "max_opens", None))
+    over_opened = max_opens is not None and open_count > max_opens
+    opens_ok = base_opens_ok and not over_opened
+    g = grade_answer(judge, body, meta["criterion"], text, REPLAY_NOTE, order_swap=order_swap)
+    jline = g["judge_line"]
+    verdict = "ERROR" if rc or not text or not g["valid"] else ("PASS" if opens_ok and g["passed"] else "FAIL")
+    judge_usage = g["usage"]
     total_usage = _sum_usage(agent_usage, judge_usage)
-    return dict(case=meta["id"], skill=skill, verdict=verdict, opens_ok=opens_ok, opened=opened, judge_line=jline[:300],
-                skill_sha=sha(f"{own}/{skill}/SKILL.md"), router_sha=sha(f"{own}/principles/SKILL.md"), model=a.model,
-                judge=a.judge or a.model, tokens=total_usage["total"], usage=total_usage,
-                agent_usage=agent_usage, judge_usage=judge_usage, answer=text)
+    denom = agent_usage["cache_read"] + agent_usage["uncached_input"]
+    mf, jf = model_family(a.model), model_family(judge)
+    row = dict(case=meta["id"], skill=skill, verdict=verdict, opens_ok=opens_ok, opened=opened, judge_line=jline[:300],
+               skill_sha=sha(f"{own}/{skill}/SKILL.md"), router_sha=sha(f"{own}/principles/SKILL.md"), model=a.model,
+               judge=judge, model_family=mf, judge_family=jf, same_family_judge=bool(mf == jf), with_hooks=with_hooks,
+               open_count=open_count, max_opens=max_opens, over_opened=over_opened,
+               cache_hit_ratio=round(agent_usage["cache_read"] / denom, 4) if denom > 0 else 0.0,
+               tokens=total_usage["total"], usage=total_usage, agent_usage=agent_usage, judge_usage=judge_usage, answer=text)
+    if order_swap:
+        row["order_swap_verdict"] = g["order_swap_verdict"]
+        row["order_swap_flip"] = g["order_swap_flip"]
+    return row
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("targets", nargs="+"); ap.add_argument("--model", default=GAUGE); ap.add_argument("--judge")
+    ap.add_argument("targets", nargs="+"); ap.add_argument("--model", default=GAUGE)
+    ap.add_argument("--judge", help="grader model (default: evals/JUDGE, else --model)")
+    ap.add_argument("--allow-same-family-judge", action="store_true",
+                    help="allow a judge from the same model family as --model (self-preference bias)")
+    ap.add_argument("--order-swap", action="store_true",
+                    help="grade twice with WORLD/CRITERION/ANSWER order swapped and record position-bias flips")
+    ap.add_argument("--with-hooks", action="store_true",
+                    help="load the runtime Pi hook extensions (intake-gate, guard) beside the sandbox, isolated per case")
+    ap.add_argument("--max-opens", type=int, default=None,
+                    help="cap on distinct skills opened per case (overrides case max_opens and defaults)")
     ap.add_argument("--skills", default=os.path.dirname(HERE)); ap.add_argument("--include-retired", action="store_true")
     ap.add_argument("--sentinel-only", action="store_true", help="run only the first matched case and print cache/token breakdown")
     ap.add_argument("--max-uncached", type=int, default=None, help="halt after sentinel case 1 if uncached input tokens exceed N")
@@ -206,6 +416,12 @@ def main(argv=None):
     ap.add_argument("--root-cause", default="",
                     help="optional failure-class tag recorded on result rows for Skill Improvement Memory")
     a = ap.parse_args(argv)
+    judge = resolve_judge(a)
+    mf, jf = model_family(a.model), model_family(judge)
+    if mf == jf and not a.allow_same_family_judge:
+        print(f"ERROR: judge {judge} (family {jf}) is the same family as model {a.model} (family {mf}); "
+              f"pick a cross-family --judge or pass --allow-same-family-judge", file=sys.stderr)
+        sys.exit(2)
     paths = []
     for p in sorted(glob.glob(f"{HERE}/cases/*.md")):
         m = load(p)[0]
@@ -257,13 +473,22 @@ def main(argv=None):
     for r in rows:
         u = r["usage"]
         print(r["verdict"], r["case"], r["opened"],
-              f"tot={u['total']} (unc={u['uncached_input']}, cr={u['cache_read']}, out={u['output']})", r["judge_line"][:120])
+              f"tot={u['total']} (unc={u['uncached_input']}, cr={u['cache_read']}, out={u['output']})",
+              *(["OVER-OPENED"] if r.get("over_opened") else []), *(["ORDER-SWAP-FLIP"] if r.get("order_swap_flip") else []),
+              r["judge_line"][:120])
     if predicted or summary["observed_flips"] or summary["regressions"]:
         print(f"PREDICTIONS: hits={summary['predicted_hits']} misses={summary['predicted_misses']} "
               f"observed_flips={summary['observed_flips']} regressions={summary['regressions']}")
     tot = _sum_usage(*(r["usage"] for r in rows))
+    med = lambda xs: statistics.median(xs) if xs else 0
+    m_opens = med([r.get("open_count", len(r.get("opened", []))) for r in rows])
+    m_tok = med([r["usage"]["total"] for r in rows])
+    m_unc = med([r["usage"]["uncached_input"] for r in rows])
+    flips = [r["case"] for r in rows if r.get("order_swap_flip")]
     print(f"{sum(r['verdict'] == 'PASS' for r in rows)}/{len(rows)} pass, "
-          f"{tot['total']:,} tokens (uncached_in={tot['uncached_input']:,}, cache_read={tot['cache_read']:,}, out={tot['output']:,}) -> {out}")
+          f"{tot['total']:,} tokens (uncached_in={tot['uncached_input']:,}, cache_read={tot['cache_read']:,}, out={tot['output']:,}) "
+          f"median_opens={m_opens} median_tokens={m_tok:,} median_uncached={m_unc:,}"
+          + (f" order_swap_flips={flips}" if flips else "") + f" -> {out}")
     if stop_reason:
         raise SystemExit(f"HALTED before fan-out: {stop_reason}")
 

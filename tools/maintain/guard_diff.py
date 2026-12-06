@@ -14,7 +14,10 @@ Flags only high-precision invariant weakenings:
 
 Does NOT forbid legitimate test cleanups or overrides: passes when the commit
 message includes an explicit `Bypass:` or `Cuts:` line (>=15 chars of reason).
-Markdown/text files are skipped (prose cuts stay with repo-specific rules).
+Markdown/text files are skipped (prose cuts stay with repo-specific rules), except
+  6. Changed or deleted `criterion:` line in an existing evals/cases/*.md (immutable
+     eval lock): unlocked ONLY by a `Criterion-Change:` line (>=15 chars); new case
+     files are always allowed. `Bypass:`/`Cuts:` do not unlock it.
 
 Usage:
   guard_diff.py [--root DIR] --msg-file FILE      # commit-msg hook (staged diff)
@@ -24,6 +27,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import codecs
 import os
 import re
 import subprocess
@@ -56,6 +60,11 @@ CEILING_PAT = re.compile(r"\b(ceiling|budget|max_?[a-z0-9_]*|limit|threshold)\b[
 GUARD_FILE = re.compile(r"(?:^|/|\.)(?:test|tests|spec|budget|guard|hook|hooks|githooks)", re.I)
 COMMENT_ONLY = re.compile(r"^\s*(?://|#|\*)")
 JUSTIFIED = re.compile(r"^\s*(?:Bypass|Cuts):\s*(\S.{14,})\s*$", re.I | re.M)
+CRITERION_LINE = re.compile(r"^criterion(?:: |:*$)")
+EVAL_CASE_FILE = re.compile(r"^evals/cases/[^/]+\.md$")
+CRITERION_JUSTIFIED = re.compile(r"^[ \t]*Criterion-Change:[ \t]*(.*)$", re.I)
+HUNK_HEADER = re.compile(r"^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@")
+CRITERION_MARK = "modified locked criterion: line"
 MIN_JUSTIFY_CHARS = 15
 
 
@@ -92,8 +101,57 @@ def is_code_file(path: str) -> bool:
     return low.endswith(CODE_EXTS) or "test" in low or ".githooks/" in low
 
 
+def diff_lines(diff_text: str):
+    """Yield (inside_hunk, line); hunk contents cannot be mistaken for headers."""
+    old_left = new_left = 0
+    for line in diff_text.split("\n"):
+        if old_left or new_left:
+            marker = line[:1]
+            if marker in (" ", "-"):
+                old_left -= 1
+            if marker in (" ", "+"):
+                new_left -= 1
+            yield True, line
+        else:
+            if match := HUNK_HEADER.match(line):
+                old_left, new_left = (int(n) if n is not None else 1 for n in match.groups())
+            yield False, line
+
+
+def header_path(line: str, prefix: str) -> str:
+    path = line[4:].removesuffix("\t")
+    if path.startswith('"') and path.endswith('"'):
+        path = os.fsdecode(codecs.escape_decode(os.fsencode(path[1:-1]))[0])
+    return path[len(prefix):] if path.startswith(prefix) else ""
+
+
+def inspect_criterion(diff_text: str) -> list[str]:
+    """Find changed criterion lines in existing eval cases, including insertions."""
+    findings: list[str] = []
+    old_file = cur_file = ""
+    for in_hunk, line in diff_lines(diff_text):
+        if not in_hunk:
+            if line.startswith("--- "):
+                old_file = header_path(line, "a/")
+            elif line.startswith("+++ "):
+                cur_file = header_path(line, "b/") or old_file
+            continue
+        if (old_file and EVAL_CASE_FILE.fullmatch(cur_file)
+                and line.startswith(("+", "-")) and CRITERION_LINE.match(line[1:])):
+            msg = (f"{cur_file}: {CRITERION_MARK} (author a new case ID or add "
+                   f"'Criterion-Change: <reason >={MIN_JUSTIFY_CHARS} chars>' trailer)")
+            if msg not in findings:
+                findings.append(msg)
+    return findings
+
+
 def inspect_diff(diff_text: str) -> list[str]:
-    """Return human-readable safeguard-weakening findings from a unified -U0 diff."""
+    """Return human-readable safeguard-weakening findings (code + locked criterion) from a unified -U0 diff."""
+    return inspect_code(diff_text) + inspect_criterion(diff_text)
+
+
+def inspect_code(diff_text: str) -> list[str]:
+    """Code/test/guard safeguard-weakening findings (unlocked by Bypass:/Cuts:)."""
     findings: list[str] = []
     cur_file = ""
     a_del = 0
@@ -112,17 +170,13 @@ def inspect_diff(diff_text: str) -> list[str]:
         hunk_del_ceilings = []
         hunk_add_ceilings = []
 
-    for line in diff_text.splitlines():
-        if line.startswith("+++ b/"):
-            flush_hunk()
-            cur_file = line[6:]
-            continue
-        if line.startswith("+++ /dev/null"):
-            flush_hunk()
-            cur_file = ""
-            continue
-        if line.startswith("@@ "):
-            flush_hunk()
+    for in_hunk, line in diff_lines(diff_text):
+        if not in_hunk:
+            if line.startswith("+++ "):
+                flush_hunk()
+                cur_file = header_path(line, "b/")
+            elif line.startswith("@@ "):
+                flush_hunk()
             continue
         if not cur_file or not is_code_file(cur_file):
             continue
@@ -157,6 +211,11 @@ def has_justification(msg: str) -> bool:
     return bool(JUSTIFIED.search(clean))
 
 
+def has_criterion_justification(msg: str) -> bool:
+    return any(sum(not c.isspace() for c in m[1]) >= MIN_JUSTIFY_CHARS
+               for line in msg.splitlines() if (m := CRITERION_JUSTIFIED.match(line)))
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Block silent safeguard weakening in git diffs.")
     ap.add_argument("--root", help="git repository root (default: current repo)")
@@ -167,8 +226,9 @@ def main(argv: list[str] | None = None) -> int:
 
     root = repo_root(args.root)
     diff_text = diff_for(root, args.commit)
-    findings = inspect_diff(diff_text)
-    if not findings:
+    code_findings = inspect_code(diff_text)
+    criterion_findings = inspect_criterion(diff_text)
+    if not code_findings and not criterion_findings:
         return 0
 
     if not args.check_only:
@@ -179,18 +239,30 @@ def main(argv: list[str] | None = None) -> int:
         elif args.commit:
             msg = git(root, "log", "-1", "--format=%B", args.commit)
         if msg and has_justification(msg):
-            return 0
+            code_findings = []
+        if msg and has_criterion_justification(msg):
+            criterion_findings = []
 
-    print("guard-diff: staged change weakens existing safeguards:", file=sys.stderr)
-    for f in findings:
-        print(f"  - {f}", file=sys.stderr)
-    print(
-        f"guard-diff: fix the underlying cause instead of weakening the check, OR add a commit message line\n"
-        f"  starting 'Bypass:' or 'Cuts:' (>={MIN_JUSTIFY_CHARS} chars) explaining why and under whose authority.",
-        file=sys.stderr,
-    )
-    return 1
-
+    if code_findings:
+        print("guard-diff: staged change weakens existing safeguards:", file=sys.stderr)
+        for f in code_findings:
+            print(f"  - {f}", file=sys.stderr)
+        print(
+            f"guard-diff: fix the underlying cause instead of weakening the check, OR add a commit message line\n"
+            f"  starting 'Bypass:' or 'Cuts:' (>={MIN_JUSTIFY_CHARS} chars) explaining why and under whose authority.",
+            file=sys.stderr,
+        )
+    if criterion_findings:
+        print("guard-diff: staged change edits a locked eval criterion:", file=sys.stderr)
+        for f in criterion_findings:
+            print(f"  - {f}", file=sys.stderr)
+        print(
+            f"guard-diff: author a new case ID instead, OR add a commit message line starting\n"
+            f"  'Criterion-Change:' (>={MIN_JUSTIFY_CHARS} chars) saying why the old criterion was broken"
+            f" ('Bypass:'/'Cuts:' do not unlock this).",
+            file=sys.stderr,
+        )
+    return 1 if (code_findings or criterion_findings) else 0
 
 if __name__ == "__main__":
     sys.exit(main())

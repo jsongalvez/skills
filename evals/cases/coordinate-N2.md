@@ -4,7 +4,7 @@ skill: coordinate
 set: coordinate-agy-distill
 kind: negative
 mode: route
-opens: 
+opens: !coordinate
 source: clean negative guard for the 2026-12-04 coordinate candidate (one short read-only helper; harness already pushes its completion)
 written: before-edit: written before drafting the 2026-12-04 coordinate candidate
 discriminating: unknown

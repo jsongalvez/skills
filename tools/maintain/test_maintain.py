@@ -100,6 +100,36 @@ class GuardDiffTests(unittest.TestCase):
             guard_diff.has_justification("raise ceiling\n\nBypass: owner approved +1 query for audit join\n")
         )
 
+    def test_criterion_lock_blocks_existing_edits_spoofed_headers_and_wrong_trailers(self):
+        new_case = """--- /dev/null
++++ b/evals/cases/brand-new.md
+@@ -0,0 +1,2 @@
++id: brand-new
++criterion: brand new rule
+"""
+        self.assertEqual(guard_diff.inspect_criterion(new_case), [])
+
+        edited = """--- a/evals/cases/x.md
++++ b/evals/cases/x.md
+@@ -4,1 +4,1 @@
+-criterion: old strict rule
++criterion: weaker rule
+"""
+        self.assertEqual(len(guard_diff.inspect_criterion(edited)), 1)
+
+        spoofed = """--- a/evals/cases/x.md
++++ b/evals/cases/x.md
+@@ -1,2 +1,3 @@
++++ b/README.md
+-criterion: old strict rule
++criterion: weaker rule
+"""
+        self.assertEqual(len(guard_diff.inspect_criterion(spoofed)), 1)
+
+        self.assertFalse(guard_diff.has_criterion_justification("Bypass: long enough code bypass reason"))
+        self.assertFalse(guard_diff.has_criterion_justification("Criterion-Change:\nBypass: long enough reason here"))
+        self.assertTrue(guard_diff.has_criterion_justification("Criterion-Change: fix broken rubric condition"))
+
 
 class RatchetTests(unittest.TestCase):
     def test_blocks_regression_and_tightens_on_update(self):

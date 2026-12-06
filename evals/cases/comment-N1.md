@@ -4,7 +4,8 @@ skill: single-source
 set: comment-principle/replay
 kind: negative
 mode: route
-opens: 
+opens: !pathfinder
+max_opens: 2
 source: comment-principle/replay/scenarios/N1-phone-fetch.md + rubric.md (Sonnet 5.5 medium, 2026-11-21)
 written: with-edit: scenario seeded beside its contradicting fact in the pathfind session (results.md: too easy)
 discriminating: no: status quo passed it

@@ -187,5 +187,110 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(self.main()[0], "replay reached")
 
 
+class Phase1ValidityTests(unittest.TestCase):
+    def test_model_family_normalizes_providers_and_preserves_unknowns(self):
+        self.assertEqual(eval_run.model_family("opencode-go/claude-haiku-5-5:low"), "anthropic")
+        self.assertEqual(eval_run.model_family("anthropic/claude-opus-5-5:medium"), "anthropic")
+        self.assertEqual(eval_run.model_family("openai-codex/gpt-6.2-sol:low"), "openai")
+        self.assertEqual(eval_run.model_family("opencode-go/deepseek-v4.1-flash:low"), "deepseek")
+        self.assertEqual(eval_run.model_family("test/gptish-v1:low"), "test")
+
+    def test_same_family_judge_blocks_with_exit_2_unless_overridden(self):
+        with self.assertRaises(SystemExit) as cm:
+            eval_run.main(["t01", "--model", "anthropic/claude-haiku-5-5:low", "--judge", "opencode-go/claude-opus-5-5:medium"])
+        self.assertEqual(cm.exception.code, 2)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(f"{tmp}/cases")
+            os.makedirs(f"{tmp}/results")
+            with open(f"{tmp}/cases/t01.md", "w") as fh:
+                fh.write("---\nid: t01\nskill: safe-step\nkind: positive\nmode: route\nopens: safe-step\ncriterion: ok\n---\nP\n")
+            u = {"input": 100, "output": 20, "cache_read": 0, "cache_write": 0, "uncached_input": 100, "total": 120, "turns": 1}
+            fake_row = dict(case="t01", skill="safe-step", verdict="PASS", opens_ok=True, opened=["safe-step"],
+                            open_count=1, max_opens=2, over_opened=False, cache_hit_ratio=0.0,
+                            judge_line="PASS | ok", skill_sha="a", router_sha="b",
+                            model="anthropic/claude-haiku-5-5:low", judge="anthropic/claude-opus-5-5:medium",
+                            model_family="anthropic", judge_family="anthropic", same_family_judge=True,
+                            tokens=120, usage=u, agent_usage=u, judge_usage=u, answer="ok")
+            with mock.patch.object(eval_run, "HERE", tmp), \
+                    mock.patch.object(eval_run, "preflight", return_value=[]), \
+                    mock.patch.object(eval_run, "run", return_value=fake_row):
+                eval_run.main(["t01", "--model", "anthropic/claude-haiku-5-5:low",
+                               "--judge", "anthropic/claude-opus-5-5:medium", "--allow-same-family-judge"])
+
+    def test_empty_judge_file_raises_value_error_while_missing_returns_none(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIsNone(eval_run._first_token(os.path.join(tmp, "MISSING")))
+            empty = os.path.join(tmp, "JUDGE")
+            open(empty, "w").write("   \n")
+            with self.assertRaises(ValueError):
+                eval_run._first_token(empty)
+
+    def test_frontmatter_parser_handles_quotes_comments_and_folded_paragraphs(self):
+        doc = (
+            "---\n"
+            'name: demo\n'
+            'description: "Handles \\"quotes\\" and \\u2014 dashes"  # trailing comment\n'
+            "---\nbody\n"
+        )
+        fm = eval_run._parse_frontmatter(doc)
+        self.assertEqual(fm["name"], "demo")
+        self.assertEqual(fm["description"], 'Handles "quotes" and — dashes')
+
+        folded = "---\nname: f\ndescription: >-\n  line one\n  line two\n\n  para two\n---\nbody\n"
+        self.assertEqual(eval_run._parse_frontmatter(folded)["description"], "line one line two\npara two")
+
+    def test_effective_max_opens_and_over_opened_fail_opens_ok(self):
+        self.assertEqual(eval_run.effective_max_opens({"kind": "positive", "mode": "route", "opens": "safe-step"}, None), 2)
+        self.assertEqual(eval_run.effective_max_opens({"kind": "negative", "mode": "route", "opens": "!formulate"}, None), 0)
+        self.assertEqual(eval_run.effective_max_opens({"kind": "negative", "mode": "route", "opens": "!pathfinder", "max_opens": "2"}, None), 2)
+        self.assertEqual(eval_run.effective_max_opens({"kind": "positive", "mode": "route", "opens": "safe-step", "max_opens": "3"}, 1), 1)
+
+    def test_order_swap_detects_flips_and_nonzero_judge_returns_error(self):
+        u = {"input": 10, "output": 5, "cache_read": 0, "cache_write": 0, "uncached_input": 10, "total": 15, "turns": 1}
+        with mock.patch.object(eval_run, "pi", side_effect=[("PASS | ok", [], u, 0), ("FAIL | reversed", [], u, 0)]):
+            res = eval_run.grade_answer("openai-codex/gpt-6.2-sol:low", "W", "C", "A", order_swap=True)
+        self.assertTrue(res["order_swap_flip"])
+        self.assertEqual(res["order_swap_verdict"], "FAIL")
+        self.assertIn("ORDER-SWAP FLIP", res["judge_line"])
+
+        with mock.patch.object(eval_run, "pi", return_value=("PASS | misleading", [], u, 1)):
+            err = eval_run.grade_answer("openai-codex/gpt-6.2-sol:low", "W", "C", "A")
+        self.assertFalse(err["valid"])
+
+        with mock.patch.object(eval_run, "pi", side_effect=subprocess.TimeoutExpired("pi", 10)):
+            tout = eval_run.grade_answer("openai-codex/gpt-6.2-sol:low", "W", "C", "A")
+        self.assertFalse(tout["valid"])
+
+    def test_run_emits_new_telemetry_fields_and_cache_hit_ratio(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(f"{tmp}/own/principles")
+            os.makedirs(f"{tmp}/own/safe-step")
+            open(f"{tmp}/own/principles/SKILL.md", "w").write("---\nname: principles\ndescription: router\n---\nRouter body\n")
+            open(f"{tmp}/own/safe-step/SKILL.md", "w").write("---\nname: safe-step\ndescription: Safe step guide\n---\nBody\n")
+            cpath = f"{tmp}/c1.md"
+            open(cpath, "w").write("---\nid: c1\nskill: safe-step\nkind: positive\nmode: route\nopens: safe-step\ncriterion: ok\n---\nPrompt\n")
+            au = {"input": 200, "output": 50, "cache_read": 800, "cache_write": 0, "uncached_input": 200, "total": 1050, "turns": 2}
+            ju = {"input": 100, "output": 20, "cache_read": 0, "cache_write": 0, "uncached_input": 100, "total": 120, "turns": 1}
+            args = mock.Mock(skills=tmp, model="anthropic/claude-haiku-5-5:low", judge="openai-codex/gpt-6.2-sol:low",
+                             with_hooks=True, order_swap=False, max_opens=None)
+            with mock.patch.object(eval_run, "pi", side_effect=[
+                ("answer", [f"{tmp}/own/safe-step/SKILL.md", f"{tmp}/own/a/SKILL.md", f"{tmp}/own/b/SKILL.md"], au, 0),
+                ("PASS | ok", [], ju, 0),
+            ]) as mpi:
+                r = eval_run.run(cpath, args)
+            self.assertEqual(r["open_count"], 3)
+            self.assertTrue(r["over_opened"])
+            self.assertFalse(r["opens_ok"])
+            self.assertEqual(r["verdict"], "FAIL")
+            self.assertEqual(r["cache_hit_ratio"], 0.8)
+            self.assertEqual(r["model_family"], "anthropic")
+            self.assertEqual(r["judge_family"], "openai")
+            self.assertFalse(r["same_family_judge"])
+            self.assertTrue(r["with_hooks"])
+            self.assertIn("<available_skills>", mpi.call_args_list[0].args[1])
+            self.assertIn("Safe step guide", mpi.call_args_list[0].args[1])
+
+
 if __name__ == "__main__":
     unittest.main()

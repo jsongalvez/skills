@@ -4,7 +4,7 @@ skill: charter
 set: charter-distill/o1
 kind: negative
 mode: route
-opens: 
+opens: !charter
 source: kunchenguid/vision distillation 2026-11-23 (negative guard: ordinary CLI flag implementation must not trigger charter ceremony)
 written: before-edit: pre-registered before drafting own/charter/SKILL.md
 discriminating: no
