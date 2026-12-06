@@ -37,6 +37,8 @@ for spec in \
   "runtime/:runtime/test_policy_engine.py" \
   "runtime/:evals/test_hooks.py" \
   "templates/policy.json:runtime/test_policy_engine.py" \
+  "tools/deps/:tools/deps/test_deps.py" \
+  "tools.tsv:tools/deps/test_deps.py" \
   "tools/derive/:tools/derive/test_derive.py" \
   "tools/drift/:tools/drift/test_drift.py" \
   "tools/owners/:tools/owners/test_owners.py" \

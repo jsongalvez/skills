@@ -11,8 +11,22 @@
       "kind": "file_bullets",
       "path": "own/principles/SKILL.md",
       "max": 6,
-      "target": 15,
-      "note": "evidence.md says split past ~15 lines; tighten with ratchet.py --update as entries are merged or split"
+      "target": 6,
+      "note": "keep always-on router bullets concise; tighten with ratchet.py --update as entries are merged"
+    },
+    "total_own_skills": {
+      "kind": "dir_count",
+      "glob": "own/*/SKILL.md",
+      "max": 31,
+      "target": 13,
+      "note": "monotonic ceiling on own/ skill count; Phase 4 consolidates 31 -> <=13"
+    },
+    "total_own_words": {
+      "kind": "glob_words",
+      "glob": "own/*/SKILL.md",
+      "max": 32000,
+      "target": 6500,
+      "note": "monotonic ceiling on total own/ skill words; Phase 4 consolidates toward <=6500"
     },
     "tools_excuse_text": {
       "kind": "regex_count",

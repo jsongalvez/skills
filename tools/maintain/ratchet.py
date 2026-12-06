@@ -2,22 +2,21 @@
 """Monotonic carrying-cost ratchet for any git repository.
 
 Reads `<root>/.maintain-ratchet.json` (exits 0 cleanly if absent, so repos opt in).
-Blocks regressions above recorded `max`, permits neutral changes, and tightens
-`max` downward on `--update` whenever a metric improves.
+Separates Target vs. Accepted Baseline (`max`) vs. Live Reading (Seed 6 `uphill`),
+supports `--compact` counterfactual gap-to-target ranked output, blocks regressions
+above `max`, and tightens `max` downward on `--update`.
 
-Declarative built-in metric kinds ONLY (no arbitrary shell execution in config):
+Metric kinds:
   - file_words:        word count of `path`
   - file_bullets:      count of markdown bullet lines (`- ` / `* `) in `path`
-  - max_file_lines:    longest file matching `glob` (optional `exclude` globs)
+  - dir_count:         count of unique parent dirs matching `glob` (e.g. `own/*/SKILL.md`)
+  - glob_words:        total word count across files matching `glob` (optional `exclude`)
+  - max_file_lines:    longest file matching `glob` (optional `exclude`)
   - regex_count:       total regex matches of `pattern` across files matching `glob`
-                       (optional `exclude` globs, `ignore_case`: bool)
   - import_cycles:     dependency-graph cycles (`count_by`: "sccs" | "edges" | "nodes")
-                       over `subpath` (`lang`, `exclude`, `package_prefix`, `top_level_only`)
-  - forbidden_imports: count of internal imports matching `forbid` (`[[src_glob, dst_glob], ...]`)
-                       over `subpath` (`lang`, `exclude`, `package_prefix`, `top_level_only`)
-
-Usage:
-  ratchet.py [--root DIR] [--staged | --workdir] [--config FILE] [--update]
+  - forbidden_imports: count of internal imports matching `forbid`
+  - metric_command:    declarative command emitting uphill metric lines:
+                       `<metric> [<item>] <value> [target <t>] [note "<reason>"]`
 """
 from __future__ import annotations
 
@@ -26,6 +25,7 @@ import fnmatch
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 
@@ -35,6 +35,13 @@ if HERE not in sys.path:
 import deps_graph  # noqa: E402
 
 BULLET_RE = re.compile(r"^\s*[-*]\s+\S")
+METRIC_LINE_RE = re.compile(
+    r'^(?P<metric>[A-Za-z0-9_.-]+)'
+    r'(?:\s+(?P<item>(?!target\b|note\b)[^\s]+))?'
+    r'\s+(?P<value>-?\d+(?:\.\d+)?)'
+    r'(?:\s+target\s+(?P<target>-?\d+(?:\.\d+)?))?'
+    r'(?:\s+note\s+"(?P<note>[^"]*)")?\s*$'
+)
 
 
 def git(root: str, *args: str) -> str:
@@ -108,16 +115,46 @@ def matching_files(reader: TreeReader, pattern: str, excludes: list[str]) -> lis
     return out
 
 
-def measure(reader: TreeReader, spec: dict) -> tuple[int, str]:
+def parse_metric_lines(stdout: str) -> list[dict]:
+    """Parse uphill metric-line protocol: <metric> [<item>] <value> [target <t>] [note "<reason>"]."""
+    rows: list[dict] = []
+    for raw in stdout.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        m = METRIC_LINE_RE.match(line)
+        if not m:
+            continue
+        val_raw = m.group("value")
+        val = int(val_raw) if "." not in val_raw else float(val_raw)
+        tgt_raw = m.group("target")
+        tgt = (int(tgt_raw) if "." not in tgt_raw else float(tgt_raw)) if tgt_raw is not None else None
+        rows.append({
+            "metric": m.group("metric"),
+            "item": m.group("item") or "",
+            "value": val,
+            "target": tgt,
+            "note": m.group("note") or "",
+        })
+    return rows
+
+
+def measure(reader: TreeReader, spec: dict) -> tuple[int | float, str]:
     kind = spec.get("kind")
     if kind == "file_words":
         path = spec["path"]
-        text = reader.read(path)
-        return len(text.split()), path
+        return len(reader.read(path).split()), path
     if kind == "file_bullets":
         path = spec["path"]
-        text = reader.read(path)
-        return sum(1 for ln in text.splitlines() if BULLET_RE.match(ln)), path
+        return sum(1 for ln in reader.read(path).splitlines() if BULLET_RE.match(ln)), path
+    if kind == "dir_count":
+        files = matching_files(reader, spec["glob"], spec.get("exclude", []))
+        dirs = {os.path.dirname(f) for f in files}
+        return len(dirs), spec["glob"]
+    if kind == "glob_words":
+        files = matching_files(reader, spec["glob"], spec.get("exclude", []))
+        total = sum(len(reader.read(f).split()) for f in files)
+        return total, f"{len(files)} files"
     if kind == "max_file_lines":
         files = matching_files(reader, spec["glob"], spec.get("exclude", []))
         worst_n, worst_f = 0, "-"
@@ -130,9 +167,7 @@ def measure(reader: TreeReader, spec: dict) -> tuple[int, str]:
         flags = re.I if spec.get("ignore_case") else 0
         pat = re.compile(spec["pattern"], flags)
         files = matching_files(reader, spec["glob"], spec.get("exclude", []))
-        total = 0
-        for f in files:
-            total += sum(1 for ln in reader.read(f).splitlines() if pat.search(ln))
+        total = sum(sum(1 for ln in reader.read(f).splitlines() if pat.search(ln)) for f in files)
         return total, f"{len(files)} files"
     if kind == "import_cycles":
         res = deps_graph.analyze(
@@ -172,45 +207,102 @@ def measure(reader: TreeReader, spec: dict) -> tuple[int, str]:
         preview = "; ".join(f"{h['from']}->{h['to']}" for h in hits[:3])
         detail = f"{res['subpath']}" + (f": {preview}" if preview else ": clean")
         return len(hits), detail
+    if kind == "metric_command":
+        cmd = spec.get("command")
+        argv = cmd if isinstance(cmd, list) else shlex.split(str(cmd or ""))
+        if not argv:
+            raise ValueError("metric_command requires non-empty 'command'")
+        proc = subprocess.run(argv, cwd=reader.root, capture_output=True, text=True, check=True)
+        parsed = parse_metric_lines(proc.stdout)
+        want_metric = spec.get("metric")
+        want_item = spec.get("item")
+        for row in parsed:
+            if want_metric and row["metric"] != want_metric:
+                continue
+            if want_item and row["item"] != want_item:
+                continue
+            label = f"{row['metric']}:{row['item']}" if row["item"] else row["metric"]
+            return row["value"], label
+        raise ValueError(f"metric_command produced no matching metric line (metric={want_metric!r})")
     raise ValueError(f"unsupported ratchet metric kind: {kind!r}")
 
 
-def evaluate(root: str, config_path: str, staged: bool, update: bool) -> tuple[int, list[str], list[str]]:
+def evaluate_rows(root: str, config_path: str, staged: bool, update: bool) -> tuple[int, list[dict], list[str], list[str]]:
     with open(config_path, encoding="utf-8") as fh:
         cfg = json.load(fh)
     metrics = cfg.get("metrics", {})
     reader = TreeReader(root, staged=staged)
+    rows: list[dict] = []
     breaches: list[str] = []
     notes: list[str] = []
     changed = False
 
     for name, spec in metrics.items():
-        actual, detail = measure(reader, spec)
-        ceiling = int(spec["max"])
+        live, detail = measure(reader, spec)
+        baseline = spec["max"]
         target = spec.get("target")
-        target_str = f", target {target}" if target is not None else ""
-        if actual > ceiling:
+        gap_to_target = (live - target) if target is not None else 0
+        status = "ok"
+        if live > baseline:
+            status = "breach"
+            target_str = f", target {target}" if target is not None else ""
             breaches.append(
-                f"  - {name} ({detail}): {actual} > max {ceiling}{target_str}"
+                f"  - {name} ({detail}): live={live} > baseline={baseline}{target_str}"
                 + (f" — {spec['note']}" if spec.get("note") else "")
             )
-        elif actual < ceiling:
+        elif live < baseline:
+            status = "improved"
+            target_str = f", target {target}" if target is not None else ""
             if update:
-                spec["max"] = actual
+                spec["max"] = live
                 changed = True
-                notes.append(f"  - {name} ({detail}): tightened {ceiling} -> {actual}{target_str}")
+                notes.append(f"  - {name} ({detail}): tightened baseline {baseline} -> {live}{target_str}")
             else:
                 notes.append(
-                    f"  - {name} ({detail}): improved {ceiling} -> {actual}{target_str} "
+                    f"  - {name} ({detail}): improved baseline {baseline} -> live {live}{target_str} "
                     "(run ratchet.py --update to lock in)"
                 )
+        rows.append({
+            "name": name,
+            "detail": detail,
+            "live": live,
+            "baseline": baseline,
+            "target": target,
+            "gap_to_target": gap_to_target,
+            "status": status,
+        })
 
     if update and changed:
         with open(config_path, "w", encoding="utf-8") as fh:
             json.dump(cfg, fh, indent=2)
             fh.write("\n")
 
-    return (1 if breaches else 0), breaches, notes
+    return (1 if breaches else 0), rows, breaches, notes
+
+
+def evaluate(root: str, config_path: str, staged: bool, update: bool) -> tuple[int, list[str], list[str]]:
+    code, _, breaches, notes = evaluate_rows(root, config_path, staged=staged, update=update)
+    return code, breaches, notes
+
+
+def format_compact(rows: list[dict]) -> str:
+    """Rank metrics by counterfactual gap-to-target (largest gap first), separating Live/Baseline/Target."""
+    ranked = sorted(
+        rows,
+        key=lambda r: (
+            0 if r["status"] == "breach" else 1,
+            -(r["gap_to_target"] if isinstance(r["gap_to_target"], (int, float)) else 0),
+            r["name"],
+        ),
+    )
+    lines = ["metric                    live    baseline  target    gap     status"]
+    for r in ranked:
+        tgt = "-" if r["target"] is None else str(r["target"])
+        gap = "-" if r["target"] is None else f"{r['gap_to_target']:+g}"
+        lines.append(
+            f"{r['name']:<25} {str(r['live']):<7} {str(r['baseline']):<9} {tgt:<9} {gap:<7} {r['status']}"
+        )
+    return "\n".join(lines)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -221,6 +313,8 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--staged", action="store_true", help="measure staged git index (default)")
     mode.add_argument("--workdir", action="store_true", help="measure working directory files")
     ap.add_argument("--update", action="store_true", help="tighten ceilings downward where metrics improved")
+    ap.add_argument("--compact", action="store_true", help="print counterfactual gap-to-target ranked table")
+    ap.add_argument("--json", action="store_true", dest="as_json", help="emit structured JSON readings")
     args = ap.parse_args(argv)
 
     root = repo_root(args.root)
@@ -229,7 +323,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     staged = not args.workdir
-    code, breaches, notes = evaluate(root, config_path, staged=staged, update=args.update)
+    code, rows, breaches, notes = evaluate_rows(root, config_path, staged=staged, update=args.update)
+    if args.as_json:
+        print(json.dumps({"ok": code == 0, "metrics": rows}, indent=2))
+    elif args.compact:
+        print(format_compact(rows))
     if notes:
         print("ratchet: improvements:", file=sys.stderr)
         print("\n".join(notes), file=sys.stderr)
