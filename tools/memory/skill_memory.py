@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
-"""Derive compact Skill Improvement Memory (arXiv:2611.18856 pattern) from evals, git history, and retros.
+"""Derive compact Skill Improvement Memory from structured JSONL telemetry (Seeds 2 & 5).
 
-Groups past skill-edit attempts by failure class / skill with pre-registered predictions,
-observed flips, misses, regressions, gauge-model provenance, and stale-gauge prune flags.
-Never copies raw model answers or raw transcript quotes.
+JSONL-native (zero markdown-table scraping — Rex raw-stream principle):
+  - Ingests `evals/results/*.jsonl`
+  - Ingests runtime policy telemetry (`$SKILLS_POLICY_LOG` or `~/.local/state/skills-policy/events.jsonl`)
+  - Ingests structured retrospective JSONL digests (`*.jsonl` under `$RETRO_REPORT_DIR` or
+    `retro_report_dir` in `~/.config/skills/policy.json` — zero hardcoded personal paths)
+  - Reads structured `vehicle-ceiling` records (`{id, model, date, repro, reopen_on_model_upgrade}`)
+    and emits `RETEST CEILING` alerts whenever `evals/GAUGE` or configured `production_models`
+    upgrade beyond the recorded model.
+  - Never copies raw model answers or raw transcript quotes.
 
 Usage:
-    python3 tools/memory/skill_memory.py [--json] [--skill NAME] [--retros DIR | --no-retros]
+    python3 tools/memory/skill_memory.py [--json] [--skill NAME] [--retros DIR | --no-retros] [--policy-log FILE]
 """
 from __future__ import annotations
 
@@ -18,22 +24,50 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-def _default_retros() -> Path:
+
+
+def _load_policy_config() -> dict[str, Any]:
+    path = Path(os.path.expanduser(os.environ.get("SKILLS_POLICY_CONFIG") or "~/.config/skills/policy.json"))
+    if not path.is_file():
+        return {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def resolve_retros_dir(explicit: str | None = None) -> Path | None:
+    """Resolve retrospective dir strictly from --retros, RETRO_REPORT_DIR, or policy.json (never hardcoded)."""
+    if explicit:
+        p = Path(os.path.expanduser(explicit))
+        return p if p.is_dir() else None
     env = os.environ.get("RETRO_REPORT_DIR")
     if env:
-        return Path(os.path.expanduser(env))
-    work = Path.home() / "Work" / "retrospectives"
-    return work if work.is_dir() else Path.home() / "retrospectives"
+        p = Path(os.path.expanduser(env))
+        return p if p.is_dir() else None
+    cfg_dir = str(_load_policy_config().get("retro_report_dir") or "").strip()
+    if cfg_dir:
+        p = Path(os.path.expanduser(cfg_dir))
+        return p if p.is_dir() else None
+    return None
 
 
-DEFAULT_RETROS = _default_retros()
+def resolve_policy_log(explicit: str | None = None) -> Path | None:
+    raw = explicit or os.environ.get("SKILLS_POLICY_LOG") or "~/.local/state/skills-policy/events.jsonl"
+    p = Path(os.path.expanduser(raw))
+    return p if p.is_file() else None
 
 
 def _load_cases(evals_dir: Path) -> dict[str, dict]:
-    cases = {}
-    for p in sorted((evals_dir / "cases").glob("*.md")):
+    cases: dict[str, dict] = {}
+    cases_dir = evals_dir / "cases"
+    if not cases_dir.is_dir():
+        return cases
+    for p in sorted(cases_dir.glob("*.md")):
         txt = p.read_text("utf-8", "replace")
         head = txt.split("\n---\n", 1)[0]
         meta = {}
@@ -82,59 +116,163 @@ def _git_skill_commits(repo_root: Path, limit: int = 80) -> dict[str, list[dict]
     return by_skill
 
 
-def _parse_retro_classes(retros_dir: Path | None, max_files: int = 10) -> list[dict]:
-    """Extract only structured class/strike headers from recent dated retro reports (no raw log quotes)."""
+def _ingest_retro_jsonl(retros_dir: Path | None, max_files: int = 20) -> tuple[list[dict], list[dict]]:
+    """Ingest structured JSONL retrospective digests and vehicle-ceiling records (zero markdown scraping)."""
     if not retros_dir or not retros_dir.is_dir():
-        return []
-    dated = sorted(
-        [p for p in retros_dir.glob("20*.md") if re.fullmatch(r"\d{4}-\d{2}-\d{2}\.md", p.name)],
-        reverse=True,
-    )[:max_files]
-    out = []
-    seen = set()
-    for p in dated:
-        txt = p.read_text("utf-8", "replace")
-        # Extract markdown table rows under Skills health strike table or Classes table.
-        for line in txt.splitlines():
-            s = line.strip()
-            if not s.startswith("|") or s.startswith("|---") or s.startswith("| ---"):
+        return [], []
+    files = sorted(retros_dir.glob("*.jsonl"), reverse=True)[:max_files]
+    classes: list[dict] = []
+    ceilings: list[dict] = []
+    seen_cls: set[tuple[str, str]] = set()
+    seen_ceil: set[str] = set()
+    for p in files:
+        try:
+            lines = p.read_text("utf-8", "replace").splitlines()
+        except OSError:
+            continue
+        for raw in lines:
+            if not raw.strip():
                 continue
-            cols = [c.strip() for c in s.strip("|").split("|")]
-            if len(cols) >= 4 and re.fullmatch(r"[A-Z]\d+-\d+|S[123]|FC-\d+", cols[0]):
-                key = (p.stem, cols[0])
-                if key in seen:
-                    continue
-                seen.add(key)
-                out.append({
-                    "report_date": p.stem,
-                    "id": cols[0],
-                    "severity": cols[1] if len(cols) > 1 else "",
-                    "summary": cols[2][:140] if len(cols) > 2 else "",
-                    "status": cols[-1][:60],
-                })
-            elif len(cols) >= 3 and re.search(r"\bstrike\s*[12]\b", cols[1], re.I):
-                key = (p.stem, cols[0][:60])
-                if key in seen:
-                    continue
-                seen.add(key)
-                out.append({
-                    "report_date": p.stem,
-                    "id": "strike",
-                    "severity": cols[1][:24],
-                    "summary": cols[0][:140],
-                    "status": cols[-1][:60],
-                })
-    return out[:25]
+            try:
+                row = json.loads(raw)
+            except ValueError:
+                continue
+            if not isinstance(row, dict):
+                continue
+            kind = str(row.get("kind") or row.get("type") or "").lower()
+            sub_reason = str(row.get("sub_reason") or row.get("sub-reason") or "").lower()
+            if kind == "vehicle-ceiling" or sub_reason == "vehicle-ceiling":
+                cid = str(row.get("id") or f"{p.stem}:{len(ceilings) + 1}")
+                if cid not in seen_ceil:
+                    seen_ceil.add(cid)
+                    ceilings.append({
+                        "id": cid,
+                        "model": str(row.get("model") or ""),
+                        "date": str(row.get("date") or p.stem),
+                        "repro": str(row.get("repro") or "")[:160],
+                        "reopen_on_model_upgrade": bool(row.get("reopen_on_model_upgrade", True)),
+                        "source": p.name,
+                    })
+                continue
+            if kind in ("failure_class", "strike", "retro_class") or ("severity" in row and "summary" in row):
+                rid = str(row.get("id") or kind or "class")
+                rdate = str(row.get("report_date") or row.get("date") or p.stem)
+                key = (rdate, rid)
+                if key not in seen_cls:
+                    seen_cls.add(key)
+                    classes.append({
+                        "report_date": rdate,
+                        "id": rid,
+                        "severity": str(row.get("severity") or "")[:24],
+                        "summary": str(row.get("summary") or "")[:140],
+                        "status": str(row.get("status") or "")[:60],
+                    })
+    return classes[:25], ceilings
 
 
-def derive_skill_memory(repo_root: Path = REPO_ROOT, retros_dir: Path | None = None,
-                        skill_filter: str | None = None) -> dict:
+def _ingest_policy_events(policy_log: Path | None) -> dict[str, Any]:
+    """Summarize runtime policy_engine JSONL telemetry (block/would_block/diagnose/unchecked counts)."""
+    summary = {"events": 0, "block": 0, "would_block": 0, "diagnose_cues": 0, "unchecked": 0, "by_rule": {}}
+    if not policy_log or not policy_log.is_file():
+        return summary
+    try:
+        lines = policy_log.read_text("utf-8", "replace").splitlines()[-2000:]
+    except OSError:
+        return summary
+    for raw in lines:
+        if not raw.strip():
+            continue
+        try:
+            ev = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(ev, dict):
+            continue
+        summary["events"] += 1
+        d = ev.get("decision")
+        if d == "block":
+            summary["block"] += 1
+        elif d == "would_block":
+            summary["would_block"] += 1
+        elif d == "diagnose_cue":
+            summary["diagnose_cues"] += 1
+        elif d == "unchecked":
+            summary["unchecked"] += 1
+        rule = ev.get("rule")
+        if rule:
+            summary["by_rule"][str(rule)] = summary["by_rule"].get(str(rule), 0) + 1
+    return summary
+
+
+def _load_repo_ceilings(repo_root: Path) -> list[dict]:
+    """Load optional repo-local vehicle-ceiling JSONL records from evals/ceilings.jsonl."""
+    path = repo_root / "evals" / "ceilings.jsonl"
+    if not path.is_file():
+        return []
+    out: list[dict] = []
+    for idx, raw in enumerate(path.read_text("utf-8", "replace").splitlines(), 1):
+        if not raw.strip():
+            continue
+        try:
+            row = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and row.get("model"):
+            out.append({
+                "id": str(row.get("id") or f"ceiling-{idx}"),
+                "model": str(row.get("model") or ""),
+                "date": str(row.get("date") or ""),
+                "repro": str(row.get("repro") or "")[:160],
+                "reopen_on_model_upgrade": bool(row.get("reopen_on_model_upgrade", True)),
+                "source": "evals/ceilings.jsonl",
+            })
+    return out
+
+
+def compute_ceiling_retests(
+    ceilings: list[dict],
+    current_gauge: str,
+    production_models: list[str] | None = None,
+) -> list[dict]:
+    """Emit RETEST CEILING alerts whenever current_gauge or production_models differ from a ceiling's recorded model."""
+    active_models = [m.strip() for m in ([current_gauge] + list(production_models or [])) if isinstance(m, str) and m.strip()]
+    alerts: list[dict] = []
+    if not active_models:
+        return alerts
+    for rec in ceilings:
+        if not rec.get("reopen_on_model_upgrade", True):
+            continue
+        recorded = str(rec.get("model") or "").strip()
+        if not recorded:
+            continue
+        if recorded not in active_models:
+            alerts.append({
+                "alert": "RETEST CEILING",
+                "id": rec["id"],
+                "recorded_model": recorded,
+                "current_models": active_models,
+                "date": rec.get("date", ""),
+                "repro": rec.get("repro", ""),
+                "message": (
+                    f"RETEST CEILING [{rec['id']}]: recorded on {recorded}; "
+                    f"current model(s) {', '.join(active_models)} upgraded — re-run repro: {rec.get('repro', '(see record)')}"
+                ),
+            })
+    return alerts
+
+
+def derive_skill_memory(
+    repo_root: Path = REPO_ROOT,
+    retros_dir: Path | None = None,
+    skill_filter: str | None = None,
+    policy_log: Path | None = None,
+    production_models: list[str] | None = None,
+) -> dict:
     evals_dir = repo_root / "evals"
     cases = _load_cases(evals_dir)
     gauge = _current_gauge(evals_dir)
     commits = _git_skill_commits(repo_root)
 
-    # Group replay runs by failure class (explicit root_cause if tagged, else skill).
     attempts_by_group: dict[str, dict[tuple[str, str, str, str], dict]] = {}
     prev_by_case: dict[str, str] = {}
 
@@ -203,7 +341,6 @@ def derive_skill_memory(repo_root: Path = REPO_ROOT, retros_dir: Path | None = N
     groups = []
     for gname in sorted(attempts_by_group):
         atts = sorted(attempts_by_group[gname].values(), key=lambda a: a["run_ts"])
-        # Collapse consecutive identical (skill, skill_sha, model, passed, failed) noise? Keep last 8 distinct edits.
         recent = atts[-8:]
         latest = recent[-1]
         models_seen = sorted({a["model"] for a in atts if a["model"]})
@@ -225,21 +362,37 @@ def derive_skill_memory(repo_root: Path = REPO_ROOT, retros_dir: Path | None = N
             "attempts": recent,
         })
 
+    retro_classes, retro_ceilings = _ingest_retro_jsonl(retros_dir)
+    all_ceilings = _load_repo_ceilings(repo_root) + retro_ceilings
+    cfg_models = production_models if production_models is not None else list(_load_policy_config().get("production_models") or [])
+    retest_alerts = compute_ceiling_retests(all_ceilings, gauge, cfg_models)
+    runtime_telemetry = _ingest_policy_events(policy_log)
+
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "current_gauge": gauge,
+        "production_models": cfg_models,
         "group_count": len(groups),
         "groups": groups,
-        "recent_retro_classes": _parse_retro_classes(retros_dir),
+        "recent_retro_classes": retro_classes,
+        "runtime_telemetry": runtime_telemetry,
+        "vehicle_ceilings": all_ceilings,
+        "retest_ceiling_alerts": retest_alerts,
     }
 
 
 def render_text(data: dict) -> str:
     lines = [
-        "# Derived Skill Improvement Memory (Optimizer-Facing)",
+        "# Derived Skill Improvement Memory (JSONL-Native)",
         f"Current gauge: {data['current_gauge'] or 'unknown'} | Groups: {data['group_count']}",
         "",
     ]
+    if data.get("retest_ceiling_alerts"):
+        lines.append("## RETEST CEILING Alerts")
+        for al in data["retest_ceiling_alerts"]:
+            lines.append(f"  - {al['message']}")
+        lines.append("")
+
     for g in data["groups"]:
         lines.append(
             f"## {g['failure_class']} ({g['latest_verdict']}, {g['attempt_count']} runs, "
@@ -264,22 +417,33 @@ def render_text(data: dict) -> str:
                 bits.append(f"fail={','.join(a['failing_cases'])}")
             lines.append("  - " + " | ".join(bits))
         lines.append("")
+
+    rt = data.get("runtime_telemetry") or {}
+    if rt.get("events"):
+        lines.append(
+            f"## Runtime Policy Telemetry: events={rt['events']} block={rt['block']} "
+            f"would_block={rt['would_block']} diagnose={rt['diagnose_cues']} unchecked={rt['unchecked']}"
+        )
+        lines.append("")
+
     if data["recent_retro_classes"]:
-        lines.append("## Recent Retrospective Strike & Failure Classes")
+        lines.append("## Recent Retrospective Strike & Failure Classes (JSONL)")
         for rc in data["recent_retro_classes"][:10]:
             lines.append(f"  - [{rc['report_date']}] {rc['id']} ({rc['severity']}): {rc['summary']} [{rc['status']}]")
     return "\n".join(lines).rstrip() + "\n"
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Derive compact Skill Improvement Memory from evals, git, and retros.")
+    ap = argparse.ArgumentParser(description="Derive compact JSONL-native Skill Improvement Memory.")
     ap.add_argument("--json", action="store_true", help="output compact JSON")
     ap.add_argument("--skill", help="filter to one skill name")
-    ap.add_argument("--retros", help=f"retrospectives dir (default: {DEFAULT_RETROS} if present)")
-    ap.add_argument("--no-retros", action="store_true", help="skip reading retrospective reports")
+    ap.add_argument("--retros", help="retrospectives JSONL dir (defaults to RETRO_REPORT_DIR or policy.json)")
+    ap.add_argument("--no-retros", action="store_true", help="skip reading retrospective JSONL files")
+    ap.add_argument("--policy-log", help="runtime policy events.jsonl path")
     a = ap.parse_args(argv)
-    retros_dir = None if a.no_retros else (Path(a.retros) if a.retros else (DEFAULT_RETROS if DEFAULT_RETROS.is_dir() else None))
-    data = derive_skill_memory(REPO_ROOT, retros_dir=retros_dir, skill_filter=a.skill)
+    retros_dir = None if a.no_retros else resolve_retros_dir(a.retros)
+    policy_log = resolve_policy_log(a.policy_log)
+    data = derive_skill_memory(REPO_ROOT, retros_dir=retros_dir, skill_filter=a.skill, policy_log=policy_log)
     print(json.dumps(data, ensure_ascii=False, indent=2) if a.json else render_text(data))
     return 0
 

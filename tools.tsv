@@ -4,7 +4,8 @@
 # recipes: ;-separated manager:command pairs tried in order by --install-tools;
 #   managers map to binaries (apt -> apt-get); url:... prints a manual link.
 gitleaks	required	gitleaks	.githooks/pre-commit	brew:brew install gitleaks;url:https://github.com/gitleaks/gitleaks/releases	secret scanner for pre-commit hook (v8.30+)
-node	optional	node	vendor/rea, vendor/hyperframes	brew:brew install node;apt:sudo apt-get install -y nodejs npm;url:https://nodejs.org/	Node.js 22+ runtime for rea-agents and hyperframes launcher
+node	optional	node	vendor/rea, vendor/hyperframes	brew:brew install node;apt:sudo apt-get install -y nodejs npm;url:https://nodejs.org/	Node.js 22+ runtime for guard tests and optional JS tools
+uphill	optional	uphill	tools/maintain, target repos	cargo:cargo install --git https://github.com/wevm/uphill;url:https://github.com/wevm/uphill	optional metric-line ratchet & interleaved A/B benchmark CLI for target repos
 mitmproxy	optional	mitmproxy	own/reconstruct	uv:uv tool install mitmproxy;pipx:pipx install mitmproxy;brew:brew install mitmproxy;apt:sudo apt-get install -y mitmproxy	HTTPS/HTTP/WebSocket boundary capture, mutation, and replay proxy
 ffmpeg	optional	ffmpeg	own/reconstruct, vendor/hyperframes	brew:brew install ffmpeg;apt:sudo apt-get install -y ffmpeg	media container probe (ffprobe), dense frame extraction, and local rendering
 rea	optional	rea	vendor/rea	npm:npm install -g --allow-scripts=frida rea-agents;url:https://github.com/morluto/rea	optional global CLI/MCP for reverse-engineer-anything with frida live tracing (also runnable via npx rea-agents@latest)

@@ -1,27 +1,33 @@
 #!/usr/bin/env python3
-"""Check and optionally install external host CLI tools declared in tools.tsv.
+"""Check, snapshot/diff, and optionally install external host CLI tools declared in tools.tsv.
 
 Single source of truth for host tool dependencies (used by ./install.sh
---check-tools and --install-tools). Python 3.8+ stdlib only.
+--check-tools / --install-tools and `deps.py snapshot`). Python 3.8+ stdlib only.
 """
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shlex
 import shutil
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MANIFEST = os.path.join(ROOT, "tools.tsv")
+DEFAULT_SNAPSHOT_PATH = os.path.expanduser("~/.local/state/skills-env/snapshot.json")
 MANAGER_BIN = {
     "uv": "uv",
     "pipx": "pipx",
     "brew": "brew",
     "apt": "apt-get",
     "npm": "npm",
+    "cargo": "cargo",
 }
 
 
@@ -91,6 +97,106 @@ def select(tools: list[Tool], names: list[str]) -> list[Tool]:
     return [by_name[n] for n in names]
 
 
+def probe_capabilities(
+    tools: list[Tool],
+    extra_layers: dict[str, list[str]] | None = None,
+    finder=None,
+) -> dict[str, Any]:
+    """Capture live capability map across declared tools.tsv entries and optional extra layer probes."""
+    resolve_fn = finder or find_bin
+    caps: dict[str, dict[str, Any]] = {}
+    for t in tools:
+        path = resolve_fn(t.check)
+        if path:
+            caps[f"tool:{t.name}"] = {
+                "layer": "tools.tsv",
+                "name": t.name,
+                "level": t.level,
+                "path": path,
+            }
+    for layer_name, cmd in (extra_layers or {}).items():
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            if proc.returncode == 0:
+                for line in proc.stdout.splitlines():
+                    item = line.strip()
+                    if item:
+                        caps[f"{layer_name}:{item}"] = {
+                            "layer": layer_name,
+                            "name": item,
+                        }
+        except (OSError, subprocess.SubprocessError):
+            continue
+    return {
+        "captured_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "capabilities": caps,
+    }
+
+
+def diff_snapshots(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[str, Any]:
+    prev_caps = (prev or {}).get("capabilities") or {}
+    curr_caps = curr.get("capabilities") or {}
+    prev_keys = set(prev_caps)
+    curr_keys = set(curr_caps)
+    added = sorted(curr_keys - prev_keys)
+    orphaned = sorted(prev_keys - curr_keys)
+    unchanged = sorted(curr_keys & prev_keys)
+    return {
+        "captured_at": curr.get("captured_at"),
+        "previous_at": (prev or {}).get("captured_at"),
+        "total": len(curr_keys),
+        "new": added,
+        "orphaned": orphaned,
+        "unchanged_count": len(unchanged),
+    }
+
+
+def cmd_snapshot(
+    tools: list[Tool],
+    snapshot_file: str,
+    write: bool,
+    as_json: bool,
+    layer_specs: list[str] | None = None,
+) -> int:
+    extra_layers: dict[str, list[str]] = {}
+    for spec in layer_specs or []:
+        if "=" not in spec:
+            print(f"deps snapshot: --layer expects NAME=CMD, got {spec!r}", file=sys.stderr)
+            return 2
+        lname, lcmd = spec.split("=", 1)
+        extra_layers[lname.strip()] = shlex.split(lcmd.strip())
+
+    snap_path = Path(os.path.expanduser(snapshot_file))
+    prev: dict[str, Any] | None = None
+    if snap_path.is_file():
+        try:
+            prev = json.loads(snap_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            prev = None
+
+    curr = probe_capabilities(tools, extra_layers=extra_layers)
+    delta = diff_snapshots(prev, curr)
+
+    if write:
+        snap_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = snap_path.with_name(f"{snap_path.name}.{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(curr, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, snap_path)
+
+    if as_json:
+        print(json.dumps({"snapshot_path": str(snap_path), "written": write, "diff": delta, "snapshot": curr}, indent=2))
+    else:
+        print(
+            f"snapshot ({snap_path}): total={delta['total']} new={len(delta['new'])} "
+            f"orphaned={len(delta['orphaned'])} unchanged={delta['unchanged_count']}"
+        )
+        for item in delta["new"]:
+            print(f"  + NEW      {item}")
+        for item in delta["orphaned"]:
+            print(f"  - ORPHANED {item}")
+    return 0
+
+
 def cmd_check(tools: list[Tool], strict: bool) -> int:
     missing_req = 0
     missing_opt = 0
@@ -106,8 +212,10 @@ def cmd_check(tools: list[Tool], strict: bool) -> int:
         rec = pick_recipe(t)
         hint = f"manual: {rec[1]}" if rec and rec[0] == "url" else (rec[1] if rec else "no recipe")
         print(f"MISSING  {t.name:<12} {t.level:<9} {t.used_by:<32} {hint}")
-    print(f"summary: {len(tools) - missing_req - missing_opt}/{len(tools)} installed"
-          f" ({missing_req} required missing, {missing_opt} optional missing)")
+    print(
+        f"summary: {len(tools) - missing_req - missing_opt}/{len(tools)} installed"
+        f" ({missing_req} required missing, {missing_opt} optional missing)"
+    )
     if missing_req or (strict and missing_opt):
         return 1
     return 0
@@ -138,8 +246,10 @@ def cmd_install(tools: list[Tool], dry_run: bool) -> int:
             continue
         verified = find_bin(t.check)
         if not verified:
-            print(f"FAILED   {t.name:<12} command succeeded but `{t.check}` not found on PATH or ~/.local/bin",
-                  file=sys.stderr)
+            print(
+                f"FAILED   {t.name:<12} command succeeded but `{t.check}` not found on PATH or ~/.local/bin",
+                file=sys.stderr,
+            )
             failures += 1
             continue
         print(f"OK       {t.name:<12} verified at {verified}")
@@ -147,20 +257,33 @@ def cmd_install(tools: list[Tool], dry_run: bool) -> int:
 
 
 def main(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(description="Check or install external host CLI tools from tools.tsv.")
+    ap = argparse.ArgumentParser(description="Check, snapshot, or install external host CLI tools from tools.tsv.")
+    ap.add_argument("--manifest", default=MANIFEST, help="path to tools.tsv manifest")
     sub = ap.add_subparsers(dest="action", required=True)
+
     p_chk = sub.add_parser("check", help="check which tools in tools.tsv are installed")
     p_chk.add_argument("--strict", action="store_true", help="exit 1 if any optional tool is missing too")
     p_chk.add_argument("tools", nargs="*", help="optional subset of tool names")
+
     p_ins = sub.add_parser("install", help="install missing tools via the first available package manager")
     p_ins.add_argument("--dry-run", action="store_true", help="print commands without executing")
     p_ins.add_argument("tools", nargs="*", help="optional subset of tool names (default: all missing)")
+
+    p_snap = sub.add_parser("snapshot", help="capture live capabilities and diff new vs orphaned against prior snapshot")
+    p_snap.add_argument("--file", default=DEFAULT_SNAPSHOT_PATH, help="snapshot JSON path")
+    p_snap.add_argument("--write", action="store_true", help="persist updated snapshot to --file")
+    p_snap.add_argument("--layer", action="append", default=[], help="extra layer probe NAME=CMD (repeatable)")
+    p_snap.add_argument("--json", action="store_true", dest="as_json", help="emit JSON output")
+    p_snap.add_argument("tools", nargs="*", help="optional subset of tool names")
+
     args = ap.parse_args(argv)
-    all_tools = load()
+    all_tools = load(args.manifest)
     picked = select(all_tools, args.tools)
     if args.action == "check":
         return cmd_check(picked, args.strict)
-    return cmd_install(picked, args.dry_run)
+    if args.action == "install":
+        return cmd_install(picked, args.dry_run)
+    return cmd_snapshot(picked, args.file, args.write, args.as_json, args.layer)
 
 
 if __name__ == "__main__":
