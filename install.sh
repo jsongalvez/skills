@@ -13,6 +13,9 @@
 #                                    always-loaded context file (~/.claude/CLAUDE.md,
 #                                    ~/.pi/agent/AGENTS.md, ...). The list only works in context.
 #                                    FILE is remembered; every later run refreshes it.
+#   ~/skills/install.sh --hooks <pi|claude|agy|all>  wire the unified runtime policy engine hooks
+#                                    idempotently (seeds ~/.config/skills/policy.json in observe mode
+#                                    if absent, never clobbering existing user settings).
 #   ~/skills/install.sh --check-tools [name...]   check host CLI tools listed in tools.tsv
 #   ~/skills/install.sh --install-tools [--dry-run] [name...]  install missing tools from tools.tsv
 #
@@ -34,13 +37,15 @@ BIN_DEST="${BIN_DIR:-$HOME/.local/bin}"
 
 CTX_LIST="${XDG_CONFIG_HOME:-$HOME/.config}/skills/context-files"
 new_ctx=()
+hook_targets=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --relink-only) SKILLS_NO_PULL=1 ;;
     --context) [ $# -ge 2 ] || { echo "--context needs a file" >&2; exit 2; }; new_ctx+=("$2"); shift ;;
+    --hooks) [ $# -ge 2 ] || { echo "--hooks needs pi, claude, agy, or all" >&2; exit 2; }; hook_targets+=("$2"); shift ;;
     --check-tools) shift; exec python3 "$ROOT/tools/deps/deps.py" check "$@" ;;
     --install-tools) shift; exec python3 "$ROOT/tools/deps/deps.py" install "$@" ;;
-    *) echo "unknown argument: $1 (usage: install.sh [--relink-only] [--context FILE] | --check-tools [tool...] | --install-tools [--dry-run] [tool...])" >&2; exit 2 ;;
+    *) echo "unknown argument: $1 (usage: install.sh [--relink-only] [--context FILE] [--hooks pi|claude|agy|all] | --check-tools [tool...] | --install-tools [--dry-run] [tool...])" >&2; exit 2 ;;
   esac
   shift
 done
@@ -105,7 +110,7 @@ if [ "$AGENTS_DEST" != "none" ] && [ "$(realpath -m "$AGENTS_DEST")" != "$(realp
   link_into "$AGENTS_DEST"
 fi
 
-# Portable CLI (`skills-maintain`) linked into $BIN_DEST; host-specific `optchat-mem` only when pi-optchat exists.
+# Portable CLI (`skills-maintain`, `worker-dispatch`) linked into $BIN_DEST; host-specific `optchat-mem` only when pi-optchat exists.
 link_bin() {
   local name="$1" src="$2"
   [ "$BIN_DEST" != "none" ] && [ -f "$src" ] || return 0
@@ -132,6 +137,14 @@ fi
 # tracked own/*/SKILL.md (others kept), so a new or retired skill needs no hand edit there. Our links in
 # $AGENTS_DEST are hidden from pi by one derived "!" entry, so vendor packs don't load on every turn.
 AGENTS_SKILLS_DIR="$AGENTS_DEST" python3 "$ROOT/tools/derive/derive.py" pi-settings "${PI_SETTINGS:-$HOME/.pi/agent/settings.json}"
+
+# Optional unified runtime policy hook wiring (--hooks pi|claude|agy|all).
+if [ "${#hook_targets[@]}" -gt 0 ] && [ -f "$ROOT/runtime/policy_engine.py" ]; then
+  for adapter in "$ROOT/runtime/adapters/claude-policy" "$ROOT/runtime/adapters/agy-policy"; do
+    [ -f "$adapter" ] && chmod +x "$adapter"
+  done
+  python3 "$ROOT/runtime/policy_engine.py" install-hooks --root "$ROOT" "${hook_targets[@]}"
+fi
 
 # Always-on skills (CONTEXT_SKILLS, in order) live only in own/<name>/SKILL.md. Each context file
 # gets a copy of each body between markers; edit the skill, not the copy, and rerun.

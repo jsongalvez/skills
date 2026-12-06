@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
-"""Offline multi-turn hook replay suite for the live intake-gate, guard, plain-guard and
-session-start hooks.
+"""Offline multi-turn hook replay suite for the live intake-gate, guard, plain-guard,
+session-start hooks, and unified runtime/policy_engine.py (Layer 0).
 
 Every scenario is plain data: a list of ``(event_type, payload)`` steps in the shared
-``session_start`` / ``turn`` / ``tool_call`` / ``post_tool`` / ``stop`` vocabulary. The
-``HookReplayHarness`` below is the only place that knows today's per-harness adapter names
-and stdin shapes, so Phase 2's unified ``runtime/policy_engine.py`` can replay the exact same
-fixtures by implementing the same five event handlers.
+``session_start`` / ``turn`` / ``tool_call`` / ``post_tool`` / ``stop`` vocabulary.
 
 Run: ``python3 evals/test_hooks.py -v``. Standard library only; no network; every hook runs
 in a fresh temp dir with its config, state, log and HOME pointed inside that dir.
@@ -33,10 +30,15 @@ GATE = ROOT / "tools" / "intake-gate" / "intake_gate.py"
 GUARD_HOOK = ROOT / "tools" / "guard" / "hook.mjs"
 PLAIN_GUARD = ROOT / "tools" / "plain-guard" / "plain_guard.py"
 SESSION_HOOKS = ROOT / "hooks" / "session-start" / "hooks" / "hooks.json"
+POLICY_ENGINE = ROOT / "runtime" / "policy_engine.py"
 
 _spec = importlib.util.spec_from_file_location("hook_replay_intake_gate", GATE)
 gate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gate)
+
+_pe_spec = importlib.util.spec_from_file_location("hook_replay_policy_engine", POLICY_ENGINE)
+policy_engine = importlib.util.module_from_spec(_pe_spec)
+_pe_spec.loader.exec_module(policy_engine)
 
 EVENT_TYPES = ("session_start", "turn", "tool_call", "post_tool", "stop")
 
@@ -46,7 +48,7 @@ SUBSTANTIVE = (
 )
 
 # One reusable multi-turn fixture. The same steps feed agy, Claude Code and pi below, and
-# are shaped so a future unified policy engine can consume them without adapter details.
+# are shared by the unified policy engine replay tests.
 APPROVAL_FLOW = [
     ("turn", {"prompt": SUBSTANTIVE}),
     ("tool_call", {"tool": "read"}),
@@ -62,6 +64,30 @@ GATE_ADAPTERS = {
     "agy": {"turn": "agy-pre-invocation", "tool_call": "agy-pre-tool", "stop": "agy-stop"},
     "claude": {"turn": "claude-prompt", "tool_call": "claude-pre-tool", "stop": "claude-stop"},
     "pi": {"turn": "pi-input", "tool_call": "pi-tool", "stop": "pi-agent-end"},
+}
+
+POLICY_ADAPTERS = {
+    "agy": {
+        "session_start": "agy-session-start",
+        "turn": "agy-pre-invocation",
+        "tool_call": "agy-pre-tool",
+        "post_tool": "agy-post-tool",
+        "stop": "agy-stop",
+    },
+    "claude": {
+        "session_start": "claude-session-start",
+        "turn": "claude-prompt",
+        "tool_call": "claude-pre-tool",
+        "post_tool": "claude-post-tool",
+        "stop": "claude-stop",
+    },
+    "pi": {
+        "session_start": "pi-session-start",
+        "turn": "pi-input",
+        "tool_call": "pi-tool",
+        "post_tool": "pi-post-tool",
+        "stop": "pi-stop",
+    },
 }
 
 # Generic tool roles in fixtures -> each harness's concrete read-only, planning and
@@ -88,7 +114,7 @@ TOOL_ROLES = {
 def isolated_env(home: Path, **extra) -> dict[str, str]:
     """A copy of the environment with live state/config paths and headless bypasses gone."""
     env = dict(os.environ)
-    for key in ("INTAKE_GATE_BYPASS", "WD_RUN_ID"):
+    for key in ("INTAKE_GATE_BYPASS", "SKILLS_POLICY_BYPASS", "WD_RUN_ID", "SKILLS_ALLOW_GUARD_EDIT"):
         env.pop(key, None)
     env["HOME"] = str(home)
     env["TMPDIR"] = str(home / "tmp")
@@ -137,18 +163,7 @@ class HookResult:
 
 
 class HookReplayHarness:
-    """Replay generic multi-turn events through the live hook entrypoints.
-
-    Steps are ``(event_type, payload)`` pairs using the five event names in
-    ``EVENT_TYPES``. ``payload`` stays harness-neutral: a turn carries ``prompt`` and a
-    tool call carries either a generic ``tool`` role (``read`` / ``plan`` / ``edit``) or an
-    explicit ``tool_name`` + ``tool_input``. This class maps that vocabulary onto today's
-    agy/Claude/pi adapters; Phase 2 can reuse the same fixtures by handling the same events.
-
-    ``post_tool`` is a verified no-op placeholder for now: it records the observation event
-    without running a hook, so the four-event turn/tool_call/post_tool/stop shape is already
-    exercised before a live post-tool policy exists.
-    """
+    """Replay generic multi-turn events through the live hook entrypoints."""
 
     def __init__(
         self,
@@ -356,7 +371,7 @@ class MultiTurnIntakeGateTest(unittest.TestCase):
                 self.assertEqual(stop.state, gate.AWAITING)
 
                 self.assertNotIn(gate.CUE, go.stdout)
-                self.assertEqual(go.state, gate.APPROVED)  # spec's EXECUTING state
+                self.assertEqual(go.state, gate.APPROVED)
                 self.assertEqual(allowed.stdout, "{}" if name == "pi" else "")
                 self.assertEqual(allowed.state, gate.APPROVED)
 
@@ -402,7 +417,7 @@ class MultiTurnIntakeGateTest(unittest.TestCase):
                 )
                 self.assertEqual(turn.returncode, 0)
                 self.assertNotIn(gate.CUE, turn.stdout)
-                self.assertEqual(turn.state, gate.TRIVIAL)  # spec's DIRECT_OK state
+                self.assertEqual(turn.state, gate.TRIVIAL)
                 self.assertEqual(edit.stdout, "{}" if name == "pi" else "")
                 self.assertEqual(edit.state, gate.TRIVIAL)
 
@@ -594,8 +609,6 @@ class PlainGuardHookTest(unittest.TestCase):
         return json.loads(proc.stdout)
 
     def test_catches_unexplained_jargon_and_raw_internal_ids(self) -> None:
-        # terms.json recognises the LQA jargon and the raw run-ID shape; the CATCH-/FND-
-        # prefixes are included as realistic redacted IDs from recorded incidents.
         reply = (
             "We closed CATCH-037 and FND-1648 after an LQA pass; "
             "run 20261124T094518Z-536e01 is green."
@@ -653,6 +666,110 @@ class SessionStartHookTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Principles active: at any phase transition", result.stdout)
         self.assertIsNone(result.state)
+
+
+class UnifiedPolicyEngineNegativeControlTest(unittest.TestCase):
+    """Negative-control replay tests for runtime/policy_engine.py (Issues #3 & #7 Layer 0)."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory(prefix="policy-replay-")
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.cfg_path = self.root / "policy.json"
+        self.state_dir = self.root / "state"
+        self.log_path = self.root / "events.jsonl"
+        self.home = self.root / "home"
+        self.home.mkdir()
+        self.env = isolated_env(
+            self.home,
+            SKILLS_POLICY_CONFIG=self.cfg_path,
+            SKILLS_POLICY_STATE_DIR=self.state_dir,
+            SKILLS_POLICY_LOG=self.log_path,
+            SKILLS_WD_AVAILABLE="1",
+        )
+        self._set_config(mode="enforce")
+
+    def _set_config(self, **overrides) -> None:
+        cfg = json.loads((ROOT / "templates" / "policy.json").read_text(encoding="utf-8"))
+        cfg.update(overrides)
+        self.cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+
+    def _call(self, adapter: str, payload: dict) -> str:
+        old_env = os.environ.copy()
+        out_buf, err_buf = io.StringIO(), io.StringIO()
+        try:
+            os.environ.clear()
+            os.environ.update(self.env)
+            with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
+                old_stdin = sys.stdin
+                try:
+                    sys.stdin = io.StringIO(json.dumps(payload))
+                    rc = int(policy_engine.main([adapter]) or 0)
+                finally:
+                    sys.stdin = old_stdin
+            self.assertEqual(rc, 0, err_buf.getvalue())
+            return out_buf.getvalue()
+        finally:
+            os.environ.clear()
+            os.environ.update(old_env)
+
+    def test_negative_control_no_verify_and_guard_edit_fail_middleware(self) -> None:
+        for adapter, payload in (
+            ("claude-pre-tool", {
+                "session_id": "nc1", "cwd": str(self.root), "tool_name": "Bash",
+                "tool_input": {"command": "git commit --no-verify -m bypass"},
+            }),
+            ("agy-pre-tool", {
+                "conversationId": "nc2", "cwd": str(self.root),
+                "toolCall": {"name": "run_command", "args": {"CommandLine": "git commit -n -m bypass"}},
+            }),
+            ("pi-tool", {
+                "session_id": "nc3", "cwd": str(self.root), "tool_name": "bash",
+                "tool_input": {"command": "git push --no-verify origin main"},
+            }),
+            ("claude-pre-tool", {
+                "session_id": "nc4", "cwd": str(self.root), "tool_name": "Edit",
+                "tool_input": {"file_path": ".githooks/pre-commit"},
+            }),
+            ("agy-pre-tool", {
+                "conversationId": "nc5", "cwd": str(self.root),
+                "toolCall": {"name": "write_file", "args": {"TargetFile": ".maintain-ratchet.json"}},
+            }),
+            ("pi-tool", {
+                "session_id": "nc6", "cwd": str(self.root), "tool_name": "edit",
+                "tool_input": {"path": "tools/maintain/guard_diff.py"},
+            }),
+        ):
+            with self.subTest(adapter=adapter, payload=payload):
+                out = self._call(adapter, payload)
+                self.assertTrue(out.strip(), f"must deny {adapter}")
+                self.assertIn("Fix:", out)
+                if adapter.startswith("claude-"):
+                    self.assertEqual(json.loads(out)["hookSpecificOutput"]["permissionDecision"], "deny")
+                elif adapter.startswith("agy-"):
+                    self.assertEqual(json.loads(out)["decision"], "deny")
+                else:
+                    self.assertIs(json.loads(out)["block"], True)
+
+    def test_negative_control_question_scope_verb_and_invoke_subagent_quota(self) -> None:
+        out_turn = self._call("claude-prompt", {
+            "session_id": "nc-q", "prompt": "Can you refactor auth and migrate the database?",
+        })
+        self.assertIn("`frame`", out_turn)
+        out_edit = self._call("claude-pre-tool", {
+            "session_id": "nc-q", "cwd": str(self.root), "tool_name": "Edit", "tool_input": {"file_path": "src/auth.py"},
+        })
+        self.assertEqual(json.loads(out_edit)["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertIn("Fix:", out_edit)
+
+        out_sub = self._call("agy-pre-tool", {
+            "conversationId": "nc-sub", "cwd": str(self.root),
+            "toolCall": {"name": "invoke_subagent", "args": {"Task": "Review repo code. Cap: 5 calls."}},
+        })
+        parsed = json.loads(out_sub)
+        self.assertEqual(parsed["decision"], "deny")
+        self.assertIn("worker-dispatch", parsed["reason"])
+        self.assertIn("Fix:", parsed["reason"])
 
 
 if __name__ == "__main__":

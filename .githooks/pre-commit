@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # pre-commit: gitleaks on the staged diff blocks a key before it reaches a commit;
-# the copy check below only warns
-# (owner 2026-11-21; ~/Work/tries/layer-principle/pathfinder.md, inventory row "No secrets").
+# the copy check below only warns.
 # Wired by install.sh (git config core.hooksPath .githooks).
 set -euo pipefail
 GITLEAKS="$(command -v gitleaks || echo "$HOME/.local/bin/gitleaks")"
@@ -10,32 +9,26 @@ GITLEAKS="$(command -v gitleaks || echo "$HOME/.local/bin/gitleaks")"
   || { echo "pre-commit: gitleaks found a secret in the staged diff; remove it before committing" >&2; exit 1; }
 
 # Copy check: warns (never blocks) when staged lines share a 6-word run with another tracked
-# file that they did not share before (single-source; recorded miss 09124b4, fixed 19b4ba1).
+# file that they did not share before.
 python3 tools/copy-check/copy_check.py || true
 
 # Derived lists: README's own/ line and Claude/Codex plugin manifests must match staged
-# own/*/SKILL.md; blocks and rewrites them when stale
-# (recorded miss b1f5412: strongest-layer added, README list left without it until c8388e0).
+# own/*/SKILL.md; blocks and rewrites them when stale.
 python3 tools/derive/derive.py readme
 python3 tools/derive/derive.py manifests
 
-# Dead pointers: a path, skill or step the staged change leaves pointing at nothing blocks
-# (recorded misses: d22fd9f left decompose-skill saying pathfinder step 3 runs it; the literary-mt
-# commit aa71e7a cited harness/brief-gate, a path that repo never had).
+# Dead pointers: a path, skill or step the staged change leaves pointing at nothing blocks.
 python3 tools/refcheck/refcheck.py
 
 # Topic owners: an added own/ skill line that restates a shared topic without naming its owner
-# blocks; the topics are in own/principles/references/owners.tsv
-# (recorded misses: ce11147 and ae60e57 added ask rules to environment-inventory and
-# eliminate-the-class that contradicted principles until 60d427e).
+# blocks; the topics are in own/principles/references/owners.tsv.
 python3 tools/owners/owners.py
 
-# Reverse warn: a cut from own/X/SKILL.md lists lines elsewhere that name X and may now be false
-# (recorded misses: b1f5412 left retrospective saying eliminate-the-class has the ladder; d22fd9f).
+# Reverse warn: a cut from own/X/SKILL.md lists lines elsewhere that name X and may now be false.
 python3 tools/refcheck/reverse.py || true
 
 # Guard verdicts: a staged change under tools/guard/ must keep every recorded case, the hook adapter and the
-# wrapper x act property suite right (recorded misses: env -S, ssh -o Hostname, dd/tee/cp bypasses on 3ce52b2).
+# wrapper x act property suite right.
 if git diff --cached --name-only | grep -q '^tools/guard/'; then
   (cd tools/guard && node cases.mjs >/dev/null && node hook-cases.mjs >/dev/null && node prop.test.mjs >/dev/null) \
     || { echo "pre-commit: tools/guard tests fail; run node cases.mjs, hook-cases.mjs and prop.test.mjs in tools/guard" >&2; exit 1; }
@@ -44,13 +37,16 @@ fi
 # Installer contract: a staged install.sh must stay idempotent and leave a user's own files alone
 # (tools/test_install.sh, throwaway HOME, no network); refcheck's own tests run when it changes.
 staged="$(git diff --cached --name-only)"
-if grep -qE '^(install\.sh|tools/test_install\.sh)$' <<<"$staged"; then
+if grep -qE '^(install\.sh|tools/test_install\.sh|runtime/policy_engine\.py)$' <<<"$staged"; then
   bash tools/test_install.sh >/dev/null || { echo "pre-commit: install.sh contract broken; run bash tools/test_install.sh" >&2; exit 1; }
 fi
 if grep -q '^tools/refcheck/' <<<"$staged"; then
   python3 tools/refcheck/test_refcheck.py -q 2>/dev/null || { echo "pre-commit: refcheck tests fail; run python3 tools/refcheck/test_refcheck.py" >&2; exit 1; }
 fi
 for spec in \
+  "runtime/:runtime/test_policy_engine.py" \
+  "runtime/:evals/test_hooks.py" \
+  "templates/:runtime/test_policy_engine.py" \
   "tools/derive/:tools/derive/test_derive.py" \
   "tools/drift/:tools/drift/test_drift.py" \
   "tools/owners/:tools/owners/test_owners.py" \
@@ -82,7 +78,7 @@ done
 python3 tools/maintain/ratchet.py
 
 # Eval bank gate: blocks a staged own/X/SKILL.md whose exact text has no result in evals/results/;
-# warns (never blocks) on non-passing verdicts (owner 2026-11-22; ~/Work/tries/eval-bank/pathfinder.md).
+# warns (never blocks) on non-passing verdicts.
 python3 evals/check.py
 
 # Drift warn: surfaces stale decompose maps or unlanded GO designs at commit time (non-blocking).

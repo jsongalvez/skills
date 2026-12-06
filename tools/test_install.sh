@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# install.sh contract test, in a throwaway HOME (design: ~/Work/tries/formalize-skills/design.md, Stage 2):
+# install.sh contract test, in a throwaway HOME:
 #   idempotent    a second run leaves every file, link and byte in HOME as the first left them;
 #   non-clobbering a user's own skill, a locally edited copy of one of ours, private lines in a context
-#                 file outside the markers and unrelated pi settings survive byte for byte.
+#                 file outside the markers and unrelated pi/claude/agy settings survive byte for byte.
 # Never touches the network (--relink-only) or the real HOME. Run: bash tools/test_install.sh (exit 1 = broken).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -46,5 +46,33 @@ before="$(snap "$B/.claude/skills/pathfinder")"
 set +e; run "$B" > "$T/b.log" 2>&1; rc=$?; set -e
 [ "$rc" -eq 3 ] && grep -q "COLLISION pathfinder" "$T/b.log" && ok "edited copy reported as collision (exit 3)" || bad "edited copy: exit $rc, no collision line"
 [ "$before" = "$(snap "$B/.claude/skills/pathfinder")" ] && ok "edited copy byte-identical" || bad "edited copy was changed"
+
+# --- C: --hooks pi|claude|agy is idempotent, non-clobbering, and seeds observe-mode policy.json
+C="$T/c"; mkdir -p "$C/.pi/agent" "$C/.claude" "$C/.gemini/config"
+printf '{\n  "theme": "light",\n  "extensions": ["/opt/user-ext.ts"]\n}\n' > "$C/.pi/agent/settings.json"
+printf '{\n  "model": "custom",\n  "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "echo user-hook"}]}]}\n}\n' > "$C/.claude/settings.json"
+printf '{\n  "user-group": {"Stop": [{"hooks": [{"type": "command", "command": "echo user-stop"}]}]}\n}\n' > "$C/.gemini/config/hooks.json"
+run "$C" --hooks pi --hooks claude --hooks agy > "$T/c1.log" 2>&1 || bad "hooks run 1 exited $? ($(tail -1 "$T/c1.log"))"
+snap "$C" > "$T/c1.snap"
+run "$C" --hooks pi --hooks claude --hooks agy > "$T/c2.log" 2>&1 || bad "hooks run 2 exited $?"
+snap "$C" > "$T/c2.snap"
+if diff -q "$T/c1.snap" "$T/c2.snap" >/dev/null; then ok "--hooks pi|claude|agy idempotent"
+else bad "--hooks drifted on second run:"; diff "$T/c1.snap" "$T/c2.snap" | head -20; fi
+python3 - "$C" <<'PY' && ok "--hooks preserves user settings and seeds observe policy.json" || bad "--hooks verification failed"
+import json, pathlib, sys
+c = pathlib.Path(sys.argv[1])
+pol = json.loads((c / ".config" / "skills" / "policy.json").read_text())
+assert pol["mode"] == "observe"
+pi = json.loads((c / ".pi" / "agent" / "settings.json").read_text())
+assert pi["theme"] == "light" and "/opt/user-ext.ts" in pi["extensions"]
+assert any("pi-policy.ts" in e for e in pi["extensions"])
+cl = json.loads((c / ".claude" / "settings.json").read_text())
+assert cl["model"] == "custom"
+assert any("echo user-hook" in str(e) for e in cl["hooks"]["PreToolUse"])
+assert any("claude-policy" in str(e) for e in cl["hooks"]["PreToolUse"])
+ag = json.loads((c / ".gemini" / "config" / "hooks.json").read_text())
+assert "user-group" in ag and "skills-policy" in ag
+assert any("agy-policy" in str(e) for e in ag["skills-policy"]["PreToolUse"])
+PY
 
 [ "$fail" -eq 0 ] && echo "install: all checks pass" || { echo "install: see FAIL lines"; exit 1; }
