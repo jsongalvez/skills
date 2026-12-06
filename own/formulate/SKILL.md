@@ -1,12 +1,15 @@
 ---
 name: formulate
-description: Use when the user asks to reframe, sharpen, or deepen a vague, naive-vocabulary, or shallow build description, task, or prompt (or asks for the expert words for what they are building) before execution, or when in-progress work came back shallow. Disambiguates rival problem classes by discriminating signs, transfers leverage-ranked verified expert vocabulary and neighboring-field terms, applies the four practitioner deepening lenses, partitions experiment-settleable choices from preference choices, and rewrites the description or prompt.
+description: Use by default before executing any substantive, multi-step, ambiguous, or design-bearing request (build, research, audit, plan), even unprompted, and when the user asks to reframe, sharpen, or deepen a vague, naive-vocabulary, or shallow description, task, or prompt (or asks for the expert words for what they are building), or when in-progress work came back shallow; skip concrete 1-liners, lookups, and already-approved continuations. Inspects raw artifacts first, disambiguates rival problem classes by discriminating signs, transfers leverage-ranked verified expert vocabulary and neighboring-field terms, applies the four practitioner deepening lenses, partitions experiment-settleable choices from preference choices, reaffirms the plan, and stops for the go-ahead before editing or spending.
 ---
 
 # Formulate
 
-**Gate — skip when:**
+**Gate — run by default before execution** on any substantive, multi-step, ambiguous, or design-bearing request, whether or not the user names this skill: stay read-only (inspect, disambiguate, deepen, partition), reaffirm scope, risks, and open decisions, then **stop for the go-ahead before editing files or starting mutating, delegated, or paid jobs**. On harnesses with the intake-gate hook installed, the hold is also enforced at the tool layer.
+
+**Skip when:**
 - The request is a concrete, unambiguous edit, bug fix, or lookup where the problem class and target are already settled (`minimum-work`).
+- The user already approved the plan and this turn continues it (e.g. "go ahead with recommendation 1 and set the timeout to 30s"): act directly; do not re-run intake or ask again.
 - You need a full multi-option architecture design from scratch (`pathfinder`), a standing project accept-resist policy (`charter`), or to operationalize an emergent subjective quality into constituent craft mechanisms (`operationalize`).
 
 Naive wording traps both operator and agent in shallow defaults: you miss the canonical literature, solve the wrong mimic problem, and ask humans choices a cheap prototype could settle. Elevate the task before executing it through **Differential Naming × Vocabulary Transfer × Empirical-Preference Partitioning**: disambiguate look-alike problems by observable signs (clinical *illness scripts*), translate colloquial descriptions into verified domain vocabulary (library science *reference interview*), deepen from rawest source material, and separate testable means from value preferences (Simon *fact-value dichotomy*).
@@ -46,6 +49,7 @@ Naive wording traps both operator and agent in shallow defaults: you miss the ca
 5. **Rewrite the description or brief (and respect mode).**
    - **Prompt or description mode (user asked to reframe or sharpen before acting):** output the rewritten description or prompt incorporating the upgraded terms, rawest starting materials, external proof check, and empirical-vs-preference split—and **stop without executing the underlying build or review**.
    - **In-progress shallow-work mode (feedback on work already done):** rewrite the task brief with Steps 1–4; if the deepened brief widens scope, cost, or goals (`orient`), show it and wait—otherwise redo the work from the rawest material using the named methods and verify with the external check.
+   - **Default intake mode (unprompted substantive ask):** reply with the likeliest problem class, the deepened plan, the means you will settle by experiment, and the preference calls left for the user; then stop and wait for the go-ahead before executing.
    Done when: the upgraded description or brief is delivered cleanly in the matching mode with zero padding.
 
 ## Examples
