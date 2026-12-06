@@ -86,7 +86,7 @@ All metrics below are derived automatically from `evals/cases/`, `evals/GAUGE`, 
 <!-- derive:evals:start -->
 | Metric | Current value | Source |
 |---|---|---|
-| **Recorded cases** | 203 active (152 positive, 51 negative) + 3 retired covering 31/31 `own/` skills | [evals/README.md](evals/README.md) |
+| **Recorded cases** | 207 active (154 positive, 53 negative) + 3 retired covering 31/31 `own/` skills | [evals/README.md](evals/README.md) |
 | **Exact-text commit coverage** | 30/31 `own/` skills have completed (PASS/FAIL) eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |
 | **Default gauge** | opencode-go/deepseek-v4.1-flash:low | [evals/calibration.md](evals/calibration.md) |
 | **Latest verdicts (all models)** | 145/190 PASS (110/145 positive, 35/45 negative) | `evals/results/` |
