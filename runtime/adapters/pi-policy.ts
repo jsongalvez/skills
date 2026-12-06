@@ -132,11 +132,7 @@ export function glossMarkdown(markdown: string, terms: TermEntry[]): string {
 }
 
 function skipped(): boolean {
-  return (
-    process.env.SKILLS_POLICY_BYPASS === "1" ||
-    process.env.INTAKE_GATE_BYPASS === "1" ||
-    Boolean(process.env.WD_RUN_ID)
-  );
+  return process.env.SKILLS_POLICY_BYPASS === "1";
 }
 
 function sessionId(ctx: any): string {
