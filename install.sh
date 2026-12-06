@@ -123,6 +123,7 @@ link_bin() {
   fi
 }
 link_bin skills-maintain "$ROOT/tools/maintain/maintain.py"
+link_bin worker-dispatch "$ROOT/tools/worker-dispatch/worker_dispatch.py"
 if [ -d "$HOME/Work/pi-optchat" ]; then
   link_bin optchat-mem "$ROOT/tools/optchat-agy/optchat-mem"
 fi
