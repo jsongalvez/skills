@@ -173,7 +173,7 @@ class TestClassifyTool(unittest.TestCase):
                   "git diff HEAD~1 2>/dev/null", "rg pattern src >/dev/null 2>&1", "df -h; free -m",
                   "find . -name '*.py'", "git remote -v", "git -C /tmp/x branch", "echo 'a > b'",
                   "python3 -c 'print(1)'", "node -e 'console.log(2)'", "agy usage",
-                  "worker-dispatch preflight", "worker-dispatch --help", "uvx modal token info",
+                  "worker-dispatch preflight", "worker-dispatch plan --stdin", "worker-dispatch --help", "uvx modal token info",
                   "uv run litmt status", "curl -s https://example.com", "curl -X GET https://x",
                   "sed -n 1,5p f.txt", "FOO=1 ls", "timeout 5 cat f", "cd sub && ls", ""):
             self.assertEqual(self.sh(c), "read_only", c)

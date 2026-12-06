@@ -307,6 +307,130 @@ print(json.dumps({"type": "message_end", "message": {"role": "assistant", "conte
         self.assertTrue(rec["clone_cleaned"])
         self.assertFalse(Path(rec["clone_dir"]).exists())
 
+    def _run_cli_stdin(self, payload: str, *args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), *args],
+            input=payload,
+            capture_output=True,
+            text=True,
+            env=env or self.env,
+            timeout=30,
+        )
+
+    def test_plan_valid_waves_passes_and_warns_tight_headroom(self) -> None:
+        _write_quota(self.quota, "claude", 13.0)
+        _write_quota(self.quota, "plus", 55.0)
+        plan = {
+            "repo": str(self.repo),
+            "waves": [
+                {
+                    "wave": 1,
+                    "tasks": [
+                        {"id": "scout", "role": "research", "max_searches": 10},
+                        {"id": "profiler", "role": "grunt", "own": ["src/a.py"]},
+                    ],
+                },
+                {
+                    "wave": 2,
+                    "tasks": [
+                        {"id": "core", "role": "engineer", "spec": True, "own": ["src/b.py"]},
+                    ],
+                },
+                {
+                    "wave": 3,
+                    "tasks": [
+                        {"id": "rev", "role": "review"},
+                    ],
+                },
+            ],
+        }
+        res = self._run_cli_stdin(
+            json.dumps(plan),
+            "plan", "--stdin", "--min-data-gb", "0", "--min-root-gb", "0", "--json",
+        )
+        self.assertEqual(res.returncode, wd.EXIT_OK, res.stdout + res.stderr)
+        data = json.loads(res.stdout)
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["services"]["plus"]["headroom_below_cap_pct"], 25.0)
+        self.assertTrue(any("tight 5h headroom" in w for w in data["warnings"]))
+
+    def test_plan_rejects_overlapping_own_in_same_wave(self) -> None:
+        plan = {
+            "repo": str(self.repo),
+            "waves": [
+                {
+                    "wave": 1,
+                    "tasks": [
+                        {"id": "g1", "role": "grunt", "own": ["src/*"]},
+                        {"id": "g2", "role": "grunt", "own": ["src/a.py"]},
+                    ],
+                }
+            ],
+        }
+        res = self._run_cli_stdin(
+            json.dumps(plan),
+            "plan", "--stdin", "--min-data-gb", "0", "--min-root-gb", "0", "--json",
+        )
+        self.assertEqual(res.returncode, wd.EXIT_OWNERSHIP)
+        data = json.loads(res.stdout)
+        self.assertTrue(any("ownership overlap" in e for e in data["errors"]))
+
+    def test_plan_rejects_engineer_without_spec_or_review_wave(self) -> None:
+        plan = {
+            "repo": str(self.repo),
+            "waves": [
+                {
+                    "wave": 1,
+                    "tasks": [
+                        {"id": "e1", "role": "engineer", "own": ["src/a.py"]},
+                    ],
+                }
+            ],
+        }
+        res = self._run_cli_stdin(
+            json.dumps(plan),
+            "plan", "--stdin", "--min-data-gb", "0", "--min-root-gb", "0", "--json",
+        )
+        self.assertEqual(res.returncode, wd.EXIT_USAGE)
+        data = json.loads(res.stdout)
+        self.assertTrue(any("requires 'spec'" in e for e in data["errors"]))
+        self.assertTrue(any("downstream 'review'" in e for e in data["errors"]))
+
+    def test_plan_rejects_concurrency_over_cap_and_quota_over_80(self) -> None:
+        _write_quota(self.quota, "plus", 82.0)
+        plan = {
+            "repo": str(self.repo),
+            "waves": [
+                {
+                    "wave": 1,
+                    "tasks": [
+                        {"id": "g1", "role": "grunt", "own": ["a.py"]},
+                        {"id": "g2", "role": "grunt", "own": ["b.py"]},
+                        {"id": "g3", "role": "grunt", "own": ["c.py"]},
+                        {"id": "g4", "role": "grunt", "own": ["d.py"]},
+                        {"id": "r1", "role": "research"},
+                    ],
+                }
+            ],
+        }
+        res = self._run_cli_stdin(
+            json.dumps(plan),
+            "plan", "--stdin", "--min-data-gb", "0", "--min-root-gb", "0", "--json",
+        )
+        self.assertEqual(res.returncode, wd.EXIT_ADMISSION)
+        data = json.loads(res.stdout)
+        self.assertTrue(any("schedules 4 'grunt' tasks > cap 3" in e for e in data["errors"]))
+        self.assertTrue(any("5h quota 82.0% >= cap 80.0%" in e for e in data["errors"]))
+
+    def test_plan_solo_escape_hatch_passes(self) -> None:
+        res = self._run_cli(
+            "plan", "--solo", "1-file typo fix", "--min-data-gb", "0", "--min-root-gb", "0", "--json",
+        )
+        self.assertEqual(res.returncode, wd.EXIT_OK, res.stdout + res.stderr)
+        data = json.loads(res.stdout)
+        self.assertEqual(data["mode"], "solo")
+        self.assertTrue(data["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

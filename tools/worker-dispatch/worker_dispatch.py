@@ -2,8 +2,8 @@
 """Reusable cross-project headless worker dispatch harness enforcing `coordinate` in code.
 
 Replaces Pi swarm across all repos (literary-mt, skills, company_app, etc.) with:
-  1. Pre-flight admission (disk `/`, `/mnt/data`, RAM, live service quota <80% 5h cap,
-     free-tier 429 cooldown, grunt concurrency <=3, disjoint file-ownership locks).
+  1. Pre-flight admission & plan validation (disk `/`, `/mnt/data`, RAM, live service quota
+     <80% 5h cap, free-tier 429 cooldown, role concurrency caps, disjoint `--own` locks).
   2. Isolated `git clone --shared` under `/mnt/data/scratch/` (never git worktrees, G02)
      with post-run ownership audit and clean post-merge / post-failure cleanup.
   3. Exact role presets (grunt, engineer, research, review, fix) with hard process-group
@@ -801,6 +801,362 @@ def cmd_preflight(args: argparse.Namespace) -> int:
     return EXIT_OK if res["ok"] else EXIT_ADMISSION
 
 
+def validate_plan(
+    plan_data: dict[str, Any],
+    default_repo: str | None = None,
+    min_root_gb: float = 2.0,
+    min_data_gb: float = 10.0,
+    min_ram_gb: float = 1.5,
+    max_5h_pct: float = 80.0,
+    max_quota_age_s: int = 2700,
+    allow_stale_quota: bool = False,
+) -> tuple[dict[str, Any], int]:
+    """Validate a multi-wave worker split (or solo declaration) against live host/quota headroom."""
+    schema_errors: list[str] = []
+    ownership_errors: list[str] = []
+    admission_errors: list[str] = []
+    warnings: list[str] = []
+
+    if not isinstance(plan_data, dict):
+        return (
+            {"ok": False, "errors": ["plan JSON must be an object"], "warnings": []},
+            EXIT_USAGE,
+        )
+
+    host = preflight_check(
+        role_name=None,
+        min_root_gb=min_root_gb,
+        min_data_gb=min_data_gb,
+        min_ram_gb=min_ram_gb,
+        max_5h_pct=max_5h_pct,
+        max_quota_age_s=max_quota_age_s,
+        allow_stale_quota=allow_stale_quota,
+    )
+    admission_errors.extend(host["errors"])
+    warnings.extend(host["warnings"])
+
+    mode = str(plan_data.get("mode") or "waves").strip().lower()
+    if mode == "solo":
+        reason = str(plan_data.get("reason") or "").strip()
+        if not reason:
+            schema_errors.append("solo plan requires a non-empty 'reason'")
+        errors = schema_errors + ownership_errors + admission_errors
+        code = EXIT_USAGE if schema_errors else (EXIT_ADMISSION if admission_errors else EXIT_OK)
+        return (
+            {
+                "ok": len(errors) == 0,
+                "checked_at": now_iso(),
+                "mode": "solo",
+                "reason": reason,
+                "host": {
+                    "disk_root_free_gb": host["disk_root_free_gb"],
+                    "disk_scratch_free_gb": host["disk_scratch_free_gb"],
+                    "ram_available_gb": host["ram_available_gb"],
+                    "active_runs": host["active_runs"],
+                },
+                "services": {},
+                "waves": [],
+                "errors": errors,
+                "warnings": warnings,
+            },
+            code,
+        )
+
+    if mode != "waves":
+        schema_errors.append(f"unknown plan mode '{mode}' (expected 'waves' or 'solo')")
+
+    raw_waves = plan_data.get("waves")
+    if not isinstance(raw_waves, list) or not raw_waves:
+        schema_errors.append("plan requires a non-empty 'waves' list (or mode='solo' with 'reason')")
+        raw_waves = []
+
+    top_repo = default_repo or plan_data.get("repo")
+    active = load_active_locks()
+    seen_ids: set[str] = set()
+    referenced_roles: set[str] = set()
+    engineer_waves: list[tuple[int, str, Any]] = []
+    review_waves: set[int] = set()
+    parsed_waves: list[dict[str, Any]] = []
+
+    for w_idx, raw_wave in enumerate(raw_waves):
+        if not isinstance(raw_wave, dict):
+            schema_errors.append(f"wave #{w_idx + 1} must be an object")
+            continue
+        wave_label = raw_wave.get("wave", w_idx + 1)
+        raw_tasks = raw_wave.get("tasks")
+        if not isinstance(raw_tasks, list) or not raw_tasks:
+            schema_errors.append(f"wave {wave_label} requires a non-empty 'tasks' list")
+            continue
+
+        wave_tasks: list[dict[str, Any]] = []
+        wave_role_counts: dict[str, int] = {}
+
+        for t_idx, raw_task in enumerate(raw_tasks):
+            if not isinstance(raw_task, dict):
+                schema_errors.append(f"wave {wave_label} task #{t_idx + 1} must be an object")
+                continue
+            rname = str(raw_task.get("role") or "").strip()
+            if rname not in ROLES:
+                schema_errors.append(
+                    f"wave {wave_label} task #{t_idx + 1}: unknown role '{rname}' "
+                    f"(choices: {', '.join(sorted(ROLES))})"
+                )
+                continue
+            role = ROLES[rname]
+            tid = str(raw_task.get("id") or f"w{wave_label}-{rname}-{t_idx + 1}").strip()
+            if tid in seen_ids:
+                schema_errors.append(f"duplicate task id '{tid}'")
+            seen_ids.add(tid)
+            referenced_roles.add(rname)
+            wave_role_counts[rname] = wave_role_counts.get(rname, 0) + 1
+
+            raw_own = raw_task.get("own")
+            if raw_own is None:
+                owned: list[str] = []
+            elif isinstance(raw_own, list) and all(isinstance(x, str) for x in raw_own):
+                owned = [normalize_rel(p) for p in raw_own if normalize_rel(p)]
+            else:
+                schema_errors.append(f"task '{tid}': 'own' must be a list of path strings")
+                owned = []
+
+            if role.requires_own and not owned:
+                ownership_errors.append(f"task '{tid}' (role={rname}) requires non-empty 'own' paths")
+            if role.read_only and owned:
+                ownership_errors.append(f"read-only task '{tid}' (role={rname}) forbids 'own' paths")
+
+            spec_val = raw_task.get("spec")
+            if role.requires_spec:
+                spec_ok = (spec_val is True) or (isinstance(spec_val, str) and bool(spec_val.strip()))
+                if not spec_ok:
+                    schema_errors.append(
+                        f"task '{tid}' (role={rname}) requires 'spec' (spec path or true)"
+                    )
+
+            if "timeout" in raw_task:
+                tv = raw_task["timeout"]
+                if not isinstance(tv, int) or isinstance(tv, bool) or tv <= 0:
+                    schema_errors.append(f"task '{tid}': 'timeout' must be a positive integer")
+            if "max_searches" in raw_task:
+                ms = raw_task["max_searches"]
+                if not isinstance(ms, int) or isinstance(ms, bool) or ms <= 0:
+                    schema_errors.append(f"task '{tid}': 'max_searches' must be a positive integer")
+
+            repo_raw = raw_task.get("repo") or top_repo
+            repo_key = str(Path(str(repo_raw)).expanduser().resolve()) if repo_raw else "<default>"
+
+            if role.needs_sol_review:
+                engineer_waves.append((w_idx, tid, wave_label))
+            if rname == "review":
+                review_waves.add(w_idx)
+
+            wave_tasks.append({
+                "id": tid,
+                "role": rname,
+                "model": f"{role.model}:{role.effort}",
+                "service": role.service,
+                "tier": role.tier,
+                "repo": repo_key,
+                "own": owned,
+                "read_only": role.read_only,
+                "web_access": role.web_access,
+                "timeout": raw_task.get("timeout", role.default_timeout),
+                "max_searches": raw_task.get("max_searches") if rname == "research" else None,
+            })
+
+        # Per-wave role concurrency cap
+        for rname, cnt in sorted(wave_role_counts.items()):
+            cap = ROLES[rname].max_concurrency
+            if cnt > cap:
+                admission_errors.append(
+                    f"wave {wave_label} schedules {cnt} '{rname}' tasks > cap {cap}"
+                )
+            elif w_idx == 0:
+                live_cnt = sum(1 for a in active if a.get("role") == rname)
+                if live_cnt + cnt > cap:
+                    warnings.append(
+                        f"wave {wave_label} schedules {cnt} '{rname}' tasks while {live_cnt} already active (cap {cap})"
+                    )
+
+        # Per-wave disjoint ownership check
+        for i in range(len(wave_tasks)):
+            t1 = wave_tasks[i]
+            if not t1["own"]:
+                continue
+            for j in range(i + 1, len(wave_tasks)):
+                t2 = wave_tasks[j]
+                if not t2["own"] or t1["repo"] != t2["repo"]:
+                    continue
+                for p1 in t1["own"]:
+                    for p2 in t2["own"]:
+                        if patterns_overlap(p1, p2):
+                            ownership_errors.append(
+                                f"wave {wave_label} ownership overlap: '{t1['id']}' ('{p1}') "
+                                f"overlaps '{t2['id']}' ('{p2}')"
+                            )
+            if w_idx == 0 and t1["repo"] != "<default>":
+                for lock in active:
+                    if lock.get("repo_root") != t1["repo"]:
+                        continue
+                    for existing in lock.get("owned_paths") or []:
+                        for req in t1["own"]:
+                            if patterns_overlap(existing, req):
+                                warnings.append(
+                                    f"wave {wave_label} task '{t1['id']}' ('{req}') overlaps active run "
+                                    f"{lock.get('run_id')} ('{existing}')"
+                                )
+
+        parsed_waves.append({"wave": wave_label, "tasks": wave_tasks})
+
+    # Engineer patches require a downstream review task in a later wave
+    for w_idx, tid, wave_label in engineer_waves:
+        if not any(rw > w_idx for rw in review_waves):
+            schema_errors.append(
+                f"engineer task '{tid}' (wave {wave_label}) requires a downstream 'review' task in a later wave"
+            )
+
+    # Live service quota & free-cooldown check across every referenced service
+    services_report: dict[str, Any] = {}
+    referenced_services = sorted({ROLES[r].service for r in referenced_roles})
+    for svc in referenced_services:
+        if svc == "opencode-free":
+            cd = read_free_cooldown()
+            services_report[svc] = {"tier": "free", "cooldown": cd}
+            if cd:
+                admission_errors.append(
+                    f"free pool in 429 cooldown for {cd['remaining_s']}s "
+                    f"(until {cd['retry_after_iso']}; pause, never switch routes silently)"
+                )
+        else:
+            q = service_quota_snapshot(svc)
+            if not q:
+                services_report[svc] = {"tier": "paid_subscription", "present": False}
+                admission_errors.append(f"no live quota reading for service '{svc}' in {quota_file()}")
+                continue
+            pct5 = q.get("five_hour_pct")
+            headroom = round(max_5h_pct - pct5, 1) if isinstance(pct5, (int, float)) else None
+            services_report[svc] = {
+                "tier": "paid_subscription",
+                "five_hour_pct": pct5,
+                "weekly_pct": q.get("weekly_pct"),
+                "headroom_below_cap_pct": headroom,
+                "limit_reached": bool(q.get("limit_reached")),
+                "ts": q.get("ts"),
+            }
+            ts_epoch = parse_iso_ts(q.get("ts"))
+            if ts_epoch is not None and (time.time() - ts_epoch) > max_quota_age_s:
+                msg = f"quota reading for '{svc}' is stale ({int(time.time() - ts_epoch)}s old)"
+                if allow_stale_quota:
+                    warnings.append(msg)
+                else:
+                    admission_errors.append(msg)
+            if q.get("limit_reached"):
+                admission_errors.append(f"service '{svc}' reports limit_reached=true")
+            elif isinstance(pct5, (int, float)) and pct5 >= max_5h_pct:
+                admission_errors.append(f"service '{svc}' 5h quota {pct5}% >= cap {max_5h_pct}%")
+            elif isinstance(headroom, (int, float)) and headroom <= 30.0:
+                warnings.append(
+                    f"service '{svc}' tight 5h headroom: {pct5}% used ({headroom}% below {max_5h_pct}% cap); "
+                    f"bound concurrency/searches"
+                )
+
+    errors = schema_errors + ownership_errors + admission_errors
+    if schema_errors:
+        code = EXIT_USAGE
+    elif ownership_errors:
+        code = EXIT_OWNERSHIP
+    elif admission_errors:
+        code = EXIT_ADMISSION
+    else:
+        code = EXIT_OK
+
+    return (
+        {
+            "ok": len(errors) == 0,
+            "checked_at": now_iso(),
+            "mode": "waves",
+            "host": {
+                "disk_root_free_gb": host["disk_root_free_gb"],
+                "disk_scratch_free_gb": host["disk_scratch_free_gb"],
+                "ram_available_gb": host["ram_available_gb"],
+                "active_runs": host["active_runs"],
+            },
+            "services": services_report,
+            "waves": parsed_waves,
+            "errors": errors,
+            "warnings": warnings,
+        },
+        code,
+    )
+
+
+def cmd_plan(args: argparse.Namespace) -> int:
+    if args.solo:
+        plan_data: dict[str, Any] = {"mode": "solo", "reason": args.solo}
+    elif args.file:
+        p = Path(args.file).expanduser().resolve()
+        if not p.is_file():
+            print(f"error: plan file not found: {p}", file=sys.stderr)
+            return EXIT_USAGE
+        try:
+            plan_data = json.loads(p.read_text(encoding="utf-8"))
+        except ValueError as exc:
+            print(f"error: invalid plan JSON: {exc}", file=sys.stderr)
+            return EXIT_USAGE
+    elif args.stdin:
+        raw = sys.stdin.read()
+        try:
+            plan_data = json.loads(raw)
+        except ValueError as exc:
+            print(f"error: invalid plan JSON on stdin: {exc}", file=sys.stderr)
+            return EXIT_USAGE
+    else:
+        print(
+            "error: pass --file <plan.json>, --stdin, or --solo '<reason>'",
+            file=sys.stderr,
+        )
+        return EXIT_USAGE
+
+    res, code = validate_plan(
+        plan_data,
+        default_repo=args.repo,
+        min_root_gb=args.min_root_gb,
+        min_data_gb=args.min_data_gb,
+        min_ram_gb=args.min_ram_gb,
+        max_5h_pct=args.max_5h_pct,
+        allow_stale_quota=args.allow_stale_quota,
+    )
+    if args.json:
+        print(json.dumps(res, indent=2))
+    else:
+        status = "PASS" if res["ok"] else "BLOCKED"
+        h = res["host"]
+        print(
+            f"plan {status} ({res['mode']}): /={h['disk_root_free_gb']}G "
+            f"scratch={h['disk_scratch_free_gb']}G ram={h['ram_available_gb']}G "
+            f"active={h['active_runs']}"
+        )
+        if res["mode"] == "solo":
+            print(f"  solo: {res.get('reason')}")
+        for svc, info in sorted((res.get("services") or {}).items()):
+            if info.get("tier") == "free":
+                print(f"  service {svc}: free cooldown={bool(info.get('cooldown'))}")
+            elif info.get("five_hour_pct") is not None:
+                print(
+                    f"  service {svc}: 5h={info['five_hour_pct']}% "
+                    f"(headroom={info['headroom_below_cap_pct']}%) weekly={info.get('weekly_pct')}%"
+                )
+        for w in res.get("waves") or []:
+            print(f"  wave {w['wave']}:")
+            for t in w["tasks"]:
+                scope = ", ".join(t["own"]) if t["own"] else "read-only"
+                print(f"    - {t['id']} [{t['role']} {t['model']}] ({scope})")
+        for w in res["warnings"]:
+            print(f"  WARN: {w}")
+        for e in res["errors"]:
+            print(f"  BLOCK: {e}")
+    return code
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     role = ROLES[args.role]
     owned = [normalize_rel(p) for p in (args.own or []) if normalize_rel(p)]
@@ -1204,6 +1560,19 @@ def build_parser() -> argparse.ArgumentParser:
     pf.add_argument("--allow-stale-quota", action="store_true")
     pf.add_argument("--json", action="store_true")
     pf.set_defaults(func=cmd_preflight)
+
+    pl = sub.add_parser("plan", help="Read-only validation of a wave worker split (or solo plan) against live quotas and disjoint --own.")
+    pl.add_argument("--file", help="Path to plan JSON file.")
+    pl.add_argument("--stdin", action="store_true", help="Read plan JSON from stdin.")
+    pl.add_argument("--solo", help="Validate a solo (no worker split) declaration with reason.")
+    pl.add_argument("--repo", help="Default repo path if omitted in tasks.")
+    pl.add_argument("--min-root-gb", type=float, default=2.0)
+    pl.add_argument("--min-data-gb", type=float, default=10.0)
+    pl.add_argument("--min-ram-gb", type=float, default=1.5)
+    pl.add_argument("--max-5h-pct", type=float, default=80.0)
+    pl.add_argument("--allow-stale-quota", action="store_true")
+    pl.add_argument("--json", action="store_true")
+    pl.set_defaults(func=cmd_plan)
 
     rn = sub.add_parser("run", help="Dispatch one isolated worker with role preset and structured receipt.")
     rn.add_argument("--role", required=True, choices=sorted(ROLES))

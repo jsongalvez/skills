@@ -374,7 +374,7 @@ def _segment_words_read_only(words: list[str]) -> tuple[bool, str]:
     if head == "agy":
         return bool(args) and args[0] in ("usage", "models", "status"), "agy " + " ".join(args[:1])
     if head == "worker-dispatch":
-        ok = bool(args) and args[0] in ("preflight", "status", "--help", "-h")
+        ok = bool(args) and args[0] in ("preflight", "plan", "status", "--help", "-h")
         return ok, "worker-dispatch " + " ".join(args[:1])
     if head == "uvx":
         return args[:3] == ["modal", "token", "info"], "uvx " + " ".join(args[:3])

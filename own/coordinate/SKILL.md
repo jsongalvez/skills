@@ -1,6 +1,6 @@
 ---
 name: coordinate
-description: Use before spawning parallel workers or heavy concurrent jobs, writing a subagent brief, or handing off interrupted/multi-session work. Checks shared CPU/RAM/quota headroom and reserves, assigns isolated non-overlapping workspaces and serialized shared writes, verifies brief claims against live tools/files, and writes durable trap-carrying checkpoints (I-PASS).
+description: Use when planning multi-step or multi-file work, before spawning parallel workers or heavy concurrent jobs, writing a subagent brief, or handing off interrupted/multi-session work. Checks shared CPU/RAM/quota headroom (worker-dispatch plan/preflight), partitions disjoint file ownership and serialized shared writes, offloads heavy read-only scouting out of main context, verifies briefs live, and writes durable trap-carrying checkpoints (I-PASS).
 ---
 
 # Coordinate
@@ -10,14 +10,16 @@ Never cross shared ground uncontained. Parallel actors sharing one host, checkou
 ## Steps
 
 1. **Gate admission against shared capacity and reserves (Fuel Reserve / Admission Control).**
-   - Measure live host headroom (CPU cores, RAM, load, disk) and remaining shared plan/quota windows (`environment-inventory` for live lookups) before launching concurrent or heavy work.
+   - Measure live host headroom (CPU cores, RAM, load, disk) and remaining shared plan/quota windows (`environment-inventory` for live lookups; `worker-dispatch preflight` / `worker-dispatch plan` on this host) **at plan time before approval** and before launching concurrent or heavy work, so live caps shape the waves up front. If shell access is unavailable in the current turn, state the exact `worker-dispatch plan` / `preflight` command as an explicit pre-approval blocker—never defer capacity checks to "after go" or "before I start."
    - Respect owner-set caps or reserves (`orient` limit authority); serialize or throttle heavy CPU, memory, or quota jobs so concurrent runs cannot contend on the host or exhaust a shared window needed by other work or the user.
-   Done when: live host and shared-window headroom are verified, and admitted concurrency fits inside them without contention or starvation.
+   Done when: live host and shared-window headroom are verified and reported inside the plan itself (or flagged as a pre-approval blocker, never deferred until after `"go"`), and admitted concurrency fits inside them without contention or starvation.
 
 2. **Partition into isolated compartments and serialize shared writes (Bulkheads / ICS).**
+   - **Physical wave plan before approval:** attach the concrete wave split (worker roles, disjoint `--own` file ownership, serialized shared writes, and downstream review waves, validated with `worker-dispatch plan`) inside every multi-step or multi-file approval proposal—never defer worker splitting until after `"go"`.
    - Give every admitted parallel worker its own isolated workspace/branch and non-overlapping file ownership—never let multiple concurrent actors edit one shared checkout.
    - Keep shared ledgers, indexes, and sequential ID assignments out of parallel writes: have each worker emit an isolated per-task artifact or update the shared index in one serialized collector/merge step.
-   Done when: every concurrent worker has an isolated compartment and disjoint write scope, and no shared ledger or ID sequence is written concurrently.
+   - **Insulate read-only scouting from the lead context:** delegate broad multi-file repo or web scans (>~5 files or multi-query searches) to a read-only helper/subagent returning a compact summary, so planning does not bloat the main window before Wave 1 starts.
+   Done when: every concurrent worker has an isolated compartment and disjoint write scope, no shared ledger or ID sequence is written concurrently, heavy read-only scouting is isolated out of main context, and the wave plan passes `worker-dispatch plan` before approval.
 
 3. **Verify each brief before dispatch (Living IAP).**
    - Write a compact, task-scoped brief instead of pasting raw parent chat history; point to files by path (`writing-for-agents`).
@@ -37,7 +39,7 @@ Never cross shared ground uncontained. Parallel actors sharing one host, checkou
 
 ## When to skip
 
-Skip for solo, single-session, uninterrupted work with no parallel workers, shared-host/quota contention, or cross-session handoff.
+Skip for solo 1–2 file, single-session, uninterrupted work with no parallel workers, broad scouting, shared-host/quota contention, or cross-session handoff (mark it `solo` in one line when presenting a plan, e.g. `worker-dispatch plan --solo "<reason>"`).
 
 ## Examples
 
