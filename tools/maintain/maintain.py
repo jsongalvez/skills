@@ -6,11 +6,16 @@ via `python3 <skills>/tools/maintain/maintain.py`). Works on any git repo with
 zero personal paths or repo-specific assumptions.
 
 Subcommands:
-  guard          Run guard_diff.py (block silent safeguard weakening)
-  ratchet        Run ratchet.py (enforce `.maintain-ratchet.json` if present)
-  graph          Run deps_graph.py (dependency matrix, SCC cycles, tear edges, layer rules)
-  rework         Run rework.py (attribute git rework & Bypass/Cuts commits)
-  install-hooks  Wire portable `skills-maintain` hook blocks into a target repo's `.githooks/`
+  guard             Run guard_diff.py (block silent safeguard weakening, skips, suppressions, criterion edits)
+  ratchet           Run ratchet.py (enforce `.maintain-ratchet.json` with Target/Baseline/Live & `--compact`)
+  graph             Run deps_graph.py (dependency matrix, SCC cycles, tear edges, layer rules)
+  compare           Run compare.py (G02-safe `/tmp` `--shared` clone interleaved A/B benchmark)
+  loose-ends        Run loose_ends.py (dirty tree, unpushed commits, stashes, active workers, scratch)
+  experiment-check  Run experiment_check.py (closed-verdict experiment schema validator)
+  verify-report     Run verify_report.py (numeric fact-checker against underlying JSONL artifacts)
+  verify-paths      Run verify_registry.py (path-scoped owner_files -> spec/e2e_cmd verification)
+  rework            Run rework.py (attribute git rework & Bypass/Cuts commits)
+  install-hooks     Wire portable `skills-maintain` hook blocks into a target repo's hooks
 """
 from __future__ import annotations
 
@@ -25,10 +30,15 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
 sys.path.insert(0, HERE)
+import compare  # noqa: E402
 import deps_graph  # noqa: E402
+import experiment_check  # noqa: E402
 import guard_diff  # noqa: E402
+import loose_ends  # noqa: E402
 import ratchet  # noqa: E402
 import rework  # noqa: E402
+import verify_registry  # noqa: E402
+import verify_report  # noqa: E402
 
 MARKER_START = "# skills-maintain:start"
 MARKER_END = "# skills-maintain:end"
@@ -79,16 +89,6 @@ def find_cli() -> str:
         if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
             return cand
     return ""
-
-
-def has_custom_git_hooks(root: str) -> bool:
-    hooks_dir = os.path.join(root, ".git", "hooks")
-    if not os.path.isdir(hooks_dir):
-        return False
-    return any(
-        os.path.isfile(os.path.join(hooks_dir, name)) and not name.endswith(".sample")
-        for name in os.listdir(hooks_dir)
-    )
 
 
 def seed_ratchet_config(root: str, tracked: bool, dry_run: bool) -> str:
@@ -187,9 +187,6 @@ def cmd_install_hooks(argv: list[str]) -> int:
         use_tracked_ratchet = False
 
     if args.check:
-        # Setup evidence only: hook text, exec bit, dispatch target and config are present. Whether a bad
-        # commit is refused is a behaviour test this check does not run, so its verdict line says so on
-        # success too: a caller that drops the exit status still reads the label (retro 2026-11-30 N30-2).
         missing: list[str] = []
         for hook_name, direct_ref in (
             ("pre-commit", "tools/maintain/ratchet.py"),
@@ -215,8 +212,10 @@ def cmd_install_hooks(argv: list[str]) -> int:
                 "run `skills-maintain install-hooks` (local-only in .git/ by default; `--tracked` for owned repos)"
             )
             return 1
-        print(f"skills-maintain: setup present in {root} (hooks {hooks_dir}); setup only, "
-              "no refused commit observed by this check")
+        print(
+            f"skills-maintain: setup present in {root} (hooks {hooks_dir}); setup only, "
+            "no refused commit observed by this check"
+        )
         return 0
 
     pre = upsert_hook(os.path.join(hooks_dir, "pre-commit"), PRE_COMMIT_BLOCK, args.dry_run)
@@ -245,12 +244,23 @@ def main(argv: list[str] | None = None) -> int:
         return ratchet.main(rest)
     if cmd == "graph":
         return deps_graph.main(rest)
+    if cmd == "compare":
+        return compare.main(rest)
+    if cmd == "loose-ends":
+        return loose_ends.main(rest)
+    if cmd == "experiment-check":
+        return experiment_check.main(rest)
+    if cmd == "verify-report":
+        return verify_report.main(rest)
+    if cmd == "verify-paths":
+        return verify_registry.main(rest)
     if cmd == "rework":
         return rework.main(rest)
     if cmd == "install-hooks":
         return cmd_install_hooks(rest)
     print(
-        f"skills-maintain: unknown subcommand {cmd!r} (use guard, ratchet, graph, rework, install-hooks)",
+        f"skills-maintain: unknown subcommand {cmd!r} "
+        "(use guard, ratchet, graph, compare, loose-ends, experiment-check, verify-report, verify-paths, rework, install-hooks)",
         file=sys.stderr,
     )
     return 2
