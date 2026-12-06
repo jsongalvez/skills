@@ -1,9 +1,9 @@
 {
-  "scratch_root": "",
-  "quota_file": "",
+  "scratch_root": "/tmp/worker-dispatch-scratch",
+  "quota_file": "~/.local/state/worker-dispatch/quota-readings.jsonl",
   "guard_ext": "",
   "web_ext": "",
-  "default_max_5h_pct": 80.0,
+  "max_5h_pct": 80.0,
   "cache_ttl_warn_s": 300,
   "roles": {
     "grunt": {
@@ -24,13 +24,13 @@
     "grunt-openrouter": {
       "cli": "opencode",
       "provider": "openrouter",
-      "model": "openrouter/deepseek/deepseek-r1:free",
+      "model": "openrouter/deepseek/deepseek-chat-v3-0324:free",
       "effort": "medium",
       "tier": "free",
       "service": "openrouter-free",
       "read_only": false,
       "web_access": false,
-      "max_concurrency": 2,
+      "max_concurrency": 3,
       "default_timeout": 900,
       "requires_own": true,
       "requires_spec": false,
