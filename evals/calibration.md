@@ -87,3 +87,49 @@ Three fast opencode-go replacements were tested against the exact 62fd322 calibr
 
 - **Result:** None of the three tested OpenCode Go models cleared the 2026-11-22 8/10 bar on 62fd322: opencode-go/deepseek-v4.1-flash:low agreed **6/10** (1/10 pass), opencode-go/deepseek-v4.1-flash:medium **5/10** (2/10 pass), and opencode-go/claude-haiku-5-5:low **6/10** (1/10 pass), vs. Opus 5/10. All four deepseek-v4.1-flash:low disagreements are stricter false negatives (catch-070, catch-089, charter-K06, charter-K11), so it acts as a harsh weak-model floor rather than an 8/10 Opus surrogate.
 - **Default (`GAUGE`):** switched from the broken opencode-go/hy4-flash-free to **opencode-go/deepseek-v4.1-flash:low** per owner direction (2026-12-02: *"yeah we can swotch to deepseek flash low instead of hy4 for the eval"*), with the 6/10 vs. 8/10 calibration caveat flagged to the owner. For borderline skill calls or final sign-off, cross-check with `--model anthropic/claude-haiku-5-5:low` (8/10 calibrated) or `--model anthropic/claude-opus-5-5:medium`.
+
+## Cross-Family Gauge R&R & Production-Topology Calibration (2026-12-06, Phase 1 #2)
+
+Phase 1 eliminated same-family self-judging (`evals/JUDGE`), added real YAML frontmatter `<available_skills>` loading (~3,400 tokens on the 31-skill tree), enforced `--max-opens` (default 2 for route cases, 0 on clean negatives), and added `--order-swap` position-bias detection. OpenCode Go monthly quota was at 96% and OpenCode free was in 429 cooldown, so calibration used $0-cash Claude + ChatGPT Plus subscriptions (plus 1-case sentinels on OpenRouter `:free` models: gemma-4-31b-it:free returned empty ERROR, nemotron-3-ultra-550b-a55b:free timed out at 90s).
+
+### 1. Judge Gauge R&R (same 10 saved 2026-11-22 Opus reference answers, with `--order-swap`)
+
+| Candidate Judge | Family | Opus Agreement | Order-Swap Flips | Tokens (20 calls) | Verdict |
+|---|---|---:|---:|---:|---|
+| openai-codex/gpt-6.2-astra:low | openai | **8/10** | 2/10 (catch-037, charter-K06) | 43,466 | **PASS (>=8/10 cross-family judge)** |
+| anthropic/claude-sonnet-5-5:low | anthropic | **8/10** | **0/10** | 64,676 | **PASS (>=8/10, 0 flips)** |
+| openai-codex/gpt-6.2-sol:low | openai | 6/10 | 1/10 (charter-K05) | 43,450 | Rejected (over-harsh FN) |
+| openai-codex/gpt-6.2-sol:medium | openai | 6/10 | 2/10 (charter-K05, charter-K06) | 44,154 | Rejected (over-harsh FN) |
+| openai-codex/gpt-6-luna:low | openai | 6/10 | 2/10 (charter-K05, charter-K11) | 44,205 | Rejected (over-harsh FN) |
+
+### 2. End-to-End Cross-Family Actor × Judge Runs on `62fd322` (temp `--shared` clone, new frontmatter topology + `--max-opens 2` + `--order-swap`)
+
+| Actor (`GAUGE`) | Judge (`JUDGE`) | Pass | Judge-Only Opus Agree | E2E Opus Agree (`max_opens=2`) | Median Opens | Order-Swap Flips | Total Tokens |
+|---|---|---:|---:|---:|---:|---:|---:|
+| anthropic/claude-haiku-5-5:low | openai-codex/gpt-6.2-sol:low | 0/10 | 5/10 | 5/10 | 2.0 | 1/10 | 359,425 |
+| anthropic/claude-sonnet-5-5:low | openai-codex/gpt-6.2-sol:low | 1/10 | 6/10 | 6/10 | 2.0 | 1/10 | 294,810 |
+| anthropic/claude-sonnet-5-5:low (re-graded) | openai-codex/gpt-6.2-astra:low | 1/10 | **7/10** | 6/10 | 2.0 | **0/10** | 295,063 |
+| anthropic/claude-sonnet-5-5:medium | openai-codex/gpt-6.2-astra:low | 0/10 | 6/10 | 5/10 | 2.0 | 1/10 | 366,501 |
+| openai-codex/gpt-6.2-sol:low | anthropic/claude-sonnet-5-5:low | 0/10 | 5/10 | 5/10 | **5.5** (10/10 over-opened!) | 2/10 | 375,675 |
+
+- **Key finding:** Replaying the 31-skill `62fd322` tree under real production YAML frontmatters + `--max-opens 2` + cross-family grading exposes severe skill-hoarding (gpt-6.2-sol:low opened 3–9 skills on 10/10 cases, median 5.5) and removes historic self-judging inflation.
+- **Locked defaults ($0 cash, strictly cross-family):**
+  - **`evals/GAUGE` (actor):** anthropic/claude-sonnet-5-5:low (Claude subscription; 2.0 median opens, 0/10 order-swap flips under gpt-6.2-astra:low, 7/10 judge-only agreement with historic bare-directory Opus even under the 31-skill frontmatter load, ~3% Claude 5h per 10 cases).
+  - **`evals/JUDGE` (judge):** openai-codex/gpt-6.2-astra:low (ChatGPT Plus subscription; calibrated **8/10** Opus agreement on Gauge R&R, strictly cross-family from Anthropic, ~2.1k tokens/case).
+  - Note: For OpenAI-family actor runs, pair with `--judge anthropic/claude-sonnet-5-5:low` (also calibrated **8/10**, **0/10** flips).
+
+### 3. Uncontaminated `n=3` HEAD Baseline (`f957a42`, 27 Holdout + Seed Cases = 81 Runs)
+
+Runs (anthropic/claude-sonnet-5-5:low actor × openai-codex/gpt-6.2-astra:low judge, $0 cash, 0/81 ERRORs, total 2,094,279 tokens = 1,972,191 agent + 122,088 judge):
+- `evals/results/2026-12-06T170511Z-anthropic_claude-sonnet-5-5_low.jsonl`
+- `evals/results/2026-12-06T170806Z-anthropic_claude-sonnet-5-5_low.jsonl`
+- `evals/results/2026-12-06T171116Z-anthropic_claude-sonnet-5-5_low.jsonl`
+
+| Slice | Runs | PASS | Pass Rate | Over-Opened | Median Opens | Median Tokens | Median Uncached |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Frozen Holdout (`evals/holdout.txt`, 13 cases) | 39 | 11 | 28.2% | 2 | 2.0 | 33,754 | 7,027 |
+| Seed Positives (Seeds 1–3, 5, 7–9, 7 cases) | 21 | 1 | 4.8% | 11 | 3.0 | 23,477 | 6,607 |
+| Seed Negatives (Seeds 1–3, 5, 7–9, 7 cases) | 21 | 13 | 61.9% | 3 | 0.0 | 16,124 | 885 |
+| **Total (27 cases × 3)** | **81** | **25** | **30.9%** | **16** | **2.0** | **23,530** | **6,320** |
+
+
