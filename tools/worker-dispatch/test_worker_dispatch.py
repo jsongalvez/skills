@@ -8,6 +8,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -53,12 +54,17 @@ class WorkerDispatchTest(unittest.TestCase):
         self.state = self.tmp / "state"
         self.scratch = self.tmp / "scratch"
         self.quota = self.tmp / "readings.jsonl"
+        self.cfg = self.tmp / "config.json"
         _write_quota(self.quota)
         self.env = os.environ.copy()
+        for k in ("WD_QUOTA_LEDGER", "WD_BUDGET_ID", "WD_WAVE_ID", "WD_RUN_ID", "WD_CONTROL_FILE"):
+            self.env.pop(k, None)
         self.env.update({
+            "WD_CONFIG": str(self.cfg),
             "WD_STATE_DIR": str(self.state),
             "WD_SCRATCH_ROOT": str(self.scratch),
             "WD_QUOTA_FILE": str(self.quota),
+            "WD_NO_SYSTEMD": "1",
         })
 
     def tearDown(self) -> None:
@@ -70,6 +76,16 @@ class WorkerDispatchTest(unittest.TestCase):
             env=env or self.env,
             capture_output=True,
             text=True,
+        )
+
+    def _run_cli_stdin(self, payload: str, *args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), *args],
+            input=payload,
+            capture_output=True,
+            text=True,
+            env=env or self.env,
+            timeout=30,
         )
 
     def test_grunt_429_pauses_without_fallback_and_cleans_clone(self) -> None:
@@ -98,7 +114,6 @@ sys.exit(1)
         self.assertFalse(Path(rec["clone_dir"]).exists())
         self.assertFalse((self.repo / "PI_CALLED").exists())
 
-        # Second grunt call immediately blocked by cooldown without invoking fake_oc again
         res2 = self._run_cli(
             "run", "--role", "grunt", "--repo", str(self.repo),
             "--own", "src/a.py", "--prompt", "edit a", "--min-data-gb", "0", "--min-root-gb", "0", "--json",
@@ -109,6 +124,70 @@ sys.exit(1)
         self.assertEqual(rec2["status"], "rate_limited_429")
         self.assertFalse(rec2["rerouted_to_paid"])
 
+    def test_openrouter_free_preset_is_explicit_and_isolated_from_opencode_cooldown(self) -> None:
+        fake_oc = _make_exec(
+            self.tmp / "fake-opencode",
+            """#!/usr/bin/env python3
+import json, sys
+from pathlib import Path
+model_arg = sys.argv[sys.argv.index("-m") + 1]
+if "openrouter" in model_arg:
+    Path("src/a.py").write_text("x = 99\\n")
+    print(json.dumps({"type": "text", "part": {"text": "openrouter ok"}}))
+    print(json.dumps({"type": "step_finish", "part": {"tokens": {"input": 80, "output": 20, "reasoning": 0, "cache": {"read": 20, "write": 0}}}}))
+    sys.exit(0)
+print(json.dumps({"type": "error", "error": {"statusCode": 429, "retryAfterSeconds": 120}}))
+sys.exit(1)
+""",
+        )
+        env = {**self.env, "WD_OPENCODE_BIN": str(fake_oc)}
+        r_oc = self._run_cli(
+            "run", "--role", "grunt", "--repo", str(self.repo),
+            "--own", "src/a.py", "--prompt", "edit a", "--min-data-gb", "0", "--min-root-gb", "0", "--json",
+            env=env,
+        )
+        self.assertEqual(r_oc.returncode, wd.EXIT_RATE_LIMITED)
+
+        # Explicitly choosing grunt-openrouter works without silently rerouting grunt
+        r_or = self._run_cli(
+            "run", "--role", "grunt-openrouter", "--repo", str(self.repo),
+            "--own", "src/a.py", "--prompt", "edit a", "--min-data-gb", "0", "--min-root-gb", "0", "--json",
+            env=env,
+        )
+        self.assertEqual(r_or.returncode, wd.EXIT_OK, r_or.stdout + r_or.stderr)
+        rec = json.loads(r_or.stdout)
+        self.assertEqual(rec["service"], "openrouter-free")
+        self.assertEqual(rec["cache_hit_ratio"], 0.2)
+
+    def test_externalized_config_overrides_roles(self) -> None:
+        self.cfg.write_text(
+            json.dumps({
+                "roles": {
+                    "custom-free": {
+                        "cli": "opencode",
+                        "provider": "openrouter",
+                        "model": "openrouter/test-model:free",
+                        "effort": "low",
+                        "tier": "free",
+                        "service": "openrouter-free",
+                        "read_only": True,
+                        "web_access": False,
+                        "max_concurrency": 1,
+                        "default_timeout": 60,
+                        "requires_own": False,
+                        "requires_spec": False,
+                        "needs_sol_review": False,
+                    }
+                }
+            }),
+            encoding="utf-8",
+        )
+        res = self._run_cli("status", "--json")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = json.loads(res.stdout)
+        self.assertIn("custom-free", data["roles"])
+        self.assertIn("grunt-openrouter", data["roles"])
+
     def test_grunt_success_apply_and_clone_cleanup(self) -> None:
         fake_oc = _make_exec(
             self.tmp / "fake-opencode",
@@ -117,7 +196,7 @@ import json
 from pathlib import Path
 Path("src/a.py").write_text("x = 42\\n")
 print(json.dumps({"type": "text", "part": {"text": "updated a.py"}}))
-print(json.dumps({"type": "step_finish", "part": {"tokens": {"input": 100, "output": 25, "reasoning": 10, "cache": {"read": 5, "write": 0}}}}))
+print(json.dumps({"type": "step_finish", "part": {"tokens": {"input": 100, "output": 25, "reasoning": 10, "cache": {"read": 100, "write": 0}}}}))
 """,
         )
         env = {**self.env, "WD_OPENCODE_BIN": str(fake_oc)}
@@ -132,8 +211,8 @@ print(json.dumps({"type": "step_finish", "part": {"tokens": {"input": 100, "outp
         self.assertEqual(rec["changed_files"], ["src/a.py"])
         self.assertEqual(rec["tokens"]["input"], 100)
         self.assertEqual(rec["tokens"]["output"], 25)
+        self.assertEqual(rec["cache_hit_ratio"], 0.5)
         self.assertTrue(Path(rec["clone_dir"]).exists())
-        # Source repo untouched before apply
         self.assertEqual((self.repo / "src" / "a.py").read_text(), "x = 1\n")
 
         ap = self._run_cli("apply", rec["run_id"], "--json", env=env)
@@ -146,10 +225,7 @@ print(json.dumps({"type": "step_finish", "part": {"tokens": {"input": 100, "outp
     def test_ownership_violation_blocks_patch(self) -> None:
         fake_oc = _make_exec(
             self.tmp / "fake-opencode",
-            """#!/usr/bin/env python3
-from pathlib import Path
-Path("src/b.py").write_text("y = 999\\n")
-""",
+            "#!/usr/bin/env python3\nfrom pathlib import Path\nPath('src/b.py').write_text('y = 999\\n')\n",
         )
         env = {**self.env, "WD_OPENCODE_BIN": str(fake_oc)}
         res = self._run_cli(
@@ -189,11 +265,9 @@ print(json.dumps({"type": "message_end", "message": {"role": "assistant", "conte
         self.assertTrue(eng_rec["needs_sol_review"])
         self.assertEqual(eng_rec["tokens"]["total"], 270)
 
-        # Apply blocked without Sol review
         blocked = self._run_cli("apply", eng_rec["run_id"], env=env)
         self.assertEqual(blocked.returncode, wd.EXIT_ADMISSION)
 
-        # Run Sol review (read-only; auto-cleans clone)
         rev = self._run_cli(
             "run", "--role", "review", "--repo", str(self.repo),
             "--review-run", eng_rec["run_id"], "--prompt", "review patch",
@@ -205,7 +279,6 @@ print(json.dumps({"type": "message_end", "message": {"role": "assistant", "conte
         self.assertTrue(rev_rec["clone_cleaned"])
         self.assertFalse(Path(rev_rec["clone_dir"]).exists())
 
-        # Now apply succeeds and cleans engineer clone
         ok = self._run_cli("apply", eng_rec["run_id"], "--reviewed-by", rev_rec["run_id"], "--json", env=env)
         self.assertEqual(ok.returncode, 0, ok.stderr)
         self.assertFalse(Path(eng_rec["clone_dir"]).exists())
@@ -307,19 +380,8 @@ print(json.dumps({"type": "message_end", "message": {"role": "assistant", "conte
         self.assertTrue(rec["clone_cleaned"])
         self.assertFalse(Path(rec["clone_dir"]).exists())
 
-    def _run_cli_stdin(self, payload: str, *args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
-        return subprocess.run(
-            [sys.executable, str(SCRIPT), *args],
-            input=payload,
-            capture_output=True,
-            text=True,
-            env=env or self.env,
-            timeout=30,
-        )
-
     def test_plan_valid_waves_passes_and_warns_tight_headroom(self) -> None:
-        _write_quota(self.quota, "claude", 13.0)
-        _write_quota(self.quota, "plus", 55.0)
+        _write_quota(self.quota, claude_5h=13.0, plus_5h=55.0)
         plan = {
             "repo": str(self.repo),
             "waves": [
@@ -353,6 +415,32 @@ print(json.dumps({"type": "message_end", "message": {"role": "assistant", "conte
         self.assertTrue(data["ok"])
         self.assertEqual(data["services"]["plus"]["headroom_below_cap_pct"], 25.0)
         self.assertTrue(any("tight 5h headroom" in w for w in data["warnings"]))
+
+    def test_plan_batch_order_prefix_and_cache_ttl_warnings(self) -> None:
+        plan = {
+            "repo": str(self.repo),
+            "waves": [
+                {
+                    "wave": 1,
+                    "estimated_gap_s": 420,
+                    "tasks": [
+                        {"id": "t1", "role": "grunt", "own": ["src/a.py"], "cache_prefix": "b"},
+                        {"id": "t2", "role": "research", "cache_prefix": "a"},
+                        {"id": "t3", "role": "grunt", "own": ["src/b.py"], "cache_prefix": "a"},
+                    ],
+                }
+            ],
+        }
+        res = self._run_cli_stdin(
+            json.dumps(plan),
+            "plan", "--stdin", "--batch-order", "prefix", "--min-data-gb", "0", "--min-root-gb", "0", "--json",
+        )
+        self.assertEqual(res.returncode, wd.EXIT_OK, res.stdout + res.stderr)
+        data = json.loads(res.stdout)
+        self.assertTrue(any("TTL gap" in w for w in data["warnings"]))
+        self.assertTrue(any("interleaved model swaps" in w for w in data["warnings"]))
+        ordered_ids = [t["id"] for t in data["waves"][0]["tasks"]]
+        self.assertEqual(ordered_ids, ["t2", "t3", "t1"])
 
     def test_plan_rejects_overlapping_own_in_same_wave(self) -> None:
         plan = {
@@ -397,7 +485,7 @@ print(json.dumps({"type": "message_end", "message": {"role": "assistant", "conte
         self.assertTrue(any("downstream 'review'" in e for e in data["errors"]))
 
     def test_plan_rejects_concurrency_over_cap_and_quota_over_80(self) -> None:
-        _write_quota(self.quota, "plus", 82.0)
+        _write_quota(self.quota, claude_5h=10.0, plus_5h=82.0)
         plan = {
             "repo": str(self.repo),
             "waves": [
@@ -430,6 +518,85 @@ print(json.dumps({"type": "message_end", "message": {"role": "assistant", "conte
         data = json.loads(res.stdout)
         self.assertEqual(data["mode"], "solo")
         self.assertTrue(data["ok"])
+
+    def test_nested_meter_exhaustion_across_concurrent_workers(self) -> None:
+        init_res = self._run_cli("meter", "init", "--budget-id", "wave-b1", "--max-calls", "3", "--json")
+        self.assertEqual(init_res.returncode, 0, init_res.stderr)
+
+        codes: list[int] = []
+        lock = threading.Lock()
+
+        def worker() -> None:
+            r = self._run_cli("meter", "consume", "--budget-id", "wave-b1", "--json")
+            with lock:
+                codes.append(r.returncode)
+
+        threads = [threading.Thread(target=worker) for _ in range(5)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+        self.assertEqual(codes.count(wd.EXIT_OK), 3, codes)
+        self.assertEqual(codes.count(wd.EXIT_RATE_LIMITED), 2, codes)
+
+    def test_detached_with_deadline_and_stop_kills_setsid_grandchild(self) -> None:
+        pid_file = self.tmp / "grandchild.pid"
+        fake_oc = _make_exec(
+            self.tmp / "detached-spawner",
+            f"""#!/usr/bin/env python3
+import subprocess, sys, time
+from pathlib import Path
+child = subprocess.Popen(
+    [sys.executable, "-c", "import time; time.sleep(60)"],
+    start_new_session=True,
+)
+Path({str(pid_file)!r}).write_text(str(child.pid), encoding="utf-8")
+time.sleep(60)
+""",
+        )
+        env = {**self.env, "WD_OPENCODE_BIN": str(fake_oc)}
+        res = self._run_cli(
+            "run", "--role", "grunt", "--repo", str(self.repo),
+            "--own", "src/a.py", "--wave-id", "wave-stop-test",
+            "--stop-scope", "detached-with-deadline", "--timeout", "120",
+            "--prompt", "spawn detached", "--min-data-gb", "0", "--min-root-gb", "0", "--json",
+            env=env,
+        )
+        self.assertEqual(res.returncode, wd.EXIT_OK, res.stdout + res.stderr)
+        rec = json.loads(res.stdout)
+        self.assertEqual(rec["status"], "running_detached")
+        self.assertEqual(rec["wave_id"], "wave-stop-test")
+
+        # Wait up to 3s for detached setsid grandchild PID file to appear
+        deadline = time.monotonic() + 3.0
+        while not pid_file.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertTrue(pid_file.exists(), "detached grandchild never wrote PID")
+        grandchild_pid = int(pid_file.read_text(encoding="utf-8").strip())
+        self.assertTrue(wd.pid_alive(grandchild_pid))
+
+        stop_res = self._run_cli("stop", "wave-stop-test", "--json", env=env)
+        self.assertEqual(stop_res.returncode, wd.EXIT_OK, stop_res.stderr)
+        stop_data = json.loads(stop_res.stdout)
+        self.assertIn(rec["run_id"], stop_data["stopped_runs"])
+        self.assertFalse(Path(rec["clone_dir"]).exists())
+        time.sleep(0.2)
+        self.assertFalse(wd.pid_alive(grandchild_pid), "setsid grandchild survived worker-dispatch stop")
+
+    def test_control_json_pause_resume_and_stop(self) -> None:
+        self.assertEqual(self._run_cli("control", "--pause", "--note", "wait for check", "--json").returncode, 0)
+        blocked = self._run_cli(
+            "run", "--role", "grunt", "--repo", str(self.repo),
+            "--own", "src/a.py", "--prompt", "edit", "--min-data-gb", "0", "--min-root-gb", "0", "--json",
+        )
+        self.assertEqual(blocked.returncode, wd.EXIT_ADMISSION)
+        self.assertEqual(json.loads(blocked.stdout)["status"], "paused_by_control")
+
+        self.assertEqual(self._run_cli("control", "--resume", "--json").returncode, 0)
+        ctrl = json.loads(self._run_cli("control", "--json").stdout)
+        self.assertFalse(ctrl["paused"])
+        self.assertFalse(ctrl["stop"])
 
 
 if __name__ == "__main__":

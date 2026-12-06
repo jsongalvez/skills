@@ -1,0 +1,57 @@
+{
+  "mode": "observe",
+  "mid_session": "conservative",
+  "protected_paths": [],
+  "protected_guard_files": [
+    ".githooks/*",
+    ".maintain-ratchet.json",
+    "runtime/policy_engine.py",
+    "evals/JUDGE",
+    "evals/check.py",
+    "tools/maintain/guard_diff.py"
+  ],
+  "allow_guard_edits": false,
+  "self_hosts": [],
+  "extra_read_only_cmds": [],
+  "front_door_urls": [],
+  "retro_report_dir": "",
+  "production_models": [],
+  "jargon_terms": [],
+  "id_patterns": [
+    {
+      "pattern": "\\b\\d{8}T\\d{6}Z-[0-9a-f]{6,}\\b",
+      "label": "raw run ID"
+    },
+    {
+      "pattern": "\\b0\\d{2}-[a-z0-9-]+\\b",
+      "label": "internal job ID"
+    },
+    {
+      "pattern": "\\b(?:CATCH|FND)-\\d{3,}\\b",
+      "label": "internal finding ID"
+    }
+  ],
+  "sleep_budget_s": 30,
+  "sleep_window_s": 120,
+  "repeat_failure_threshold": 2,
+  "subagent_quota": {
+    "preferred_cli": "worker-dispatch",
+    "allowed_low_cost_models": [
+      "flash",
+      "flash_lite",
+      "flash-lite",
+      "haiku",
+      "mini"
+    ],
+    "check_worker_dispatch_available": true
+  },
+  "hooks": {
+    "intake_gate": "inherit",
+    "shell_guard": "inherit",
+    "guard_tamper": "inherit",
+    "subagent_quota": "inherit",
+    "stop_loose_ends": "inherit",
+    "stop_plain_guard": "inherit",
+    "stop_deliverable_ux": "inherit"
+  }
+}

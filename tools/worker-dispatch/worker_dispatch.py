@@ -1,17 +1,28 @@
 #!/usr/bin/env python3
-"""Reusable cross-project headless worker dispatch harness enforcing `coordinate` in code.
+"""Portable cross-project headless worker dispatch harness enforcing swarm invariants in code.
 
-Replaces Pi swarm across all repos (literary-mt, skills, company_app, etc.) with:
-  1. Pre-flight admission & plan validation (disk `/`, `/mnt/data`, RAM, live service quota
-     <80% 5h cap, free-tier 429 cooldown, role concurrency caps, disjoint `--own` locks).
-  2. Isolated `git clone --shared` under `/mnt/data/scratch/` (never git worktrees, G02)
-     with post-run ownership audit and clean post-merge / post-failure cleanup.
-  3. Exact role presets (grunt, engineer, research, review, fix) with hard process-group
-     timeout, structured JSON receipts, and strict 429 pause-on-limit on free routes.
+Features:
+  1. Externalized config (`$WD_CONFIG` or `~/.config/worker-dispatch/config.json`) holding
+     role presets (including explicit `grunt` [`opencode-free`] and `grunt-openrouter`
+     [`openrouter-free` `:free`] pools — never silent cross-pool rerouting on 429) and
+     host paths (`scratch_root`, `quota_file`, extensions).
+  2. Pre-flight admission & wave planning (disk, RAM, live 5h quota <80%, free-pool 429
+     cooldown, role concurrency caps, disjoint `--own` locks, `--batch-order prefix`,
+     cache-TTL gap and cold-prefix swap warnings).
+  3. Isolated `git clone -q --shared` clones (never `git worktree add`), ownership audit,
+     receipts with `cache_hit_ratio`, and post-apply / post-failure cleanup.
+  4. Shared file-locked call-boundary quota ledger (`worker-dispatch meter`) exporting
+     `WD_QUOTA_LEDGER` + `WD_RUN_ID` + `WD_WAVE_ID` to nested child batches (exit 75 on cap).
+  5. Explicit child stop-scope (`attached | detached-with-deadline`) + `worker-dispatch stop`
+     capturing detached `nohup`/`setsid` grandchildren via `systemd-run --user --scope` (when
+     available) and `/proc` wave-tag process sweeps.
+  6. Atomic steering gate (`~/.local/state/worker-dispatch/control.json` + `control` CLI)
+     supporting `paused`, `stop`, and `approval` between wave tasks.
 """
 from __future__ import annotations
 
 import argparse
+import fcntl
 import fnmatch
 import json
 import os
@@ -20,6 +31,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from dataclasses import dataclass
@@ -35,13 +47,16 @@ EXIT_ADMISSION = 4
 EXIT_TIMEOUT = 124
 EXIT_RATE_LIMITED = 75  # BSD EX_TEMPFAIL
 
+DEFAULT_CONFIG_PATH = Path.home() / ".config" / "worker-dispatch" / "config.json"
 DEFAULT_STATE_DIR = Path.home() / ".local" / "state" / "worker-dispatch"
-DEFAULT_SCRATCH_ROOT = Path("/mnt/data/scratch")
-DEFAULT_QUOTA_FILE = Path.home() / ".local" / "state" / "quota-ntfy" / "readings.jsonl"
-DEFAULT_GUARD_EXT = Path.home() / "Work" / "skills" / "tools" / "guard" / "guard.ts"
+DEFAULT_SCRATCH_ROOT = Path(tempfile.gettempdir()) / "worker-dispatch-scratch"
+DEFAULT_QUOTA_FILE = DEFAULT_STATE_DIR / "quota-readings.jsonl"
+DEFAULT_GUARD_EXT = Path(__file__).resolve().parents[1] / "guard" / "guard.ts"
 DEFAULT_WEB_EXT = Path.home() / ".pi" / "agent" / "npm" / "node_modules" / "pi-web-access" / "index.ts"
+DEFAULT_CACHE_TTL_WARN_S = 300
 
-# Exact 429 / free-limit patterns proven in pi-optchat/src/board/opencode.ts
+STOP_SCOPES = ("attached", "detached-with-deadline")
+
 FREE_LIMIT_RE = re.compile(
     r"FreeUsageLimitError|rate[\s-]?limit|too many requests|free[^\n]{0,24}limit|"
     r"limit[^\n]{0,24}free|quota exceeded|(?:http|status|error)[^\n]{0,24}\b429\b|"
@@ -60,7 +75,7 @@ class RolePreset:
     model: str
     effort: str
     tier: str  # "free" | "paid_subscription"
-    service: str  # "opencode-free" | "claude" | "plus"
+    service: str  # "opencode-free" | "openrouter-free" | "claude" | "plus"
     read_only: bool
     web_access: bool
     max_concurrency: int
@@ -70,7 +85,7 @@ class RolePreset:
     needs_sol_review: bool
 
 
-ROLES: dict[str, RolePreset] = {
+DEFAULT_ROLES: dict[str, RolePreset] = {
     "grunt": RolePreset(
         name="grunt",
         cli="opencode",
@@ -79,6 +94,22 @@ ROLES: dict[str, RolePreset] = {
         effort="max",
         tier="free",
         service="opencode-free",
+        read_only=False,
+        web_access=False,
+        max_concurrency=3,
+        default_timeout=900,
+        requires_own=True,
+        requires_spec=False,
+        needs_sol_review=False,
+    ),
+    "grunt-openrouter": RolePreset(
+        name="grunt-openrouter",
+        cli="opencode",
+        provider="openrouter",
+        model="openrouter/deepseek/deepseek-chat-v3-0324:free",
+        effort="medium",
+        tier="free",
+        service="openrouter-free",
         read_only=False,
         web_access=False,
         max_concurrency=3,
@@ -153,22 +184,310 @@ ROLES: dict[str, RolePreset] = {
     ),
 }
 
+ROLES: dict[str, RolePreset] = dict(DEFAULT_ROLES)
+
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def config_path() -> Path:
+    return Path(os.environ.get("WD_CONFIG") or DEFAULT_CONFIG_PATH).expanduser()
+
+
+def load_user_config() -> dict[str, Any]:
+    path = config_path()
+    if not path.is_file():
+        return {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def get_roles() -> dict[str, RolePreset]:
+    roles = dict(DEFAULT_ROLES)
+    cfg = load_user_config()
+    raw_roles = cfg.get("roles")
+    if isinstance(raw_roles, dict):
+        for name, spec in raw_roles.items():
+            if not isinstance(spec, dict):
+                continue
+            base = roles.get(name)
+            try:
+                roles[name] = RolePreset(
+                    name=name,
+                    cli=str(spec.get("cli", base.cli if base else "pi")),
+                    provider=str(spec.get("provider", base.provider if base else "openai-codex")),
+                    model=str(spec.get("model", base.model if base else "")),
+                    effort=str(spec.get("effort", base.effort if base else "medium")),
+                    tier=str(spec.get("tier", base.tier if base else "paid_subscription")),
+                    service=str(spec.get("service", base.service if base else "plus")),
+                    read_only=bool(spec.get("read_only", base.read_only if base else False)),
+                    web_access=bool(spec.get("web_access", base.web_access if base else False)),
+                    max_concurrency=int(spec.get("max_concurrency", base.max_concurrency if base else 2)),
+                    default_timeout=int(spec.get("default_timeout", base.default_timeout if base else 600)),
+                    requires_own=bool(spec.get("requires_own", base.requires_own if base else True)),
+                    requires_spec=bool(spec.get("requires_spec", base.requires_spec if base else False)),
+                    needs_sol_review=bool(spec.get("needs_sol_review", base.needs_sol_review if base else False)),
+                )
+            except (TypeError, ValueError):
+                continue
+    return roles
+
+
 def state_dir() -> Path:
-    return Path(os.environ.get("WD_STATE_DIR") or DEFAULT_STATE_DIR).expanduser()
+    cfg = load_user_config()
+    raw = os.environ.get("WD_STATE_DIR") or cfg.get("state_dir") or DEFAULT_STATE_DIR
+    return Path(raw).expanduser()
 
 
 def scratch_root() -> Path:
-    return Path(os.environ.get("WD_SCRATCH_ROOT") or DEFAULT_SCRATCH_ROOT).expanduser()
+    cfg = load_user_config()
+    raw = os.environ.get("WD_SCRATCH_ROOT") or cfg.get("scratch_root") or DEFAULT_SCRATCH_ROOT
+    return Path(raw).expanduser()
 
 
 def quota_file() -> Path:
-    return Path(os.environ.get("WD_QUOTA_FILE") or DEFAULT_QUOTA_FILE).expanduser()
+    cfg = load_user_config()
+    raw = os.environ.get("WD_QUOTA_FILE") or cfg.get("quota_file") or DEFAULT_QUOTA_FILE
+    return Path(raw).expanduser()
 
+
+def guard_ext_path() -> Path:
+    cfg = load_user_config()
+    raw = os.environ.get("WD_GUARD_EXT") or cfg.get("guard_ext") or DEFAULT_GUARD_EXT
+    return Path(raw).expanduser()
+
+
+def web_ext_path() -> Path:
+    cfg = load_user_config()
+    raw = os.environ.get("WD_WEB_EXT") or cfg.get("web_ext") or DEFAULT_WEB_EXT
+    return Path(raw).expanduser()
+
+
+def quota_ledger_path() -> Path:
+    raw = os.environ.get("WD_QUOTA_LEDGER")
+    if raw:
+        return Path(raw).expanduser()
+    return state_dir() / "quota-budget.json"
+
+
+def control_file_path() -> Path:
+    raw = os.environ.get("WD_CONTROL_FILE")
+    if raw:
+        return Path(raw).expanduser()
+    return state_dir() / "control.json"
+
+
+def _atomic_write_json(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{uuid.uuid4().hex[:6]}.tmp")
+    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
+# ---------------------------------------------------------------- atomic control.json steering gate
+
+def read_control() -> dict[str, Any]:
+    path = control_file_path()
+    default = {"paused": False, "stop": False, "approval": "", "note": "", "updated_at": None}
+    if not path.is_file():
+        return default
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            out = dict(default)
+            out["paused"] = bool(raw.get("paused", False))
+            out["stop"] = bool(raw.get("stop", False))
+            out["approval"] = str(raw.get("approval") or "")
+            out["note"] = str(raw.get("note") or "")
+            out["updated_at"] = raw.get("updated_at")
+            return out
+    except (OSError, ValueError):
+        pass
+    return default
+
+
+def write_control(
+    *,
+    paused: bool | None = None,
+    stop: bool | None = None,
+    approval: str | None = None,
+    note: str | None = None,
+    clear: bool = False,
+) -> dict[str, Any]:
+    cur = {"paused": False, "stop": False, "approval": "", "note": ""} if clear else read_control()
+    if paused is not None:
+        cur["paused"] = paused
+    if stop is not None:
+        cur["stop"] = stop
+    if approval is not None:
+        cur["approval"] = approval
+    if note is not None:
+        cur["note"] = note
+    cur["updated_at"] = now_iso()
+    _atomic_write_json(control_file_path(), cur)
+    return cur
+
+
+def check_control_gate(wait_on_pause: bool = False, poll_interval_s: float = 0.25, max_wait_s: float = 30.0) -> tuple[str, dict[str, Any]]:
+    """Return ('ok' | 'paused' | 'stop', control_state)."""
+    deadline = time.monotonic() + max_wait_s
+    while True:
+        ctrl = read_control()
+        if ctrl["stop"]:
+            return "stop", ctrl
+        if not ctrl["paused"]:
+            return "ok", ctrl
+        if not wait_on_pause or time.monotonic() >= deadline:
+            return "paused", ctrl
+        time.sleep(min(poll_interval_s, max(0.05, deadline - time.monotonic())))
+
+
+# ---------------------------------------------------------------- nested call-boundary quota meter
+
+def _with_ledger_lock(fn):
+    path = quota_ledger_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = path.with_suffix(".lock")
+    with open(lock_path, "a+", encoding="utf-8") as lfh:
+        fcntl.flock(lfh.fileno(), fcntl.LOCK_EX)
+        try:
+            data: dict[str, Any] = {}
+            if path.is_file():
+                try:
+                    raw = json.loads(path.read_text(encoding="utf-8"))
+                    if isinstance(raw, dict):
+                        data = raw
+                except ValueError:
+                    data = {}
+            result, modified = fn(data)
+            if modified:
+                _atomic_write_json(path, data)
+            return result
+        finally:
+            fcntl.flock(lfh.fileno(), fcntl.LOCK_UN)
+
+
+def meter_init(
+    budget_id: str,
+    max_calls: int,
+    max_5h_pct: float = 80.0,
+    service: str | None = None,
+) -> dict[str, Any]:
+    def _op(data: dict[str, Any]):
+        budgets = data.setdefault("budgets", {})
+        rec = {
+            "budget_id": budget_id,
+            "max_calls": int(max_calls),
+            "used_calls": 0,
+            "max_5h_pct": float(max_5h_pct),
+            "service": service or "",
+            "created_at": now_iso(),
+            "updated_at": now_iso(),
+            "history": [],
+        }
+        budgets[budget_id] = rec
+        data["active_budget_id"] = budget_id
+        return rec, True
+
+    return _with_ledger_lock(_op)
+
+
+def meter_consume(
+    budget_id: str | None = None,
+    calls: int = 1,
+    service: str | None = None,
+    caller_run_id: str | None = None,
+) -> tuple[bool, dict[str, Any]]:
+    """Atomically draw calls from the shared wave ledger; return (allowed, info)."""
+    def _op(data: dict[str, Any]):
+        budgets = data.get("budgets") or {}
+        bid = budget_id or os.environ.get("WD_BUDGET_ID") or data.get("active_budget_id")
+        if not bid or bid not in budgets:
+            return (True, {"budget_id": bid, "active": False, "reason": "no_active_budget"}), False
+        rec = budgets[bid]
+        svc = service or rec.get("service") or ""
+        max_pct = float(rec.get("max_5h_pct") or 80.0)
+        if svc and not svc.endswith("-free"):
+            snap = service_quota_snapshot(svc)
+            if snap:
+                pct5 = snap.get("five_hour_pct")
+                if snap.get("limit_reached") or (isinstance(pct5, (int, float)) and pct5 >= max_pct):
+                    return (
+                        False,
+                        {
+                            "budget_id": bid,
+                            "active": True,
+                            "exhausted": True,
+                            "reason": f"5h quota for '{svc}' ({pct5}%) >= cap {max_pct}%",
+                            "used_calls": rec["used_calls"],
+                            "max_calls": rec["max_calls"],
+                        },
+                    ), False
+        used = int(rec.get("used_calls", 0))
+        cap = int(rec.get("max_calls", 0))
+        if cap > 0 and (used + calls) > cap:
+            return (
+                False,
+                {
+                    "budget_id": bid,
+                    "active": True,
+                    "exhausted": True,
+                    "reason": f"call budget exhausted ({used}/{cap}, requested +{calls})",
+                    "used_calls": used,
+                    "max_calls": cap,
+                },
+            ), False
+        rec["used_calls"] = used + calls
+        rec["updated_at"] = now_iso()
+        hist = list(rec.get("history") or [])
+        hist.append({"ts": now_iso(), "run_id": caller_run_id or os.environ.get("WD_RUN_ID") or "", "calls": calls})
+        rec["history"] = hist[-200:]
+        budgets[bid] = rec
+        return (
+            True,
+            {
+                "budget_id": bid,
+                "active": True,
+                "exhausted": False,
+                "used_calls": rec["used_calls"],
+                "max_calls": cap,
+                "remaining_calls": max(0, cap - rec["used_calls"]) if cap > 0 else None,
+            },
+        ), True
+
+    return _with_ledger_lock(_op)
+
+
+def meter_status(budget_id: str | None = None) -> dict[str, Any]:
+    def _op(data: dict[str, Any]):
+        budgets = data.get("budgets") or {}
+        bid = budget_id or os.environ.get("WD_BUDGET_ID") or data.get("active_budget_id")
+        if bid and bid in budgets:
+            return {"active_budget_id": data.get("active_budget_id"), "budget": budgets[bid]}, False
+        return {"active_budget_id": data.get("active_budget_id"), "budgets": budgets}, False
+
+    return _with_ledger_lock(_op)
+
+
+def meter_reset(budget_id: str | None = None) -> dict[str, Any]:
+    def _op(data: dict[str, Any]):
+        budgets = data.setdefault("budgets", {})
+        if budget_id:
+            removed = budgets.pop(budget_id, None) is not None
+            if data.get("active_budget_id") == budget_id:
+                data["active_budget_id"] = None
+            return {"reset": budget_id, "removed": removed}, True
+        data.clear()
+        return {"reset": "all", "removed": True}, True
+
+    return _with_ledger_lock(_op)
+
+
+# ---------------------------------------------------------------- host & quota helpers
 
 def read_mem_available_gb() -> float:
     try:
@@ -229,7 +548,7 @@ def parse_iso_ts(ts: str | None) -> float | None:
 
 
 def service_quota_snapshot(service: str, qpath: Path | None = None) -> dict[str, Any] | None:
-    if service == "opencode-free":
+    if service.endswith("-free"):
         return {"service": service, "tier": "free", "five_hour_pct": None, "weekly_pct": None, "ts": now_iso()}
     latest = read_latest_quotas(qpath).get(service)
     if not latest:
@@ -261,12 +580,15 @@ def quota_delta(before: dict[str, Any] | None, after: dict[str, Any] | None) -> 
     return out
 
 
-def cooldown_file() -> Path:
-    return state_dir() / "free-cooldown.json"
+def cooldown_file(service: str = "opencode-free") -> Path:
+    if service == "opencode-free":
+        return state_dir() / "free-cooldown.json"
+    safe = re.sub(r"[^A-Za-z0-9._-]", "_", service)
+    return state_dir() / f"free-cooldown-{safe}.json"
 
 
-def read_free_cooldown(now_ts: float | None = None) -> dict[str, Any] | None:
-    cf = cooldown_file()
+def read_free_cooldown(service: str = "opencode-free", now_ts: float | None = None) -> dict[str, Any] | None:
+    cf = cooldown_file(service)
     if not cf.is_file():
         return None
     try:
@@ -281,10 +603,16 @@ def read_free_cooldown(now_ts: float | None = None) -> dict[str, Any] | None:
     return None
 
 
-def write_free_cooldown(retry_after_ms: int | None, run_id: str, reason: str) -> dict[str, Any]:
+def write_free_cooldown(
+    retry_after_ms: int | None,
+    run_id: str,
+    reason: str,
+    service: str = "opencode-free",
+) -> dict[str, Any]:
     delay_s = max(60.0, (retry_after_ms / 1000.0) if retry_after_ms and retry_after_ms > 0 else 600.0)
     until = time.time() + delay_s
     payload = {
+        "service": service,
         "run_id": run_id,
         "recorded_at": now_iso(),
         "retry_after_ms": int(delay_s * 1000),
@@ -292,9 +620,7 @@ def write_free_cooldown(retry_after_ms: int | None, run_id: str, reason: str) ->
         "retry_after_iso": datetime.fromtimestamp(until, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "reason": reason[:300],
     }
-    cf = cooldown_file()
-    cf.parent.mkdir(parents=True, exist_ok=True)
-    cf.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    _atomic_write_json(cooldown_file(service), payload)
     return payload
 
 
@@ -325,12 +651,112 @@ def load_active_locks() -> list[dict[str, Any]]:
         except (OSError, ValueError):
             p.unlink(missing_ok=True)
             continue
-        if pid_alive(int(row.get("pid") or -1)):
+        pid = int(row.get("pid") or -1)
+        tagged_alive = bool(find_tagged_pids(run_id=row.get("run_id"), wave_id=row.get("wave_id")))
+        if pid_alive(pid) or tagged_alive:
             live.append(row)
         else:
             p.unlink(missing_ok=True)
     return live
 
+
+def find_tagged_pids(*, run_id: str | None = None, wave_id: str | None = None) -> list[int]:
+    """Scan /proc/<pid>/environ for processes tagged with WD_RUN_ID or WD_WAVE_ID (catches setsid/nohup children)."""
+    if not run_id and not wave_id:
+        return []
+    me = os.getpid()
+    found: list[int] = []
+    proc_root = Path("/proc")
+    if not proc_root.is_dir():
+        return found
+    for entry in proc_root.iterdir():
+        if not entry.name.isdigit():
+            continue
+        pid = int(entry.name)
+        if pid == me:
+            continue
+        try:
+            raw = (entry / "environ").read_bytes()
+        except OSError:
+            continue
+        env_items = raw.split(b"\x00")
+        matched = False
+        if run_id and f"WD_RUN_ID={run_id}".encode() in env_items:
+            matched = True
+        if wave_id and f"WD_WAVE_ID={wave_id}".encode() in env_items:
+            matched = True
+        if matched:
+            found.append(pid)
+    return sorted(found)
+
+
+def _systemd_scope_available() -> bool:
+    if os.environ.get("WD_NO_SYSTEMD") == "1":
+        return False
+    if not shutil.which("systemd-run") or not shutil.which("systemctl"):
+        return False
+    chk = subprocess.run(
+        ["systemctl", "--user", "is-system-running"],
+        capture_output=True,
+        text=True,
+    )
+    return chk.returncode == 0 or chk.stdout.strip() in ("running", "degraded")
+
+
+def terminate_scope(
+    *,
+    pid: int | None = None,
+    pgid: int | None = None,
+    run_id: str | None = None,
+    wave_id: str | None = None,
+    systemd_unit: str | None = None,
+) -> list[int]:
+    """Kill direct process group, systemd user scope, and any detached setsid grandchildren tagged with WD_RUN_ID/WD_WAVE_ID."""
+    killed: set[int] = set()
+    if systemd_unit and shutil.which("systemctl"):
+        subprocess.run(["systemctl", "--user", "stop", systemd_unit], capture_output=True)
+
+    targets = set(find_tagged_pids(run_id=run_id, wave_id=wave_id))
+    if pid and pid > 0 and pid != os.getpid():
+        targets.add(pid)
+
+    if pgid and pgid > 0 and pgid != os.getpgrp():
+        try:
+            os.killpg(pgid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    for tp in list(targets):
+        try:
+            os.kill(tp, signal.SIGTERM)
+            killed.add(tp)
+        except ProcessLookupError:
+            pass
+
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+        remaining = [tp for tp in targets if pid_alive(tp)]
+        if not remaining:
+            break
+        time.sleep(0.05)
+
+    # Re-scan once in case a child spawned during SIGTERM
+    targets.update(find_tagged_pids(run_id=run_id, wave_id=wave_id))
+    if pgid and pgid > 0 and pgid != os.getpgrp():
+        try:
+            os.killpg(pgid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    for tp in list(targets):
+        if pid_alive(tp):
+            try:
+                os.kill(tp, signal.SIGKILL)
+                killed.add(tp)
+            except ProcessLookupError:
+                pass
+    return sorted(killed)
+
+
+# ---------------------------------------------------------------- path ownership
 
 def normalize_rel(path: str) -> str:
     p = path.strip().replace("\\", "/")
@@ -352,9 +778,7 @@ def path_matches_pattern(rel_path: str, pattern: str) -> bool:
         prefix = pat[:-3].rstrip("/")
         if not prefix or rel == prefix or rel.startswith(prefix + "/"):
             return True
-    if fnmatch.fnmatchcase(rel, pat):
-        return True
-    return False
+    return fnmatch.fnmatchcase(rel, pat)
 
 
 def patterns_overlap(a: str, b: str) -> bool:
@@ -365,7 +789,7 @@ def patterns_overlap(a: str, b: str) -> bool:
         return True
     if path_matches_pattern(pa, pb) or path_matches_pattern(pb, pa):
         return True
-    # Conservative static-prefix overlap check for globs like foo/*.py vs foo/bar.py
+
     def static_prefix(p: str) -> str:
         parts = []
         for seg in p.split("/"):
@@ -378,18 +802,18 @@ def patterns_overlap(a: str, b: str) -> bool:
     if not sa or not sb:
         return True
     if sa == sb:
-        # Both share the exact same static dir prefix; only disjoint if concrete files differ
         if not any(ch in pa for ch in "*?[") and not any(ch in pb for ch in "*?["):
             return False
         return True
     if sa.startswith(sb + "/") or sb.startswith(sa + "/"):
-        # Nested prefixes overlap unless the outer one is a concrete file (no glob and not a dir)
-        outer, inner = (sb, sa) if sa.startswith(sb + "/") else (sa, sb)
+        outer, _ = (sb, sa) if sa.startswith(sb + "/") else (sa, sb)
         outer_pat = pb if outer == sb else pa
         if any(ch in outer_pat for ch in "*?[") or outer_pat == outer:
             return True
     return False
 
+
+# ---------------------------------------------------------------- preflight & planning
 
 def preflight_check(
     role_name: str | None = None,
@@ -404,6 +828,13 @@ def preflight_check(
 ) -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
+    roles = get_roles()
+
+    ctrl = read_control()
+    if ctrl["stop"]:
+        errors.append(f"steering control.json has stop=true ({ctrl['note'] or 'operator stop'})")
+    elif ctrl["paused"]:
+        warnings.append(f"steering control.json has paused=true ({ctrl['note'] or 'operator pause'})")
 
     root_gb = disk_free_gb(Path("/"))
     data_target = scratch_root()
@@ -418,21 +849,24 @@ def preflight_check(
         errors.append(f"RAM available {ram_gb} GiB < {min_ram_gb} GiB")
 
     active = load_active_locks()
-    role = ROLES.get(role_name) if role_name else None
+    role = roles.get(role_name) if role_name else None
     quota_snap: dict[str, Any] | None = None
     cooldown: dict[str, Any] | None = None
+
+    if role_name and not role:
+        errors.append(f"unknown role '{role_name}' (known: {', '.join(sorted(roles))})")
 
     if role:
         same_role = [a for a in active if a.get("role") == role.name]
         if len(same_role) >= role.max_concurrency:
             errors.append(f"{role.name} concurrency {len(same_role)} >= cap {role.max_concurrency}")
 
-        if role.service == "opencode-free":
-            cooldown = read_free_cooldown()
+        if role.service.endswith("-free"):
+            cooldown = read_free_cooldown(role.service)
             if cooldown:
                 errors.append(
-                    f"free pool in 429 cooldown for {cooldown['remaining_s']}s "
-                    f"(until {cooldown['retry_after_iso']}; pause, never fall back)"
+                    f"free pool '{role.service}' in 429 cooldown for {cooldown['remaining_s']}s "
+                    f"(until {cooldown['retry_after_iso']}; pause, never silently reroute)"
                 )
             quota_snap = service_quota_snapshot(role.service)
         else:
@@ -476,6 +910,7 @@ def preflight_check(
         "role": role_name,
         "quota": quota_snap,
         "free_cooldown": cooldown,
+        "control": ctrl,
         "errors": errors,
         "warnings": warnings,
     }
@@ -530,6 +965,15 @@ def parse_retry_after_ms(output: str) -> int | None:
             return int(val * 1000)
         return int(val)
     return None
+
+
+def compute_cache_hit_ratio(tokens: dict[str, int] | None) -> float:
+    if not tokens:
+        return 0.0
+    inp = int(tokens.get("input") or 0)
+    cr = int(tokens.get("cache_read") or 0)
+    denom = inp + cr
+    return round(cr / denom, 4) if denom > 0 else 0.0
 
 
 def parse_opencode_output(stdout: str) -> tuple[dict[str, int] | None, str]:
@@ -636,7 +1080,6 @@ def clone_isolated(repo_root: Path, base_ref: str, clone_dir: Path, create_branc
 
 
 def collect_changes(clone_dir: Path, base_sha: str) -> tuple[list[str], str]:
-    # Stage untracked files with intent-to-add so `git diff <base_sha>` captures everything cleanly.
     untracked = git_run(["ls-files", "--others", "--exclude-standard"], cwd=clone_dir).stdout.splitlines()
     if untracked:
         git_run(["add", "-N", "--", *untracked], cwd=clone_dir)
@@ -660,8 +1103,8 @@ def build_worker_command(role: RolePreset, prompt: str) -> list[str]:
             prompt,
         ]
     bin_name = os.environ.get("WD_PI_BIN") or "pi"
-    guard_ext = Path(os.environ.get("WD_GUARD_EXT") or DEFAULT_GUARD_EXT)
-    web_ext = Path(os.environ.get("WD_WEB_EXT") or DEFAULT_WEB_EXT)
+    guard_ext = guard_ext_path()
+    web_ext = web_ext_path()
     cmd = [bin_name, "--no-session", "--no-mcp", "--no-extensions"]
     if guard_ext.is_file():
         cmd.extend(["-e", str(guard_ext)])
@@ -687,36 +1130,76 @@ def build_worker_command(role: RolePreset, prompt: str) -> list[str]:
     return cmd
 
 
-def run_process_with_timeout(cmd: list[str], cwd: Path, timeout_s: int) -> tuple[int, str, str, bool]:
+def run_process_with_scope(
+    cmd: list[str],
+    cwd: Path,
+    timeout_s: int,
+    *,
+    env: dict[str, str],
+    run_id: str,
+    wave_id: str,
+    stop_scope: str,
+    on_spawn=None,
+) -> tuple[int, str, str, bool, int, str | None]:
+    """Run worker with process-group/systemd-scope tracking.
+
+    In `attached` mode: waits up to timeout_s, kills the full tree (including detached setsid
+    grandchildren) on timeout.
+    In `detached-with-deadline` mode: launches detached with a recorded deadline and returns
+    immediately without killing the worker at parent turn-end (caller stops via `worker-dispatch stop`).
+    """
+    systemd_unit: str | None = None
+    launch_cmd = list(cmd)
+    if _systemd_scope_available():
+        safe_id = re.sub(r"[^A-Za-z0-9._-]", "-", run_id)[:40]
+        systemd_unit = f"wd-{safe_id}.scope"
+        launch_cmd = ["systemd-run", "--user", "--scope", f"--unit={systemd_unit}", "--", *cmd]
+
+    if stop_scope == "detached-with-deadline":
+        run_dir = state_dir() / "runs" / run_id
+        run_dir.mkdir(parents=True, exist_ok=True)
+        out_f = open(run_dir / "stdout.log", "w", encoding="utf-8")
+        err_f = open(run_dir / "stderr.log", "w", encoding="utf-8")
+        proc = subprocess.Popen(
+            launch_cmd,
+            cwd=cwd,
+            stdin=subprocess.DEVNULL,
+            stdout=out_f,
+            stderr=err_f,
+            env=env,
+            start_new_session=True,
+        )
+        out_f.close()
+        err_f.close()
+        if on_spawn:
+            on_spawn(proc.pid, systemd_unit)
+        return EXIT_OK, "", "", False, proc.pid, systemd_unit
+
     proc = subprocess.Popen(
-        cmd,
+        launch_cmd,
         cwd=cwd,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        env=env,
         start_new_session=True,
     )
+    if on_spawn:
+        on_spawn(proc.pid, systemd_unit)
     timed_out = False
     try:
         stdout, stderr = proc.communicate(timeout=timeout_s)
         rc = proc.returncode
     except subprocess.TimeoutExpired:
         timed_out = True
+        terminate_scope(pid=proc.pid, pgid=proc.pid, run_id=run_id, wave_id=wave_id, systemd_unit=systemd_unit)
         try:
-            os.killpg(proc.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-        try:
-            stdout, stderr = proc.communicate(timeout=3)
+            stdout, stderr = proc.communicate(timeout=2)
         except subprocess.TimeoutExpired:
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            stdout, stderr = proc.communicate()
+            stdout, stderr = "", ""
         rc = EXIT_TIMEOUT
-    return rc, stdout, stderr, timed_out
+    return rc, stdout, stderr, timed_out, proc.pid, systemd_unit
 
 
 def compose_prompt(
@@ -752,15 +1235,16 @@ def compose_prompt(
 def save_receipt(run_dir: Path, receipt: dict[str, Any]) -> Path:
     run_dir.mkdir(parents=True, exist_ok=True)
     rpath = run_dir / "receipt.json"
-    rpath.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    _atomic_write_json(rpath, receipt)
     hpath = state_dir() / "history.jsonl"
     hpath.parent.mkdir(parents=True, exist_ok=True)
     summary = {
         k: receipt.get(k)
         for k in (
-            "run_id", "role", "status", "exit_code", "repo_root", "provider", "model",
-            "effort", "tier", "service", "tokens", "duration_s", "changed_files",
-            "needs_sol_review", "rerouted_to_paid", "started_at", "finished_at",
+            "run_id", "wave_id", "stop_scope", "role", "status", "exit_code", "repo_root",
+            "provider", "model", "effort", "tier", "service", "tokens", "cache_hit_ratio",
+            "duration_s", "changed_files", "needs_sol_review", "rerouted_to_paid",
+            "started_at", "finished_at",
         )
     }
     with open(hpath, "a", encoding="utf-8") as f:
@@ -768,38 +1252,7 @@ def save_receipt(run_dir: Path, receipt: dict[str, Any]) -> Path:
     return rpath
 
 
-def cmd_preflight(args: argparse.Namespace) -> int:
-    repo_root = None
-    if args.repo:
-        repo_root, _ = resolve_repo(args.repo)
-    res = preflight_check(
-        role_name=args.role,
-        repo_root=str(repo_root) if repo_root else None,
-        owned_paths=args.own or [],
-        min_root_gb=args.min_root_gb,
-        min_data_gb=args.min_data_gb,
-        min_ram_gb=args.min_ram_gb,
-        max_5h_pct=args.max_5h_pct,
-        allow_stale_quota=args.allow_stale_quota,
-    )
-    if args.json:
-        print(json.dumps(res, indent=2))
-    else:
-        status = "PASS" if res["ok"] else "BLOCKED"
-        print(
-            f"preflight {status}: /={res['disk_root_free_gb']}G "
-            f"scratch={res['disk_scratch_free_gb']}G ram={res['ram_available_gb']}G "
-            f"active={res['active_runs']}"
-        )
-        if res.get("quota") and res["quota"].get("five_hour_pct") is not None:
-            q = res["quota"]
-            print(f"  quota {q['service']}: 5h={q['five_hour_pct']}% weekly={q.get('weekly_pct')}%")
-        for w in res["warnings"]:
-            print(f"  WARN: {w}")
-        for e in res["errors"]:
-            print(f"  BLOCK: {e}")
-    return EXIT_OK if res["ok"] else EXIT_ADMISSION
-
+# ---------------------------------------------------------------- plan validation + prefix ordering + TTL warnings
 
 def validate_plan(
     plan_data: dict[str, Any],
@@ -810,12 +1263,16 @@ def validate_plan(
     max_5h_pct: float = 80.0,
     max_quota_age_s: int = 2700,
     allow_stale_quota: bool = False,
+    batch_order: str = "given",
 ) -> tuple[dict[str, Any], int]:
     """Validate a multi-wave worker split (or solo declaration) against live host/quota headroom."""
     schema_errors: list[str] = []
     ownership_errors: list[str] = []
     admission_errors: list[str] = []
     warnings: list[str] = []
+    roles = get_roles()
+    cfg = load_user_config()
+    ttl_warn_s = float(cfg.get("cache_ttl_warn_s") or DEFAULT_CACHE_TTL_WARN_S)
 
     if not isinstance(plan_data, dict):
         return (
@@ -877,187 +1334,160 @@ def validate_plan(
     engineer_waves: list[tuple[int, str, Any]] = []
     review_waves: set[int] = set()
     parsed_waves: list[dict[str, Any]] = []
+    prev_wave_models: set[str] = set()
 
-    for w_idx, raw_wave in enumerate(raw_waves):
-        if not isinstance(raw_wave, dict):
-            schema_errors.append(f"wave #{w_idx + 1} must be an object")
+    for w_idx, wave in enumerate(raw_waves, 1):
+        if not isinstance(wave, dict):
+            schema_errors.append(f"wave #{w_idx} must be an object")
             continue
-        wave_label = raw_wave.get("wave", w_idx + 1)
-        raw_tasks = raw_wave.get("tasks")
-        if not isinstance(raw_tasks, list) or not raw_tasks:
-            schema_errors.append(f"wave {wave_label} requires a non-empty 'tasks' list")
+        wave_num = int(wave.get("wave", w_idx))
+        gap_s = wave.get("estimated_gap_s", wave.get("ttl_gap_s"))
+        if isinstance(gap_s, (int, float)) and gap_s > ttl_warn_s:
+            warnings.append(
+                f"wave {wave_num}: cache TTL gap {gap_s}s > {int(ttl_warn_s)}s may expire prompt cache; batch closer or run with --batch-order prefix"
+            )
+        tasks = wave.get("tasks")
+        if not isinstance(tasks, list) or not tasks:
+            schema_errors.append(f"wave {wave_num} requires a non-empty 'tasks' list")
             continue
 
-        wave_tasks: list[dict[str, Any]] = []
-        wave_role_counts: dict[str, int] = {}
+        role_counts: dict[str, int] = {}
+        wave_own: list[tuple[str, str, str]] = []  # (repo, task_id, pattern)
+        wave_tasks_out: list[dict[str, Any]] = []
+        wave_models: list[str] = []
 
-        for t_idx, raw_task in enumerate(raw_tasks):
-            if not isinstance(raw_task, dict):
-                schema_errors.append(f"wave {wave_label} task #{t_idx + 1} must be an object")
+        for t_idx, task in enumerate(tasks, 1):
+            if not isinstance(task, dict):
+                schema_errors.append(f"wave {wave_num} task #{t_idx} must be an object")
                 continue
-            rname = str(raw_task.get("role") or "").strip()
-            if rname not in ROLES:
-                schema_errors.append(
-                    f"wave {wave_label} task #{t_idx + 1}: unknown role '{rname}' "
-                    f"(choices: {', '.join(sorted(ROLES))})"
-                )
-                continue
-            role = ROLES[rname]
-            tid = str(raw_task.get("id") or f"w{wave_label}-{rname}-{t_idx + 1}").strip()
+            tid = str(task.get("id") or f"w{wave_num}-t{t_idx}")
             if tid in seen_ids:
                 schema_errors.append(f"duplicate task id '{tid}'")
             seen_ids.add(tid)
+
+            rname = str(task.get("role") or "")
+            role = roles.get(rname)
+            if not role:
+                schema_errors.append(f"task '{tid}': unknown role '{rname}'")
+                continue
             referenced_roles.add(rname)
-            wave_role_counts[rname] = wave_role_counts.get(rname, 0) + 1
+            role_counts[rname] = role_counts.get(rname, 0) + 1
+            wave_models.append(f"{role.provider}/{role.model}")
 
-            raw_own = raw_task.get("own")
-            if raw_own is None:
-                owned: list[str] = []
-            elif isinstance(raw_own, list) and all(isinstance(x, str) for x in raw_own):
-                owned = [normalize_rel(p) for p in raw_own if normalize_rel(p)]
-            else:
-                schema_errors.append(f"task '{tid}': 'own' must be a list of path strings")
-                owned = []
-
-            if role.requires_own and not owned:
-                ownership_errors.append(f"task '{tid}' (role={rname}) requires non-empty 'own' paths")
-            if role.read_only and owned:
-                ownership_errors.append(f"read-only task '{tid}' (role={rname}) forbids 'own' paths")
-
-            spec_val = raw_task.get("spec")
-            if role.requires_spec:
-                spec_ok = (spec_val is True) or (isinstance(spec_val, str) and bool(spec_val.strip()))
-                if not spec_ok:
-                    schema_errors.append(
-                        f"task '{tid}' (role={rname}) requires 'spec' (spec path or true)"
-                    )
-
-            if "timeout" in raw_task:
-                tv = raw_task["timeout"]
-                if not isinstance(tv, int) or isinstance(tv, bool) or tv <= 0:
-                    schema_errors.append(f"task '{tid}': 'timeout' must be a positive integer")
-            if "max_searches" in raw_task:
-                ms = raw_task["max_searches"]
-                if not isinstance(ms, int) or isinstance(ms, bool) or ms <= 0:
-                    schema_errors.append(f"task '{tid}': 'max_searches' must be a positive integer")
-
-            repo_raw = raw_task.get("repo") or top_repo
-            repo_key = str(Path(str(repo_raw)).expanduser().resolve()) if repo_raw else "<default>"
-
-            if role.needs_sol_review:
-                engineer_waves.append((w_idx, tid, wave_label))
+            own = task.get("own") or []
+            if isinstance(own, str):
+                own = [own]
+            if role.requires_own and not own:
+                schema_errors.append(f"task '{tid}' (role '{rname}') requires non-empty 'own'")
+            if role.requires_spec and not task.get("spec"):
+                schema_errors.append(f"task '{tid}' (role '{rname}') requires 'spec'")
+            if rname == "engineer":
+                engineer_waves.append((wave_num, tid, task.get("spec")))
             if rname == "review":
-                review_waves.add(w_idx)
+                review_waves.add(wave_num)
 
-            wave_tasks.append({
+            trepo = str(task.get("repo") or top_repo or "")
+            canon_repo = str(Path(trepo).expanduser().resolve()) if trepo else ""
+            for pat in own:
+                for prev_repo, prev_tid, prev_pat in wave_own:
+                    if prev_repo == canon_repo and patterns_overlap(prev_pat, pat):
+                        ownership_errors.append(
+                            f"wave {wave_num} ownership overlap between '{prev_tid}' ('{prev_pat}') and '{tid}' ('{pat}')"
+                        )
+                for lock in active:
+                    if canon_repo and lock.get("repo_root") == canon_repo:
+                        for ex in lock.get("owned_paths") or []:
+                            if patterns_overlap(ex, pat):
+                                ownership_errors.append(
+                                    f"wave {wave_num} task '{tid}' overlaps active run {lock.get('run_id')} ('{ex}' vs '{pat}')"
+                                )
+                wave_own.append((canon_repo, tid, pat))
+
+            t_gap = task.get("estimated_gap_s", task.get("ttl_gap_s"))
+            if isinstance(t_gap, (int, float)) and t_gap > ttl_warn_s:
+                warnings.append(
+                    f"wave {wave_num} task '{tid}': cache TTL gap {t_gap}s > {int(ttl_warn_s)}s risks cold prompt cache"
+                )
+
+            prefix_key = str(task.get("cache_prefix") or (own[0].split("/")[0] if own else ""))
+            wave_tasks_out.append({
                 "id": tid,
                 "role": rname,
-                "model": f"{role.model}:{role.effort}",
-                "service": role.service,
-                "tier": role.tier,
-                "repo": repo_key,
-                "own": owned,
-                "read_only": role.read_only,
-                "web_access": role.web_access,
-                "timeout": raw_task.get("timeout", role.default_timeout),
-                "max_searches": raw_task.get("max_searches") if rname == "research" else None,
+                "model": role.model,
+                "provider": role.provider,
+                "cache_prefix": prefix_key,
+                "own": list(own),
             })
 
-        # Per-wave role concurrency cap
-        for rname, cnt in sorted(wave_role_counts.items()):
-            cap = ROLES[rname].max_concurrency
-            if cnt > cap:
-                admission_errors.append(
-                    f"wave {wave_label} schedules {cnt} '{rname}' tasks > cap {cap}"
-                )
-            elif w_idx == 0:
-                live_cnt = sum(1 for a in active if a.get("role") == rname)
-                if live_cnt + cnt > cap:
-                    warnings.append(
-                        f"wave {wave_label} schedules {cnt} '{rname}' tasks while {live_cnt} already active (cap {cap})"
-                    )
+        # Cold-prefix model swap warning within a wave when models alternate (e.g. A -> B -> A)
+        transitions = sum(1 for i in range(1, len(wave_models)) if wave_models[i] != wave_models[i - 1])
+        distinct_models = set(wave_models)
+        if len(distinct_models) > 1 and transitions > (len(distinct_models) - 1):
+            warnings.append(
+                f"wave {wave_num}: interleaved model swaps ({' -> '.join(wave_models)}) cause cold prompt-cache prefixes; use --batch-order prefix"
+            )
+        if prev_wave_models and distinct_models and prev_wave_models.isdisjoint(distinct_models):
+            warnings.append(
+                f"wave {wave_num}: cold-prefix model swap from prior wave ({sorted(prev_wave_models)} -> {sorted(distinct_models)})"
+            )
+        prev_wave_models = distinct_models
 
-        # Per-wave disjoint ownership check
-        for i in range(len(wave_tasks)):
-            t1 = wave_tasks[i]
-            if not t1["own"]:
-                continue
-            for j in range(i + 1, len(wave_tasks)):
-                t2 = wave_tasks[j]
-                if not t2["own"] or t1["repo"] != t2["repo"]:
-                    continue
-                for p1 in t1["own"]:
-                    for p2 in t2["own"]:
-                        if patterns_overlap(p1, p2):
-                            ownership_errors.append(
-                                f"wave {wave_label} ownership overlap: '{t1['id']}' ('{p1}') "
-                                f"overlaps '{t2['id']}' ('{p2}')"
-                            )
-            if w_idx == 0 and t1["repo"] != "<default>":
-                for lock in active:
-                    if lock.get("repo_root") != t1["repo"]:
-                        continue
-                    for existing in lock.get("owned_paths") or []:
-                        for req in t1["own"]:
-                            if patterns_overlap(existing, req):
-                                warnings.append(
-                                    f"wave {wave_label} task '{t1['id']}' ('{req}') overlaps active run "
-                                    f"{lock.get('run_id')} ('{existing}')"
-                                )
+        if batch_order == "prefix":
+            wave_tasks_out.sort(key=lambda item: (item["provider"], item["model"], item["cache_prefix"], item["id"]))
 
-        parsed_waves.append({"wave": wave_label, "tasks": wave_tasks})
+        for rname, count in role_counts.items():
+            cap = roles[rname].max_concurrency
+            if count > cap:
+                admission_errors.append(f"wave {wave_num} schedules {count} '{rname}' tasks > cap {cap}")
 
-    # Engineer patches require a downstream review task in a later wave
-    for w_idx, tid, wave_label in engineer_waves:
-        if not any(rw > w_idx for rw in review_waves):
+        parsed_waves.append({"wave": wave_num, "batch_order": batch_order, "tasks": wave_tasks_out})
+
+    for wnum, tid, _ in engineer_waves:
+        if not any(rw > wnum for rw in review_waves):
             schema_errors.append(
-                f"engineer task '{tid}' (wave {wave_label}) requires a downstream 'review' task in a later wave"
+                f"task '{tid}' (engineer in wave {wnum}) requires a downstream 'review' wave (> {wnum})"
             )
 
-    # Live service quota & free-cooldown check across every referenced service
-    services_report: dict[str, Any] = {}
-    referenced_services = sorted({ROLES[r].service for r in referenced_roles})
-    for svc in referenced_services:
-        if svc == "opencode-free":
-            cd = read_free_cooldown()
-            services_report[svc] = {"tier": "free", "cooldown": cd}
+    services_out: dict[str, Any] = {}
+    checked_svcs: set[str] = set()
+    for rname in sorted(referenced_roles):
+        role = roles[rname]
+        svc = role.service
+        if svc in checked_svcs:
+            continue
+        checked_svcs.add(svc)
+        if svc.endswith("-free"):
+            cd = read_free_cooldown(svc)
+            services_out[svc] = {"tier": "free", "cooldown": cd}
             if cd:
-                admission_errors.append(
-                    f"free pool in 429 cooldown for {cd['remaining_s']}s "
-                    f"(until {cd['retry_after_iso']}; pause, never switch routes silently)"
-                )
+                admission_errors.append(f"free pool '{svc}' in 429 cooldown ({cd['remaining_s']}s remaining)")
         else:
-            q = service_quota_snapshot(svc)
-            if not q:
-                services_report[svc] = {"tier": "paid_subscription", "present": False}
+            snap = service_quota_snapshot(svc)
+            if not snap:
                 admission_errors.append(f"no live quota reading for service '{svc}' in {quota_file()}")
+                services_out[svc] = {"error": "missing"}
                 continue
-            pct5 = q.get("five_hour_pct")
-            headroom = round(max_5h_pct - pct5, 1) if isinstance(pct5, (int, float)) else None
-            services_report[svc] = {
-                "tier": "paid_subscription",
+            pct5 = snap.get("five_hour_pct")
+            headroom = round(max_5h_pct - float(pct5), 2) if isinstance(pct5, (int, float)) else None
+            services_out[svc] = {
                 "five_hour_pct": pct5,
-                "weekly_pct": q.get("weekly_pct"),
+                "weekly_pct": snap.get("weekly_pct"),
                 "headroom_below_cap_pct": headroom,
-                "limit_reached": bool(q.get("limit_reached")),
-                "ts": q.get("ts"),
+                "ts": snap.get("ts"),
             }
-            ts_epoch = parse_iso_ts(q.get("ts"))
+            ts_epoch = parse_iso_ts(snap.get("ts"))
             if ts_epoch is not None and (time.time() - ts_epoch) > max_quota_age_s:
                 msg = f"quota reading for '{svc}' is stale ({int(time.time() - ts_epoch)}s old)"
                 if allow_stale_quota:
                     warnings.append(msg)
                 else:
                     admission_errors.append(msg)
-            if q.get("limit_reached"):
+            if snap.get("limit_reached"):
                 admission_errors.append(f"service '{svc}' reports limit_reached=true")
             elif isinstance(pct5, (int, float)) and pct5 >= max_5h_pct:
                 admission_errors.append(f"service '{svc}' 5h quota {pct5}% >= cap {max_5h_pct}%")
-            elif isinstance(headroom, (int, float)) and headroom <= 30.0:
-                warnings.append(
-                    f"service '{svc}' tight 5h headroom: {pct5}% used ({headroom}% below {max_5h_pct}% cap); "
-                    f"bound concurrency/searches"
-                )
+            elif headroom is not None and headroom <= 30.0:
+                warnings.append(f"service '{svc}' has tight 5h headroom ({headroom}% below {max_5h_pct}% cap)")
 
     errors = schema_errors + ownership_errors + admission_errors
     if schema_errors:
@@ -1073,14 +1503,15 @@ def validate_plan(
         {
             "ok": len(errors) == 0,
             "checked_at": now_iso(),
-            "mode": "waves",
+            "mode": mode,
+            "batch_order": batch_order,
             "host": {
                 "disk_root_free_gb": host["disk_root_free_gb"],
                 "disk_scratch_free_gb": host["disk_scratch_free_gb"],
                 "ram_available_gb": host["ram_available_gb"],
                 "active_runs": host["active_runs"],
             },
-            "services": services_report,
+            "services": services_out,
             "waves": parsed_waves,
             "errors": errors,
             "warnings": warnings,
@@ -1089,36 +1520,16 @@ def validate_plan(
     )
 
 
-def cmd_plan(args: argparse.Namespace) -> int:
-    if args.solo:
-        plan_data: dict[str, Any] = {"mode": "solo", "reason": args.solo}
-    elif args.file:
-        p = Path(args.file).expanduser().resolve()
-        if not p.is_file():
-            print(f"error: plan file not found: {p}", file=sys.stderr)
-            return EXIT_USAGE
-        try:
-            plan_data = json.loads(p.read_text(encoding="utf-8"))
-        except ValueError as exc:
-            print(f"error: invalid plan JSON: {exc}", file=sys.stderr)
-            return EXIT_USAGE
-    elif args.stdin:
-        raw = sys.stdin.read()
-        try:
-            plan_data = json.loads(raw)
-        except ValueError as exc:
-            print(f"error: invalid plan JSON on stdin: {exc}", file=sys.stderr)
-            return EXIT_USAGE
-    else:
-        print(
-            "error: pass --file <plan.json>, --stdin, or --solo '<reason>'",
-            file=sys.stderr,
-        )
-        return EXIT_USAGE
+# ---------------------------------------------------------------- CLI subcommands
 
-    res, code = validate_plan(
-        plan_data,
-        default_repo=args.repo,
+def cmd_preflight(args: argparse.Namespace) -> int:
+    repo_root = None
+    if args.repo:
+        repo_root, _ = resolve_repo(args.repo)
+    res = preflight_check(
+        role_name=args.role,
+        repo_root=str(repo_root) if repo_root else None,
+        owned_paths=args.own or [],
         min_root_gb=args.min_root_gb,
         min_data_gb=args.min_data_gb,
         min_ram_gb=args.min_ram_gb,
@@ -1129,27 +1540,43 @@ def cmd_plan(args: argparse.Namespace) -> int:
         print(json.dumps(res, indent=2))
     else:
         status = "PASS" if res["ok"] else "BLOCKED"
-        h = res["host"]
         print(
-            f"plan {status} ({res['mode']}): /={h['disk_root_free_gb']}G "
-            f"scratch={h['disk_scratch_free_gb']}G ram={h['ram_available_gb']}G "
-            f"active={h['active_runs']}"
+            f"preflight {status}: /={res['disk_root_free_gb']}G "
+            f"scratch={res['disk_scratch_free_gb']}G ram={res['ram_available_gb']}G "
+            f"active={res['active_runs']}"
         )
-        if res["mode"] == "solo":
-            print(f"  solo: {res.get('reason')}")
-        for svc, info in sorted((res.get("services") or {}).items()):
-            if info.get("tier") == "free":
-                print(f"  service {svc}: free cooldown={bool(info.get('cooldown'))}")
-            elif info.get("five_hour_pct") is not None:
-                print(
-                    f"  service {svc}: 5h={info['five_hour_pct']}% "
-                    f"(headroom={info['headroom_below_cap_pct']}%) weekly={info.get('weekly_pct')}%"
-                )
-        for w in res.get("waves") or []:
-            print(f"  wave {w['wave']}:")
-            for t in w["tasks"]:
-                scope = ", ".join(t["own"]) if t["own"] else "read-only"
-                print(f"    - {t['id']} [{t['role']} {t['model']}] ({scope})")
+        for w in res["warnings"]:
+            print(f"  WARN: {w}")
+        for e in res["errors"]:
+            print(f"  BLOCK: {e}")
+    return EXIT_OK if res["ok"] else EXIT_ADMISSION
+
+
+def cmd_plan(args: argparse.Namespace) -> int:
+    if args.solo:
+        plan_data: dict[str, Any] = {"mode": "solo", "reason": args.solo}
+    elif args.stdin:
+        plan_data = json.loads(sys.stdin.read())
+    elif args.file:
+        plan_data = json.loads(Path(args.file).read_text(encoding="utf-8"))
+    else:
+        print("plan requires --stdin, --file, or --solo <reason>", file=sys.stderr)
+        return EXIT_USAGE
+
+    res, code = validate_plan(
+        plan_data,
+        default_repo=args.repo,
+        min_root_gb=args.min_root_gb,
+        min_data_gb=args.min_data_gb,
+        min_ram_gb=args.min_ram_gb,
+        max_5h_pct=args.max_5h_pct,
+        allow_stale_quota=args.allow_stale_quota,
+        batch_order=args.batch_order,
+    )
+    if args.json:
+        print(json.dumps(res, indent=2))
+    else:
+        print(f"plan {'OK' if res['ok'] else 'BLOCKED'} (mode={res['mode']}, batch_order={res.get('batch_order', 'given')})")
         for w in res["warnings"]:
             print(f"  WARN: {w}")
         for e in res["errors"]:
@@ -1158,43 +1585,82 @@ def cmd_plan(args: argparse.Namespace) -> int:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    role = ROLES[args.role]
-    owned = [normalize_rel(p) for p in (args.own or []) if normalize_rel(p)]
-
-    if role.requires_own and not owned:
-        print(f"error: role '{role.name}' requires at least one --own path/glob", file=sys.stderr)
+    roles = get_roles()
+    role = roles.get(args.role)
+    if not role:
+        print(f"unknown role '{args.role}' (known: {', '.join(roles)})", file=sys.stderr)
         return EXIT_USAGE
-    if role.read_only and owned:
-        print(f"error: read-only role '{role.name}' forbids --own write paths", file=sys.stderr)
+
+    owned = [normalize_rel(p) for p in (args.own or []) if normalize_rel(p)]
+    if role.requires_own and not owned:
+        print(f"role '{role.name}' requires at least one --own path/glob", file=sys.stderr)
         return EXIT_USAGE
     spec_path = Path(args.spec).expanduser().resolve() if args.spec else None
-    if spec_path and not spec_path.is_file():
-        print(f"error: --spec file not found: {spec_path}", file=sys.stderr)
-        return EXIT_USAGE
-    if role.requires_spec and not (spec_path or args.prompt_file):
-        print(
-            "error: role 'engineer' (claude-opus-5-5) requires a locked --spec or --prompt-file",
-            file=sys.stderr,
-        )
-        return EXIT_USAGE
-    if role.requires_spec and not args.accept_cmd and not args.allow_no_accept:
-        print(
-            "error: role 'engineer' requires --accept-cmd '<test command>' (or explicit --allow-no-accept)",
-            file=sys.stderr,
-        )
+    if role.requires_spec and (not spec_path or not spec_path.is_file()):
+        print(f"role '{role.name}' requires an existing --spec file", file=sys.stderr)
         return EXIT_USAGE
 
-    raw_prompt = args.prompt
+    raw_prompt = args.prompt or ""
     if args.prompt_file:
         raw_prompt = Path(args.prompt_file).expanduser().read_text(encoding="utf-8")
-    if not raw_prompt or not raw_prompt.strip():
-        print("error: prompt is empty", file=sys.stderr)
+    if not raw_prompt.strip():
+        print("run requires --prompt or --prompt-file", file=sys.stderr)
         return EXIT_USAGE
 
     repo_root, head_sha = resolve_repo(args.repo)
-    base_ref = args.ref or head_sha
+    base_ref = args.base_ref or head_sha
 
-    pre = preflight_check(
+    # Check steering control.json before launching
+    ctrl_status, ctrl_data = check_control_gate(wait_on_pause=args.wait_on_pause, max_wait_s=args.pause_timeout)
+    if ctrl_status in ("stop", "paused"):
+        out = {
+            "status": f"{ctrl_status}_by_control",
+            "control": ctrl_data,
+            "role": role.name,
+            "rerouted_to_paid": False,
+        }
+        print(json.dumps(out, indent=2) if args.json else f"run {ctrl_status}_by_control: {ctrl_data.get('note', '')}")
+        return EXIT_ADMISSION
+
+    # Check shared call-boundary quota ledger if active or initialized via --max-calls
+    budget_id = args.budget_id or os.environ.get("WD_BUDGET_ID")
+    if args.max_calls is not None:
+        budget_id = budget_id or f"budget-{uuid.uuid4().hex[:8]}"
+        meter_init(budget_id, max_calls=args.max_calls, max_5h_pct=args.max_5h_pct, service=role.service)
+
+    run_id = f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{role.name}-{uuid.uuid4().hex[:6]}"
+    wave_id = args.wave_id or os.environ.get("WD_WAVE_ID") or f"wave-{uuid.uuid4().hex[:8]}"
+    stop_scope = args.stop_scope
+
+    # Free-pool 429 cooldown check -> EXIT_RATE_LIMITED (75) with rerouted_to_paid=False
+    if role.service.endswith("-free"):
+        cd = read_free_cooldown(role.service)
+        if cd:
+            rec = {
+                "run_id": run_id,
+                "wave_id": wave_id,
+                "stop_scope": stop_scope,
+                "role": role.name,
+                "status": "rate_limited_429",
+                "exit_code": EXIT_RATE_LIMITED,
+                "repo_root": str(repo_root),
+                "provider": role.provider,
+                "model": role.model,
+                "effort": role.effort,
+                "tier": role.tier,
+                "service": role.service,
+                "rerouted_to_paid": False,
+                "retry_after_ms": cd.get("retry_after_ms"),
+                "cooldown": cd,
+                "clone_dir": "",
+                "clone_cleaned": True,
+                "started_at": now_iso(),
+                "finished_at": now_iso(),
+            }
+            print(json.dumps(rec, indent=2) if args.json else f"run {run_id}: rate_limited_429 (cooldown)")
+            return EXIT_RATE_LIMITED
+
+    pf = preflight_check(
         role_name=role.name,
         repo_root=str(repo_root),
         owned_paths=owned,
@@ -1204,432 +1670,520 @@ def cmd_run(args: argparse.Namespace) -> int:
         max_5h_pct=args.max_5h_pct,
         allow_stale_quota=args.allow_stale_quota,
     )
-    if not pre["ok"]:
-        is_429 = pre.get("free_cooldown") is not None
-        out = {
-            "status": "rate_limited_429" if is_429 else "admission_blocked",
-            "role": role.name,
-            "rerouted_to_paid": False,
-            "preflight": pre,
-        }
-        print(json.dumps(out, indent=2) if args.json else f"BLOCKED: {'; '.join(pre['errors'])}")
-        return EXIT_RATE_LIMITED if is_429 else EXIT_ADMISSION
+    if not pf["ok"]:
+        print(json.dumps(pf, indent=2) if args.json else "preflight blocked: " + "; ".join(pf["errors"]))
+        return EXIT_ADMISSION
 
-    run_id = f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{role.name}-{uuid.uuid4().hex[:6]}"
+    allowed_meter, meter_info = meter_consume(budget_id=budget_id, calls=1, service=role.service, caller_run_id=run_id)
+    if not allowed_meter:
+        rec = {
+            "run_id": run_id,
+            "wave_id": wave_id,
+            "role": role.name,
+            "status": "quota_budget_exhausted",
+            "exit_code": EXIT_RATE_LIMITED,
+            "meter": meter_info,
+            "rerouted_to_paid": False,
+        }
+        print(json.dumps(rec, indent=2) if args.json else f"meter blocked: {meter_info.get('reason')}")
+        return EXIT_RATE_LIMITED
+
     clone_dir = scratch_root() / f"wd-{run_id}"
     run_dir = state_dir() / "runs" / run_id
-    lock_path = active_dir() / f"{run_id}.json"
-    timeout_s = args.timeout or role.default_timeout
+    lock_file = active_dir() / f"{run_id}.json"
+    started = now_iso()
+    t0 = time.monotonic()
+    quota_before = service_quota_snapshot(role.service)
+    timeout_s = args.timeout if args.timeout is not None else role.default_timeout
+
+    base_sha = clone_isolated(repo_root, base_ref, clone_dir, args.branch)
     full_prompt = compose_prompt(role, raw_prompt, owned, spec_path, args.accept_cmd, args.review_run, args.max_searches)
     cmd = build_worker_command(role, full_prompt)
 
-    if args.dry_run:
-        preview = {
-            "dry_run": True,
-            "run_id": run_id,
-            "role": role.name,
-            "repo_root": str(repo_root),
-            "base_ref": base_ref,
-            "clone_dir": str(clone_dir),
-            "owned_paths": owned,
-            "timeout_s": timeout_s,
-            "command_redacted": cmd[:-1] + ["<prompt>"],
-            "preflight": pre,
-        }
-        print(json.dumps(preview, indent=2))
-        return EXIT_OK
+    child_env = os.environ.copy()
+    child_env["WD_RUN_ID"] = run_id
+    child_env["WD_WAVE_ID"] = wave_id
+    child_env["WD_STOP_SCOPE"] = stop_scope
+    child_env["WD_QUOTA_LEDGER"] = str(quota_ledger_path())
+    if budget_id:
+        child_env["WD_BUDGET_ID"] = budget_id
 
-    started_at = now_iso()
-    t0 = time.monotonic()
-    quota_before = pre.get("quota")
-    active_dir().mkdir(parents=True, exist_ok=True)
-    lock_path.write_text(
-        json.dumps(
-            {
-                "run_id": run_id,
-                "pid": os.getpid(),
-                "role": role.name,
-                "repo_root": str(repo_root),
-                "owned_paths": owned,
-                "clone_dir": str(clone_dir),
-                "started_at": started_at,
-            },
-            indent=2,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
+    lock_payload: dict[str, Any] = {
+        "run_id": run_id,
+        "wave_id": wave_id,
+        "stop_scope": stop_scope,
+        "deadline_epoch": time.time() + timeout_s,
+        "pid": os.getpid(),
+        "child_pid": None,
+        "pgid": None,
+        "systemd_unit": None,
+        "role": role.name,
+        "repo_root": str(repo_root),
+        "owned_paths": owned,
+        "clone_dir": str(clone_dir),
+        "started_at": started,
+    }
+    _atomic_write_json(lock_file, lock_payload)
 
-    base_sha = base_ref
-    clone_cleaned = False
-    try:
-        base_sha = clone_isolated(
-            repo_root,
-            base_ref,
+    def _on_spawn(child_pid: int, unit: str | None) -> None:
+        lock_payload["pid"] = child_pid if stop_scope == "detached-with-deadline" else os.getpid()
+        lock_payload["child_pid"] = child_pid
+        lock_payload["pgid"] = child_pid
+        lock_payload["systemd_unit"] = unit
+        _atomic_write_json(lock_file, lock_payload)
+
+    if stop_scope == "detached-with-deadline":
+        _, _, _, _, child_pid, unit = run_process_with_scope(
+            cmd,
             clone_dir,
-            create_branch=None if role.read_only else f"wd/{run_id}",
+            timeout_s,
+            env=child_env,
+            run_id=run_id,
+            wave_id=wave_id,
+            stop_scope=stop_scope,
+            on_spawn=_on_spawn,
         )
-        rc, stdout, stderr, timed_out = run_process_with_timeout(cmd, clone_dir, timeout_s)
-        duration_s = round(time.monotonic() - t0, 2)
-        run_dir.mkdir(parents=True, exist_ok=True)
-        stdout_path = run_dir / "stdout.log"
-        stderr_path = run_dir / "stderr.log"
-        stdout_path.write_text(stdout, encoding="utf-8")
-        stderr_path.write_text(stderr, encoding="utf-8")
-
-        combined = stdout + ("\n" + stderr if stderr else "")
-        tokens: dict[str, int] | None = None
-        response_text = ""
-        provider_err: str | None = None
-        if role.cli == "opencode":
-            tokens, response_text = parse_opencode_output(stdout)
-        else:
-            tokens, response_text, provider_err = parse_pi_output(stdout)
-
-        response_path = run_dir / "response.txt"
-        response_path.write_text(response_text, encoding="utf-8")
-
-        rate_limited = role.tier == "free" and detect_free_429(combined, rc)
-        retry_after_ms = parse_retry_after_ms(combined) if rate_limited else None
-        if rate_limited:
-            write_free_cooldown(retry_after_ms, run_id, stderr or stdout[:300])
-
-        changed_files, patch_text = collect_changes(clone_dir, base_sha)
-        out_of_scope: list[str] = []
-        if role.read_only:
-            out_of_scope = list(changed_files)
-        else:
-            out_of_scope = [f for f in changed_files if not any(path_matches_pattern(f, pat) for pat in owned)]
-        ownership_ok = len(out_of_scope) == 0
-
-        patch_path: Path | None = None
-        if patch_text and ownership_ok and not role.read_only:
-            patch_path = run_dir / "changes.patch"
-            patch_path.write_text(patch_text, encoding="utf-8")
-
-        accept_rc: int | None = None
-        accept_out = ""
-        if args.accept_cmd and not timed_out and not rate_limited and rc == 0 and ownership_ok:
-            ares = subprocess.run(
-                args.accept_cmd,
-                shell=True,
-                cwd=clone_dir,
-                capture_output=True,
-                text=True,
-                timeout=min(timeout_s, 300),
-            )
-            accept_rc = ares.returncode
-            accept_out = (ares.stdout + "\n" + ares.stderr).strip()[:4000]
-
-        if rate_limited:
-            status, exit_out = "rate_limited_429", EXIT_RATE_LIMITED
-        elif timed_out:
-            status, exit_out = "timeout", EXIT_TIMEOUT
-        elif not ownership_ok:
-            status, exit_out = "ownership_violation", EXIT_OWNERSHIP
-        elif rc != 0 or provider_err:
-            status, exit_out = "failed", EXIT_FAILED
-        elif accept_rc is not None and accept_rc != 0:
-            status, exit_out = "accept_failed", EXIT_FAILED
-        else:
-            status, exit_out = "ok", EXIT_OK
-
-        # Automatic cleanup: always clean read-only clones, failed/429/timeout/no-change clones.
-        should_clean = (
-            not args.keep_clone
-            and (role.read_only or status in ("rate_limited_429", "timeout", "failed") or not changed_files)
-        )
-        if should_clean and clone_dir.exists():
-            shutil.rmtree(clone_dir, ignore_errors=True)
-            clone_cleaned = True
-
-        quota_after = service_quota_snapshot(role.service)
-        receipt: dict[str, Any] = {
+        receipt = {
             "run_id": run_id,
+            "wave_id": wave_id,
+            "stop_scope": stop_scope,
+            "pid": child_pid,
+            "systemd_unit": unit,
+            "deadline_epoch": lock_payload["deadline_epoch"],
             "role": role.name,
-            "status": status,
-            "exit_code": exit_out,
-            "worker_exit_code": rc,
+            "status": "running_detached",
+            "exit_code": EXIT_OK,
             "repo_root": str(repo_root),
             "base_sha": base_sha,
             "clone_dir": str(clone_dir),
-            "clone_cleaned": clone_cleaned,
-            "owned_paths": owned,
+            "clone_cleaned": False,
             "provider": role.provider,
             "model": role.model,
             "effort": role.effort,
             "tier": role.tier,
             "service": role.service,
-            "tokens": tokens,
-            "quota_before": quota_before,
-            "quota_after": quota_after,
-            "quota_delta": quota_delta(quota_before, quota_after),
-            "preflight": {
-                "disk_root_free_gb": pre["disk_root_free_gb"],
-                "disk_scratch_free_gb": pre["disk_scratch_free_gb"],
-                "ram_available_gb": pre["ram_available_gb"],
-            },
-            "retry_after_ms": retry_after_ms,
+            "owned_paths": owned,
             "rerouted_to_paid": False,
-            "provider_error": provider_err,
-            "changed_files": changed_files,
-            "out_of_scope_files": out_of_scope,
-            "ownership_ok": ownership_ok,
-            "patch_path": str(patch_path) if patch_path else None,
-            "accept_cmd": args.accept_cmd,
-            "accept_rc": accept_rc,
-            "accept_output": accept_out[:1000] if accept_out else "",
-            "needs_sol_review": role.needs_sol_review,
-            "review_target_run": args.review_run,
-            "duration_s": duration_s,
-            "started_at": started_at,
-            "finished_at": now_iso(),
-            "stdout_log": str(stdout_path),
-            "stderr_log": str(stderr_path),
-            "response_path": str(response_path),
-            "response_excerpt": response_text[:600],
-            "command_redacted": cmd[:-1] + ["<prompt>"],
+            "started_at": started,
+            "finished_at": None,
         }
-        rpath = save_receipt(run_dir, receipt)
-        if args.json:
-            print(json.dumps(receipt, indent=2))
-        else:
-            tok_total = tokens["total"] if tokens else "unknown"
-            print(
-                f"{run_id} [{role.name}] {status} (rc={exit_out}, {duration_s}s, "
-                f"model={role.provider}/{role.model}:{role.effort}, tier={role.tier}, tokens={tok_total})"
-            )
-            print(f"  receipt: {rpath}")
-            if changed_files:
-                print(f"  changed ({len(changed_files)}): {', '.join(changed_files[:10])}")
-            if out_of_scope:
-                print(f"  OUT OF SCOPE: {', '.join(out_of_scope)}")
-            if role.needs_sol_review and status == "ok" and patch_path:
-                print(
-                    f"  next: worker-dispatch run --role review --repo {repo_root} "
-                    f"--review-run {run_id} --prompt 'Audit patch for bugs and spec compliance.'"
-                )
-        return exit_out
+        save_receipt(run_dir, receipt)
+        print(json.dumps(receipt, indent=2) if args.json else f"detached {run_id} wave={wave_id} pid={child_pid}")
+        return EXIT_OK
+
+    clone_cleaned = False
+    try:
+        rc, stdout, stderr, timed_out, _, _ = run_process_with_scope(
+            cmd,
+            clone_dir,
+            timeout_s,
+            env=child_env,
+            run_id=run_id,
+            wave_id=wave_id,
+            stop_scope=stop_scope,
+            on_spawn=_on_spawn,
+        )
     finally:
-        lock_path.unlink(missing_ok=True)
+        lock_file.unlink(missing_ok=True)
 
+    duration_s = round(time.monotonic() - t0, 2)
+    quota_after = service_quota_snapshot(role.service)
+    combined = (stdout or "") + "\n" + (stderr or "")
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / "stdout.log").write_text(stdout or "", encoding="utf-8")
+    (run_dir / "stderr.log").write_text(stderr or "", encoding="utf-8")
 
-def load_receipt(run_id: str) -> tuple[Path, dict[str, Any]]:
-    rpath = state_dir() / "runs" / run_id / "receipt.json"
-    if not rpath.is_file():
-        raise FileNotFoundError(f"receipt not found for run_id '{run_id}': {rpath}")
-    return rpath, json.loads(rpath.read_text(encoding="utf-8"))
+    tokens: dict[str, int] | None = None
+    answer = ""
+    err_msg: str | None = None
+    if role.cli == "opencode":
+        tokens, answer = parse_opencode_output(stdout or "")
+    else:
+        tokens, answer, err_msg = parse_pi_output(stdout or "")
+
+    status = "ok"
+    exit_code = EXIT_OK
+    retry_after_ms: int | None = None
+    changed_files: list[str] = []
+    out_of_scope: list[str] = []
+    patch_path: str | None = None
+
+    if timed_out:
+        status = "timeout"
+        exit_code = EXIT_TIMEOUT
+    elif role.service.endswith("-free") and detect_free_429(combined, rc):
+        status = "rate_limited_429"
+        exit_code = EXIT_RATE_LIMITED
+        retry_after_ms = parse_retry_after_ms(combined)
+        write_free_cooldown(retry_after_ms, run_id, combined.strip()[:300], service=role.service)
+    elif rc != 0 or err_msg:
+        status = "failed"
+        exit_code = EXIT_FAILED
+    else:
+        changed_files, patch_text = collect_changes(clone_dir, base_sha)
+        if role.read_only and changed_files:
+            out_of_scope = list(changed_files)
+            status = "ownership_violation"
+            exit_code = EXIT_OWNERSHIP
+        elif not role.read_only:
+            out_of_scope = [f for f in changed_files if not any(path_matches_pattern(f, pat) for pat in owned)]
+            if out_of_scope:
+                status = "ownership_violation"
+                exit_code = EXIT_OWNERSHIP
+            elif patch_text:
+                pp = run_dir / "changes.patch"
+                pp.write_text(patch_text, encoding="utf-8")
+                patch_path = str(pp)
+
+        if status == "ok" and args.accept_cmd:
+            ac = subprocess.run(args.accept_cmd, shell=True, cwd=clone_dir, capture_output=True, text=True)
+            if ac.returncode != 0:
+                status = "accept_cmd_failed"
+                exit_code = EXIT_FAILED
+                err_msg = (ac.stderr or ac.stdout).strip()[:400]
+
+    # Clean clone automatically for read-only roles and failed/timeout/429/ownership-violating runs
+    if role.read_only or status != "ok":
+        shutil.rmtree(clone_dir, ignore_errors=True)
+        clone_cleaned = not clone_dir.exists()
+
+    receipt = {
+        "run_id": run_id,
+        "wave_id": wave_id,
+        "stop_scope": stop_scope,
+        "role": role.name,
+        "status": status,
+        "exit_code": exit_code,
+        "repo_root": str(repo_root),
+        "base_sha": base_sha,
+        "clone_dir": str(clone_dir),
+        "clone_cleaned": clone_cleaned,
+        "provider": role.provider,
+        "model": role.model,
+        "effort": role.effort,
+        "tier": role.tier,
+        "service": role.service,
+        "owned_paths": owned,
+        "changed_files": changed_files,
+        "out_of_scope_files": out_of_scope,
+        "patch_path": patch_path,
+        "tokens": tokens,
+        "cache_hit_ratio": compute_cache_hit_ratio(tokens),
+        "quota_before": quota_before,
+        "quota_after": quota_after,
+        "quota_delta": quota_delta(quota_before, quota_after),
+        "needs_sol_review": role.needs_sol_review,
+        "rerouted_to_paid": False,
+        "retry_after_ms": retry_after_ms,
+        "answer_excerpt": answer[:1000],
+        "error": err_msg,
+        "duration_s": duration_s,
+        "started_at": started,
+        "finished_at": now_iso(),
+    }
+    save_receipt(run_dir, receipt)
+    if args.json:
+        print(json.dumps(receipt, indent=2))
+    else:
+        print(
+            f"run {run_id}: status={status} role={role.name} changed={len(changed_files)} "
+            f"cache_hit={receipt['cache_hit_ratio']} duration={duration_s}s"
+        )
+    return exit_code
 
 
 def cmd_apply(args: argparse.Namespace) -> int:
-    rpath, rec = load_receipt(args.run_id)
-    if rec.get("status") != "ok":
-        print(f"error: run {args.run_id} has status '{rec.get('status')}', refusing apply", file=sys.stderr)
-        return EXIT_FAILED
-    if not rec.get("ownership_ok"):
-        print(f"error: run {args.run_id} failed ownership check", file=sys.stderr)
-        return EXIT_OWNERSHIP
-    patch_str = rec.get("patch_path")
-    if not patch_str or not Path(patch_str).is_file():
-        print(f"error: run {args.run_id} has no patch to apply", file=sys.stderr)
-        return EXIT_FAILED
+    run_dir = state_dir() / "runs" / args.run_id
+    rpath = run_dir / "receipt.json"
+    if not rpath.is_file():
+        print(f"receipt not found for run '{args.run_id}'", file=sys.stderr)
+        return EXIT_USAGE
+    receipt = json.loads(rpath.read_text(encoding="utf-8"))
+    if receipt.get("status") != "ok":
+        print(f"cannot apply run '{args.run_id}' with status={receipt.get('status')}", file=sys.stderr)
+        return EXIT_ADMISSION
 
-    if rec.get("needs_sol_review") and not args.force:
-        if not args.reviewed_by:
-            print(
-                f"error: engineer run {args.run_id} requires Sol review before landing "
-                f"(--reviewed-by <review_run_id> or explicit --force)",
-                file=sys.stderr,
-            )
+    if receipt.get("needs_sol_review"):
+        rev_id = args.reviewed_by
+        if not rev_id:
+            print(f"run '{args.run_id}' requires --reviewed-by <review_run_id> before apply", file=sys.stderr)
             return EXIT_ADMISSION
-        _, rev = load_receipt(args.reviewed_by)
-        if rev.get("role") != "review" or rev.get("status") != "ok":
-            print(
-                f"error: review run {args.reviewed_by} is not a passing 'review' receipt "
-                f"(role={rev.get('role')}, status={rev.get('status')})",
-                file=sys.stderr,
-            )
+        rev_path = state_dir() / "runs" / rev_id / "receipt.json"
+        if not rev_path.is_file():
+            print(f"review receipt '{rev_id}' not found", file=sys.stderr)
+            return EXIT_ADMISSION
+        rev_rec = json.loads(rev_path.read_text(encoding="utf-8"))
+        if rev_rec.get("role") != "review" or rev_rec.get("status") != "ok":
+            print(f"review run '{rev_id}' is not a passing review", file=sys.stderr)
             return EXIT_ADMISSION
 
-    repo_root = Path(rec["repo_root"])
-    changed = rec.get("changed_files") or []
-    dirty = git_run(["status", "--porcelain", "--", *changed], cwd=repo_root).stdout.strip()
-    if dirty:
-        print(f"error: target repo has uncommitted changes in owned files:\n{dirty}", file=sys.stderr)
-        return EXIT_FAILED
+    repo_root = Path(receipt["repo_root"])
+    patch_path = receipt.get("patch_path")
+    if patch_path and Path(patch_path).is_file():
+        ap = git_run(["apply", "--3way", patch_path], cwd=repo_root, check=False)
+        if ap.returncode != 0:
+            ap2 = git_run(["apply", patch_path], cwd=repo_root, check=False)
+            if ap2.returncode != 0:
+                print(f"git apply failed: {ap2.stderr.strip()}", file=sys.stderr)
+                return EXIT_FAILED
 
-    ap = git_run(["apply", "--3way", patch_str], cwd=repo_root, check=False)
-    if ap.returncode != 0:
-        print(f"error: git apply failed:\n{ap.stderr}", file=sys.stderr)
-        return EXIT_FAILED
-
-    accept_cmd = args.accept_cmd or rec.get("accept_cmd")
-    if accept_cmd:
-        ares = subprocess.run(accept_cmd, shell=True, cwd=repo_root, capture_output=True, text=True, timeout=300)
-        if ares.returncode != 0:
-            print(f"error: post-apply acceptance check failed (rc={ares.returncode}):\n{ares.stderr[:1000]}", file=sys.stderr)
-            return EXIT_FAILED
-
-    clone_dir = Path(rec.get("clone_dir") or "")
-    cleaned = False
-    if not args.keep_clone and clone_dir and clone_dir.exists():
+    clone_cleaned = False
+    clone_dir = Path(receipt.get("clone_dir") or "")
+    if not args.keep_clone and str(clone_dir):
         shutil.rmtree(clone_dir, ignore_errors=True)
-        cleaned = True
+        clone_cleaned = not clone_dir.exists()
 
-    rec["applied_at"] = now_iso()
-    rec["reviewed_by"] = args.reviewed_by
-    rec["apply_forced"] = bool(args.force)
-    if cleaned:
-        rec["clone_cleaned"] = True
-    rpath.write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
+    receipt["applied_at"] = now_iso()
+    receipt["reviewed_by"] = args.reviewed_by
+    receipt["clone_cleaned"] = clone_cleaned
+    _atomic_write_json(rpath, receipt)
 
-    out = {"ok": True, "run_id": args.run_id, "applied_files": changed, "clone_cleaned": cleaned}
-    print(json.dumps(out, indent=2) if args.json else f"applied {args.run_id} ({len(changed)} files); clone_cleaned={cleaned}")
+    out = {"ok": True, "run_id": args.run_id, "applied_files": receipt.get("changed_files", []), "clone_cleaned": clone_cleaned}
+    print(json.dumps(out, indent=2) if args.json else f"applied {args.run_id} ({len(out['applied_files'])} files)")
     return EXIT_OK
 
 
-def cmd_clean(args: argparse.Namespace) -> int:
-    removed: list[str] = []
-    if args.run_id:
-        rpath, rec = load_receipt(args.run_id)
-        cdir = Path(rec.get("clone_dir") or "")
-        if cdir.exists():
+def cmd_stop(args: argparse.Namespace) -> int:
+    """Stop a running worker or entire wave (killing detached setsid grandchildren + cleaning scratch clones)."""
+    target = args.target
+    adir = active_dir()
+    matched: list[dict[str, Any]] = []
+    if adir.is_dir():
+        for p in sorted(adir.glob("*.json")):
+            try:
+                row = json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if row.get("run_id") == target or row.get("wave_id") == target:
+                matched.append({"path": p, "row": row})
+
+    killed_pids: set[int] = set()
+    cleaned_clones: list[str] = []
+
+    for item in matched:
+        row = item["row"]
+        pids = terminate_scope(
+            pid=row.get("child_pid") or row.get("pid"),
+            pgid=row.get("pgid"),
+            run_id=row.get("run_id"),
+            wave_id=row.get("wave_id"),
+            systemd_unit=row.get("systemd_unit"),
+        )
+        killed_pids.update(pids)
+        cdir = Path(row.get("clone_dir") or "")
+        if str(cdir) and cdir.exists():
             shutil.rmtree(cdir, ignore_errors=True)
-            removed.append(str(cdir))
-        rec["clone_cleaned"] = True
-        rpath.write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
-    elif args.all_stale:
-        active_clones = {str(a.get("clone_dir")) for a in load_active_locks()}
-        cutoff = time.time() - (args.max_age_hours * 3600)
-        sroot = scratch_root()
-        if sroot.is_dir():
-            for p in sorted(sroot.glob("wd-*")):
-                if str(p) in active_clones:
-                    continue
-                try:
-                    if p.stat().st_mtime <= cutoff:
-                        shutil.rmtree(p, ignore_errors=True)
-                        removed.append(str(p))
-                except OSError:
-                    continue
+            if not cdir.exists():
+                cleaned_clones.append(str(cdir))
+        item["path"].unlink(missing_ok=True)
+        rpath = state_dir() / "runs" / str(row.get("run_id") or "") / "receipt.json"
+        if rpath.is_file():
+            try:
+                rec = json.loads(rpath.read_text(encoding="utf-8"))
+                rec["status"] = "stopped"
+                rec["finished_at"] = now_iso()
+                rec["clone_cleaned"] = not cdir.exists()
+                _atomic_write_json(rpath, rec)
+            except (OSError, ValueError):
+                pass
+
+    # Also sweep any orphan tagged processes whose lock file was already gone
+    orphan_pids = terminate_scope(run_id=target, wave_id=target)
+    killed_pids.update(orphan_pids)
+
+    out = {
+        "ok": True,
+        "target": target,
+        "stopped_runs": [m["row"].get("run_id") for m in matched],
+        "killed_pids": sorted(killed_pids),
+        "cleaned_clones": cleaned_clones,
+    }
+    print(json.dumps(out, indent=2) if args.json else f"stopped {target}: runs={len(out['stopped_runs'])} pids={out['killed_pids']}")
+    return EXIT_OK
+
+
+def cmd_meter(args: argparse.Namespace) -> int:
+    if args.meter_cmd == "init":
+        bid = args.budget_id or f"budget-{uuid.uuid4().hex[:8]}"
+        rec = meter_init(bid, max_calls=args.max_calls, max_5h_pct=args.max_5h_pct, service=args.service)
+        print(json.dumps(rec, indent=2) if args.json else f"meter init {bid}: max_calls={rec['max_calls']} max_5h_pct={rec['max_5h_pct']}")
+        return EXIT_OK
+    if args.meter_cmd == "consume":
+        allowed, info = meter_consume(budget_id=args.budget_id, calls=args.calls, service=args.service)
+        print(json.dumps(info, indent=2) if args.json else f"meter consume: allowed={allowed} {info}")
+        return EXIT_OK if allowed else EXIT_RATE_LIMITED
+    if args.meter_cmd == "status":
+        st = meter_status(args.budget_id)
+        print(json.dumps(st, indent=2) if args.json else json.dumps(st))
+        return EXIT_OK
+    if args.meter_cmd == "reset":
+        res = meter_reset(args.budget_id)
+        print(json.dumps(res, indent=2) if args.json else f"meter reset: {res}")
+        return EXIT_OK
+    return EXIT_USAGE
+
+
+def cmd_control(args: argparse.Namespace) -> int:
+    if args.clear:
+        res = write_control(clear=True)
+    elif args.pause or args.resume or args.stop or args.approval is not None or args.note is not None:
+        paused = True if args.pause else (False if args.resume else None)
+        stop = True if args.stop else (False if args.resume else None)
+        res = write_control(paused=paused, stop=stop, approval=args.approval, note=args.note)
     else:
-        print("error: specify RUN_ID or --all-stale", file=sys.stderr)
-        return EXIT_USAGE
-    out = {"ok": True, "removed": removed}
-    print(json.dumps(out, indent=2) if args.json else f"cleaned {len(removed)} scratch clone(s)")
+        res = read_control()
+    print(json.dumps(res, indent=2) if args.json else f"control: paused={res['paused']} stop={res['stop']} approval={res['approval']!r}")
     return EXIT_OK
 
 
 def cmd_status(args: argparse.Namespace) -> int:
-    if args.run_id:
-        _, rec = load_receipt(args.run_id)
-        print(json.dumps(rec, indent=2))
-        return EXIT_OK
-    active = load_active_locks()
-    hpath = state_dir() / "history.jsonl"
-    recent: list[dict[str, Any]] = []
-    if hpath.is_file():
-        lines = [l for l in hpath.read_text(encoding="utf-8", errors="replace").splitlines() if l.strip()]
-        for l in lines[-args.limit:]:
-            try:
-                recent.append(json.loads(l))
-            except ValueError:
+    out = {
+        "state_dir": str(state_dir()),
+        "scratch_root": str(scratch_root()),
+        "active_runs": load_active_locks(),
+        "control": read_control(),
+        "meter": meter_status(),
+        "roles": sorted(get_roles()),
+    }
+    print(json.dumps(out, indent=2) if args.json else f"active={len(out['active_runs'])} paused={out['control']['paused']} stop={out['control']['stop']}")
+    return EXIT_OK
+
+
+def cmd_clean(args: argparse.Namespace) -> int:
+    sroot = scratch_root()
+    active_clones = {a.get("clone_dir") for a in load_active_locks()}
+    removed: list[str] = []
+    if sroot.is_dir():
+        for p in sorted(sroot.glob("wd-*")):
+            if str(p) in active_clones:
                 continue
-    out = {"active": active, "free_cooldown": read_free_cooldown(), "recent": recent}
-    if args.json:
-        print(json.dumps(out, indent=2))
-    else:
-        print(f"active: {len(active)} | free_cooldown: {bool(out['free_cooldown'])}")
-        for r in recent:
-            print(f"  {r.get('run_id')} [{r.get('role')}] {r.get('status')} {r.get('model')}:{r.get('effort')} ({r.get('duration_s')}s)")
+            if not args.dry_run:
+                shutil.rmtree(p, ignore_errors=True)
+            removed.append(str(p))
+    out = {"ok": True, "dry_run": args.dry_run, "removed": removed}
+    print(json.dumps(out, indent=2) if args.json else f"clean: {len(removed)} scratch dir(s)")
     return EXIT_OK
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="worker-dispatch", description="Cross-project headless worker dispatcher (coordinate in code).")
-    sub = p.add_subparsers(dest="cmd", required=True)
+    ap = argparse.ArgumentParser(prog="worker-dispatch", description="Portable headless worker dispatch harness.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
 
-    pf = sub.add_parser("preflight", help="Check disk, RAM, live quota, and active locks.")
-    pf.add_argument("--role", choices=sorted(ROLES))
-    pf.add_argument("--repo")
-    pf.add_argument("--own", action="append", default=[])
-    pf.add_argument("--min-root-gb", type=float, default=2.0)
-    pf.add_argument("--min-data-gb", type=float, default=10.0)
-    pf.add_argument("--min-ram-gb", type=float, default=1.5)
-    pf.add_argument("--max-5h-pct", type=float, default=80.0)
-    pf.add_argument("--allow-stale-quota", action="store_true")
-    pf.add_argument("--json", action="store_true")
-    pf.set_defaults(func=cmd_preflight)
+    def add_host_flags(p: argparse.ArgumentParser) -> None:
+        p.add_argument("--min-root-gb", type=float, default=2.0)
+        p.add_argument("--min-data-gb", type=float, default=10.0)
+        p.add_argument("--min-ram-gb", type=float, default=1.5)
+        p.add_argument("--max-5h-pct", type=float, default=80.0)
+        p.add_argument("--allow-stale-quota", action="store_true")
+        p.add_argument("--json", action="store_true")
 
-    pl = sub.add_parser("plan", help="Read-only validation of a wave worker split (or solo plan) against live quotas and disjoint --own.")
-    pl.add_argument("--file", help="Path to plan JSON file.")
-    pl.add_argument("--stdin", action="store_true", help="Read plan JSON from stdin.")
-    pl.add_argument("--solo", help="Validate a solo (no worker split) declaration with reason.")
-    pl.add_argument("--repo", help="Default repo path if omitted in tasks.")
-    pl.add_argument("--min-root-gb", type=float, default=2.0)
-    pl.add_argument("--min-data-gb", type=float, default=10.0)
-    pl.add_argument("--min-ram-gb", type=float, default=1.5)
-    pl.add_argument("--max-5h-pct", type=float, default=80.0)
-    pl.add_argument("--allow-stale-quota", action="store_true")
-    pl.add_argument("--json", action="store_true")
-    pl.set_defaults(func=cmd_plan)
+    p_pf = sub.add_parser("preflight", help="check disk, RAM, quota, cooldown, and ownership locks")
+    p_pf.add_argument("--role")
+    p_pf.add_argument("--repo")
+    p_pf.add_argument("--own", action="append", default=[])
+    add_host_flags(p_pf)
 
-    rn = sub.add_parser("run", help="Dispatch one isolated worker with role preset and structured receipt.")
-    rn.add_argument("--role", required=True, choices=sorted(ROLES))
-    rn.add_argument("--repo", required=True)
-    rn.add_argument("--prompt")
-    rn.add_argument("--prompt-file")
-    rn.add_argument("--spec")
-    rn.add_argument("--own", action="append", default=[])
-    rn.add_argument("--accept-cmd")
-    rn.add_argument("--allow-no-accept", action="store_true")
-    rn.add_argument("--review-run")
-    rn.add_argument("--timeout", type=int)
-    rn.add_argument("--max-searches", type=int, default=20)
-    rn.add_argument("--ref")
-    rn.add_argument("--min-root-gb", type=float, default=2.0)
-    rn.add_argument("--min-data-gb", type=float, default=10.0)
-    rn.add_argument("--min-ram-gb", type=float, default=1.5)
-    rn.add_argument("--max-5h-pct", type=float, default=80.0)
-    rn.add_argument("--allow-stale-quota", action="store_true")
-    rn.add_argument("--keep-clone", action="store_true")
-    rn.add_argument("--dry-run", action="store_true")
-    rn.add_argument("--json", action="store_true")
-    rn.set_defaults(func=cmd_run)
+    p_pl = sub.add_parser("plan", help="validate multi-wave plan or --solo escape hatch")
+    p_pl.add_argument("--stdin", action="store_true")
+    p_pl.add_argument("--file")
+    p_pl.add_argument("--solo")
+    p_pl.add_argument("--repo")
+    p_pl.add_argument("--batch-order", choices=("given", "prefix"), default="given")
+    add_host_flags(p_pl)
 
-    ap = sub.add_parser("apply", help="Apply a passing worker patch to its repo and clean the scratch clone.")
-    ap.add_argument("run_id")
-    ap.add_argument("--reviewed-by")
-    ap.add_argument("--force", action="store_true")
-    ap.add_argument("--accept-cmd")
-    ap.add_argument("--keep-clone", action="store_true")
-    ap.add_argument("--json", action="store_true")
-    ap.set_defaults(func=cmd_apply)
+    p_run = sub.add_parser("run", help="run an isolated worker in a shared git clone")
+    p_run.add_argument("--role", required=True)
+    p_run.add_argument("--repo", default=".")
+    p_run.add_argument("--base-ref")
+    p_run.add_argument("--branch")
+    p_run.add_argument("--spec")
+    p_run.add_argument("--own", action="append", default=[])
+    p_run.add_argument("--accept-cmd")
+    p_run.add_argument("--review-run")
+    p_run.add_argument("--prompt")
+    p_run.add_argument("--prompt-file")
+    p_run.add_argument("--timeout", type=int)
+    p_run.add_argument("--max-searches", type=int, default=15)
+    p_run.add_argument("--wave-id")
+    p_run.add_argument("--stop-scope", choices=STOP_SCOPES, default="attached")
+    p_run.add_argument("--budget-id")
+    p_run.add_argument("--max-calls", type=int)
+    p_run.add_argument("--wait-on-pause", action="store_true")
+    p_run.add_argument("--pause-timeout", type=float, default=30.0)
+    add_host_flags(p_run)
 
-    cl = sub.add_parser("clean", help="Delete one run's scratch clone or stale inactive clones.")
-    cl.add_argument("run_id", nargs="?")
-    cl.add_argument("--all-stale", action="store_true")
-    cl.add_argument("--max-age-hours", type=float, default=24.0)
-    cl.add_argument("--json", action="store_true")
-    cl.set_defaults(func=cmd_clean)
+    p_ap = sub.add_parser("apply", help="apply a passing run's patch to the target repo and clean its clone")
+    p_ap.add_argument("run_id")
+    p_ap.add_argument("--reviewed-by")
+    p_ap.add_argument("--keep-clone", action="store_true")
+    p_ap.add_argument("--json", action="store_true")
 
-    st = sub.add_parser("status", help="Show active workers, cooldown, and recent receipts.")
-    st.add_argument("run_id", nargs="?")
-    st.add_argument("--limit", type=int, default=15)
-    st.add_argument("--json", action="store_true")
-    st.set_defaults(func=cmd_status)
-    return p
+    p_stop = sub.add_parser("stop", help="stop a running worker or wave and sweep detached grandchildren + clones")
+    p_stop.add_argument("target", help="run_id or wave_id")
+    p_stop.add_argument("--json", action="store_true")
+
+    p_meter = sub.add_parser("meter", help="manage shared nested call-boundary quota ledger")
+    msub = p_meter.add_subparsers(dest="meter_cmd", required=True)
+    pm_init = msub.add_parser("init")
+    pm_init.add_argument("--budget-id")
+    pm_init.add_argument("--max-calls", type=int, required=True)
+    pm_init.add_argument("--max-5h-pct", type=float, default=80.0)
+    pm_init.add_argument("--service")
+    pm_init.add_argument("--json", action="store_true")
+    pm_con = msub.add_parser("consume")
+    pm_con.add_argument("--budget-id")
+    pm_con.add_argument("--calls", type=int, default=1)
+    pm_con.add_argument("--service")
+    pm_con.add_argument("--json", action="store_true")
+    pm_st = msub.add_parser("status")
+    pm_st.add_argument("--budget-id")
+    pm_st.add_argument("--json", action="store_true")
+    pm_rs = msub.add_parser("reset")
+    pm_rs.add_argument("--budget-id")
+    pm_rs.add_argument("--json", action="store_true")
+
+    p_ctrl = sub.add_parser("control", help="read or atomically update steering control.json")
+    p_ctrl.add_argument("--pause", action="store_true")
+    p_ctrl.add_argument("--resume", action="store_true")
+    p_ctrl.add_argument("--stop", action="store_true")
+    p_ctrl.add_argument("--clear", action="store_true")
+    p_ctrl.add_argument("--approval")
+    p_ctrl.add_argument("--note")
+    p_ctrl.add_argument("--json", action="store_true")
+
+    p_st = sub.add_parser("status", help="show active runs, control state, and quota meter")
+    p_st.add_argument("--json", action="store_true")
+
+    p_cl = sub.add_parser("clean", help="remove inactive scratch clones")
+    p_cl.add_argument("--dry-run", action="store_true")
+    p_cl.add_argument("--json", action="store_true")
+
+    return ap
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
-    try:
-        return args.func(args)
-    except (ValueError, FileNotFoundError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return EXIT_USAGE
+    ap = build_parser()
+    args = ap.parse_args(argv)
+    if args.cmd == "preflight":
+        return cmd_preflight(args)
+    if args.cmd == "plan":
+        return cmd_plan(args)
+    if args.cmd == "run":
+        return cmd_run(args)
+    if args.cmd == "apply":
+        return cmd_apply(args)
+    if args.cmd == "stop":
+        return cmd_stop(args)
+    if args.cmd == "meter":
+        return cmd_meter(args)
+    if args.cmd == "control":
+        return cmd_control(args)
+    if args.cmd == "status":
+        return cmd_status(args)
+    if args.cmd == "clean":
+        return cmd_clean(args)
+    return EXIT_USAGE
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())
