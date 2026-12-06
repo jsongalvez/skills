@@ -1,10 +1,10 @@
 ---
 id: chatarunga-safe-P1
-skill: safe-step
+skill: execute-safely
 set: chatarunga-distill/2026-11-27
 kind: positive
 mode: route
-opens: safe-step
+opens: execute-safely
 source: Chatarunga distill 2026-11-27 (Tweet #1 & #4: off-by-1 silent node cutoff + pre-optimizing trainer before 30-min Modal run)
 written: before-edit: written from Chatarunga distill report before editing own/safe-step/SKILL.md
 discriminating: yes: baseline failed before 2026-11-27 safe-step edit

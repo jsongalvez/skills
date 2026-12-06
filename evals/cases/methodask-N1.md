@@ -1,6 +1,6 @@
 ---
 id: methodask-N1
-skill: orient
+skill: frame
 set: method-framed-ask/2026-11-26
 kind: negative
 mode: route

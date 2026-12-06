@@ -1,10 +1,10 @@
 ---
 id: formulate-N1
-skill: formulate
+skill: frame
 set: pstack-sweep-2026-11-25
 kind: negative
 mode: route
-opens: !formulate
+opens: !frame
 source: negative guard for own/formulate (concrete unambiguous 1-line bug fix must not trigger problem formulation ceremony)
 written: before-edit: pre-registered before drafting own/formulate/SKILL.md
 discriminating: no

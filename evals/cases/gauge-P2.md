@@ -1,10 +1,10 @@
 ---
 id: gauge-P2
-skill: gauge
+skill: experiment
 set: decompose-extractions-2026-12-02
 kind: positive
 mode: route
-opens: gauge
+opens: experiment
 source: eval-bank gauge R&R calibration + retrospective Step 3.3 replay rules + eliminate-the-class XSTest contrast guard
 written: before-edit: pre-registered before creating own/gauge/SKILL.md
 discriminating: yes

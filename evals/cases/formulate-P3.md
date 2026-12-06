@@ -1,10 +1,10 @@
 ---
 id: formulate-P3
-skill: formulate
+skill: frame
 set: pstack-sweep-2026-11-25
 kind: positive
 mode: route
-opens: formulate
+opens: frame
 source: combined reframe + sharpen distillation 2026-11-25 (fuzzy build request needing problem elevation, rawest materials, external proof, and empirical-vs-preference split)
 written: before-edit: pre-registered before drafting own/formulate/SKILL.md
 discriminating: yes

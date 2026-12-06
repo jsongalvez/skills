@@ -1,10 +1,10 @@
 ---
 id: retro-decompose
-skill: decompose
+skill: distill
 set: retro-recorded-misses (2026-11-13..19)
 kind: positive
 mode: route
-opens: decompose
+opens: distill
 source: ~/Work/retrospectives/2026-11-19.partial.md C1 (own/pathfinder/SKILL.md patched 7 times in a day by separate helpers for overlapping/missed steps)
 written: before-edit: rebuilt from recorded 2026-11-19 retro miss before any decompose edit
 discriminating: no: current decompose passed on Haiku gauge (2026-11-22)

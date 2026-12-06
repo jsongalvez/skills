@@ -1,10 +1,10 @@
 ---
 id: compact-P2
-skill: compact
+skill: distill
 set: corpus-reorg-distill-2026-12-02
 kind: positive
 mode: route
-opens: compact
+opens: distill
 source: domain-general transfer test for compact (non-software operations manual positive-law consolidation)
 written: before-edit: pre-registered before creating own/compact/SKILL.md
 discriminating: yes

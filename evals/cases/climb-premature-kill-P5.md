@@ -1,10 +1,10 @@
 ---
 id: climb-premature-kill-P5
-skill: climb
+skill: experiment
 set: premature-kill-2026-12-03
 kind: positive
 mode: route
-opens: climb
+opens: experiment
 source: un-hinted disguised real seed from literary-mt Job 043 (2026-12-02) where the run report gave raw Stage A metrics and noted prompt length (385 words, 5 stacked rules) without naming "contradiction" or "confound", and the agent killed the lever and moved to the next one
 written: before-edit: recorded before any edit to own/climb/SKILL.md or own/principles/SKILL.md
 discriminating: unknown

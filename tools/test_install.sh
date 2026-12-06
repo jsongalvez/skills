@@ -62,10 +62,10 @@ grep -q '"custom_flag": true' "$A/.config/skills/policy.json" && ok "existing po
 
 # --- C: a locally edited copy of one of our skills is a collision, left alone (exit 3)
 B="$T/b"; mkdir -p "$B/.claude/skills"
-cp -r "$ROOT/own/pathfinder" "$B/.claude/skills/pathfinder"; echo "my local edit" >> "$B/.claude/skills/pathfinder/SKILL.md"
-before="$(snap "$B/.claude/skills/pathfinder")"
+cp -r "$ROOT/own/design" "$B/.claude/skills/design"; echo "my local edit" >> "$B/.claude/skills/design/SKILL.md"
+before="$(snap "$B/.claude/skills/design")"
 set +e; run "$B" > "$T/b.log" 2>&1; rc=$?; set -e
-[ "$rc" -eq 3 ] && grep -q "COLLISION pathfinder" "$T/b.log" && ok "edited copy reported as collision (exit 3)" || bad "edited copy: exit $rc, no collision line"
-[ "$before" = "$(snap "$B/.claude/skills/pathfinder")" ] && ok "edited copy byte-identical" || bad "edited copy was changed"
+[ "$rc" -eq 3 ] && grep -q "COLLISION design" "$T/b.log" && ok "edited copy reported as collision (exit 3)" || bad "edited copy: exit $rc, no collision line"
+[ "$before" = "$(snap "$B/.claude/skills/design")" ] && ok "edited copy byte-identical" || bad "edited copy was changed"
 
 [ "$fail" -eq 0 ] && echo "install: all checks pass" || { echo "install: see FAIL lines"; exit 1; }

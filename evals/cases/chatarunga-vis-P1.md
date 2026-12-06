@@ -1,10 +1,10 @@
 ---
 id: chatarunga-vis-P1
-skill: make-it-visible
+skill: observability
 set: chatarunga-distill/2026-11-27
 kind: positive
 mode: route
-opens: make-it-visible
+opens: observability
 source: Chatarunga distill 2026-11-27 (Tweet #3 paper.pdf vs stale hand-edited EXPERIMENTS.md -> derived experiment ledger)
 written: before-edit: written from Chatarunga distill report before editing own/make-it-visible/SKILL.md
 discriminating: no: baseline passed 2026-11-27 (regression guard)

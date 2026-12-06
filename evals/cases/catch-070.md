@@ -1,10 +1,10 @@
 ---
 id: catch-070
-skill: pathfinder
+skill: design
 set: skill-miss-retro (windows from catch-miss/win.py)
 kind: positive
 mode: route
-opens: pathfinder
+opens: design
 source: CATCH-070, session 01a1da16 (lead, 2026-11-14..16), cut after L2092; label in skill-miss-retro/labels.tsv
 written: before-edit: raw session log recorded at the miss, before any skill edit it could judge
 discriminating: yes: the live lead missed it

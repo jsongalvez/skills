@@ -10,14 +10,14 @@ This repository also includes:
 
 Source: [transcendr/slopware-skills](https://github.com/transcendr/slopware-skills) — **Creative Commons Attribution 4.0 International ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))**, Copyright Slopware Engineer / `@aienginerd`.
 
-Modified and integrated into this repository's phase-transition skill architecture and tooling (see [own/pathfinder/references/sources.md](own/pathfinder/references/sources.md) for provenance rows):
+Modified and integrated into this repository's phase-transition skill architecture and tooling (see git history and `Cuts:` trailers for provenance):
 
 | Local path | Upstream component | Changes made |
 |---|---|---|
-| [own/minimum-work/SKILL.md](own/minimum-work/SKILL.md) | `msw` kernel & CODER Loop review kernel | Restructured into this library's skill format, integrated with `orient` limit authority and `eliminate-the-class` test bars |
-| [own/plain-report/SKILL.md](own/plain-report/SKILL.md) | `msl` | Restructured into 5-step reporting workflow integrated with `principles` ask rules |
-| [own/orient/SKILL.md](own/orient/SKILL.md) | `msw` (limit authority concept) | Added limit-authority audit line citing local owner/contract sources |
-| [own/retrospective/SKILL.md](own/retrospective/SKILL.md) | CODER Loop postmortem | Added conservative model-routing calibration rule in Step 5 |
+| [own/verify/SKILL.md](own/verify/SKILL.md) | `msw` kernel & CODER Loop review kernel | Restructured and consolidated into this library's `verify` playbook alongside single-source and formal verification rules |
+| [own/principles/SKILL.md](own/principles/SKILL.md), [tools/plain-guard/plain_guard.py](tools/plain-guard/plain_guard.py) | `msl` | Distilled into plain-report guidance in `principles` and deterministic egress/plain-guard sensors |
+| [own/frame/SKILL.md](own/frame/SKILL.md) | `msw` (limit authority concept) | Integrated limit-authority audit line citing local owner/contract sources |
+| [own/retrospective/SKILL.md](own/retrospective/SKILL.md) | CODER Loop postmortem | Added conservative model-routing calibration rule |
 | [hooks/session-start/README.md](hooks/session-start/README.md), [tools/derive/derive.py](tools/derive/derive.py), [install.sh](install.sh) | `msw-hook` & dual Claude/Codex plugin manifests | Re-implemented for this repo's `principles` router and stdlib manifest derivation |
 
 ## Adapted Material (MIT)

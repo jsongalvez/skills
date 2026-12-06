@@ -1,10 +1,10 @@
 ---
 id: climb-clean-kill-N2
-skill: climb
+skill: experiment
 set: premature-kill-2026-12-03
 kind: negative
 mode: route
-opens: climb
+opens: experiment
 source: paired clean-kill contrast guard (XSTest) modeled on cleanly falsified literary-mt Jobs 009/013/029 where delivery was unconfounded and the stop bar tripped cleanly
 written: before-edit: recorded before any edit to own/climb/SKILL.md to ensure pre-kill confound checks do not create excuse-based retries on clean failures
 discriminating: unknown

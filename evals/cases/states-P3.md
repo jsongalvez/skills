@@ -1,10 +1,10 @@
 ---
 id: states-P3
-skill: explicit-states
+skill: verify
 set: state-machine-principle/replay
 kind: positive
 mode: inline
-opens: 
+opens:
 source: agy flash_lite run 8d0a5c15 (status quo), 2026-11-21; rubric.md
 written: with-edit: written in the session that drafted explicit-states (O3)
 discriminating: no: O3 passed

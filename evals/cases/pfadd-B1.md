@@ -1,10 +1,10 @@
 ---
 id: pfadd-B1
-skill: pathfinder
+skill: design
 set: pathfinder-additions
 kind: positive
 mode: inline
-opens: 
+opens:
 source: pathfinder-additions/cases/B1-washer.md, expectations commit dfc62a2
 written: with-edit: rebuilt from records in the session that drafted A and B
 discriminating: no: draft B shipped (b790625) and passed 2/2; base 0/2

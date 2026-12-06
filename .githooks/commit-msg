@@ -1,25 +1,11 @@
 #!/usr/bin/env bash
-# commit-msg: a commit that removes non-blank lines from any own/*/SKILL.md must
-# say where each removed rule went, in a message line starting "Cuts:".
-# A commit that removes lines from own/pathfinder/SKILL.md must also stage
-# own/pathfinder/references/sources.md, so the cut gets a ledger row.
-#
-# The failures it prevents:
-# - d22fd9f trimmed pathfinder to fit its 1,500-word cap and silently dropped
-#   the loose-ends-at-every-exit and the injection/cost/data-loss lines; nobody
-#   knew they were gone until a blind check tripped on one. A "Cuts:" line names
-#   each removed rule's new home (file, script, other skill) or why it was
-#   dropped, so a cut is a recorded decision.
-# - A "Cuts:" line lives in git log, which nobody reads when asking "what did
-#   pathfinder drop, and where did that idea come from?" (owner ask 2026-11-19).
-#   sources.md is the per-idea ledger (origin, home, fate); requiring it in the
-#   same commit makes the cut and its ledger row one act, so the ledger cannot
-#   rot on the next trim.
+# commit-msg: enforce per-skill word caps (700w; 180w for always-on principles),
+# safeguard-bypass guards, and `Cuts:` provenance trailers when removing non-blank
+# lines from any own/*/SKILL.md.
 #
 # Wired by install.sh (git config core.hooksPath .githooks).
 set -euo pipefail
 msg_file="$1"
-ledger="own/pathfinder/references/sources.md"
 
 removed_from() {
   git diff --cached --unified=0 -- "$@" \
@@ -27,24 +13,22 @@ removed_from() {
 }
 
 status=0
-# Word cap (owner-approved 1,500 for pathfinder; applied to every own/ skill,
-# all under it on 2026-11-21). b7f9e0f got under the cap by cutting the two
-# real-failure examples because they were easiest to cut; this block says how
-# to cut instead, at the moment the cap is hit.
-cap=1500
+cap=700
+principles_cap=180
 for f in $(git diff --cached --name-only --diff-filter=AM -- 'own/*/SKILL.md'); do
   n="$(git show ":$f" | wc -w)"
-  if [ "$n" -gt "$cap" ]; then
+  eff_cap="$cap"
+  if [ "$f" = "own/principles/SKILL.md" ]; then
+    eff_cap="$principles_cap"
+  fi
+  if [ "$n" -gt "$eff_cap" ]; then
     {
-      echo "commit-msg: $f is $n words, over the $cap-word cap. To make room:"
-      echo "  1. cut duplicates first (the copy check can see them; zero loss):"
+      echo "commit-msg: $f is $n words, over the $eff_cap-word cap. To make room:"
+      echo "  1. cut duplicates first (zero loss):"
       echo "     python3 tools/copy-check/copy_check.py --file $f"
-      echo "  2. move detail (examples lists, formats, tables) to a reference file one level deep;"
-      echo "     moving is single-source: the text lives in one place, the skill keeps only a pointer;"
-      echo "  3. if the skill now does two jobs, split it (decompose);"
-      echo "  4. else cut the rule with the weakest evidence (origin 'my inference',"
-      echo "     no recorded case behind it; pathfinder's ledger is references/sources.md), never an example"
-      echo "     tied to a real failure. Do not cut the easiest words."
+      echo "  2. move branch-only lookup detail (tables, channels, formats) to a sibling reference file;"
+      echo "  3. if the skill does two unrelated jobs, split it via distill;"
+      echo "  4. else cut no-op prose or the weakest-evidence rule, never a real-failure mechanism."
     } >&2
     status=1
   fi
@@ -61,19 +45,10 @@ if ! grep -v '^#' "$msg_file" | grep -qE '^Cuts:[[:space:]]*[^[:space:]]'; then
     echo "commit-msg: this commit removes non-blank lines from:"
     printf '  %s\n' $files
     echo "Add a message line starting 'Cuts:' naming where each removed rule went"
-    echo "(new file, script or skill) or why it was dropped. Removed lines:"
+    echo "(new file, script, or skill) or why it was dropped. Removed lines:"
     printf '%s\n' "$removed" | head -20 | sed 's/^/  /'
   } >&2
   status=1
 fi
 
-if [ -n "$(removed_from own/pathfinder/SKILL.md)" ] \
-   && ! git diff --cached --name-only -- "$ledger" | grep -qx "$ledger"; then
-  {
-    echo "commit-msg: this commit removes lines from own/pathfinder/SKILL.md but does"
-    echo "not stage $ledger. Give each cut rule a row there"
-    echo "(status 'cut <this change> -> <new home or dropped>') and stage it."
-  } >&2
-  status=1
-fi
 exit "$status"

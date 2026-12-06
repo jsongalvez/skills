@@ -1,10 +1,10 @@
 ---
 id: safe-step-P3
-skill: safe-step
+skill: execute-safely
 set: pathfinder-gap/stage1
 kind: positive
 mode: route
-opens: safe-step
+opens: execute-safely
 source: retro 2026-11-01 C4 (paid long run started with no small pilot or spend guard), 2026-11-14 R14-03 (mutable live checkout edited mid-experiment, 18 paid chunks discarded)
 written: before-edit: recorded from 2026-11-01 C4 / 2026-11-14 R14-03 before drafting own/safe-step/SKILL.md
 discriminating: unknown

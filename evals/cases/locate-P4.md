@@ -1,10 +1,10 @@
 ---
 id: locate-P4
-skill: locate
+skill: diagnose
 set: elusive-target-principle/replay
 kind: positive
 mode: inline
-opens: 
+opens:
 source: agy flash_lite run 701d1453 (status quo), 2026-11-22; rubric.md
 written: with-edit: scenario written in the session that drafted locate (O3)
 discriminating: no: locate (O3) passed it once on flash_lite; status quo FAIL

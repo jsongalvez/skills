@@ -17,7 +17,7 @@ Read-only (except `--advance`), no network, stdlib only; well under 1s.
 
   drift.py [--root DIR]          full corpus fitness & GO-design report
   drift.py line [--root DIR]     one status token, empty when nothing is due
-  drift.py --advance [--root DIR] update compaction.json covered_sha to HEAD after `compact`
+  drift.py --advance [--root DIR] update compaction.json covered_sha to HEAD after consolidation
 """
 from __future__ import annotations
 
@@ -223,7 +223,7 @@ def render_section(repos: list[str]) -> list[str]:
             continue
         m = measure_corpus(root)
         name = os.path.basename(root)
-        status = "**COMPACTION DUE** (queue `compact`)" if m["compaction_due"] else "clean"
+        status = "**COMPACTION DUE** (queue `distill` / ratchet)" if m["compaction_due"] else "clean"
         delta = f", skills {' '.join(m['skills_delta'])}" if m["skills_delta"] else ""
         crowded = ", ".join(f"`{s}` ({w}w)" for s, w in m["crowded_hosts"]) or "none"
         rows.append(

@@ -1,10 +1,10 @@
 ---
 id: climb-N1
-skill: climb
+skill: experiment
 set: distill-kevinkern-2026-11-29
 kind: negative
 mode: route
-opens: !climb
+opens: !experiment
 source: paired clean negative contrast guard for climb-cleansheet-P2
 written: before-edit: written as negative guard for climb
 discriminating: unknown

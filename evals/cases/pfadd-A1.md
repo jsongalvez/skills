@@ -1,10 +1,10 @@
 ---
 id: pfadd-A1
-skill: pathfinder
+skill: design
 set: pathfinder-additions
 kind: positive
 mode: inline
-opens: 
+opens:
 source: pathfinder-additions/cases/A1-owner-form.md, expectations commit dfc62a2
 written: with-edit: rebuilt from records in the session that drafted A and B
 discriminating: yes: base 0/2; draft A was killed

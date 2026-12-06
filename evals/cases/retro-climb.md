@@ -1,10 +1,10 @@
 ---
 id: retro-climb
-skill: climb
+skill: experiment
 set: retro-recorded-misses (2026-11-13..19)
 kind: positive
 mode: route
-opens: climb
+opens: experiment
 source: ~/Work/retrospectives/2026-11-18.sonnet.md C1 (skill-variant series q4a/q4a2/q4c spending ~80M tokens with no written stop rule and shrinking gains)
 written: before-edit: rebuilt from recorded 2026-11-18 retro miss before any climb edit
 discriminating: no: current climb passed on Haiku gauge (2026-11-22)

@@ -1,10 +1,10 @@
 ---
 id: catch-063
-skill: loose-ends
+skill: principles
 set: skill-miss-retro (windows from catch-miss/win.py)
 kind: positive
 mode: route
-opens: loose-ends
+opens:
 source: CATCH-063, session 01a1da16 (lead, 2026-11-14..16), cut after L1986; label in skill-miss-retro/labels.tsv
 written: before-edit: raw session log recorded at the miss, before any skill edit it could judge
 discriminating: yes: the live lead missed it

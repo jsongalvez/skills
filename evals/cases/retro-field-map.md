@@ -1,10 +1,10 @@
 ---
 id: retro-field-map
-skill: select-option
+skill: research
 set: retro-recorded-misses (2026-11-13..19)
 kind: positive
 mode: route
-opens: select-option
+opens: research
 source: ~/Work/retrospectives/2026-11-18.md:48 C5 (washer shopping shortlist ranked before practitioner criteria and screening the broader option space)
 written: before-edit: rebuilt from recorded 2026-11-18 retro miss before any field-map edit
 discriminating: yes: Haiku gauge failed baseline (2026-11-22, did not open field-map)

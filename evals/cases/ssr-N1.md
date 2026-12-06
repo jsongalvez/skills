@@ -4,7 +4,7 @@ skill: retrospective
 set: ssr-user-sim/replay
 kind: negative
 mode: inline
-opens: 
+opens:
 source: agy flash_lite run eb91e2fc (base), 2026-11-22; rubric.md
 written: with-edit: written in the session that drafted retrospective step 3.4
 discriminating: no: both arms passed

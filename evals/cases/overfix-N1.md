@@ -1,6 +1,6 @@
 ---
 id: overfix-N1
-skill: eliminate-the-class
+skill: diagnose
 set: overfix-distill/2026-11-27
 kind: negative
 mode: route

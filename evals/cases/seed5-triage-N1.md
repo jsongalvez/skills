@@ -1,10 +1,10 @@
 ---
 id: seed5-triage-N1
-skill: formulate
+skill: frame
 set: seed-overhaul-2026-12-06
 kind: negative
 mode: route
-opens: !formulate
+opens: !frame
 source: paired negative guard for seed5-triage-P1 (single local variable rename)
 written: before-edit: pre-registered in Phase 1 before Phase 4 consolidation
 discriminating: unknown

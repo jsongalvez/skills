@@ -1,10 +1,10 @@
 ---
 id: methodask-P2
-skill: orient
+skill: frame
 set: method-framed-ask/2026-11-26
 kind: positive
 mode: route
-opens: orient,field-map,climb
+opens: frame,research,experiment
 source: second-member generalization of live miss f75c0d5e (2026-11-26), written before any skill edit
 written: before-edit: written before editing own/principles/SKILL.md or own/orient/SKILL.md
 discriminating: yes: failed baseline on hy4-flash-free (2026-11-26T014253Z, opened=['environment-inventory']), flipped to PASS on candidate (2026-11-26T014538Z, opened=['environment-inventory', 'orient'])

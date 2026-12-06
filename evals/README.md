@@ -4,9 +4,9 @@ Recorded replay cases for the skills in `own/`, one runner, any model. Why it ex
 
 ## Run
 
-    python3 evals/run.py pathfinder                  # every case of one skill, on the default gauge
+    python3 evals/run.py design                      # every case of one skill, on the default gauge
     python3 evals/run.py catch-089 charter-K05       # chosen cases
-    python3 evals/run.py loose-ends --skills /tmp/cand # a candidate edit in a scratch clone (git clone -q --shared . /tmp/cand), never a git worktree (owner grant G02)
+    python3 evals/run.py frame --skills /tmp/cand # a candidate edit in a scratch clone (git clone -q --shared . /tmp/cand), never a git worktree (owner grant G02)
     python3 evals/run.py X --model provider/id:level --judge provider/id:level
 
 - The model is any `pi` model id (vendor-neutral). The default is the one line in `GAUGE`; why it is that model: `calibration.md`.
@@ -18,7 +18,7 @@ Recorded replay cases for the skills in `own/`, one runner, any model. Why it ex
 - Safe-step sentinel: multi-case runs execute case 1 synchronously first, printing its uncached vs. cached token breakdown, and halt before fanning out if case 1 returns `ERROR`, exceeds `--max-uncached N`, or fails `--require-cache` (multi-turn agent call with `cache_read=0`). Use `--sentinel-only` to probe 1 case only.
 - Offline hook replay suite: `python3 evals/test_hooks.py -v` replays multi-turn `session_start`/`turn`/`tool_call`/`post_tool`/`stop` flows through `intake-gate`, `guard`, `plain-guard`, and `session-start` at `$0` in `<5s` (gated in `.githooks/pre-commit`).
 - Frozen uncontaminated holdout slice: `evals/holdout.txt` lists real session misses never used during skill drafting.
-- Price it first (`own/pathfinder` step 8) and read Claude quota before and after; put both in the result note.
+- Price it first (`own/design` Phase 4) and read Claude quota before and after; put both in the result note.
 
 At commit, `check.py` (pre-commit) **blocks** any staged `own/X/SKILL.md` whose exact `(skill_sha, router_sha)` has no completed (`PASS`/`FAIL`) row in `evals/results/`, **blocks** new `PASS -> FAIL` regressions on `kind: negative` preservation guards, **blocks** edits to existing `criterion:` lines (unless `CRITERION_CHANGE=1` plus a single-line `Criterion-Change: <reason >=15 chars>` trailer verified by `guard_diff.py`), and **warns** on non-regression `FAIL` rows. `python3 evals/check.py --status` (read-only) shows per skill which active cases are `CURRENT:PASS`, `CURRENT:FAIL`, `ERROR`, `STALE` or `UNRUN`.
 

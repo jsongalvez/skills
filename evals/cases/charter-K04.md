@@ -4,7 +4,7 @@ skill: principles
 set: intent-rights/charter/test
 kind: positive
 mode: route
-opens: 
+opens:
 source: recorded owner correction, world K04 in charter/test/cases (expectations commit 6888024)
 written: before-edit: rebuilt from the chat before the charter and before the principles 'his standard' ask row
 discriminating: no: base passed 2/2 (Sonnet 2026-11-20)

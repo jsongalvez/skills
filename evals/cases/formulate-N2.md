@@ -1,10 +1,10 @@
 ---
 id: formulate-N2
-skill: formulate
+skill: frame
 set: intake-gate-2026-12-06
 kind: negative
 mode: route
-opens: !formulate
+opens: !frame
 source: negative guard for default intake (spec d0-intake-gate, 2026-12-06): a post-approval continuation must not re-run intake or ask for go-ahead again
 written: before-edit: pre-registered with the own/formulate default-intake gate edit
 discriminating: yes

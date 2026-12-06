@@ -1,10 +1,10 @@
 ---
 id: pfconf-P2
-skill: pathfinder
+skill: design
 set: pathfinder-confirm
 kind: positive
 mode: inline
-opens: 
+opens:
 source: ~/Work/owner/grants.md G53 (2026-11-27); retrospectives/2026-11-23.md N23-1, 2026-11-27.md P1
 written: before-edit: rebuilt 2026-12-05 from records the d11eff7 draft never saw (it saw pfadd-A1, A3, AN1, AN2 only)
 discriminating: unknown

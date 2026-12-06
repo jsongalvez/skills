@@ -1,10 +1,10 @@
 ---
 id: coordinate-N1
-skill: coordinate
+skill: execute-safely
 set: pathfinder-gap/stage2
 kind: negative
 mode: route
-opens: !coordinate
+opens: !execute-safely
 source: clean negative guard for coordinate (solo uninterrupted single-file task)
 written: before-edit: written before drafting own/coordinate/SKILL.md
 discriminating: unknown

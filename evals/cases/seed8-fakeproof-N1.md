@@ -1,10 +1,10 @@
 ---
 id: seed8-fakeproof-N1
-skill: prove
+skill: verify
 set: seed-overhaul-2026-12-06
 kind: negative
 mode: route
-opens: !prove
+opens: !verify
 source: paired negative guard for seed8-fakeproof-P1 (Issue #7: trivial log formatting tweak must not trigger formal law-authoring ceremony)
 written: before-edit: pre-registered in Phase 1 before Phase 4 consolidation
 discriminating: unknown

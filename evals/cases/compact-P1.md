@@ -1,10 +1,10 @@
 ---
 id: compact-P1
-skill: compact
+skill: distill
 set: corpus-reorg-distill-2026-12-02
 kind: positive
 mode: route
-opens: compact
+opens: distill
 source: corpus-reorg-distill pathfind 2026-12-02 (skills repo reorganization: auditing all 26 skills, extracting shattered/gimped primitives with 1-line caller pointers, proving lift, advancing watermark)
 written: before-edit: pre-registered before creating own/compact/SKILL.md
 discriminating: yes

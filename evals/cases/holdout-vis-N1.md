@@ -1,10 +1,10 @@
 ---
 id: holdout-vis-N1
-skill: make-it-visible
+skill: observability
 set: holdout-2026-12-06
 kind: negative
 mode: route
-opens: !make-it-visible
+opens: !observability
 source: paired negative guard for holdout-vis-P1/P2 (one-line bash exit-code question)
 written: before-edit: pre-registered in Phase 1 before Phase 4 consolidation
 discriminating: unknown

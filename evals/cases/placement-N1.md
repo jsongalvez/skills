@@ -1,10 +1,10 @@
 ---
 id: placement-N1
-skill: single-source
+skill: verify
 set: pathfinder-config/placement
 kind: negative
 mode: route
-opens: 
+opens:
 source: pathfinder-config/placement/cases/N1-config-override.md, expectations commit 6db6459
 written: with-edit: rebuilt from chat records in the session that drafted single-source
 discriminating: retired: owner 2026-11-20 ruled a better redesign beats a one-place edit, so SAME is no longer the right answer

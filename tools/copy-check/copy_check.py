@@ -2,7 +2,7 @@
 """Warn when a commit writes the same words in a second tracked file (single-source: one home).
 
 Recorded miss: 09124b4 wrote the cap cut order in both .githooks/commit-msg and
-own/pathfinder/references/sources.md; it drifted until 19b4ba1 replaced one copy with a pointer.
+a reference ledger; it drifted until 19b4ba1 replaced one copy with a pointer.
 
 A copy is a run of N=6 words (lowercased, punctuation dropped) that a staged file gains and
 another tracked file already holds or gains in the same commit. It is a ratchet: a run two

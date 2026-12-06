@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """Block a commit that leaves a pointer to something gone: a path, a skill or a step.
 
-Recorded misses (~/Work/tries/skills-staleness/pathfinder.md): decompose-skill said
-"`pathfinder` ... runs this at its step 3" after d22fd9f took decompose-skill out of
-pathfinder step 3 (miss 3, fixed c8388e0); literary-mt aa71e7a cited `harness/brief-gate`, never
-in that repo (miss 5, fixed 7048604). Each pointer is resolved against the tree, no model:
+Recorded misses: a historical skill still cited a removed step pointer after a trim
+(miss 3, fixed c8388e0); another repo cited a nonexistent path (miss 5, fixed 7048604). Each pointer is resolved against the tree, no model:
 
   path   a backtick path or markdown link on a line the commit adds (code: comment lines) resolves (file dir,
          skill dir, repo root; ~/ and / on this machine)
@@ -17,6 +15,8 @@ in that repo (miss 5, fixed 7048604). Each pointer is resolved against the tree,
   reach  every own/X/SKILL.md is linked from another own/*/SKILL.md (`X`, own/X/ or ../X/), or its
          frontmatter declares `discovery: index-only` (under `metadata:`): found only by its description
          in the skill index, on purpose (same trigger as step; design ~/Work/tries/formalize-skills/design.md)
+  graph  directed skill references among non-router own/ skills are acyclic (no mutual loops) and each
+         non-router skill links at most MAX_SKILL_FANOUT (4) other non-router skills (same trigger as reach)
 
 Ratchet: only lines a commit adds, paths it removes and steps of skills it touches; --all
 checks everything. Findings matching a row of ignore.txt are counted and printed, never hidden.
@@ -169,6 +169,7 @@ def step_findings(repo: Repo, files: list[str]) -> list[tuple[str, int, str]]:
 
 
 INDEX_ONLY = re.compile(r"^\s*discovery:\s*index-only\s*$", re.M)
+MAX_SKILL_FANOUT = 4
 
 
 def unreachable(texts: dict[str, str]) -> list[str]:
@@ -183,6 +184,66 @@ def unreachable(texts: dict[str, str]) -> list[str]:
         if not (fm and INDEX_ONLY.search(fm.group(1))):
             out.append(name)
     return out
+
+
+def skill_refs(texts: dict[str, str], router: str = "principles") -> dict[str, set[str]]:
+    """Directed reference graph among non-router own/ skills (src -> set of linked dst skills)."""
+    non_router = sorted(name for name in texts if name != router)
+    patterns = {
+        name: re.compile(rf"`{re.escape(name)}(?:`|\s[^`]*`)|(?<![\w-])own/{re.escape(name)}/|\.\./{re.escape(name)}/")
+        for name in non_router
+    }
+    return {
+        src: {dst for dst in non_router if dst != src and patterns[dst].search(texts[src])}
+        for src in non_router
+    }
+
+
+def skill_graph_findings(
+    texts: dict[str, str], max_fanout: int = MAX_SKILL_FANOUT, router: str = "principles"
+) -> list[tuple[str, int, str]]:
+    """Detect directed reference cycles and excessive cross-skill fanout among non-router own/ skills."""
+    graph = skill_refs(texts, router=router)
+    found: list[tuple[str, int, str]] = []
+    for src, targets in sorted(graph.items()):
+        if len(targets) > max_fanout:
+            listed = ", ".join(sorted(targets))
+            found.append((
+                f"own/{src}/SKILL.md",
+                1,
+                f"fanout: links {len(targets)} other own/ skills ({listed}; max {max_fanout}); reduce cross-skill fanout",
+            ))
+
+    seen_cycles: set[tuple[str, ...]] = set()
+    state: dict[str, int] = {}
+    stack: list[str] = []
+
+    def dfs(u: str) -> None:
+        state[u] = 1
+        stack.append(u)
+        for v in sorted(graph.get(u, ())):
+            st = state.get(v, 0)
+            if st == 1:
+                cyc = stack[stack.index(v):]
+                m = min(range(len(cyc)), key=lambda i: cyc[i])
+                canon = tuple(cyc[m:] + cyc[:m])
+                if canon not in seen_cycles:
+                    seen_cycles.add(canon)
+                    chain = " -> ".join([*canon, canon[0]])
+                    found.append((
+                        f"own/{canon[0]}/SKILL.md",
+                        1,
+                        f"cycle: skill reference cycle {chain}; break mutual links to keep skill graph acyclic",
+                    ))
+            elif st == 0:
+                dfs(v)
+        stack.pop()
+        state[u] = 2
+
+    for node in sorted(graph):
+        if state.get(node, 0) == 0:
+            dfs(node)
+    return found
 
 
 HEX = re.compile(r"(?<![\w/.-])([0-9a-f]{7,40})(?![\w/-])")
@@ -269,6 +330,7 @@ def main(argv: list[str]) -> int:
         for name in unreachable(own_texts):
             found.append((f"own/{name}/SKILL.md", 1, f"reach: no other own/*/SKILL.md links `{name}`; link it where it "
                           "should fire, or declare `discovery: index-only` under `metadata:` in its frontmatter"))
+        found += skill_graph_findings(own_texts)
     if full or "own/principles/SKILL.md" in set(lines) or "own/principles/SKILL.md" in set(repo.git("diff", "--name-only", *diff_args(repo, rev)).split()):
         for n, line in enumerate(repo.show("own/principles/SKILL.md").splitlines(), 1):
             if re.search(r"\b(pstack|vendor/)", line, re.I):

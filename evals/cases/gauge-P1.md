@@ -1,10 +1,10 @@
 ---
 id: gauge-P1
-skill: gauge
+skill: experiment
 set: decompose-extractions-2026-12-02
 kind: positive
 mode: route
-opens: gauge
+opens: experiment
 source: scattered eval/judge shards (orient measured-right EXP-039/job-009, climb judge-family/order-swap, pathfinder overturn)
 written: before-edit: pre-registered before creating own/gauge/SKILL.md
 discriminating: yes

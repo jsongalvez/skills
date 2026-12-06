@@ -1,10 +1,10 @@
 ---
 id: compact-P3
-skill: compact
+skill: distill
 set: corpus-reorg-distill-2026-12-02
 kind: positive
 mode: route
-opens: compact
+opens: distill
 source: retrospective + drift fitness watermark trigger (compaction due + crowded hosts near 1500w cap)
 written: before-edit: pre-registered before creating own/compact/SKILL.md
 discriminating: yes

@@ -1,10 +1,10 @@
 ---
 id: seed9-goldenlock-P1
-skill: prove
+skill: verify
 set: seed-overhaul-2026-12-06
 kind: positive
 mode: route
-opens: prove,single-source
+opens: verify
 source: seed-overhaul 2026-12-06 (Issue #7): pre-registered disguised Seed 9 positive (locking critical billing/auth flows for autonomous agent edits without blanket TLA+ or dummy-spec-diff rubber-stamping)
 written: before-edit: pre-registered in Phase 1 before Phase 4 consolidation
 discriminating: unknown

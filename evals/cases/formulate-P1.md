@@ -1,10 +1,10 @@
 ---
 id: formulate-P1
-skill: formulate
+skill: frame
 set: pstack-sweep-2026-11-25
 kind: positive
 mode: route
-opens: formulate
+opens: frame
 source: upstream pstack /reframe distillation 2026-11-25 (polysemous naive build description -> differential naming, leverage-ranked verified terms, neighboring fields, omitted concerns, rewritten description)
 written: before-edit: pre-registered before drafting own/formulate/SKILL.md
 discriminating: yes

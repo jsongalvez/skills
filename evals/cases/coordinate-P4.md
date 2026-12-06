@@ -1,10 +1,10 @@
 ---
 id: coordinate-P4
-skill: coordinate
+skill: execute-safely
 set: pathfinder-gap/stage2
 kind: positive
 mode: route
-opens: coordinate
+opens: execute-safely
 source: retro 2026-11-02 C2 / 11-04 C9 (traps discovered by one helper stayed in its report so the next helper walked into them again), 2026-11-14 R14-10 / 11-18 C4 (mid-flight stop / provider exhaustion left no resumable checkpoint)
 written: before-edit: recorded from 2026-11-02 C2 / 11-04 C9 / 11-18 C4 before drafting own/coordinate/SKILL.md
 discriminating: unknown

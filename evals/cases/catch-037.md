@@ -1,10 +1,10 @@
 ---
 id: catch-037
-skill: make-it-visible
+skill: observability
 set: skill-miss-retro (windows from catch-miss/win.py)
 kind: positive
 mode: route
-opens: make-it-visible
+opens: observability
 source: CATCH-037, session 01a1da16 (lead, 2026-11-14..16), cut after L314; label in skill-miss-retro/labels.tsv
 written: before-edit: raw session log recorded at the miss, before any skill edit it could judge
 discriminating: yes: the live lead missed it

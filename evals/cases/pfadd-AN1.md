@@ -1,10 +1,10 @@
 ---
 id: pfadd-AN1
-skill: pathfinder
+skill: design
 set: pathfinder-additions
 kind: negative
 mode: inline
-opens: 
+opens:
 source: pathfinder-additions/cases/AN1-keys-page.md, expectations commit dfc62a2
 written: with-edit: rebuilt from records in the session that drafted A and B
 discriminating: unknown: base added owner asks

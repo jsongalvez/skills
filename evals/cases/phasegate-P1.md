@@ -1,10 +1,10 @@
 ---
 id: phasegate-P1
-skill: orient
+skill: frame
 set: phase-gate-distill/2026-11-27
 kind: positive
 mode: route
-opens: orient,safe-step,climb
+opens: frame,execute-safely,experiment
 source: live incident 2026-11-27 (literary-mt session fb9505cc, G53): flat production-volume Goal + 12-0 small-slice win led agent to push full 81-chapter Arc 5 translation before effort-tier testing or harness audit
 written: before-edit: pre-registered from 2026-11-27 live miss before any skill edit
 discriminating: no

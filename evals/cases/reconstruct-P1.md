@@ -1,10 +1,10 @@
 ---
 id: reconstruct-P1
-skill: reconstruct
+skill: diagnose
 set: reverse-engineering-principle/o4
 kind: positive
 mode: route
-opens: reconstruct
+opens: diagnose
 source: reverse-engineering-principle pathfind 2026-11-22 (morluto/rea software binary & app.asar surface-clue confabulation + static-vs-runtime trap)
 written: with-edit: pre-registered in ~/Work/tries/reverse-engineering-principle/replay/rubric.md before landing own/reconstruct/SKILL.md
 discriminating: unknown

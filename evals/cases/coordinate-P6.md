@@ -1,10 +1,10 @@
 ---
 id: coordinate-P6
-skill: coordinate
+skill: execute-safely
 set: coordinate-agy-distill
 kind: positive
 mode: route
-opens: coordinate,loose-ends
+opens: execute-safely
 source: findings.md mechanism table (idle turn with live child / preliminary report falsely closing a job; OpenCode 2.3.0 "still running" label) and agy board 5fe72694 #20-#23 (waiting during a live smoke test)
 written: before-edit: written from the recorded shapes before drafting the 2026-12-04 coordinate candidate
 discriminating: unknown

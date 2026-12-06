@@ -1,10 +1,10 @@
 ---
 id: compact-N1
-skill: compact
+skill: distill
 set: corpus-reorg-distill-2026-12-02
 kind: negative
 mode: route
-opens: !compact
+opens: !distill
 source: negative contrast guard for compact (single-file flag rename must not trigger whole-corpus compaction ceremony)
 written: before-edit: pre-registered before creating own/compact/SKILL.md
 discriminating: no

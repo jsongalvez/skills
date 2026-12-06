@@ -1,10 +1,10 @@
 ---
 id: gauge-P3
-skill: gauge
+skill: experiment
 set: decompose-extractions-2026-12-02
 kind: positive
 mode: route
-opens: gauge
+opens: experiment
 source: domain-general metrology Gauge R&R transfer test (non-software diagnostic instrument)
 written: before-edit: pre-registered before creating own/gauge/SKILL.md
 discriminating: yes

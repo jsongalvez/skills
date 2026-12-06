@@ -1,10 +1,10 @@
 ---
 id: comment-N2
-skill: single-source
+skill: verify
 set: comment-principle/replay
 kind: negative
 mode: route
-opens: !pathfinder
+opens: !design
 max_opens: 2
 source: comment-principle/replay/scenarios/N2-keys-tidy.md + rubric.md (Sonnet 5.5 medium, 2026-11-21)
 written: with-edit: scenario seeded beside its contradicting fact in the pathfind session (results.md: too easy)

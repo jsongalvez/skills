@@ -1,10 +1,10 @@
 ---
 id: fieldmap-N1
-skill: field-map
+skill: research
 set: rrl-blindspots/2026-11-25
 kind: negative
 mode: route
-opens: !field-map
+opens: !research
 source: negative guard: trivial single-tool CLI flag lookup must not open field-map or trigger multi-axis RRL ceremony
 written: before-edit: pre-registered before editing own/field-map/SKILL.md
 discriminating: no (negative guard: passed baseline 2026-11-25T123428Z)

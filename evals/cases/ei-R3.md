@@ -1,10 +1,10 @@
 ---
 id: ei-R3
-skill: environment-inventory
+skill: diagnose
 set: decompose-own/replay-p3
 kind: positive
 mode: inline
-opens: 
+opens:
 source: decompose-own/replay-p3/cases/R3.md (+snap.txt); R1/R2 recorded misses (evidence.md i=12086/12116, 12416)
 written: with-edit: rebuilt in the session that drafted the step-3 line
 discriminating: no: base 2/2

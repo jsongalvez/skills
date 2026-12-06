@@ -1,37 +1,10 @@
-# Shared topics, one owner each; this file is the one list. tools/owners/owners.py reads it at pre-commit
-# and says what it blocks. Sources: ~/Work/tries/decompose-own/report.md (P-ask G3, P-second G4, P-fallback,
-# P-cost, P-stop, P-goal, P-price, P-indep; 2026-11-22 refresh N4: P-unknown, P-recheck, P-report).
-# Rows: topic<TAB>owner skill<TAB>owner's line<TAB>trigger regex (case-insensitive), or
-# exempt<TAB>path glob<TAB>reason for a file that records rules (a ledger) and never instructs.
-ask	principles	"Asking him anything"	\bask(s|ed)? (the user|the owner|them|first|before|only)\b|\bask him (first|before|only)\b|\bbefore asking\b|\b(his|their|the user's) standard\b|\basked of the reader\b
-second-failure	principles	"2nd fix for one failure"	\bsecond (time|fix|edit|occurrence)\b|\bstrike 2\b|\bsame kind of (fix|miss|failure)\b
-fallback	strongest-layer	"A fallback that hides a missing dependency or error is a defect"	\bfallbacks? (that |which )?hides?\b|\bhides? the (error|failure)\b|\bloud failure\b
-cost	strongest-layer	step 5 "State the cost"	\bstate (the|its) cost\b|\bwhat the fix costs\b|\bcost to the cases\b
-cap	field-map	"Budget and exit"	\bno[- ]answer exit\b|\bno defensible answer\b|\bmax(imum)? rounds\b|\bstop on spend\b|\brounds\s*=\s*\d
-goal-end	orient	audit "end"	\ban end, not a method\b|\bnames no (tool or )?method\b
-price-check	pathfinder	step 8 "Price it first"	\bprice (it|them|the check|each check) first\b|\bcheapest check that could\b|\bcheapest next (probe|check)\b|\bskip checks whose result fits every\b
-judge-family	gauge	"De-bias judges and calibrate cheap gauges (Gauge R&R)"	\b(same|another|other|different) model family\b
-explicit-states	explicit-states	"Tighten representation to 1-to-1"	\b(implicit state machines?|illegal states? unrepresentable|closed.{0,12}state (set|model)|total transition table)\b
-limit-authority	orient	audit "limit authority"	\b(unauthoritative limits?|never invent a (cap|limit|threshold|pass mark))\b|\bpass marks?'s?\W{0,3}source\b
-locate	locate	"Define the sighting and calibrate the probe (Detection)"	\b(containment\s*[×x]\s*detection|calibrate (the|a) probe|coarse mass attribution|diagnostic(ity)? (splitting|elimination)|cheapest separating test)\b
-unknown	explicit-states	step 2 "Enumerate the real, action-changing states"	\binconclusive\b|\bsilent zero\b|\bsilently collapses?\b|"unknown: no record"|\bunknown\W{0,3} with its reason\b|\bunknown\W{0,3} \(with what would settle\b
-recheck	minimum-work	step 5 "Recheck only belonging claims after a repair"	\b(recheck|re-?run|replay) only (the )?(\w+ ){0,2}(claims|checks|cases|tests)\b
-report	plain-report	"Partition facts and close `instrument`"	\btool narration\b|\binternal (machinery|codes|tracking codes|ids)\b|\breader's vocabulary\b|\bstanding state, residuals\b
-safe-step	safe-step	"Verify isolation and exact target at the point of action (Prove-Test-Prove)"	\bprove-test-prove\b|\blive-dead-live\b|\bsentinel (dosing|pilot)\b|\bobserve-only (shadow|mode)\b|\blive escape (route|path)\b
-coordinate	coordinate	"Gate admission against shared capacity and reserves (Fuel Reserve / Admission Control)"	\bi-pass\b|\btrap-carrying (handoff|checkpoint)\b|\bnon-overlapping (file|write) (ownership|scope)\b|\bserialize shared writes\b|\bfuel reserve\b
-reconstruct	reconstruct	"Verify differentially against the original oracle"	\b(bounded extraction\s*[×x]\s*differential proof|negative[- ]corpus|subtract[- ]and[- ]operate|differential (verification|oracle)|unobserved scope.{0,20}absence)\b
-optimize	optimize	"Prove one change at a time under noise control and guardrails"	\b(ceiling\s*[×x]\s*controlled proof|a/a noise floor|twyman'?s law|control[- ]candidate[- ]control|regime[- ]locked (hyper)?optimization|lossless.{0,18}pareto frontier)\b
-distill	distill	"Select the strongest operational form (never default to prose)"	\b(form-agnostic (selection|operationalization)|raw evidence,? never a blueprint|distill(ing)? (a |any )?concrete seed)\b
-charter	charter	"Revealed Grounding × Boundary Stress-Testing"	\b(revealed[- ]preference mining|revealed grounding|fault[- ]line (cases?|hypotheticals?)|single alignment surface|steelmanned? (borderline|fault[- ]line) (cases?|hypotheticals?)|author[- ]approved \d{4}-\d{2}-\d{2})\b
-prove	prove	"Prove every check is non-vacuous (Mutation / Falsifiability control)"	\b(bounded[- ]universal proof|non[- ]vacuous (check|proof)|red is a colou?r,? not a measurement|living proof[- ]code sync|sync commit|vacuity checking)\b
-formulate	formulate	"Start from raw artifacts and disambiguate rival problem classes"	\b(differential naming|empirical[- ]preference partitioning|experiment[- ]settleable choices|four practitioner lenses|leverage[- ]ranked expert vocabulary)\b
-subjective-quality	operationalize	"Describe craft separately from liking"	\b(must[- ]be hygiene floors?|two[- ]sided context target bands?|describe craft separately from liking|blind holistic human anchors?)\b
-exempt	own/pathfinder/references/sources.md	pathfinder's idea ledger: each row quotes a rule with its origin and home
-phase-gate	orient	audit "phase-fit"	\b(ultimate end|active (maturity )?phase|bulk[- ]production gate|phase[- ]flip|premature (bulk|scale[- ]?up))\b
-decompose-placement	decompose	"Place each primitive: inline clause vs. standalone unit + context pointers"	\b(inline micro-?clause|truncated appendix|standalone callable unit|caller context pointers)\b
-gauge	gauge	"Prove per-class sensitivity and clean-case specificity before trusting any score"	\b(gauge r&r|measurement system analysis|disjoint unseen (slices?|promotion gates?|production lot)|xstest|bypass a/b)\b
-select-option	select-option	"Screen the full option space with non-compensatory deal-breakers"	\b(lexicographic screening|pugh matrix|lifecycle total cost of ownership|non-compensatory deal-breakers?)\b
-stress-test	stress-test	"Trace blast radius where static grep stops"	\b(load-bearing safety fact|non-grep boundar(y|ies)|claimed\s*<\s*cited\s*<\s*walked)\b
-compact	compact	"Audit the whole corpus and tier every unit"	\b(watermark-triggered compaction|positive-law consolidation|consolidation watermark|compaction due)\b
-pre-kill-validity	climb	step 4 "check validity before killing"	\b(pre-kill (delivery )?validity check|single-factor de-aliasing|invalid-confounded|vehicle-ceiling|hypothesis-falsified)\b
-experiment	experiment	"Anchor the research programme before running comparisons"	\b(pseudoreplication|exposure ledger|unseen to whom|stop_spend|change_default|rule_out|cost-aware active learning|normal-operations validity audits?)\b
+# Shared structural invariants, one owner each (<=6 invariants; read by tools/owners/owners.py).
+# Rows: topic<TAB>owner skill<TAB>owner's quoted line<TAB>trigger regex (case-insensitive), or
+# exempt<TAB>path glob<TAB>reason for a historical ledger that never instructs.
+owner-authority	principles	"Owner authority"	\bask(s|ed)? (the user|the owner|them|first|before|only)\b|\bask him (first|before|only)\b|\bbefore asking\b|\b(his|their|the user's) standard\b
+silent-fallback	diagnose	"A silent fallback"	\bfallbacks? (that |which )?hides?\b|\bhides? the (error|failure)\b|\bsilent fallback\b
+closed-verdicts	experiment	"stop_spend" "change_default" "rule_out"	\b(stop_spend|change_default|rule_out|invalid-confounded|vehicle-ceiling|hypothesis-falsified)\b
+limit-authority	frame	"Limit authority"	\b(unauthoritative limits?|never invent a (cap|limit|threshold|pass mark))\b|\bpass marks?'s?\W{0,3}source\b
+non-vacuous-proof	verify	"Red is a colour, not a measurement"	\b(non[- ]vacuous (check|proof)|red is a colou?r,? not a measurement|vacuity checking)\b
+single-source	verify	"Single source"	\bcollapse duplicate paths\b|\bsingle[- ]source ownership\b|\bone authoritative home\b
+exempt	own/principles/references/evidence.md	historical change ledger recording past skills and eval runs; never instructs

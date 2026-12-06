@@ -1,93 +1,43 @@
 ---
 name: retrospective
-description: Use when the daily review fires; at turn start, when the newest report (`latest.md`) has no `Lead triage` section; when substantial work has just ended; or at pathfinder step 9. Reviews finished sessions from their logs, weighs what each process spent against what it produced toward the project's goal, reports the largest gaps as failure classes with log evidence, and triages queued reports.
+description: Use when daily review fires, when `SessionStart` flags an untriaged `latest.md` report (no `Lead triage`), or when substantial work ended. Reviews session logs and JSONL telemetry, weighs spend vs goal value, audits skills health and `skill_memory.py` (`RETEST CEILING` alerts), ranks failure classes, and triages queued reports.
+metadata:
+  discovery: index-only
 ---
 
 # Retrospective
 
-Every process in a session (a tool call, a wait, a helper run, a research pass, a review) exists to move the project's goal. Observe the actual work and measure each process's **spend** against the **value** it produced; spend that bought no value is **waste**, whatever its kind. Hunt no named failure: a list of known ones finds only what someone already saw. Ground truth is the log; fix what let the agent err, not the agent.
+Every process serves the goal; spend buying no value is **waste**. Ground truth is the log; fix what let the agent err, not the agent. Daily runner: [README.md](README.md).
 
 ## Inputs
+- Project goal + value unit, last report, and read-only session logs / JSONL telemetry (quote only scrubbed lines; never copy raw logs into repos).
+- Run `python3 scripts/digest.py --since <ISO> --until <ISO> ...` for redacted counts (`path:line`); **you** judge waste and classes from logs.
 
-- **The goal and its unit of value** (e.g. accepted output per day or quota point), from the project's README, AGENTS file or plan, else stated by you.
-- **Session logs for the window**: JSONL transcripts in each harness's store, plus helper-run logs and records; find them by modification time and name every store read. Read in place, read-only; they hold secrets, so quote at most a scrubbed line and never copy log text into a repo.
-- **The last report.**
+## 1. Check Prior Fixes
+Mark each last-report finding **Resolved** (live and spend gone), **Recurring**, or **Unknown** (with what settles it).
 
-`scripts/digest.py` only redacts and counts what needs no judgement (ledger spend, quota, user messages, value records, errors, SKILL.md opens, cues, rework/bypasses, and one row per process at `path:line`; details in `README.md`). You judge:
+## 2. Weigh Spend vs Value
+For top spenders and all failed/stopped processes, record spend (tokens, quota, money, wall/blocked time, repeated user prompts) vs goal value (accepted results, decisions, landed commits) citing `path:line`. Flag high spend / low value, cheaper routes, unread outputs, and unresumable stops.
 
-    python3 scripts/digest.py --since <ISO> --until <ISO> [--records '<glob>'] [--usage '<glob>'] [--quota <file>] [--lake <dir>] [--settings <file>] [--cue-log <file>] [--repo <dir>]... '<log glob>'...
+Done when: top spenders and failed/stopped processes have spend, value, and gap lines with `path:line`.
 
-The digest points where to look; judge from the logs, the environment's own records and written documents. A check needing code the digest lacks is reported as a tooling gap.
+## 3. Audit Skills Health & Corpus Fitness
+- Per installed skill: **`used`** (moment came, opened first, `Done when` met), **`ignored`** (opened, step skipped), **`missed`** (moment came, unopened), or **`idle`** (no moment), citing `path:line`.
+- Uncovered owner corrections: first sighting = **strike 1** (record only); repeat = **strike 2** -> route fix via `diagnose`.
+- Check corpus ratchets via `skills-maintain ratchet --compact`.
 
-## Steps
+Done when: every installed skill has a row and every owner correction is recorded or strike-routed.
 
-### 1. Check the last report's fixes
+## 4. Classify, Check Memory, & Rank
+- Group gaps into **failure classes** with owning layer and total cost.
+- Before drafting any skill edit, run `python3 tools/memory/skill_memory.py` for past attempts, flips/regressions, gauge provenance, and **`RETEST CEILING`** alerts when model upgrades reopen `vehicle-ceiling` records (`experiment`).
+- Rank **S1** (user/commit/data/money damage or Recurring), **S2** (large spend or repeated attention), **S3** (rest). Pair empirical lines with `experiment` normal-ops audits; never change model defaults from one run.
 
-Mark each last finding **Resolved** (fix in place and its spend pattern gone), **Recurring**, or **Unknown** (with what would settle it; `explicit-states`). A fix merely written down is not Resolved.
+Done when: every gap is classed, ranked, and checked against `skill_memory.py`.
 
-### 2. Measure spend against value
+## 5. Apply, Queue, & Triage
+- **Scheduled unattended run:** queue every fix, change nothing.
+- **Interactive run:** apply reversible fixes via `diagnose`; queue owner-only asks (`principles` Owner authority).
+- **Untriaged `latest.md`:** interactive agent owns triage — apply or close each class with evidence (`Applied | Closed | Owner`) and append `## Lead triage (YYYY-MM-DD)` ending with `Needs owner:`.
 
-Spend: tokens, quota, money, wall time, time blocked in tools, and each message a human or parent had to send. Value: what the goal can use (a result accepted downstream, a decision, a document a later step read, a commit that stayed).
-
-For the processes and activities holding most spend, and every failed or stopped process, write spend, value and gap. Flag large spend with small value, and value that was available far cheaper (a smaller model, one call instead of many, no restart). An unread output, a stop with nothing resumable, or a human repeating an ask is value lost.
-
-Done when: the top spenders, covering most of the window's tokens, and every failed or stopped process have a spend, value and gap line citing `path:line`.
-
-### 3. Skills health
-
-Installed skills (the harness settings' `skills` list, in the digest's Skills section with each SKILL.md open at `P<n>:line`) are fixes already placed; check they fired.
-
-1. Per installed skill: did its **moment** come up (the situation its description names), was its SKILL.md **opened** before acting, were its **steps** followed (each done-when met in the log)? Verdict: **used** (all three), **ignored** (opened, a step skipped or its done-when unmet), **missed** (moment came, never opened) or **idle** (no moment). Cite `path:line` for moment and open; a partial bash open covers only the lines it read.
-2. **Owner corrections** (a redo, "no", a rule restated, a step he had to name) that no installed skill covers: name the class and search earlier reports' Skills health for it. First sighting is **strike 1**: record it, propose nothing. A class seen before is **strike 2**: route it by the `principles` line "2nd fix for one failure" (the one route); what that yields is one proposed line and its home: `own/principles/SKILL.md` for a moment-to-skill route, else the own skill whose step it extends. A correction some skill covers is that skill's missed or ignored row.
-
-3. **Replay, on change only** (owner 2026-11-20: "the replay concerns me in terms of cost but sure"): never scheduled. When a skill, a Goal line in an `AGENTS.md` or the principles list changes, replay only the recorded cases that change touches (`minimum-work`), on a cheap calibrated model, read-only (no tools beyond `read`), recording tokens and plan % beside the result. Follow `gauge` for disguised real-seed cases, paired negative guards, full router loading, and pre-registered binary rubrics. The measure is whether replayed cases get his intent right, never a count of his corrections (runner and cost notes: `evals/README.md`).
-
-Each missed or ignored row is a gap for step 4, owned by the skill's description (missed) or its step's wording (ignored). When the digest's `Corpus fitness` section flags `COMPACTION DUE`, queue a `compact` pass (or run it during an interactive review) instead of letting drift accumulate.
-
-Done when: every installed skill has a row, every owner correction is a row or a strike, and any `COMPACTION DUE` flag is queued or run via `compact`.
-
-### 4. Name the class
-
-For each gap, name the **class**: the mechanism that let the spend happen, stated so other members would share it. Group members across processes; a class costs the sum of its members. Name the **owning layer** and any capability there that should already prevent it, and check whether the class continued after it existed.
-
-Done when: every gap has a class with members, total cost and owning layer.
-
-### 5. Place the fix
-
-Fix each class at its owning layer: a **check** (test, hook, gate), a **tool** (script, flag, setting), a **skill**, or **AGENTS.md** (pointers and judgement calls only). Pick the rung with `strongest-layer` (derive > block > warn > text; a check must be able to see the error); an instruction to the actor that already failed is a patch. Each fix gets a **done-when** the next retrospective checks. A class with rival readings or no clear layer goes to `pathfinder`. Before drafting any skill edit for a recurring class, run `python3 tools/memory/skill_memory.py` (past attempts, flips/regressions, gauge provenance) and flag stale-gauge evidence.
-
-For model or routing defaults: recommend at most one controlled routing change only after repeated comparable records show complete acceptance evidence and stable scope; never lower a default from one success, and never blame model capability when scope, authority or platform limits blocked the run. For empirical research projects, periodically run `experiment` validity audits on ordinary closed wins and kills alongside session-log retrospectives.
-
-### 6. Rank
-
-**S1**: damage reached the user, a commit, data or money, or Recurring. **S2**: a big share of the window's spend, or repeated human attention. **S3**: the rest. Highest cost first within a level.
-
-### 7. Apply or queue
-
-- **No reviewer** (a scheduled run whose report no agent reads before it lands): queue every fix, change nothing. A retro's fixes land in skills and rules every later session loads, so a second agent checks each one first, as a lead checks a helper's work.
-- **Reviewed** (an agent or the user reads your result): apply reversible fixes inside your authority through `eliminate-the-class`; queue the rest with the question the user must answer.
-
-### 8. Write the report
-
-`YYYY-MM-DD.md` in the setup's single report home, outside any repo:
-
-1. Window, goal and unit, stores read, total spend, this retrospective's own spend.
-2. Last report's fixes: finding, status, evidence.
-3. Skills health: `skill | moment | opened | steps | verdict | path:line`, then `class | strike | evidence | proposed home and line`.
-4. Classes, most severe first: `id | severity | class | members (path:line) | cost | value lost | owning layer | fix | done-when | status`.
-5. Gaps judged acceptable, a line each.
-
-Interactive runs end with `loose-ends`.
-
-Done when: every gap sits in section 4 or 5.
-
-## Triage a queued report
-
-A scheduled report only queues; the interactive agent that finds it without `Lead triage` owns it, not the owner.
-
-1. Per class, **apply** its fix (step 7, Reviewed) or **close** it with evidence: already fixed (commit or `path:line`), covered elsewhere (only after verifying the other file actually loads at that moment), or not worth its cost.
-2. Append `## Lead triage (YYYY-MM-DD)` to the dated report: `id: disposition, evidence. Applied | Closed | Owner` per class, then `Needs owner:` with his questions or `nothing`.
-
-Done when: every class has a line.
-
-Daily schedule: [README.md](README.md).
+Done when: report is written or every queued class has a Lead triage line.

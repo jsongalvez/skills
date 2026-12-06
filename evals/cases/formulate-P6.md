@@ -1,10 +1,10 @@
 ---
 id: formulate-P6
-skill: formulate
+skill: frame
 set: intake-gate-2026-12-06
 kind: positive
 mode: route
-opens: formulate
+opens: frame
 source: default pre-execution intake (spec d0-intake-gate, 2026-12-06): unprompted research/audit ask with no reframe/sharpen hint words must still get read-only intake and a stop for go-ahead
 written: before-edit: pre-registered with the own/formulate default-intake gate edit
 discriminating: yes

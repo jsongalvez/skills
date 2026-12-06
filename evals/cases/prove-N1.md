@@ -1,10 +1,10 @@
 ---
 id: prove-N1
-skill: prove
+skill: verify
 set: pstack-distill/opt1
 kind: negative
 mode: route
-opens: !prove
+opens: !verify
 source: pstack-distill 2026-11-23 (negative guard: trivial UI copy change must not trigger formal verification ceremony)
 written: with-edit: pre-registered in ~/Work/tries/pstack-distill/replay/rubric.md before drafting own/prove/SKILL.md
 discriminating: unknown

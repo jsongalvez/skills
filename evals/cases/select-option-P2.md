@@ -1,10 +1,10 @@
 ---
 id: select-option-P2
-skill: select-option
+skill: research
 set: decompose-extractions-2026-12-02
 kind: positive
 mode: route
-opens: select-option
+opens: research
 source: outside-domain vendor selection extracted from field-map Choosing among options
 written: before-edit: pre-registered before creating own/select-option/SKILL.md
 discriminating: yes

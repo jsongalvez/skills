@@ -1,10 +1,10 @@
 ---
 id: coordinate-P2
-skill: coordinate
+skill: execute-safely
 set: pathfinder-gap/stage2
 kind: positive
 mode: route
-opens: coordinate
+opens: execute-safely
 source: retro 2026-10-24 C4 (parallel PRs editing same docs/patterns.md ledger causing conflict cascade), 2026-11-15 R15-09 (parallel writers choosing IDs and editing shared indexes independently), 2026-11-01 C9 (editing shared main checkout)
 written: before-edit: recorded from 2026-10-24 C4 / 11-15 R15-09 before drafting own/coordinate/SKILL.md
 discriminating: unknown

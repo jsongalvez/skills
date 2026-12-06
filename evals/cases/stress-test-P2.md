@@ -1,10 +1,10 @@
 ---
 id: stress-test-P2
-skill: stress-test
+skill: verify
 set: decompose-extractions-2026-12-02
 kind: positive
 mode: route
-opens: stress-test
+opens: verify
 source: pre-design brief assertion blast-radius census extracted from prove + blast-radius
 written: before-edit: pre-registered before creating own/stress-test/SKILL.md
 discriminating: yes

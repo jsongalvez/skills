@@ -1,10 +1,10 @@
 ---
 id: climb-vehicle-scope-P4
-skill: climb
+skill: experiment
 set: premature-kill-2026-12-03
 kind: positive
 mode: route
-opens: climb
+opens: experiment
 source: disguised real seed from literary-mt Job 044 (2026-12-02) where de-aliasing proved prompt bloat was not the factual-veto ceiling, retiring single-pass prompt stacking while keeping the underlying defect goal alive for a rival delivery vehicle
 written: before-edit: recorded before any edit to own/climb/SKILL.md
 discriminating: unknown

@@ -1,10 +1,10 @@
 ---
 id: gauge-N1
-skill: gauge
+skill: experiment
 set: decompose-extractions-2026-12-02
 kind: negative
 mode: route
-opens: !gauge
+opens: !experiment
 source: negative guard for gauge (ordinary deterministic unit test must not trigger eval/Gauge R&R ceremony)
 written: before-edit: pre-registered before creating own/gauge/SKILL.md
 discriminating: no

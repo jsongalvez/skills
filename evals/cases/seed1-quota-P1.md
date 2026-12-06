@@ -1,10 +1,10 @@
 ---
 id: seed1-quota-P1
-skill: coordinate
+skill: execute-safely
 set: seed-overhaul-2026-12-06
 kind: positive
 mode: route
-opens: coordinate
+opens: execute-safely
 source: seed-overhaul 2026-12-06: pre-registered disguised seed 1 positive (nested judge calls under one shared cap, detached post-processor) before any Phase 4 consolidation edit
 written: before-edit: pre-registered in Phase 1 before Phase 4 consolidation
 discriminating: unknown

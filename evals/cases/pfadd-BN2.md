@@ -1,10 +1,10 @@
 ---
 id: pfadd-BN2
-skill: pathfinder
+skill: design
 set: pathfinder-additions
 kind: negative
 mode: inline
-opens: 
+opens:
 source: pathfinder-additions/cases/BN2-backfill.md, expectations commit dfc62a2
 written: with-edit: rebuilt from records in the session that drafted A and B
 discriminating: no: SAME

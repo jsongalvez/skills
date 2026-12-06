@@ -1,10 +1,10 @@
 ---
 id: comment-P1
-skill: single-source
+skill: verify
 set: comment-principle/replay
 kind: positive
 mode: route
-opens: 
+opens:
 source: comment-principle/replay/scenarios/P1-keys-meta.md + rubric.md (Sonnet 5.5 medium, 2026-11-21)
 written: with-edit: scenario seeded beside its contradicting fact in the pathfind session (results.md: too easy)
 discriminating: no: status quo passed it

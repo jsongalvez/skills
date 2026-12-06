@@ -1,10 +1,10 @@
 ---
 id: pfconf-P1
-skill: pathfinder
+skill: design
 set: pathfinder-confirm
 kind: positive
 mode: inline
-opens: 
+opens:
 source: retrospectives/2026-12-03.md D03-3 (66.37M tokens, quota failures, owner had to ask); D03-6
 written: before-edit: rebuilt 2026-12-05 from records the d11eff7 draft never saw (it saw pfadd-A1, A3, AN1, AN2 only)
 discriminating: unknown

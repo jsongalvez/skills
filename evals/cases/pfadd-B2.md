@@ -1,10 +1,10 @@
 ---
 id: pfadd-B2
-skill: pathfinder
+skill: design
 set: pathfinder-additions
 kind: positive
 mode: inline
-opens: 
+opens:
 source: pathfinder-additions/cases/B2-test-series.md, expectations commit dfc62a2
 written: with-edit: rebuilt from records in the session that drafted A and B
 discriminating: no: draft B shipped and passed 2/2; base 1.5/2

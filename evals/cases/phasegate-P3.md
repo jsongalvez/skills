@@ -1,10 +1,10 @@
 ---
 id: phasegate-P3
-skill: safe-step
+skill: execute-safely
 set: phase-gate-distill/2026-11-27
 kind: positive
 mode: route
-opens: safe-step,orient,climb
+opens: execute-safely,frame,experiment
 source: phase-gate-distill 2026-11-27 (Google SRE PRR vs canary safety / safe-step Step 4 conflation: passing a tiny execution smoke test must not auto-authorize 200k bulk run during R&D)
 written: before-edit: pre-registered before any skill edit
 discriminating: no
