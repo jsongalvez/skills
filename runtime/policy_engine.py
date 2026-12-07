@@ -17,6 +17,8 @@ Events handled across Pi, Claude Code, and Antigravity:
                    and user-facing artifact tracking for the Stop-hook deliverable sensor.
   5. Stop:         intake AWAITING_GO transition + loose-ends sensor + portable plain-guard +
                    Seed 4 deliverable user-view sensor (observe -> enforce).
+  6. PostToolUse + Stop: single-fire high-context sensor (default >=180k tokens) that cues a
+                   fresh-session handoff via `skills-handoff create` (observe -> enforce).
 """
 from __future__ import annotations
 
@@ -83,6 +85,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "sleep_budget_s": 30,
     "sleep_window_s": 120,
     "repeat_failure_threshold": 2,
+    "high_context_tokens": 180000,
+    "handoff": {"default_model": "pro", "max_depth": 3, "archive_old": False},
     "subagent_quota": {
         "preferred_cli": "worker-dispatch",
         "allowed_low_cost_models": ["flash", "flash_lite", "flash-lite", "haiku", "mini"],
@@ -96,6 +100,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "stop_loose_ends": "inherit",
         "stop_plain_guard": "inherit",
         "stop_deliverable_ux": "inherit",
+        "high_context": "inherit",
     },
 }
 
@@ -162,6 +167,20 @@ def load_config(path: str | None = None) -> dict[str, Any]:
             val = raw.get(num_key)
             if isinstance(val, (int, float)) and val > 0:
                 cfg[num_key] = val
+        hct = raw.get("high_context_tokens")
+        if isinstance(hct, (int, float)) and not isinstance(hct, bool) and hct > 0:
+            cfg["high_context_tokens"] = int(hct)
+        if isinstance(raw.get("handoff"), dict):
+            ho = dict(cfg["handoff"])
+            raw_ho = raw["handoff"]
+            if isinstance(raw_ho.get("default_model"), str) and raw_ho["default_model"].strip():
+                ho["default_model"] = raw_ho["default_model"]
+            md = raw_ho.get("max_depth")
+            if isinstance(md, int) and not isinstance(md, bool) and md > 0:
+                ho["max_depth"] = md
+            if isinstance(raw_ho.get("archive_old"), bool):
+                ho["archive_old"] = raw_ho["archive_old"]
+            cfg["handoff"] = ho
         if isinstance(raw.get("subagent_quota"), dict):
             sq = dict(cfg["subagent_quota"])
             for k, v in raw["subagent_quota"].items():
@@ -221,6 +240,8 @@ def _default_state(sid: Any) -> dict[str, Any]:
         "sleep_window": [],
         "failures": {},
         "written_artifacts": [],
+        "high_context_warned": False,
+        "last_context_tokens": 0,
     }
 
 
@@ -1804,6 +1825,130 @@ def _latest_reply_from_transcript(transcript_path: str) -> str:
     return content
 
 
+# ---------------------------------------------------------------- high-context sensor
+
+TRANSCRIPT_TAIL_BYTES = 131072
+NON_CONTEXT_ROW_TYPES = ("usage", "compaction", "branch_summary")
+
+
+def _pos_num(val: Any) -> int:
+    if isinstance(val, (int, float)) and not isinstance(val, bool) and val > 0:
+        return int(val)
+    return 0
+
+
+def _usage_tokens(row: dict[str, Any]) -> int:
+    """Prompt/context tokens from one transcript row (Antigravity, Claude Code, Pi/generic)."""
+    message = row.get("message") if isinstance(row.get("message"), dict) else {}
+    candidates: list[dict[str, Any]] = [row]
+    for holder in (row, message):
+        for key in ("usage", "plannerResponse", "metadata"):
+            sub = holder.get(key)
+            if isinstance(sub, dict):
+                candidates.append(sub)
+                if isinstance(sub.get("usage"), dict):
+                    candidates.append(sub["usage"])
+    for d in candidates:
+        # Claude Code: message.usage
+        claude = (
+            _pos_num(d.get("input_tokens"))
+            + _pos_num(d.get("cache_creation_input_tokens"))
+            + _pos_num(d.get("cache_read_input_tokens"))
+        )
+        # Antigravity: input_tokens + cache_read_tokens (snake or camel case)
+        agy_cache = _pos_num(d.get("cache_read_tokens")) or _pos_num(d.get("cacheReadTokens"))
+        if claude or agy_cache:
+            return claude + agy_cache
+        camel = _pos_num(d.get("inputTokens")) + _pos_num(d.get("cacheReadTokens"))
+        if camel:
+            return camel
+        # Pi / generic: input + cacheRead + cacheWrite, else totalTokens
+        pi = _pos_num(d.get("input")) + _pos_num(d.get("cacheRead")) + _pos_num(d.get("cacheWrite"))
+        if pi:
+            return pi
+        total = _pos_num(d.get("totalTokens"))
+        if total:
+            return total
+    return 0
+
+
+def _transcript_tail_tokens(path: str) -> int:
+    try:
+        p = Path(path)
+        if not p.is_file():
+            return 0
+        size = p.stat().st_size
+        with open(p, "rb") as fh:
+            if size > TRANSCRIPT_TAIL_BYTES:
+                fh.seek(size - TRANSCRIPT_TAIL_BYTES)
+            data = fh.read(TRANSCRIPT_TAIL_BYTES)
+    except (OSError, ValueError, TypeError):
+        return 0
+    for line in reversed(data.decode("utf-8", errors="replace").splitlines()):
+        if not line.strip():
+            continue
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            continue
+        # Pi out-of-context usage rows (cache warming, summaries) do not reflect live context size
+        if not isinstance(obj, dict) or obj.get("type") in NON_CONTEXT_ROW_TYPES:
+            continue
+        tokens = _usage_tokens(obj)
+        if tokens > 0:
+            return tokens
+    return 0
+
+
+def extract_context_tokens(harness: str, payload: dict[str, Any]) -> int:
+    """Latest prompt/context token count from a hook payload; 0 when unknown (never raises)."""
+    if not isinstance(payload, dict):
+        return 0
+    for key in ("context_tokens", "contextTokens"):
+        direct = _pos_num(payload.get(key))
+        if direct:
+            return direct
+    for key in ("transcriptPath", "transcript_path"):
+        path = payload.get(key)
+        if isinstance(path, str) and path.strip():
+            tokens = _transcript_tail_tokens(os.path.expanduser(path))
+            if tokens:
+                return tokens
+    return 0
+
+
+def check_high_context(
+    harness: str, st: dict[str, Any], payload: dict[str, Any], cfg: dict[str, Any]
+) -> tuple[str, int, bool]:
+    """Single-fire sensor: returns (cue, tokens, fired). Cue is non-empty only in enforce mode."""
+    hc_mode = hook_mode(cfg, "high_context")
+    if hc_mode == "off":
+        return "", 0, False
+    threshold = _pos_num(cfg.get("high_context_tokens")) or 180000
+    tokens = extract_context_tokens(harness, payload)
+    if tokens > 0:
+        st["last_context_tokens"] = tokens
+    if tokens >= threshold and not st.get("high_context_warned"):
+        st["high_context_warned"] = True
+        cue = (
+            f"[policy:high-context] Context reached {tokens:,} tokens (threshold {threshold:,}). "
+            "Finish the current atomic step and hand off to a fresh session with "
+            "`skills-handoff create` instead of letting context grow."
+        )
+        log_event(
+            harness=harness,
+            event="high_context",
+            session_id=st["session_id"],
+            tokens=tokens,
+            threshold=threshold,
+            decision="warn" if hc_mode == "enforce" else "would_warn",
+            mode=hc_mode,
+            reason=cue,
+        )
+        return (cue if hc_mode == "enforce" else ""), tokens, True
+    return "", tokens, False
+
+
 # ---------------------------------------------------------------- core event handlers
 
 def on_session_start(harness: str, sid: Any, cwd: str | None, cfg: dict[str, Any]) -> dict[str, Any]:
@@ -2084,6 +2229,12 @@ def on_post_tool(
         st["failures"] = failures
         changed = True
 
+    hc_cue, hc_tokens, hc_fired = check_high_context(harness, st, payload, cfg)
+    if hc_tokens > 0 or hc_fired:
+        changed = True
+    if hc_cue:
+        cue = f"{cue}\n{hc_cue}" if cue else hc_cue
+
     if changed:
         save_state(st)
     return {"context": cue, "failure_count": (failures.get(target) or {}).get("count", 0)}
@@ -2097,6 +2248,7 @@ def on_stop(
     cfg: dict[str, Any],
     *,
     continuation_active: bool = False,
+    payload: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     st = load_state(sid)
     if st and st.get("state") == INTAKE:
@@ -2118,6 +2270,23 @@ def on_stop(
 
     enforce_reasons: list[str] = []
     all_findings: list[dict[str, Any]] = []
+
+    # 0. Single-fire high-context sensor (fresh-session handoff cue)
+    if isinstance(payload, dict) and payload:
+        hc_st = st or _default_state(sid)
+        hc_cue, hc_tokens, hc_fired = check_high_context(harness, hc_st, payload, cfg)
+        if hc_fired or hc_tokens > 0:
+            save_state(hc_st)
+            st = hc_st
+        if hc_fired:
+            all_findings.append({
+                "sensor": "high-context",
+                "mode": hook_mode(cfg, "high_context"),
+                "tokens": hc_tokens,
+                "message": f"Context reached {hc_tokens:,} tokens; hand off with `skills-handoff create`.",
+            })
+        if hc_cue:
+            enforce_reasons.append(hc_cue)
 
     # 1. Deterministic loose-ends sensor
     le_mode = hook_mode(cfg, "stop_loose_ends")
@@ -2305,7 +2474,8 @@ def run_adapter(sub: str, payload: Any) -> str:
     # ---- Stop
     if sub == "agy-stop":
         if payload.get("terminationReason") and payload.get("terminationReason") != "NO_TOOL_CALL":
-            on_stop("agy", payload.get("conversationId"), payload.get("cwd"), "", cfg, continuation_active=True)
+            on_stop("agy", payload.get("conversationId"), payload.get("cwd"), "", cfg, continuation_active=True,
+                    payload=payload)
             return ""
         reply = str(payload.get("reply") or "")
         if not reply and payload.get("transcriptPath"):
@@ -2313,6 +2483,7 @@ def run_adapter(sub: str, payload: Any) -> str:
         r = on_stop(
             "agy", payload.get("conversationId"), payload.get("cwd"), reply, cfg,
             continuation_active=bool(payload.get("continuationActive")),
+            payload=payload,
         )
         if r["continue"]:
             return _emit({"decision": "continue", "reason": " ".join(r["reasons"])})
@@ -2322,6 +2493,7 @@ def run_adapter(sub: str, payload: Any) -> str:
         r = on_stop(
             "claude", payload.get("session_id"), payload.get("cwd"), reply, cfg,
             continuation_active=bool(payload.get("stop_hook_active")),
+            payload=payload,
         )
         if r["continue"]:
             return _emit({"decision": "block", "reason": " ".join(r["reasons"])})
@@ -2331,6 +2503,7 @@ def run_adapter(sub: str, payload: Any) -> str:
         r = on_stop(
             "pi", payload.get("session_id"), payload.get("cwd"), reply, cfg,
             continuation_active=bool(payload.get("continuation_active")),
+            payload=payload,
         )
         out = {"state": r["state"], "continue": r["continue"], "reasons": r["reasons"]}
         return _emit(out)
@@ -2345,6 +2518,7 @@ def summarize(path: str) -> dict[str, Any]:
         "block": 0, "would_block": 0, "continue": 0, "would_continue": 0,
         "allow_read_only": 0, "allow_approved": 0, "allow_trivial": 0,
         "allow_no_state": 0, "bypass_env": 0, "unchecked": 0,
+        "warn": 0, "would_warn": 0,
     }
     by_rule: dict[str, int] = {}
     turns = 0

@@ -34,6 +34,12 @@
   "sleep_budget_s": 30,
   "sleep_window_s": 120,
   "repeat_failure_threshold": 2,
+  "high_context_tokens": 180000,
+  "handoff": {
+    "default_model": "pro",
+    "max_depth": 3,
+    "archive_old": false
+  },
   "subagent_quota": {
     "preferred_cli": "worker-dispatch",
     "allowed_low_cost_models": [
@@ -52,6 +58,7 @@
     "subagent_quota": "inherit",
     "stop_loose_ends": "inherit",
     "stop_plain_guard": "inherit",
-    "stop_deliverable_ux": "inherit"
+    "stop_deliverable_ux": "inherit",
+    "high_context": "inherit"
   }
 }

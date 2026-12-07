@@ -34,6 +34,7 @@ head -2 "$A/AGENTS.md" | cmp -s - <(printf '# my rules\nprivate line kept\n') &&
 grep -q '<!-- principles:start' "$A/AGENTS.md" && ok "principles block written" || bad "no principles block in context file"
 [ -L "$A/.local/bin/skills-maintain" ] && "$A/.local/bin/skills-maintain" --help >/dev/null && ok "skills-maintain CLI linked and runnable" || bad "skills-maintain CLI missing or broken"
 [ -L "$A/.local/bin/worker-dispatch" ] && "$A/.local/bin/worker-dispatch" --help >/dev/null && ok "worker-dispatch CLI linked and runnable" || bad "worker-dispatch CLI missing or broken"
+[ -L "$A/.local/bin/skills-handoff" ] && [ "$(readlink "$A/.local/bin/skills-handoff")" = "$ROOT/tools/handoff/handoff.py" ] && "$A/.local/bin/skills-handoff" --help >/dev/null && ok "skills-handoff CLI linked and runnable" || bad "skills-handoff CLI missing or broken"
 [ ! -e "$A/.local/bin/optchat-mem" ] && [ ! -L "$A/.local/bin/optchat-mem" ] && ok "host-specific optchat-mem skipped on fresh HOME" || bad "optchat-mem leaked into fresh HOME"
 python3 - "$A/.config/skills/policy.json" "$A/.pi/agent/settings.json" "$A/.claude/settings.json" "$A/.gemini/config/hooks.json" <<'PY' && ok "hooks + policy.json wired non-destructively" || bad "hooks wiring broken or clobbered user settings"
 import json, sys

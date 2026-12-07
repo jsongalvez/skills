@@ -327,6 +327,142 @@ class PolicyEngineTest(unittest.TestCase):
         self.assertEqual(rep["deliverable_ux_hits"], 2)
         self.assertEqual([f["id"] for f in rep["flagged"]], ["miss-1", "miss-2"])
 
+    # ------------------------------------------------------------ high-context sensor
+
+    def _hc_events(self) -> list[dict]:
+        if not self.log_path.exists():
+            return []
+        rows = [json.loads(line) for line in self.log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        return [r for r in rows if r.get("event") == "high_context"]
+
+    def test_template_has_high_context_and_handoff_defaults(self) -> None:
+        data = json.loads((ROOT / "templates" / "policy.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["high_context_tokens"], 180000)
+        self.assertEqual(data["handoff"], {"default_model": "pro", "max_depth": 3, "archive_old": False})
+        self.assertEqual(data["hooks"]["high_context"], "inherit")
+        self._write_cfg(mode="observe")
+        cfg = pe.load_config()
+        self.assertEqual(cfg["high_context_tokens"], 180000)
+        self.assertEqual(cfg["handoff"]["max_depth"], 3)
+        self.assertEqual(pe.hook_mode(cfg, "high_context"), "observe")
+        st = pe._default_state("hc-defaults")
+        self.assertFalse(st["high_context_warned"])
+        self.assertEqual(st["last_context_tokens"], 0)
+
+    def test_extract_context_tokens_parses_agy_claude_and_pi(self) -> None:
+        agy = self.tmp / "agy-transcript.jsonl"
+        agy.write_text("\n".join(json.dumps(r) for r in (
+            {"type": "PLANNER_RESPONSE", "step_index": 1, "usage": {"input_tokens": 1000, "cache_read_tokens": 500}},
+            {"type": "PLANNER_RESPONSE", "step_index": 2, "usage": {"input_tokens": 150000, "cache_read_tokens": 40000}},
+            {"type": "TOOL_RESULT", "step_index": 3, "content": "ok"},
+            "not json at all",
+        )) + "\nnot-json{\n", encoding="utf-8")
+        self.assertEqual(pe.extract_context_tokens("agy", {"transcriptPath": str(agy)}), 190000)
+
+        claude = self.tmp / "claude.jsonl"
+        claude.write_text("\n".join(json.dumps(r) for r in (
+            {"type": "assistant", "message": {"usage": {"input_tokens": 10, "cache_creation_input_tokens": 20,
+                                                         "cache_read_input_tokens": 30, "output_tokens": 99}}},
+            {"type": "user", "message": {"content": "hi"}},
+        )) + "\n", encoding="utf-8")
+        self.assertEqual(pe.extract_context_tokens("claude", {"transcript_path": str(claude)}), 60)
+
+        pi_file = self.tmp / "pi.jsonl"
+        pi_file.write_text("\n".join(json.dumps(r) for r in (
+            {"type": "message", "message": {"role": "assistant", "usage": {"input": 7, "cacheRead": 3, "output": 5}}},
+            {"type": "usage", "kind": "cache_warm", "usage": {"input": 0, "cacheRead": 99999, "totalTokens": 99999}},
+        )) + "\n", encoding="utf-8")
+        self.assertEqual(pe.extract_context_tokens("pi", {"transcript_path": str(pi_file)}), 10)
+        # Direct field wins over transcript
+        self.assertEqual(pe.extract_context_tokens("pi", {"context_tokens": 200000, "transcript_path": str(pi_file)}), 200000)
+        self.assertEqual(pe.extract_context_tokens("pi", {"contextTokens": 12.0}), 12)
+        # Missing / bogus inputs degrade to 0
+        self.assertEqual(pe.extract_context_tokens("pi", {"context_tokens": True}), 0)
+        self.assertEqual(pe.extract_context_tokens("pi", {"transcript_path": str(self.tmp / "missing.jsonl")}), 0)
+        self.assertEqual(pe.extract_context_tokens("pi", {"transcript_path": str(self.tmp)}), 0)
+        self.assertEqual(pe.extract_context_tokens("pi", {}), 0)
+
+    def test_high_context_observe_logs_would_warn_once_without_injection(self) -> None:
+        self._write_cfg(mode="observe")
+        cfg = pe.load_config()
+        r1 = pe.on_post_tool("pi", "hc-obs", "bash", {"command": "ls"}, {"context_tokens": 185000}, cfg)
+        self.assertEqual(r1["context"], "")
+        st = pe.load_state("hc-obs")
+        self.assertTrue(st["high_context_warned"])
+        self.assertEqual(st["last_context_tokens"], 185000)
+        r2 = pe.on_post_tool("pi", "hc-obs", "bash", {"command": "ls"}, {"context_tokens": 190000}, cfg)
+        self.assertEqual(r2["context"], "")
+        s = pe.on_stop("pi", "hc-obs", None, "", cfg, payload={"context_tokens": 195000})
+        self.assertFalse(s["continue"])
+        self.assertEqual(s["reasons"], [])
+        events = self._hc_events()
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["decision"], "would_warn")
+        self.assertEqual(pe.summarize(str(self.log_path))["would_warn"], 1)
+        # Adapter path in observe mode emits nothing extra
+        out = pe.run_adapter("pi-stop", {"session_id": "hc-obs-2", "context_tokens": 200000})
+        self.assertFalse(json.loads(out)["continue"])
+        self.assertEqual(len(self._hc_events()), 2)
+
+    def test_high_context_enforce_cues_once_with_handoff_never_compact(self) -> None:
+        self._write_cfg(mode="enforce")
+        cfg = pe.load_config()
+        r1 = pe.on_post_tool("pi", "hc-enf", "bash", {"command": "ls"}, {"context_tokens": 181000}, cfg)
+        self.assertIn("skills-handoff create", r1["context"])
+        self.assertIn("181,000", r1["context"])
+        self.assertNotIn("/compact", r1["context"])
+        self.assertTrue(pe.load_state("hc-enf")["high_context_warned"])
+        r2 = pe.on_post_tool("pi", "hc-enf", "bash", {"command": "ls"}, {"context_tokens": 250000}, cfg)
+        self.assertEqual(r2["context"], "")
+        s = pe.on_stop("pi", "hc-enf", None, "", cfg, payload={"context_tokens": 260000})
+        self.assertFalse(s["continue"], s["reasons"])
+        self.assertEqual(pe.load_state("hc-enf")["last_context_tokens"], 260000)
+
+        # Stop path fires once in a fresh session, then never again
+        s1 = pe.on_stop("claude", "hc-stop", None, "", cfg, payload={"context_tokens": 180000})
+        self.assertTrue(s1["continue"])
+        self.assertTrue(any("skills-handoff create" in r for r in s1["reasons"]))
+        self.assertFalse(any("/compact" in r for r in s1["reasons"]))
+        self.assertEqual([f["sensor"] for f in s1["findings"]], ["high-context"])
+        s2 = pe.on_stop("claude", "hc-stop", None, "", cfg, payload={"context_tokens": 300000})
+        self.assertFalse(s2["continue"], s2["reasons"])
+
+        events = self._hc_events()
+        self.assertEqual([e["decision"] for e in events], ["warn", "warn"])
+        self.assertEqual(pe.summarize(str(self.log_path))["warn"], 2)
+
+        # Diagnose cue and high-context cue combine on one post-tool turn
+        pe.on_post_tool("claude", "hc-mix", "Bash", {"command": "make"}, {"is_error": True}, cfg)
+        mix = pe.on_post_tool("claude", "hc-mix", "Bash", {"command": "make"},
+                              {"is_error": True, "context_tokens": 199000}, cfg)
+        self.assertIn("diagnose", mix["context"])
+        self.assertIn("skills-handoff create", mix["context"])
+
+    def test_high_context_below_threshold_silent_and_off_mode_inert(self) -> None:
+        self._write_cfg(mode="enforce")
+        cfg = pe.load_config()
+        r = pe.on_post_tool("pi", "hc-low", "bash", {"command": "ls"}, {"context_tokens": 179999}, cfg)
+        self.assertEqual(r["context"], "")
+        s = pe.on_stop("pi", "hc-low", None, "", cfg, payload={"context_tokens": 179999})
+        self.assertFalse(s["continue"])
+        st = pe.load_state("hc-low")
+        self.assertFalse(st["high_context_warned"])
+        self.assertEqual(st["last_context_tokens"], 179999)
+        self.assertEqual(self._hc_events(), [])
+
+        self._write_cfg(mode="enforce", hooks={"high_context": "off"})
+        cfg_off = pe.load_config()
+        self.assertEqual(pe.check_high_context("pi", pe._default_state("hc-off"), {"context_tokens": 900000}, cfg_off),
+                         ("", 0, False))
+
+        # Custom threshold via config is honoured
+        self._write_cfg(mode="enforce", high_context_tokens=1000)
+        cfg_low = pe.load_config()
+        cue, tokens, fired = pe.check_high_context("pi", pe._default_state("hc-custom"), {"context_tokens": 1500}, cfg_low)
+        self.assertTrue(fired)
+        self.assertEqual(tokens, 1500)
+        self.assertIn("threshold 1,000", cue)
+
 
 if __name__ == "__main__":
     unittest.main()

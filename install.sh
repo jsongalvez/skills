@@ -114,6 +114,7 @@ link_bin() {
 }
 link_bin skills-maintain "$ROOT/tools/maintain/maintain.py"
 link_bin worker-dispatch "$ROOT/tools/worker-dispatch/worker_dispatch.py"
+link_bin skills-handoff "$ROOT/tools/handoff/handoff.py"
 
 AGENTS_SKILLS_DIR="$AGENTS_DEST" python3 "$ROOT/tools/derive/derive.py" pi-settings "${PI_SETTINGS:-$HOME/.pi/agent/settings.json}"
 

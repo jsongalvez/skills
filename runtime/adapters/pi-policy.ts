@@ -143,6 +143,24 @@ function sessionId(ctx: any): string {
   }
 }
 
+function contextTokens(ctx: any): number {
+  try {
+    const n = Number(ctx?.getContextUsage?.()?.tokens);
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function sessionFile(ctx: any): string {
+  try {
+    const f = ctx?.sessionManager?.getSessionFile?.();
+    return typeof f === "string" ? f : "";
+  } catch {
+    return "";
+  }
+}
+
 function callEngine(subcmd: string, payload: Record<string, unknown>): Record<string, any> {
   try {
     const out = execFileSync("python3", [ENGINE_PY, subcmd], {
@@ -229,6 +247,8 @@ export default function (pi: ExtensionAPI) {
       tool_input: event?.input ?? {},
       is_error: Boolean(event?.isError),
       result: event?.result ?? event?.output ?? "",
+      context_tokens: contextTokens(ctx),
+      transcript_path: sessionFile(ctx),
     });
     if (typeof res.context === "string" && res.context.trim()) {
       pendingCues.push(res.context.trim());
@@ -242,6 +262,8 @@ export default function (pi: ExtensionAPI) {
       session_id: sessionId(ctx),
       cwd: ctx?.cwd ?? process.cwd(),
       reply: event?.lastAssistantMessage ?? "",
+      context_tokens: contextTokens(ctx),
+      transcript_path: sessionFile(ctx),
     });
   });
 }
