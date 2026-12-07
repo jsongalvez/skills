@@ -102,14 +102,14 @@ def users_section(users, budget=None):
 
 def value_section(items, lake, names, cite):
     if items is None:
-        return ["## Value records", "", f"No litmt lake at `{lake}`: jobs and accepted words not recorded."]
+        return ["## Value records", "", f"No value lake at `{lake}`: jobs and accepted words not recorded."]
     words = sum(it["words"] or 0 for it in items)
     closed = [f"{it['job']} {it['detail']}" for it in items if it["what"] == "job close"]
     runs = [it for it in items if it["what"].startswith("run")]
     n_ok = sum(it["detail"] == "complete" for it in runs)
     n_fail = sum(it["detail"] in ("failed", "stopped") for it in runs)
     n_unk = sum(it["detail"] not in ("complete", "failed", "stopped") for it in runs)
-    out = ["## Value records (litmt lake)", "",
+    out = ["## Value records (lake)", "",
            f"Jobs opened {sum(it['what'] == 'job open' for it in items)}, closed {len(closed)}"
            f"{' (' + ', '.join(closed) + ')' if closed else ''}; runs started {sum(it.get('started', True) for it in runs)}, "
            f"complete {n_ok}, failed/stopped {n_fail}, unknown {n_unk} (by completion time; "
@@ -202,13 +202,13 @@ def proc_block(p, i, total, cite, quota, prov_cost, val, names=None):
         if v.get("unknown"):
             st_parts.append(f"{v['unknown']} unknown")
         st_str = (f", {v.get('complete', 0)} complete, " + ", ".join(st_parts)) if st_parts else ""
-        run_bits = (f"; litmt: opened {', '.join(v['opened']) or '-'}; closed {', '.join(v['closed']) or '-'}; "
+        run_bits = (f"; lake: opened {', '.join(v['opened']) or '-'}; closed {', '.join(v['closed']) or '-'}; "
                     f"runs {v['runs']}{st_str} (judged {v['judged']}, accepted words {v['words']:,})")
-    litmt = run_bits
+    lake_bits = run_bits
     files = len({w for _, w in p.writes})
     span = f"{p.first:%H:%M}–{p.last:%H:%M}" if p.first else "no timestamps"
     line = (f"- P{i} {p.kind}{tag} `{cite(p)}` {span}, {wall:.0f} min, {money}, {qp}, {model}; commits {p.commits}, pushed {p.pushes}"
-            f"{f' ({len(p.unlanded)} attempts no landing seen)' if p.unlanded else ''}, files {files}{litmt}; "
+            f"{f' ({len(p.unlanded)} attempts no landing seen)' if p.unlanded else ''}, files {files}{lake_bits}; "
             f"errors {len(p.errs)}; "
             f"ended: {ending(p)}")
     if tokens < total / 200 and state in (None, "completed") and not p.errs and not p.unlanded and not flags:
@@ -232,7 +232,7 @@ def proc_block(p, i, total, cite, quota, prov_cost, val, names=None):
     out.append(f"value: commits {p.commits}, pushed {p.pushes} (landed per git output or history)"
                + (f"; attempts with no landing seen (refused, masked or quiet): {miss}" if p.unlanded else "")
                + f"; files written {files}"
-               + (f" ({writes}{' …' if len(p.writes) > 4 else ''})" if writes else "") + litmt)
+               + (f" ({writes}{' …' if len(p.writes) > 4 else ''})" if writes else "") + lake_bits)
     rep = repeats(p)
     if rep or p.sleeps or p.gaps:
         big = max(p.gaps) if p.gaps else None

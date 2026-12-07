@@ -1,8 +1,0 @@
-{
-  "covered_sha": "a0744ee",
-  "covered_date": "2026-12-07",
-  "word_diff_threshold": 1000,
-  "host_word_warn": 650,
-  "host_word_cap": 700,
-  "note": "Portable corpus-compaction watermark read by tools/drift/drift.py and own/retrospective/scripts/digest.py. Advance via `python3 tools/drift/drift.py --advance` after consolidation passes."
-}

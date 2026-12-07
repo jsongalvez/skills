@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Block a commit that restates a shared topic's rule outside its owner skill.
 
-Recorded miss (~/Work/tries/decompose-own/report.md G3): ce11147 added to environment-inventory
+Recorded miss (G3): ce11147 added to environment-inventory
 "ask the user before adding it" and ae60e57 added to eliminate-the-class "ask first when it costs
 money or touches shared state"; both contradicted the one ask list in principles and grants G07
 until 60d427e pointed them to it.

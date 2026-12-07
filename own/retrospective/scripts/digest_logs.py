@@ -19,7 +19,7 @@ SECRET = re.compile(
     r"|(?<![\w.-])(?=\w*[A-Z])(?=\w*[g-z])(?=\w*\d)\w{20,}(?![\w.-]))"
 )
 HOME = os.path.expanduser("~")
-RUN_ID = re.compile(r"\b\d{8}T\d{6}Z-[0-9a-f]{6}\b")  # litmt lake run ids
+RUN_ID = re.compile(r"\b\d{8}T\d{6}Z-[0-9a-f]{6}\b")  # value-lake run ids
 SLEEP = re.compile(r"\bsleep\s+(\d+(?:\.\d+)?)")
 BASH_READ = re.compile(r"\b(?:cat|sed|head|tail|less|nl|bat)\b[^|;&\n]*?([\w./~-]+/SKILL\.md)")  # a bash open
 SKILL_TAG = re.compile(r'<skill name="[^"]+" location="([^"]+)"')  # pi's /skill:<name> expansion
@@ -102,8 +102,9 @@ def error_kind(text, cmd):
 
 
 class Proc:
-    def __init__(self, path, kind):
+    def __init__(self, path, kind, value_cmd=""):
         self.path, self.kind = path, kind
+        self.value_cmd = value_cmd
         self.cwd = self.sid = self.rec = None
         self.claude_ids = set()  # Claude Code message ids already counted
         self.agy_steps = set()   # Antigravity (step_index, type) already counted
@@ -115,8 +116,8 @@ class Proc:
         self.cost = 0.0
         self.writes, self.errs, self.gaps, self.sleeps = [], [], [], []
         self.cmds = collections.defaultdict(list)  # normalized bash command -> [(t, line)]
-        self.litmt = []       # (t_call, t_result, cmd) of litmt shell calls
-        self.bg_litmt = []    # (t, cmd) of litmt background commands
+        self.value_calls = []    # (t_call, t_result, cmd) of matched value-CLI shell calls
+        self.bg_value_calls = [] # (t, cmd) of matched value-CLI background commands
         self.mentions = {}    # lake run id -> first time seen in a command or tool result
         self.blocked_ms, self.longest = 0, (0, 0, "")  # ms, line, tool
         self.brief = self.final = self.lastline = None  # (line, text)
@@ -277,8 +278,8 @@ def on_message(p, n, d, t, bg):
                 if name == "background":
                     what = str(args.get("title") or cmd)
                     bg.append((p, n, t, what))
-                    if "litmt" in cmd:
-                        p.bg_litmt.append((t, cmd))
+                    if p.value_cmd and p.value_cmd in cmd:
+                        p.bg_value_calls.append((t, cmd))
         words = text_of(m.get("content"))
         if words.strip():
             p.final = (n, words)
@@ -295,13 +296,13 @@ def on_message(p, n, d, t, bg):
         p.blocked_ms += ms
         if ms > p.longest[0]:
             p.longest = (ms, n, name)
-        if "litmt" in cmd and t0 and t:
-            p.litmt.append((t0, t, cmd))
+        if p.value_cmd and p.value_cmd in cmd and t0 and t:
+            p.value_calls.append((t0, t, cmd))
         for bid, log_path in BG_START.findall(text):
             what = f"{bid}: {cmd or os.path.basename(log_path)}"
             bg.append((p, n, t0 or t, what, bid, log_path))
-            if "litmt" in cmd and (t0 or t):
-                p.bg_litmt.append((t0 or t, cmd))
+            if p.value_cmd and p.value_cmd in cmd and (t0 or t):
+                p.bg_value_calls.append((t0 or t, cmd))
         if m.get("isError"):
             p.errors += 1
             p.errs.append((t, n, error_kind(text, cmd), cmd or name))
@@ -474,8 +475,8 @@ def on_antigravity(p, n, d, t, users, bg=None):
                     p.sleeps += [float(sv) for sv in SLEEP.findall(cmd)]
                     p.skill_reads += [(n, t, sp, "bash") for sp in BASH_READ.findall(cmd)]
                     p.mention(cmd, t)
-                    if "litmt" in cmd and t:
-                        p.litmt.append((t, t, cmd))
+                    if p.value_cmd and p.value_cmd in cmd and t:
+                        p.value_calls.append((t, t, cmd))
         if content.strip():
             p.mention(content, t)
             p.final = (n, content)
@@ -512,8 +513,8 @@ def _agy_result(p, n, t0, t, cmd, text, failed):
     if failed or (code and code.group(1) != "0"):
         p.errors += 1
         p.errs.append((t, n, error_kind(text, cmd), (cmd or text)[:120]))
-    if "litmt" in cmd and t0 and t:  # the call's real span, so a job it closes joins it (retro 2026-11-29 N29-2)
-        p.litmt.append((t0, t, cmd))
+    if p.value_cmd and p.value_cmd in cmd and t0 and t:  # the call's real span, so a job it closes joins it
+        p.value_calls.append((t0, t, cmd))
     tool_result(p, n, cmd, text, t0, t)
 
 
@@ -533,8 +534,8 @@ def on_chat(p, n, d, t, users):
         p.final = (n, text)
 
 
-def scan(path, since, until, seen_ids, ranges, bg, users):
-    p = Proc(path, "log")
+def scan(path, since, until, seen_ids, ranges, bg, users, value_cmd=""):
+    p = Proc(path, "log", value_cmd=value_cmd)
     profile = os.path.dirname(os.path.dirname(path))
     in_window = False
     claude_cost = 0.0

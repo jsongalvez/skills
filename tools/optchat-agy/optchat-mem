@@ -1,8 +1,0 @@
-#!/usr/bin/env bash
-set -euo pipefail
-ROOT="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
-if [ "${1:-}" = "statusline" ]; then
-  shift
-  exec node --no-warnings "$ROOT/statusline.mjs" "$@"
-fi
-exec node --no-warnings "$ROOT/optchat-mem.mjs" "$@"

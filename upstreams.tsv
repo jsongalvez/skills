@@ -1,0 +1,8 @@
+# Tracked upstream skill repos watched by tools/vendor-watch/vendor_watch.py (zero vendored copies).
+# Columns: name<TAB>repo<TAB>sha<TAB>subdir<TAB>skills_glob<TAB>paths
+dannymac180	https://github.com/DannyMac180/skills	6ac2463d48e83bc68310cb305c3c3e7f59d80b0e		*	
+hyperframes	https://github.com/heygen-com/hyperframes	21019968049fb6ec49a424d16161f43ebeb37e85		skills/*	LICENSE skills/hyperframes skills/hyperframes-cli skills/reverse-any-video
+inference-optimisation	https://github.com/sybil-solutions/inference-optimisation-skill	fda968e7fc1996aa23c67139c755fe541c9d4be0		skills/*	LICENSE skills/inference-optimisation
+mattpocock	https://github.com/mattpocock/skills	72188b29f453b07d5759c56e303e1542cb1cea92		skills/*/*	LICENSE skills/engineering skills/misc skills/productivity
+pstack	https://github.com/michael-denyer/pstack-claude	ba33fc8631996e991b1c743866597535d69dc68f	plugins/pstack	skills/*	
+rea	https://github.com/morluto/rea	f97e823e7d4cc5ad008001b2447c2ac0a9568366		.agents/skills/*	LICENSE .agents/skills/reverse-engineer-anything

@@ -1,6 +1,5 @@
 # refcheck markers: glob<TAB>regex on the finding<TAB>reason. Every run prints how many each row hid.
 # A row is a decision someone can read and delete; add one only when the pointer is right as written.
-vendor/*	.	upstream copies (UPSTREAM names the source); their links point into the upstream repo
 own/retrospective/README.md	`digest_logs/spend/value/render/skills\.py`	shorthand for five sibling scripts in scripts/
 README.md	`~/\.agents/skills`	install target created by install.sh on first run
 evals/cases/*	.	recorded replay moments quote paths and files as they were on their day (evals/README.md)

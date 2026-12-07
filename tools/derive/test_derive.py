@@ -120,6 +120,19 @@ class DeriveTests(unittest.TestCase):
                 _git(tmp, "add", ".claude-plugin", ".codex-plugin", ".agents")
                 self.assertEqual(derive.manifests(None), 0)
 
+    def test_vendor_block_renders_upstreams_tsv_when_no_vendor_dir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._make_repo(tmp)
+            _git(tmp, "rm", "-rq", "vendor")
+            with open(os.path.join(tmp, "upstreams.tsv"), "w", encoding="utf-8") as fh:
+                fh.write("# watched upstreams\ndemo\thttps://github.com/org/demo\tabcdef123456\t\tskills/*\t\n")
+            _git(tmp, "add", "upstreams.tsv")
+            with mock.patch.object(derive, "ROOT", tmp):
+                self.assertEqual(derive.readme(None, write_only=True), 0)
+                txt = open(os.path.join(tmp, "README.md"), encoding="utf-8").read()
+            self.assertIn("`demo` | [org/demo](https://github.com/org/demo) (`abcdef1`)", txt)
+            self.assertIn("0 local vendored copies", txt)
+
     def test_pi_settings_syncs_own_and_preserves_vendor(self):
         with tempfile.TemporaryDirectory() as tmp:
             self._make_repo(tmp)

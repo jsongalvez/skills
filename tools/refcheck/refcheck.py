@@ -14,7 +14,7 @@ Recorded misses: a historical skill still cited a removed step pointer after a t
          (checked over all of own/ whenever an own/*/SKILL.md changes)
   reach  every own/X/SKILL.md is linked from another own/*/SKILL.md (`X`, own/X/ or ../X/), or its
          frontmatter declares `discovery: index-only` (under `metadata:`): found only by its description
-         in the skill index, on purpose (same trigger as step; design ~/Work/tries/formalize-skills/design.md)
+         in the skill index, on purpose (same trigger as step)
   graph  directed skill references among non-router own/ skills are acyclic (no mutual loops) and each
          non-router skill links at most MAX_SKILL_FANOUT (4) other non-router skills (same trigger as reach)
 
@@ -250,9 +250,13 @@ HEX = re.compile(r"(?<![\w/.-])([0-9a-f]{7,40})(?![\w/-])")
 
 
 def sha_where(sha: str, root: str) -> str | None:
-    """The repo (this one first, then ~/Work/*) that has commit SHA, or None."""
-    work = os.path.expanduser("~/Work")
-    others = sorted(os.path.join(work, d) for d in os.listdir(work) if os.path.isdir(os.path.join(work, d, ".git"))) if os.path.isdir(work) else []
+    """The repo (this one first, then optional SKILLS_OTHER_REPOS) that has commit SHA, or None."""
+    raw = os.environ.get("SKILLS_OTHER_REPOS", "")
+    others = [
+        os.path.expanduser(p.strip())
+        for p in raw.split(os.pathsep)
+        if p.strip() and os.path.isdir(os.path.join(os.path.expanduser(p.strip()), ".git"))
+    ]
     for r in [root] + [o for o in others if os.path.realpath(o) != os.path.realpath(root)]:
         if subprocess.run(["git", "-C", r, "cat-file", "-e", f"{sha}^{{commit}}"], capture_output=True).returncode == 0:
             return r
@@ -310,17 +314,22 @@ def main(argv: list[str]) -> int:
             for sha in {h for h in HEX.findall(line) if re.search(r"[a-f]", h) and re.search(r"\d", h) and len(h) != 8}:  # 8 hex = an OptChat session id
                 where = sha_where(sha, root)
                 if where is None:
-                    warns.append((f, n, f"sha: {sha} is no commit in this repo or ~/Work/*"))
+                    warns.append((f, n, f"sha: {sha} is no commit in this repo or SKILLS_OTHER_REPOS"))
                 elif os.path.realpath(where) != os.path.realpath(root) and os.path.basename(where) not in near:
                     warns.append((f, n, f"sha: {sha} is a commit in {os.path.basename(where)}, not here; name the repo"))
     gone_dirs = {os.path.dirname(g) for g in gone if os.path.dirname(g) not in tree}
     gone_names = {g.split("/")[1] for g in gone if re.fullmatch(r"own/[^/]+/SKILL\.md", g)} - {f.split("/")[1] for f in files if f.startswith("own/")}
     targets = [(p, p) for p in sorted(set(gone) | gone_dirs)] + [(f"`{s}`", f"skill `{s}`") for s in sorted(gone_names)]
     if targets:
+        compiled = [(needle, label, re.compile(rf"(?<![\w/.~-]){re.escape(needle)}(?![\w/-])")) for needle, label in targets]
         for f in text_files:
-            for n, line in enumerate(repo.show(f).splitlines(), 1):
-                for needle, label in targets:
-                    if re.search(rf"(?<![\w/.~-]){re.escape(needle)}(?![\w/-])", line):
+            body = repo.show(f)
+            active = [(needle, label, pat) for needle, label, pat in compiled if needle in body]
+            if not active:
+                continue
+            for n, line in enumerate(body.splitlines(), 1):
+                for needle, label, pat in active:
+                    if needle in line and pat.search(line):
                         found.append((f, n, f"gone: names {label}, which this commit removes"))
     touched = full or any(re.fullmatch(r"own/[^/]+/SKILL\.md", f) for f in set(lines) | set(gone)) \
         or any(re.fullmatch(r"own/[^/]+/SKILL\.md", f) for f in repo.git("diff", "--name-only", *diff_args(repo, rev)).split())
@@ -334,7 +343,7 @@ def main(argv: list[str]) -> int:
     if full or "own/principles/SKILL.md" in set(lines) or "own/principles/SKILL.md" in set(repo.git("diff", "--name-only", *diff_args(repo, rev)).split()):
         for n, line in enumerate(repo.show("own/principles/SKILL.md").splitlines(), 1):
             if re.search(r"\b(pstack|vendor/)", line, re.I):
-                found.append(("own/principles/SKILL.md", n, "portable: own/principles/SKILL.md must stay self-contained (no vendor/pstack reference)"))
+                found.append(("own/principles/SKILL.md", n, "portable: own/principles/SKILL.md must stay self-contained (no vendored or pstack reference)"))
 
     # markers: this repo's tools/refcheck/ignore.txt; another repo's own .refcheck-ignore
     own_repo = os.path.realpath(root) == os.path.realpath(os.path.join(HERE, "..", ".."))

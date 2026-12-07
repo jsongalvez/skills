@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""Show which vendor packs moved upstream, and which of their skills are new or changed.
+"""Show which upstream skill packs moved, and which skills are new or changed.
 
-Each vendor/<name>/UPSTREAM pins REPO and SHA. `check` asks GitHub (network) what changed
-between SHA and upstream HEAD and caches it; `line` reads only the cache, so the turn-start
-line stays offline and fast. Distill what moved, then `tools/vendor-update.sh <name>` bumps SHA.
+`upstreams.tsv` pins name, repo, sha, subdir, skills_glob, and paths (zero vendored copies).
+`check` asks GitHub (network) what changed between pinned SHA and upstream HEAD and caches it;
+`line` reads only the cache, so turn-start checks stay offline and fast. Distill what moved,
+then `vendor_watch.py bump <name> <sha>` advances the pin in `upstreams.tsv`.
 
-  vendor_watch.py check   query upstreams, write the cache (daily cron)
-  vendor_watch.py line    one status token, empty when every vendor is current
-  vendor_watch.py         full report from the cache
+  vendor_watch.py check              query upstreams, write the cache (daily cron)
+  vendor_watch.py line               one status token, empty when every upstream is current
+  vendor_watch.py bump <name> <sha>  update pinned SHA for <name> in upstreams.tsv
+  vendor_watch.py                    full report from the cache
 """
 from __future__ import annotations
 
 import datetime
 import fnmatch
-import glob
 import json
 import os
 import re
@@ -21,17 +22,59 @@ import sys
 import urllib.request
 
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+UPSTREAMS = os.path.join(ROOT, "upstreams.tsv")
 CACHE = os.path.expanduser("~/.cache/skills-vendor-watch.json")
 STALE_DAYS = 3
 
 
-def read_upstream(path: str) -> dict:
-    out = {}
+def read_upstreams_tsv(path: str = UPSTREAMS) -> list[dict]:
+    out = []
+    if not os.path.isfile(path):
+        return out
     for raw in open(path, encoding="utf-8"):
-        m = re.match(r"^([A-Z]+)=(.*)$", raw.strip())
-        if m:
-            out[m.group(1)] = m.group(2).strip().strip("\"'")
+        line = raw.rstrip("\r\n")
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        cols = line.split("\t")
+        while len(cols) < 6:
+            cols.append("")
+        name, repo, sha, subdir, skills_glob, paths = [c.strip() for c in cols[:6]]
+        if name:
+            out.append({
+                "name": name,
+                "REPO": repo,
+                "SHA": sha,
+                "SUBDIR": subdir,
+                "SKILLS": skills_glob or "*",
+                "PATHS": paths,
+            })
     return out
+
+
+def bump_upstream(name: str, new_sha: str, path: str = UPSTREAMS) -> bool:
+    if not re.fullmatch(r"[0-9a-fA-F]{7,40}", new_sha):
+        raise ValueError(f"invalid git sha: {new_sha!r}")
+    lines = open(path, encoding="utf-8").read().splitlines(keepends=True)
+    found = False
+    out = []
+    for raw in lines:
+        stripped = raw.rstrip("\r\n")
+        if not stripped.strip() or stripped.lstrip().startswith("#"):
+            out.append(raw)
+            continue
+        cols = stripped.split("\t")
+        if cols and cols[0].strip() == name:
+            while len(cols) < 6:
+                cols.append("")
+            cols[2] = new_sha
+            out.append("\t".join(cols[:6]) + "\n")
+            found = True
+        else:
+            out.append(raw)
+    if found:
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.writelines(out)
+    return found
 
 
 def skill_changes(files: list[dict], subdir: str, skills_glob: str, paths: str = "") -> tuple[list[str], list[str]]:
@@ -72,11 +115,10 @@ def github(url: str) -> dict:
         return json.load(r)
 
 
-def check() -> dict:
+def check(upstreams_path: str = UPSTREAMS, cache_path: str = CACHE) -> dict:
     vendors = {}
-    for up in sorted(glob.glob(os.path.join(ROOT, "vendor", "*", "UPSTREAM"))):
-        name = os.path.basename(os.path.dirname(up))
-        u = read_upstream(up)
+    for u in read_upstreams_tsv(upstreams_path):
+        name = u["name"]
         m = re.match(r"https://github.com/([^/]+/[^/.]+)", u.get("REPO", ""))
         if not m:
             vendors[name] = {"error": "REPO is not a GitHub URL"}
@@ -91,8 +133,8 @@ def check() -> dict:
         except Exception as e:  # one bad upstream must not hide the others
             vendors[name] = {"error": f"{type(e).__name__}: {e}"[:200]}
     data = {"checked": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"), "vendors": vendors}
-    os.makedirs(os.path.dirname(CACHE), exist_ok=True)
-    with open(CACHE, "w", encoding="utf-8") as fh:
+    os.makedirs(os.path.dirname(cache_path), exist_ok=True)
+    with open(cache_path, "w", encoding="utf-8") as fh:
         json.dump(data, fh, indent=1)
     return data
 
@@ -125,6 +167,20 @@ def load() -> dict | None:
 
 
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["bump"]:
+        if len(argv) != 3:
+            print("usage: vendor_watch.py bump <name> <sha>", file=sys.stderr)
+            return 2
+        try:
+            ok = bump_upstream(argv[1], argv[2])
+        except ValueError as e:
+            print(f"vendor_watch: {e}", file=sys.stderr)
+            return 2
+        if not ok:
+            print(f"vendor_watch: unknown upstream {argv[1]!r} in {UPSTREAMS}", file=sys.stderr)
+            return 1
+        print(f"bumped {argv[1]} -> {argv[2]}")
+        return 0
     if argv[:1] == ["check"]:
         data = check()
     else:

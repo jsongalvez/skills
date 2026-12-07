@@ -54,19 +54,13 @@ git -C "$ROOT" config core.hooksPath .githooks
 list() {
   local d
   for d in "$ROOT"/own/*/; do [ -f "$d/SKILL.md" ] && printf '%s\n' "${d%/}"; done
-  for u in "$ROOT"/vendor/*/UPSTREAM; do
-    (SKILLS=; . "$u"; v="$(dirname "$u")"
-     for d in "$v"/$SKILLS/; do [ -f "$d/SKILL.md" ] && printf '%s\n' "${d%/}"; done)
-  done
 }
 skillname() { sed -n '/^---$/,/^---$/{s/^name: *//p}' "$1/SKILL.md" | head -1 | tr -d "\"'" ; }
 
-VENDOR_LOAD=" ${SKILLS_VENDOR:-writing-for-agents} "
 declare -A seen
 while IFS= read -r dir; do
   n="$(skillname "$dir")"
   [ -n "$n" ] || { echo "no name: in $dir/SKILL.md" >&2; exit 1; }
-  case "$dir" in "$ROOT"/vendor/*) [ "$VENDOR_LOAD" = " all " ] || [[ "$VENDOR_LOAD" == *" $n "* ]] || continue ;; esac
   if [ -n "${seen[$n]:-}" ]; then echo "two skills named $n: ${seen[$n]} and $dir" >&2; exit 1; fi
   seen[$n]="$dir"
 done < <(list)
@@ -120,9 +114,6 @@ link_bin() {
 }
 link_bin skills-maintain "$ROOT/tools/maintain/maintain.py"
 link_bin worker-dispatch "$ROOT/tools/worker-dispatch/worker_dispatch.py"
-if [ -n "${SKILLS_OPTCHAT_DIR:-}" ] && [ -d "$SKILLS_OPTCHAT_DIR" ]; then
-  link_bin optchat-mem "$ROOT/tools/optchat-agy/optchat-mem"
-fi
 
 AGENTS_SKILLS_DIR="$AGENTS_DEST" python3 "$ROOT/tools/derive/derive.py" pi-settings "${PI_SETTINGS:-$HOME/.pi/agent/settings.json}"
 

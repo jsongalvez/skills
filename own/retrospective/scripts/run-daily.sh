@@ -21,11 +21,12 @@ CONFIG="${RETRO_CONFIG:-$HOME/.config/retrospective/config.sh}"
 RETRO_LOG_GLOBS=()
 RETRO_RECORD_GLOBS=()        # helper-run JSON records (task/state/report), optional
 RETRO_REPOS=()               # git repos for --repo rework/bypass audit, optional
-RETRO_USAGE_GLOBS=("$HOME/.optchat/profiles/*/usage.jsonl")  # per-call usage ledgers: the spend source
-RETRO_QUOTA_READINGS="$HOME/.local/state/quota-ntfy/readings.jsonl"  # plan quota readings; missing = not recorded
-RETRO_VALUE_LAKE=/mnt/data/lake  # litmt lake (job records, runs) for value; missing = not recorded
-RETRO_SKILLS_SETTINGS="$HOME/.pi/agent/settings.json"  # its 'skills' list = installed skills; missing = opens only
-RETRO_CUE_LOG="$HOME/.local/state/pathfinder-cue.jsonl"  # optional / legacy cue log; missing = not recorded
+RETRO_USAGE_GLOBS=()          # optional per-call usage ledgers (set in host config)
+RETRO_QUOTA_READINGS=""       # optional plan quota readings JSONL; empty = not recorded
+RETRO_VALUE_LAKE=""           # optional value lake dir (records/jobs, runs); empty = not recorded
+RETRO_VALUE_CMD=""            # optional shell command prefix matched to value lake runs
+RETRO_SKILLS_SETTINGS=""      # optional settings.json 'skills' list; empty = opens only
+RETRO_CUE_LOG=""              # optional cue log JSONL; empty = not recorded
 RETRO_REPORT_DIR="$HOME/retrospectives"
 RETRO_STATE_DIR="$HOME/.local/state/retrospective"
 RETRO_CATCHUP_DAYS=7
@@ -40,7 +41,7 @@ RETRO_SANDBOX_RW=()         # extra writable paths inside RETRO_SANDBOX (e.g. ~/
 RETRO_ENV_NOTE=""           # where this host already records things (helper records, bg logs, git, CLIs)
 RETRO_QUOTA_CMD=""            # exit 0 = go; nonzero = skip; stdout = reason
 RETRO_CWD="$HOME"             # where the run starts (its skills and AGENTS files load from here)
-RETRO_ENTRY='/skill:pathfinder'
+RETRO_ENTRY='/skill:design'
 RETRO_AGENT_ARGS=()           # extra harness flags (e.g. extensions to load)
 # shellcheck source=/dev/null
 . "$CONFIG"
@@ -136,6 +137,7 @@ for n in "${!days[@]}"; do
   for g in "${RETRO_USAGE_GLOBS[@]}"; do rec_args+=(--usage "$g"); done
   [ -n "$RETRO_QUOTA_READINGS" ] && rec_args+=(--quota "$RETRO_QUOTA_READINGS")
   [ -n "$RETRO_VALUE_LAKE" ] && rec_args+=(--lake "$RETRO_VALUE_LAKE")
+  [ -n "$RETRO_VALUE_CMD" ] && rec_args+=(--value-cmd "$RETRO_VALUE_CMD")
   [ -n "$RETRO_SKILLS_SETTINGS" ] && rec_args+=(--settings "$RETRO_SKILLS_SETTINGS")
   [ -n "$RETRO_CUE_LOG" ] && rec_args+=(--cue-log "$RETRO_CUE_LOG")
   python3 "$HERE/digest.py" --since "$since" --until "$until" --max-chars "$RETRO_MAX_DIGEST_CHARS" --links "$RETRO_STATE_DIR/logs/$day" \

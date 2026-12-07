@@ -64,7 +64,9 @@ def main():
     ap.add_argument("--records", action="append", default=[], help="glob of helper-run JSON records")
     ap.add_argument("--usage", action="append", default=[], help="glob of usage ledgers (one row per model call)")
     ap.add_argument("--quota", help="plan quota readings JSONL (quota-ntfy)")
-    ap.add_argument("--lake", help="litmt lake dir (records/jobs, runs) for value records")
+    ap.add_argument("--lake", help="optional value lake dir (records/jobs, runs) for value records")
+    ap.add_argument("--value-cmd", default=os.environ.get("RETRO_VALUE_CMD", ""),
+                    help="optional shell command token used to attribute value-lake runs")
     ap.add_argument("--settings", help="pi settings.json whose 'skills' list is the installed skills")
     ap.add_argument("--cue-log", help="pathfinder cue firings JSONL (optional / legacy pi-cue log)")
     ap.add_argument("--repo", action="append", default=[], help="git repo to scan for rework and Bypass/Cuts commits (repeatable)")
@@ -85,7 +87,7 @@ def main():
     recs = load_records(a.records, since)
     seen_ids, ranges, bg, procs, users = set(), {}, [], [], []
     for path in paths:
-        p = scan(path, since, until, seen_ids, ranges, bg, users)
+        p = scan(path, since, until, seen_ids, ranges, bg, users, value_cmd=a.value_cmd)
         if p is None or p.cwd is None:  # chat logs: only their user messages are kept
             continue
         p.rec = recs.get(os.path.realpath(path)) or recs.get(os.path.basename(path))
@@ -152,16 +154,11 @@ def main():
     head += K.section(procs, names, a.settings, a.cue_log, since, until) + [""]
     if a.repo:
         root_dir = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
-        for sub in ("tools/maintain", "tools/drift"):
-            d = os.path.join(root_dir, sub)
-            if d not in sys.path:
-                sys.path.insert(0, d)
+        d = os.path.join(root_dir, "tools/maintain")
+        if d not in sys.path:
+            sys.path.insert(0, d)
         import rework as RW  # noqa: E402
-        import drift as DR  # noqa: E402
         head += RW.render_section(a.repo, since=a.since, until=a.until, scrub_fn=R.scrub) + [""]
-        corpus_lines = DR.render_section(a.repo)
-        if corpus_lines:
-            head += corpus_lines + [""]
     if bg:
         # Non-zero and unknown exits first, all of them up to 40; then clean exits up to 20 (D03-4).
         odd = [r for r in bg if str(r["exit"]) != "0"]

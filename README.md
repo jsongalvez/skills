@@ -69,13 +69,13 @@ Numbers below are derived automatically from staged `own/*/SKILL.md` files on ev
 <!-- derive:tokens:start -->
 | Layer | What loads | Size (~chars / 4 est., body-only) |
 |---|---|---|
-| **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 165 body words / 180 file words (~350 tokens) (ratchet cap ≤180 file words / ≤6 bullets) |
+| **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 165 body words / 180 file words (~350 tokens) (ratchet cap ≤180 file words / ≤4 bullets) |
 | **Skill index** | YAML frontmatter across 13 `own/` skills (sent in system prompt) | ~1,200 tokens (~94 tokens/skill) |
 | **On-demand skill** | Single `SKILL.md` read only when a gate fires | median ~900 tokens (range ~500–~1,200) |
 | **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 13 bodies (~10,600 tokens) | ~1,550 tokens (~85% saved) |
 <!-- derive:tokens:end -->
 
-- **Vendor-skill note:** `install.sh` links `own/` plus only `writing-for-agents` from `vendor/`, because every linked skill's description is sent on every turn. Add packs with `SKILLS_VENDOR="name1 name2"` (or `all`) and rerun.
+- **Zero vendored skill bloat:** Core agent-writing rules live directly in [own/distill/SKILL.md](own/distill/SKILL.md); upstream skill repositories are tracked via [upstreams.tsv](upstreams.tsv) + [tools/vendor-watch/vendor_watch.py](tools/vendor-watch/vendor_watch.py) with zero local vendored copies.
 
 ---
 
@@ -95,7 +95,7 @@ All metrics below are derived automatically from `evals/cases/`, `evals/GAUGE`, 
 
 ### Recorded baseline-vs-candidate deltas
 
-Selected controlled replays recorded before shipping skill edits (full ledger in [own/principles/references/evidence.md](own/principles/references/evidence.md); note that deep `~/Work/tries/` links in `evidence.md` point to author-local experiment logs while portable replay prompts live in `evals/cases/`):
+Selected controlled replays recorded before shipping skill edits (full ledger in [own/principles/references/evidence.md](own/principles/references/evidence.md); portable replay prompts live in `evals/cases/`):
 
 | Change tested | Candidate vs. baseline | Clean negatives |
 |---|---|---|
@@ -140,21 +140,21 @@ If you are an AI agent inspecting or installing this repository:
 - **Add a skill:** Create `own/<name>/SKILL.md` with `name:` and `description:` frontmatter, run `python3 tools/derive/derive.py all --write`, add eval cases, and rerun `./install.sh`.
 - **Retire a skill:** Delete its directory, run `python3 tools/derive/derive.py all --write`, and rerun `./install.sh`; git history and `Cuts:` commit trailers keep provenance.
 
-### Vendored skills (`vendor/`)
+### Watched upstream repositories (`upstreams.tsv`)
 
 <!-- derive:vendor:start -->
-| Pack | Skills | License | Upstream (pinned) |
-|---|---:|---|---|
-| `vendor/dannymac180/` | 9 | MIT | [DannyMac180/skills](https://github.com/DannyMac180/skills) ([UPSTREAM](vendor/dannymac180/UPSTREAM)) |
-| `vendor/hyperframes/` | 3 | Apache-2.0 | [heygen-com/hyperframes](https://github.com/heygen-com/hyperframes) ([UPSTREAM](vendor/hyperframes/UPSTREAM)) |
-| `vendor/inference-optimisation/` | 1 | MIT | [sybil-solutions/inference-optimisation-skill](https://github.com/sybil-solutions/inference-optimisation-skill) ([UPSTREAM](vendor/inference-optimisation/UPSTREAM)) |
-| `vendor/mattpocock/` | 31 | MIT | [mattpocock/skills](https://github.com/mattpocock/skills) ([UPSTREAM](vendor/mattpocock/UPSTREAM)) |
-| `vendor/pstack/` | 68 | MIT | [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude) ([UPSTREAM](vendor/pstack/UPSTREAM)) |
-| `vendor/rea/` | 1 | MIT | [morluto/rea](https://github.com/morluto/rea) ([UPSTREAM](vendor/rea/UPSTREAM)) |
-| **Total vendored** | **113** | MIT / Apache-2.0 | See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
+| Upstream | Repository (pinned SHA) | Watched skills glob |
+|---|---|---|
+| `dannymac180` | [DannyMac180/skills](https://github.com/DannyMac180/skills) (`6ac2463`) | `*` |
+| `hyperframes` | [heygen-com/hyperframes](https://github.com/heygen-com/hyperframes) (`2101996`) | `skills/*` |
+| `inference-optimisation` | [sybil-solutions/inference-optimisation-skill](https://github.com/sybil-solutions/inference-optimisation-skill) (`fda968e`) | `skills/*` |
+| `mattpocock` | [mattpocock/skills](https://github.com/mattpocock/skills) (`72188b2`) | `skills/*/*` |
+| `pstack` | [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude) (`ba33fc8`) | `plugins/pstack/skills/*` |
+| `rea` | [morluto/rea](https://github.com/morluto/rea) (`f97e823`) | `.agents/skills/*` |
+| **Total watched** | **6 upstream repos** ([upstreams.tsv](upstreams.tsv)) | 0 local vendored copies |
 <!-- derive:vendor:end -->
 
-Update a pinned vendor pack while preserving local edits with [tools/vendor-update.sh](tools/vendor-update.sh). [tools/vendor-watch](tools/vendor-watch/vendor_watch.py) lists upstream skills that are new or changed since each pin, to distill before bumping.
+[tools/vendor-watch/vendor_watch.py](tools/vendor-watch/vendor_watch.py) checks [upstreams.tsv](upstreams.tsv) against GitHub compare diffs for new or changed upstream skills to distill, and `vendor_watch.py bump <name> <sha>` advances each pin (no vendored file copies).
 
 ---
 
@@ -169,17 +169,17 @@ Update a pinned vendor pack while preserving local edits with [tools/vendor-upda
 | [tools/refcheck/refcheck.py](tools/refcheck/refcheck.py) & [reverse.py](tools/refcheck/reverse.py) | Blocks dead paths/links/skill step references and an `own/` skill no other skill links (unless its frontmatter says `discovery: index-only`); warns when cuts from a skill may break references elsewhere. |
 | [tools/owners/owners.py](tools/owners/owners.py) & [tools/copy-check/copy_check.py](tools/copy-check/copy_check.py) | Enforces single-owner shared topics ([owners.tsv](own/principles/references/owners.tsv)) and warns on new 6-word duplicate runs across tracked files. |
 | [tools/maintain/maintain.py](tools/maintain/maintain.py) (`skills-maintain`) | Portable stdlib CLI (linked into `~/.local/bin`) for diff guards (`guard`), monotonic metric ceilings (`ratchet`, [.maintain-ratchet.json](.maintain-ratchet.json), including `import_cycles` and `forbidden_imports`), polyglot dependency-graph / DSM cycle inspection (`graph`), rework attribution (`rework`), and `install-hooks <repo>`. |
-| [tools/drift/drift.py](tools/drift/drift.py) & [tools/deps/deps.py](tools/deps/deps.py) | Surfaces stale decomposition maps / unlanded designs (`drift`) and checks/installs external host CLIs listed in [tools.tsv](tools.tsv). |
-| [tools/memory/skill_memory.py](tools/memory/skill_memory.py) | Derives compact skill-improvement memory (past attempts, flips, regressions, gauge provenance, recent retro strike classes) from `evals/`, git history, and `RETRO_REPORT_DIR`. |
-| [tools/conflict-context/extract_conflict_context.py](tools/conflict-context/extract_conflict_context.py) | Portable stdlib CLI that summarizes Git merge conflicts and extracts bounded hunk/index diffs in text or JSON. |
+| [tools/deps/deps.py](tools/deps/deps.py) | Checks, snapshots, and installs optional host CLIs listed in [tools.tsv](tools.tsv). |
+| [tools/vendor-watch/vendor_watch.py](tools/vendor-watch/vendor_watch.py) | Queries GitHub compare diffs for upstream skill repos pinned in [upstreams.tsv](upstreams.tsv) with zero local vendored copies. |
+| [tools/memory/skill_memory.py](tools/memory/skill_memory.py) | Derives compact skill-improvement memory (past attempts, flips, regressions, gauge provenance, `RETEST CEILING` alerts) from `evals/`, git history, and `RETRO_REPORT_DIR`. |
 | `gitleaks` (pre-commit) | Blocks secrets in staged diffs before commit. |
 | [tools/test_install.sh](tools/test_install.sh) | When `install.sh` is staged: reruns it twice in a throwaway HOME and blocks on drift or on a user's own files changed. |
 
-**Host-specific extras (optional, author's VPS setup):** [tools/guard/guard.ts](tools/guard/guard.ts) (pi safety extension for host paths), [tools/paste-bundle/build.py](tools/paste-bundle/build.py) (single-file web-chat paste bundle), [tools/credscan/credscan.py](tools/credscan/credscan.py) (scheduled host credential scan), [tools/plain-guard/plain_guard.py](tools/plain-guard/plain_guard.py) (Antigravity stop hook for project jargon), [tools/optchat-agy/optchat-mem](tools/optchat-agy/optchat-mem) (OptChat memory bridge, linked by `install.sh` only when `~/Work/pi-optchat` exists), and [tools/t3-agy-slim/agy](tools/t3-agy-slim/agy) (T3 Code ACP slim MCP wrapper); none are required for portable installs. When `tools/guard/` is staged, pre-commit runs its recorded cases and the wrapper × act property suite ([prop.test.mjs](tools/guard/prop.test.mjs)).
+**Optional runtime policy & guard tools:** [runtime/policy_engine.py](runtime/policy_engine.py) (wired via `install.sh --hooks <pi|claude|agy|all>`, configured by your user `policy.json` seeded from [templates/policy.json](templates/policy.json)), [tools/guard/guard.ts](tools/guard/guard.ts) (command safety guard with recorded cases and property suite in [prop.test.mjs](tools/guard/prop.test.mjs)), and [tools/plain-guard/plain_guard.py](tools/plain-guard/plain_guard.py) (configurable egress/jargon sensor).
 
 ---
 
 ## License
 
 - **Original code, tooling, and skills:** [MIT License](LICENSE) (`SPDX-License-Identifier: MIT`, Copyright (c) 2026 jsongalvez).
-- **Adapted CC BY 4.0 material & vendored packs:** Adapted sections from [transcendr/slopware-skills](https://github.com/transcendr/slopware-skills) retain [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) attribution and change notices (MIT covers original additions), and each pack under `vendor/` keeps its own upstream MIT or Apache-2.0 license. Full breakdown in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- **Adapted CC BY 4.0 material & upstream attribution:** Adapted sections from [transcendr/slopware-skills](https://github.com/transcendr/slopware-skills) retain [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) attribution and change notices (MIT covers original additions). Full breakdown in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

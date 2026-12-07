@@ -182,7 +182,10 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(self.main("--skip-preflight")[0], "replay reached")
 
     def test_clean_edit_proceeds(self):
-        self.append("execute-safely", "\nOne more plain sentence about finishing.\n")
+        p = f"{self.root}/own/execute-safely/SKILL.md"
+        txt = open(p, encoding="utf-8").read()
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write(txt.replace("checkpoint file", "checkpoint note", 1))
         self.assertEqual(eval_run.preflight(self.root), [])
         self.assertEqual(self.main()[0], "replay reached")
 

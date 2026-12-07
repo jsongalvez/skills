@@ -10,7 +10,7 @@
     "principles_bullets": {
       "kind": "file_bullets",
       "path": "own/principles/SKILL.md",
-      "max": 6,
+      "max": 4,
       "target": 4,
       "note": "keep always-on router bullets concise"
     },
@@ -24,7 +24,7 @@
     "total_own_words": {
       "kind": "glob_words",
       "glob": "own/*/SKILL.md",
-      "max": 6500,
+      "max": 6497,
       "target": 6150,
       "note": "monotonic ceiling on total own/ skill words (Phase 4 consolidated 31,142 -> <=6,500)"
     },
@@ -47,6 +47,23 @@
       "max": 0,
       "target": 0,
       "note": "keep tools/maintain dependency graph lower-triangular / acyclic"
+    },
+    "personal_path_leaks": {
+      "kind": "regex_count",
+      "glob": "*",
+      "exclude": [
+        ".maintain-ratchet.json",
+        "evals/*",
+        "own/principles/references/evidence.md",
+        "own/retrospective/scripts/testdata/*",
+        "runtime/test_policy_engine.py",
+        "own/retrospective/scripts/test_digest.py"
+      ],
+      "pattern": "/mnt/data|company-app-vps|~/Work/tries|Work/pi-optchat|\\blitmt\\b|mt\\.kiel\\.party",
+      "ignore_case": true,
+      "max": 0,
+      "target": 0,
+      "note": "zero hardcoded personal/VPS paths or project-specific tokens in portable source (Phase 5 #6)"
     }
   }
 }

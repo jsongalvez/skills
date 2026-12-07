@@ -1,4 +1,4 @@
-"""Value records for digest.py: litmt job events and lake runs, joined to processes.
+"""Value records for digest.py: job events and value-lake runs, joined to processes.
 
 Lake layout (read-only): records/jobs/<job>/<seq>-<event>.json with "utc" (open/close;
 close has "disposition"), and runs/<run_id>/run.json ("job", "purpose", "started_utc")
@@ -8,9 +8,9 @@ for a judge run. Event time decides the day: a run's state is read only from eve
 resumed and accepted on day 3 shows as failed on day 1 and complete, with its words, on day 3).
 
 Join, mechanical, first rule that matches: (1) the record's time, or the start of the run
-segment it closes, falls inside a litmt shell call of the process (call to result, +5 s);
+segment it closes, falls inside a matched value-CLI shell call of the process (call to result, +5 s);
 (2) the process's commands or tool output mention the run id (earliest mention wins);
-(3) the latest litmt background command started at or before that segment's start, when the
+(3) the latest value-CLI background command started at or before that segment's start, when the
 segment started inside the window (else it stays unattributed). Each line says which rule joined it.
 """
 import datetime as dt
@@ -100,8 +100,9 @@ def attribute(items, procs, since=None):
     for it in items:
         it["proc"], it["how"] = None, "unattributed"
         for p in procs:
-            if any(t0 - SLACK <= x <= t1 + SLACK for t0, t1, _ in p.litmt for x in {it["t"], it.get("anchor", it["t"])}):
-                it["proc"], it["how"] = p, "inside its litmt call"
+            calls = getattr(p, "value_calls", ())
+            if any(t0 - SLACK <= x <= t1 + SLACK for t0, t1, _ in calls for x in {it["t"], it.get("anchor", it["t"])}):
+                it["proc"], it["how"] = p, "inside its value-cli call"
                 break
         if it["proc"] is None:
             seen = [(p.mentions[it["id"]], i, p) for i, p in enumerate(procs) if it["id"] in p.mentions]
@@ -109,9 +110,9 @@ def attribute(items, procs, since=None):
                 it["proc"], it["how"] = min(seen, key=lambda x: (x[0] or it["t"], x[1]))[2], "mentions the run id"
         anchor = it.get("anchor", it["t"])
         if it["proc"] is None and (since is None or anchor >= since):
-            bgs = [(t, i, p) for i, p in enumerate(procs) for t, _ in p.bg_litmt if t <= anchor + SLACK]
+            bgs = [(t, i, p) for i, p in enumerate(procs) for t, _ in getattr(p, "bg_value_calls", ()) if t <= anchor + SLACK]
             if bgs:
-                it["proc"], it["how"] = max(bgs, key=lambda x: (x[0], -x[1]))[2], "latest litmt background cmd"
+                it["proc"], it["how"] = max(bgs, key=lambda x: (x[0], -x[1]))[2], "latest value-cli background cmd"
     return items
 
 

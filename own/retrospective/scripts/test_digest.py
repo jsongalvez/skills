@@ -110,7 +110,7 @@ class DigestTests(unittest.TestCase):
                 "output_tokens": 500,
                 "tool_calls": [
                     {"name": "read_file", "args": {"Path": "/home/ubuntu/Work/skills/own/safe-step/SKILL.md"}},
-                    {"name": "run_command", "args": {"CommandLine": "uv run litmt status && git commit -m ok"}},
+                    {"name": "run_command", "args": {"CommandLine": "uv run job-cli status && git commit -m ok"}},
                 ],
                 "content": "Checking run 20261124T094518Z-536e01.",
             },
@@ -214,23 +214,23 @@ class DigestTests(unittest.TestCase):
         self.assertEqual(sum(it["words"] or 0 for d in (d1, d2, d3, d4) for it in d), 5680)
 
     def test_attribute_prefers_call_window_and_leaves_pre_window_segments_unattributed(self):
-        mk = lambda **kw: type("P", (), dict({"litmt": [], "bg_litmt": [], "mentions": {}}, **kw))()
+        mk = lambda **kw: type("P", (), dict({"value_calls": [], "bg_value_calls": [], "mentions": {}}, **kw))()
         since = L.ts_of("2026-11-23T00:00:00Z")
         with tempfile.TemporaryDirectory() as tmp:
             self._lake(tmp)
             items = V.load_lake(tmp, since, L.ts_of("2026-11-24T00:00:00Z"))
-        unrelated = mk(bg_litmt=[(L.ts_of("2026-11-23T00:10:00Z"), "litmt translate &")])
-        resumer = mk(litmt=[(L.ts_of("2026-11-23T00:20:50Z"), L.ts_of("2026-11-23T00:20:56Z"), "litmt resume")])
+        unrelated = mk(bg_value_calls=[(L.ts_of("2026-11-23T00:10:00Z"), "job-cli run &")])
+        resumer = mk(value_calls=[(L.ts_of("2026-11-23T00:20:50Z"), L.ts_of("2026-11-23T00:20:56Z"), "job-cli resume")])
         V.attribute(items, [unrelated, resumer], since)
         self.assertIs(items[0]["proc"], resumer)
-        self.assertEqual(items[0]["how"], "inside its litmt call")
+        self.assertEqual(items[0]["how"], "inside its value-cli call")
         # A run whose segment began before the window, with no call-window or run-id evidence: unattributed.
         late = [dict(items[0], anchor=L.ts_of("2026-11-22T23:00:00Z"))]
         V.attribute(late, [unrelated], since)
         self.assertIsNone(late[0]["proc"])
         self.assertEqual(late[0]["how"], "unattributed")
         # Background commands started after the segment began cannot claim it.
-        after = mk(bg_litmt=[(L.ts_of("2026-11-23T00:21:30Z"), "litmt other &")])
+        after = mk(bg_value_calls=[(L.ts_of("2026-11-23T00:21:30Z"), "job-cli other &")])
         V.attribute(items, [after], since)
         self.assertIsNone(items[0]["proc"])
 

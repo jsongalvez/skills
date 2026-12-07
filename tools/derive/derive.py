@@ -313,6 +313,32 @@ def _detect_license(text: str | None) -> str:
 def render_vendor_block(src: TreeSource) -> str:
     files = src.files()
     upstreams = sorted(p for p in files if re.fullmatch(r"vendor/[^/]+/UPSTREAM", p))
+    if not upstreams:
+        tsv = src.read_text("upstreams.tsv")
+        if tsv:
+            rows = [
+                "| Upstream | Repository (pinned SHA) | Watched skills glob |",
+                "|---|---|---|",
+            ]
+            count = 0
+            for raw in tsv.splitlines():
+                line = raw.strip()
+                if not line or line.startswith("#"):
+                    continue
+                cols = raw.rstrip("\r\n").split("\t")
+                while len(cols) < 6:
+                    cols.append("")
+                name, repo, sha, subdir, sk_glob, _paths = [c.strip() for c in cols[:6]]
+                if not name:
+                    continue
+                short_repo = repo.replace("https://github.com/", "") if repo else name
+                pin = f"`{sha[:7]}`" if sha else "-"
+                repo_cell = f"[{short_repo}]({repo}) ({pin})" if repo else pin
+                glob_cell = f"`{subdir}/{sk_glob}`" if subdir else f"`{sk_glob or '*'}`"
+                rows.append(f"| `{name}` | {repo_cell} | {glob_cell} |")
+                count += 1
+            rows.append(f"| **Total watched** | **{count} upstream repos** ([upstreams.tsv](upstreams.tsv)) | 0 local vendored copies |")
+            return "\n".join(rows)
     rows: list[str] = [
         "| Pack | Skills | License | Upstream (pinned) |",
         "|---|---:|---|---|",
