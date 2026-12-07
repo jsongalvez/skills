@@ -9,6 +9,7 @@ Single portable stdlib-only engine replacing fragmented host-hardcoded hooks:
 
 Events handled across Pi, Claude Code, and Antigravity:
   1. SessionStart: repo hook check + untriaged retro latest.md pointer + unchecked error count
+                   + atomic pickup of an unclaimed `skills-handoff` checkpoint (1-line pointer)
   2. UserPrompt:   intake-gate state machine (fixes ?+SCOPE_VERB, long info questions, approval+?)
   3. PreToolUse:   VCS --no-verify block, protected guard-file anti-tampering, shell guards +
                    persisted cross-harness sleep window, spawn/invoke_subagent quota guard,
@@ -1951,6 +1952,42 @@ def check_high_context(
 
 # ---------------------------------------------------------------- core event handlers
 
+def _is_exec(path: str) -> bool:
+    return bool(path) and os.path.isfile(path) and os.access(path, os.X_OK)
+
+
+def _handoff_pickup_argv(cwd: str) -> list[str] | None:
+    """Command that claims this repo's unclaimed `skills-handoff` checkpoint, or None when unavailable."""
+    env_bin = os.environ.get("SKILLS_HANDOFF_BIN", "")
+    if _is_exec(env_bin):
+        return [env_bin, "pickup", "--cwd", cwd]
+    script = Path(__file__).resolve().parents[1] / "tools" / "handoff" / "handoff.py"
+    if script.is_file():
+        return [sys.executable, str(script), "pickup", "--cwd", cwd]
+    for cand in (shutil.which("skills-handoff") or "", str(Path.home() / ".local" / "bin" / "skills-handoff")):
+        if _is_exec(cand):
+            return [cand, "pickup", "--cwd", cwd]
+    return None
+
+
+def pickup_handoff(cwd: str | None, harness: str = "unknown") -> str:
+    """Atomically claim an unclaimed handoff for cwd; returns its 1-line resume pointer or ""."""
+    if not cwd or not os.path.isdir(cwd):
+        return ""
+    argv = _handoff_pickup_argv(cwd)
+    if argv is None:
+        return ""
+    try:
+        res = subprocess.run(argv, capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.SubprocessError) as exc:
+        log_event(harness=harness, event="handoff_pickup", decision="unchecked", error=str(exc)[:200])
+        return ""
+    if res.returncode != 0:
+        log_event(harness=harness, event="handoff_pickup", decision="unchecked", error=(res.stderr or "").strip()[:200])
+        return ""
+    return res.stdout.strip()
+
+
 def on_session_start(harness: str, sid: Any, cwd: str | None, cfg: dict[str, Any]) -> dict[str, Any]:
     notes: list[str] = []
     # 1. Check skills-maintain install-hooks --check in git repos
@@ -1994,6 +2031,11 @@ def on_session_start(harness: str, sid: Any, cwd: str | None, cfg: dict[str, Any
             pass
     if unchecked > 0:
         notes.append(f"policy-engine: {unchecked} unchecked hook error(s) in {lp}; inspect before relying on hooks.")
+
+    # 4. Claim any unclaimed skills-handoff checkpoint for this repo (once; atomic move to archive)
+    pointer = pickup_handoff(cwd, harness)
+    if pointer:
+        notes.append(pointer)
 
     log_event(harness=harness, event="session_start", session_id=safe_session_id(sid), notes=len(notes), mode=cfg["mode"])
     return {"notes": notes, "context": "\n".join(notes)}

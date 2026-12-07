@@ -40,6 +40,7 @@ for spec in \
   "tools/deps/:tools/deps/test_deps.py" \
   "tools.tsv:tools/deps/test_deps.py" \
   "tools/derive/:tools/derive/test_derive.py" \
+  "tools/handoff/:tools/handoff/test_handoff.py" \
   "tools/owners/:tools/owners/test_owners.py" \
   "tools/maintain/:tools/maintain/test_maintain.py" \
   "tools/memory/:tools/memory/test_skill_memory.py" \

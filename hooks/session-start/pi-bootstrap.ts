@@ -1,8 +1,9 @@
 /**
  * Portable pi extension: once per session, checks (read-only) whether the current
- * git repo has skills-maintain commit hooks and a cycle ratchet wired. If missing,
- * injects a single 1-line note on the first user turn — zero silent writes, zero
- * per-turn cost, and completely silent on non-git dirs or already-wired repos.
+ * git repo has skills-maintain commit hooks and a cycle ratchet wired, and claims any
+ * unclaimed skills-handoff checkpoint for the repo (`skills-handoff pickup`). Any notes
+ * are injected as one hidden message on the first user turn — zero per-turn cost, and
+ * completely silent when the repo is wired and no handoff is waiting.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { execFileSync } from "node:child_process";
@@ -16,6 +17,30 @@ function findMaintainBin(): string | null {
   try {
     const resolved = execFileSync("which", ["skills-maintain"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     return resolved || null;
+  } catch {
+    return null;
+  }
+}
+
+function findHandoffBin(): string | null {
+  const envBin = process.env.SKILLS_HANDOFF_BIN;
+  if (envBin && existsSync(envBin)) return envBin;
+  const localBin = join(homedir(), ".local", "bin", "skills-handoff");
+  if (existsSync(localBin)) return localBin;
+  try {
+    const resolved = execFileSync("which", ["skills-handoff"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return resolved || null;
+  } catch {
+    return null;
+  }
+}
+
+function checkPendingHandoff(cwd: string): string | null {
+  const bin = findHandoffBin();
+  if (!bin) return null;
+  try {
+    const out = execFileSync(bin, ["pickup", "--cwd", cwd], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 3000 }).trim();
+    return out || null;
   } catch {
     return null;
   }
@@ -44,7 +69,9 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("session_start", async (_event, ctx) => {
     injected = false;
-    pendingNote = checkRepoBootstrap(ctx?.cwd ?? process.cwd());
+    const cwd = ctx?.cwd ?? process.cwd();
+    const notes = [checkRepoBootstrap(cwd), checkPendingHandoff(cwd)].filter((n): n is string => !!n);
+    pendingNote = notes.length ? notes.join("\n") : null;
   });
 
   pi.on("before_agent_start", async (event) => {

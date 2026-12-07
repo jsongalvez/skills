@@ -52,12 +52,19 @@ class PolicyEngineTest(unittest.TestCase):
                 "SKILLS_WORKER_DISPATCH_AVAILABLE",
                 "RETRO_REPORT_DIR",
                 "WD_STATE_DIR",
+                "SKILLS_HANDOFF_DIR",
+                "SKILLS_HANDOFF_BIN",
+                "SKILLS_HANDOFF_DEPTH",
+                "ANTIGRAVITY_LS_ADDRESS",
+                "ANTIGRAVITY_CSRF_TOKEN",
+                "ANTIGRAVITY_CONVERSATION_ID",
             )
         }
         os.environ["SKILLS_POLICY_CONFIG"] = str(self.cfg_path)
         os.environ["SKILLS_POLICY_STATE_DIR"] = str(self.state_dir)
         os.environ["SKILLS_POLICY_LOG"] = str(self.log_path)
         os.environ["WD_STATE_DIR"] = str(self.tmp / "wd-state")
+        os.environ["SKILLS_HANDOFF_DIR"] = str(self.tmp / "handoffs")
         for k in (
             "SKILLS_POLICY_BYPASS",
             "INTAKE_GATE_BYPASS",
@@ -65,6 +72,11 @@ class PolicyEngineTest(unittest.TestCase):
             "SKILLS_ALLOW_GUARD_EDIT",
             "SKILLS_WORKER_DISPATCH_AVAILABLE",
             "RETRO_REPORT_DIR",
+            "SKILLS_HANDOFF_BIN",
+            "SKILLS_HANDOFF_DEPTH",
+            "ANTIGRAVITY_LS_ADDRESS",
+            "ANTIGRAVITY_CSRF_TOKEN",
+            "ANTIGRAVITY_CONVERSATION_ID",
         ):
             os.environ.pop(k, None)
         self._write_cfg(mode="enforce")
@@ -270,6 +282,52 @@ class PolicyEngineTest(unittest.TestCase):
         (retro_dir / "latest.md").write_text("# Daily Retro\n\n## Lead triage\n- done\n", encoding="utf-8")
         res2 = pe.on_session_start("pi", "ss-1", str(self.tmp), cfg)
         self.assertNotIn("retrospective", res2["context"])
+
+    def test_session_start_claims_unclaimed_handoff_once(self) -> None:
+        repo = self.tmp / "handoff-repo"
+        repo.mkdir()
+        _init_git(repo)
+        handoff = ROOT / "tools" / "handoff" / "handoff.py"
+        made = subprocess.run(
+            [sys.executable, str(handoff), "create", "--no-spawn", "--cwd", str(repo),
+             "--title", "Resume auth work", "--state", "half done", "--actions", "finish tests"],
+            capture_output=True, text=True, timeout=20,
+        )
+        self.assertEqual(made.returncode, 0, made.stderr)
+        active = Path(made.stdout.splitlines()[0])
+        self.assertTrue(active.is_file())
+        cfg = pe.load_config()
+
+        first = pe.on_session_start("claude", "ho-1", str(repo), cfg)
+        pointers = [n for n in first["notes"] if n.startswith("[skills-handoff]")]
+        self.assertEqual(len(pointers), 1, first["notes"])
+        self.assertIn("Resume auth work", pointers[0])
+        self.assertIn("Receiver Startup Check", pointers[0])
+        self.assertNotIn("/compact", first["context"])
+        self.assertEqual(len(pointers[0].splitlines()), 1)
+        self.assertFalse(active.exists())
+        archived = sorted((self.tmp / "handoffs" / "archive").glob("*.md"))
+        self.assertEqual(len(archived), 1)
+        self.assertIn("status: claimed", archived[0].read_text(encoding="utf-8"))
+        self.assertIn(str(archived[0]), pointers[0])
+
+        second = pe.on_session_start("claude", "ho-2", str(repo), cfg)
+        self.assertNotIn("[skills-handoff]", second["context"])
+
+        # SKILLS_HANDOFF_BIN wins; a failing binary is logged as unchecked, never raises
+        bad = self.tmp / "bad-handoff"
+        bad.write_text("#!/bin/sh\necho boom >&2\nexit 3\n", encoding="utf-8")
+        bad.chmod(0o755)
+        os.environ["SKILLS_HANDOFF_BIN"] = str(bad)
+        third = pe.on_session_start("pi", "ho-3", str(repo), cfg)
+        self.assertNotIn("[skills-handoff]", third["context"])
+        rows = [json.loads(ln) for ln in self.log_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        fails = [r for r in rows if r.get("event") == "handoff_pickup"]
+        self.assertEqual([r["decision"] for r in fails], ["unchecked"])
+        self.assertIn("boom", fails[0]["error"])
+        # Non-directory cwd never runs pickup
+        self.assertEqual(pe.pickup_handoff(str(self.tmp / "missing")), "")
+        self.assertEqual(pe.pickup_handoff(None), "")
 
     def test_stop_sensors_loose_ends_plain_guard_and_deliverable_ux(self) -> None:
         repo = self.tmp / "dirty-repo"

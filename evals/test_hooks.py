@@ -30,6 +30,7 @@ PLAIN_GUARD = ROOT / "tools" / "plain-guard" / "plain_guard.py"
 SESSION_HOOKS = ROOT / "hooks" / "session-start" / "hooks" / "hooks.json"
 POLICY_ENGINE = ROOT / "runtime" / "policy_engine.py"
 PI_POLICY_TS = ROOT / "runtime" / "adapters" / "pi-policy.ts"
+HANDOFF = ROOT / "tools" / "handoff" / "handoff.py"
 
 _spec = importlib.util.spec_from_file_location("hook_replay_intake_gate", GATE)
 gate = importlib.util.module_from_spec(_spec)
@@ -119,6 +120,13 @@ def isolated_env(home: Path, **extra) -> dict[str, str]:
         "SKILLS_POLICY_STATE_DIR",
         "SKILLS_POLICY_LOG",
         "RETRO_REPORT_DIR",
+        "SKILLS_HANDOFF_DIR",
+        "SKILLS_HANDOFF_BIN",
+        "SKILLS_HANDOFF_DEPTH",
+        "ANTIGRAVITY_LS_ADDRESS",
+        "ANTIGRAVITY_CSRF_TOKEN",
+        "ANTIGRAVITY_CONVERSATION_ID",
+        "ANTIGRAVITY_PROJECT_ID",
     ):
         env.pop(key, None)
     env["HOME"] = str(home)
@@ -761,6 +769,180 @@ class SessionStartHookTest(unittest.TestCase):
         result = harness.step("session_start", {})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Principles active: at any phase transition", result.stdout)
+
+
+def injected_context(harness: str, stdout: str) -> str:
+    """Hook-injected context text from one adapter output ("" when the hook stayed silent)."""
+    text = stdout.strip()
+    if not text or text == "{}":
+        return ""
+    payload = json.loads(text)
+    if harness == "agy":
+        return "\n".join(s["systemMessage"]["systemMessage"] for s in payload.get("injectSteps", []))
+    if harness == "claude":
+        return payload.get("hookSpecificOutput", {}).get("additionalContext", "")
+    return payload.get("context", "")
+
+
+def init_git_repo(path: Path, env: dict[str, str]) -> None:
+    path.mkdir(parents=True, exist_ok=True)
+    for argv in (
+        ["git", "init", "-q"],
+        ["git", "-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q", "--allow-empty", "-m", "init"],
+    ):
+        subprocess.run(argv, cwd=path, env=env, check=True, capture_output=True, timeout=20)
+
+
+class HandoffPickupReplayTest(unittest.TestCase):
+    """Issue #11 Wave 2: SessionStart claims an unclaimed handoff once, on every harness."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory(prefix="handoff-replay-")
+        self.addCleanup(self.tmp.cleanup)
+
+    def harness(self, name: str) -> tuple[HookReplayHarness, Path, Path]:
+        h = HookReplayHarness(name, self.tmp.name, engine="policy_engine", session_id=f"ho-{name}")
+        handoffs = h.root / "handoffs"
+        h.env["SKILLS_HANDOFF_DIR"] = str(handoffs)
+        repo = h.root / "repo"
+        init_git_repo(repo, h.env)
+        return h, repo, handoffs
+
+    def create(self, h: HookReplayHarness, repo: Path, title: str) -> Path:
+        proc = run_process(
+            [sys.executable, str(HANDOFF), "create", "--no-spawn", "--cwd", str(repo), "--title", title,
+             "--state", "tests half written", "--actions", "finish the retry tests"],
+            "", h.env, h.root,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return Path(proc.stdout.splitlines()[0])
+
+    def test_unclaimed_handoff_picked_up_once_per_harness(self) -> None:
+        for name in ("agy", "claude", "pi"):
+            with self.subTest(harness=name):
+                h, repo, handoffs = self.harness(name)
+                active = self.create(h, repo, f"Resume {name} work")
+                self.assertTrue(active.is_file())
+                first = h.step("session_start", {"cwd": str(repo)})
+                self.assertEqual(first.returncode, 0, first.stderr)
+                ctx = injected_context(name, first.stdout)
+                pointers = [ln for ln in ctx.splitlines() if ln.startswith("[skills-handoff]")]
+                self.assertEqual(len(pointers), 1, ctx)
+                self.assertIn(f"Resume {name} work", pointers[0])
+                self.assertIn("Receiver Startup Check", pointers[0])
+                self.assertNotIn("/compact", ctx)
+                self.assertFalse(active.exists())
+                archived = sorted((handoffs / "archive").glob("*.md"))
+                self.assertEqual(len(archived), 1)
+                self.assertIn("status: claimed", archived[0].read_text(encoding="utf-8"))
+                second = h.step("session_start", {"cwd": str(repo)})
+                self.assertNotIn("[skills-handoff]", injected_context(name, second.stdout))
+                self.assertEqual(len(sorted((handoffs / "archive").glob("*.md"))), 1)
+
+    def test_spawned_handoff_in_archive_is_not_injected(self) -> None:
+        _hspec = importlib.util.spec_from_file_location("hook_replay_handoff", HANDOFF)
+        handoff = importlib.util.module_from_spec(_hspec)
+        _hspec.loader.exec_module(handoff)
+        for name in ("agy", "claude", "pi"):
+            with self.subTest(harness=name):
+                h, repo, handoffs = self.harness(name)
+                root = os.path.realpath(repo)
+                meta = {
+                    "schema_version": 1, "handoff_id": f"20260101T000000Z-{name}0001", "status": "spawned",
+                    "created_at": "2026-01-01T00:00:00Z", "repo_root": root, "repo_key": handoff.repo_key(root),
+                    "title": "Already spawned", "depth": 1, "max_depth": 3, "child_conversation_id": "child-1",
+                    "source_harness": "agy",
+                }
+                spawned = handoffs / "archive" / f"{meta['handoff_id']}-{meta['repo_key']}.md"
+                spawned.parent.mkdir(parents=True)
+                text = handoff.render(meta, {"state": "s", "actions": "a"})
+                spawned.write_text(text, encoding="utf-8")
+                result = h.step("session_start", {"cwd": str(repo)})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn("[skills-handoff]", injected_context(name, result.stdout))
+                self.assertEqual(spawned.read_text(encoding="utf-8"), text)
+                self.assertEqual(sorted((handoffs / "archive").glob("*.md")), [spawned])
+
+    def test_session_start_manifest_runs_skills_handoff_pickup_once(self) -> None:
+        h, repo, handoffs = self.harness("claude")
+        bin_dir = h.home / ".local" / "bin"
+        bin_dir.mkdir(parents=True)
+        (bin_dir / "skills-handoff").symlink_to(HANDOFF)
+        h.env["PATH"] = f"{bin_dir}{os.pathsep}{h.env.get('PATH', '')}"
+        active = self.create(h, repo, "Manifest pickup")
+        command = session_start_commands()[0]
+        self.assertIn("skills-handoff", command)
+        self.assertNotIn("/compact", command)
+        outs = []
+        for _ in range(2):
+            proc = run_process(["/bin/sh", "-c", command], "", h.env, repo)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("Principles active:", proc.stdout)
+            outs.append(proc.stdout)
+        self.assertEqual(outs[0].count("[skills-handoff]"), 1, outs[0])
+        self.assertIn("Manifest pickup", outs[0])
+        self.assertNotIn("[skills-handoff]", outs[1])
+        self.assertFalse(active.exists())
+        self.assertEqual(len(list((handoffs / "archive").glob("*.md"))), 1)
+
+        # Without any skills-handoff on PATH or in ~/.local/bin the hook stays quiet and exits 0
+        (bin_dir / "skills-handoff").unlink()
+        bare = dict(h.env, PATH="/usr/bin:/bin")
+        proc = run_process(["/bin/sh", "-c", command], "", bare, repo)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("[skills-handoff]", proc.stdout)
+
+
+class HighContextReplayTest(unittest.TestCase):
+    """Issue #11: the >180k high-context sensor is single-fire on every harness adapter."""
+
+    POST = {"agy": "agy-post-tool", "claude": "claude-post-tool", "pi": "pi-post-tool"}
+    STOP = {"agy": "agy-stop", "claude": "claude-stop", "pi": "pi-stop"}
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory(prefix="high-context-replay-")
+        self.addCleanup(self.tmp.cleanup)
+
+    def payload(self, name: str, sid: str, tokens: int) -> str:
+        if name == "agy":
+            return json.dumps({"conversationId": sid, "toolCall": {"name": "read_file", "args": {}},
+                               "context_tokens": tokens})
+        return json.dumps({"session_id": sid, "tool_name": "Read", "tool_input": {}, "context_tokens": tokens})
+
+    def hc_events(self, h: HookReplayHarness) -> list[dict]:
+        return [e for e in h.events() if e.get("event") == "high_context"]
+
+    def test_observe_logs_would_warn_once_and_injects_nothing(self) -> None:
+        for name in ("agy", "claude", "pi"):
+            with self.subTest(harness=name):
+                h = HookReplayHarness(name, self.tmp.name, engine="policy_engine", mode="observe",
+                                      session_id=f"hc-obs-{name}")
+                for tokens in (185000, 190000, 250000):
+                    out = h.raw(self.POST[name], self.payload(name, h.session_id, tokens))
+                    self.assertEqual(injected_context(name, out.stdout), "")
+                stop = h.raw(self.STOP[name], self.payload(name, h.session_id, 260000))
+                self.assertNotIn("skills-handoff", stop.stdout)
+                self.assertEqual([e["decision"] for e in self.hc_events(h)], ["would_warn"])
+
+    def test_enforce_fires_once_with_handoff_and_never_compact(self) -> None:
+        for name in ("agy", "claude", "pi"):
+            with self.subTest(harness=name):
+                h = HookReplayHarness(name, self.tmp.name, engine="policy_engine", mode="enforce",
+                                      session_id=f"hc-enf-{name}")
+                below = h.raw(self.POST[name], self.payload(name, h.session_id, 179999))
+                self.assertEqual(injected_context(name, below.stdout), "")
+                fired = h.raw(self.POST[name], self.payload(name, h.session_id, 181000))
+                cue = injected_context(name, fired.stdout)
+                self.assertIn("skills-handoff create", cue)
+                self.assertIn("181,000", cue)
+                self.assertNotIn("/compact", cue)
+                for tokens in (200000, 300000):
+                    again = h.raw(self.POST[name], self.payload(name, h.session_id, tokens))
+                    self.assertEqual(injected_context(name, again.stdout), "")
+                stop = h.raw(self.STOP[name], self.payload(name, h.session_id, 310000))
+                self.assertNotIn("skills-handoff", stop.stdout)
+                self.assertNotIn("/compact", stop.stdout)
+                self.assertEqual([e["decision"] for e in self.hc_events(h)], ["warn"])
 
 
 if __name__ == "__main__":
