@@ -1,10 +1,10 @@
 ---
 id: stress-test-N1
-skill: stress-test
+skill: verify
 set: decompose-extractions-2026-12-02
 kind: negative
 mode: route
-opens: !stress-test
+opens: !verify
 source: negative guard for stress-test (trivial local variable rename must not trigger blast-radius/adversarial audit)
 written: before-edit: pre-registered before creating own/stress-test/SKILL.md
 discriminating: no

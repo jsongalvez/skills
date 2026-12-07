@@ -9,17 +9,17 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check  # noqa: E402
 
-ACTIVE = {"c1": "loose-ends", "c2": "loose-ends", "c3": "loose-ends", "c4": "loose-ends", "c5": "loose-ends"}
+ACTIVE = {"c1": "verify", "c2": "verify", "c3": "verify", "c4": "verify", "c5": "verify"}
 
 
-def row(case, verdict, skill_sha="aaa", router_sha="rrr", skill="loose-ends"):
+def row(case, verdict, skill_sha="aaa", router_sha="rrr", skill="verify"):
     return dict(case=case, skill=skill, verdict=verdict, skill_sha=skill_sha, router_sha=router_sha)
 
 
 class GateTests(unittest.TestCase):
     def gate(self, rows):
         err = io.StringIO()
-        code = check.gate([("own/loose-ends/SKILL.md", "aaa")], rows, ACTIVE, set(), err=err)
+        code = check.gate([("own/verify/SKILL.md", "aaa")], rows, ACTIVE, set(), err=err)
         return code, err.getvalue()
 
     def test_error_only_row_blocks(self):
@@ -43,7 +43,7 @@ class GateTests(unittest.TestCase):
 
     def test_retired_case_rows_do_not_count(self):
         err = io.StringIO()
-        code = check.gate([("own/loose-ends/SKILL.md", "aaa")], [row("c1", "PASS")], ACTIVE, {"c1"}, err=err)
+        code = check.gate([("own/verify/SKILL.md", "aaa")], [row("c1", "PASS")], ACTIVE, {"c1"}, err=err)
         self.assertEqual(code, 1)
 
 
@@ -55,7 +55,7 @@ class StatusTests(unittest.TestCase):
             row("c3", "ERROR"),                             # only ERROR at exact shas
             row("c4", "PASS", router_sha="oldrouter"),      # right skill text, old router -> STALE
         ]
-        got = check.case_states(ACTIVE, rows, {"loose-ends": "aaa"}, "rrr")
+        got = check.case_states(ACTIVE, rows, {"verify": "aaa"}, "rrr")
         self.assertEqual(got, {"c1": "CURRENT:PASS", "c2": "CURRENT:FAIL", "c3": "ERROR", "c4": "STALE", "c5": "UNRUN"})
 
     def test_status_reads_tree_and_excludes_retired(self):
@@ -63,11 +63,11 @@ class StatusTests(unittest.TestCase):
             here, root = f"{tmp}/evals", tmp
             for d in ("cases", "results"):
                 os.makedirs(f"{here}/{d}")
-            for sk, body in (("loose-ends", b"le text\n"), ("principles", b"router\n")):
+            for sk, body in (("verify", b"le text\n"), ("principles", b"router\n")):
                 os.makedirs(f"{root}/own/{sk}")
                 open(f"{root}/own/{sk}/SKILL.md", "wb").write(body)
             for cid, disc in (("c1", "yes"), ("c9", "retired: answer changed")):
-                open(f"{here}/cases/{cid}.md", "w").write(f"---\nid: {cid}\nskill: loose-ends\ndiscriminating: {disc}\n---\nP\n")
+                open(f"{here}/cases/{cid}.md", "w").write(f"---\nid: {cid}\nskill: verify\ndiscriminating: {disc}\n---\nP\n")
             le, rt = check.sha12(b"le text\n"), check.sha12(b"router\n")
             with open(f"{here}/results/2026-11-26T000000Z-m.jsonl", "w") as fh:
                 for r in (row("c1", "ERROR", le, rt), row("c9", "PASS", le, rt)):
@@ -105,7 +105,7 @@ class Phase1GateAndCriterionTests(unittest.TestCase):
     def test_router_sha_mismatch_blocks_non_principles_skill(self):
         err = io.StringIO()
         code = check.gate(
-            [("own/loose-ends/SKILL.md", "aaa")],
+            [("own/verify/SKILL.md", "aaa")],
             [row("c1", "PASS", skill_sha="aaa", router_sha="oldrouter")],
             ACTIVE,
             set(),
@@ -125,7 +125,7 @@ class Phase1GateAndCriterionTests(unittest.TestCase):
             row("c1", "FAIL", skill_sha="later", router_sha="rrr"),
         ]
         code = check.gate(
-            [("own/loose-ends/SKILL.md", "new")],
+            [("own/verify/SKILL.md", "new")],
             rows,
             ACTIVE,
             set(),

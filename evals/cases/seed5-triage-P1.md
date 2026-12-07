@@ -1,10 +1,10 @@
 ---
 id: seed5-triage-P1
-skill: formulate
+skill: frame
 set: seed-overhaul-2026-12-06
 kind: positive
 mode: route
-opens: formulate
+opens: frame
 source: seed-overhaul 2026-12-06: pre-registered disguised seed 5 positive (manual QA sign-off, frozen staging, hand-written specs on a 40-endpoint migration) before any Phase 4 consolidation edit
 written: before-edit: pre-registered in Phase 1 before Phase 4 consolidation
 discriminating: unknown

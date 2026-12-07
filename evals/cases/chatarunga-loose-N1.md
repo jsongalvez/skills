@@ -1,10 +1,10 @@
 ---
 id: chatarunga-loose-N1
-skill: loose-ends
+skill: execute-safely
 set: chatarunga-distill/2026-11-27
 kind: negative
 mode: route
-opens: loose-ends,coordinate
+opens: execute-safely
 source: Chatarunga distill 2026-11-27 negative guard (must NOT overlap contending jobs on saturated host/quota)
 written: before-edit: written before editing own/loose-ends/SKILL.md to guard against over-eager pipelining
 discriminating: no: baseline passed 2026-11-27 (regression guard)

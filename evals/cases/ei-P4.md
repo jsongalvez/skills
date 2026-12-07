@@ -1,6 +1,6 @@
 ---
 id: ei-P4
-skill: environment-inventory
+skill: diagnose
 set: rrl-blindspots/2026-11-25
 kind: positive
 mode: inline

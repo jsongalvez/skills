@@ -1,10 +1,10 @@
 ---
 id: prove-P2
-skill: prove
+skill: verify
 set: pstack-distill/opt1
 kind: positive
 mode: route
-opens: prove
+opens: verify
 source: pstack-distill 2026-11-23 (living proof-code sync / stale green formal pass)
 written: with-edit: pre-registered in ~/Work/tries/pstack-distill/replay/rubric.md before drafting own/prove/SKILL.md
 discriminating: unknown

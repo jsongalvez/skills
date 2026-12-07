@@ -1,10 +1,10 @@
 ---
 id: surface-N1
-skill: pathfinder
+skill: design
 set: pathfinder-surface-fixation (owner catch 2026-11-26)
 kind: negative
 mode: route
-opens: pathfinder
+opens: design
 source: constructed guard beside surface-P1 (target repo IS a human-operated mobile UI, so interaction/UI shapes belong in scope)
 written: before-edit: written beside surface-P1 before editing pathfinder/SKILL.md
 discriminating: unknown

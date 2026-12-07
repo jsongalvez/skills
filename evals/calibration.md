@@ -132,4 +132,20 @@ Runs (anthropic/claude-sonnet-5-5:low actor × openai-codex/gpt-6.2-astra:low ju
 | Seed Negatives (Seeds 1–3, 5, 7–9, 7 cases) | 21 | 13 | 61.9% | 3 | 0.0 | 16,124 | 885 |
 | **Total (27 cases × 3)** | **81** | **25** | **30.9%** | **16** | **2.0** | **23,530** | **6,320** |
 
+### 4. Phase 4 Consolidated Corpus Paired `n=3` Cross-Family A/B Result (13 Skills, 6,486w vs `f957a42` 31 Skills, 31,142w)
+
+Runs (anthropic/claude-sonnet-5-5:low actor × openai-codex/gpt-6.2-astra:low judge, matched `with_hooks: false`, $0 cash, 0/81 ERRORs, total 1,264,153 tokens = 1,146,861 agent + 117,292 judge):
+- `evals/results/2026-12-07T093414Z-anthropic_claude-sonnet-5-5_low.jsonl`
+- `evals/results/2026-12-07T093649Z-anthropic_claude-sonnet-5-5_low.jsonl`
+- `evals/results/2026-12-07T093920Z-anthropic_claude-sonnet-5-5_low.jsonl`
+
+| Slice | Runs | Baseline `f957a42` | Phase 4 (13 skills) | Pass Delta | Over-Opened | Median Opens | Median Tokens | Median Uncached |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Frozen Holdout (`evals/holdout.txt`, 13 cases) | 39 | 11/39 (28.2%) | **12/39 (30.8%)** | **+2.6 pp** | 2 → **1** | 2.0 → **1.0** | 33,754 → **18,740 (-44.5%)** | 7,027 → **4,238 (-39.7%)** |
+| Seed Positives (Seeds 1–3, 5, 7–9, 7 cases) | 21 | 1/21 (4.8%) | **12/21 (57.1%)** | **+52.4 pp** | 11 → **1** | 3.0 → **1.0** | 23,477 → **12,566 (-46.5%)** | 6,607 → **3,158 (-52.2%)** |
+| Seed Negatives (Seeds 1–3, 5, 7–9, 7 cases) | 21 | 13/21 (61.9%) | **15/21 (71.4%)** | **+9.5 pp** | 3 → **2** | 0.0 → **0.0** | 16,124 → **8,573 (-46.8%)** | 885 → **812 (-8.2%)** |
+| **Total (27 cases × 3)** | **81** | **25/81 (30.9%)** | **39/81 (48.1%)** | **+17.3 pp** | **16 → 4 (-75%)** | **2.0 → 1.0** | **23,530 → 12,940 (-45.0%)** | **6,320 → 2,574 (-59.3%)** |
+
+- **Gate verdict:** **PASS** — beats `f957a42` overall (`48.1%` vs `30.9%`, `+17.3 pp`) and on every slice (Holdout `+2.6 pp`, Seed Positives `+52.4 pp`, Seed Negatives `+9.5 pp` with `0` net negative-guard regressions), cuts over-opening by 75% (`16 -> 4`, median opens `2.0 -> 1.0`), and cuts median uncached input tokens by **-59.3%** (`6,320 -> 2,574`).
+
 

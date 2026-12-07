@@ -1,10 +1,10 @@
 ---
 id: formulate-P2
-skill: formulate
+skill: frame
 set: pstack-sweep-2026-11-25
 kind: positive
 mode: route
-opens: formulate
+opens: frame
 source: vendored pstack /sharpen distillation 2026-11-25 (shallow prompt -> 4 deepening lenses + empirical-vs-preference choice split + prompt rewrite without executing)
 written: before-edit: pre-registered before drafting own/formulate/SKILL.md
 discriminating: yes

@@ -1,10 +1,10 @@
 ---
 id: stress-test-P3
-skill: stress-test
+skill: verify
 set: decompose-extractions-2026-12-02
 kind: positive
 mode: route
-opens: stress-test
+opens: verify
 source: adversarial PR diff stress-testing extracted from prove + interrogate
 written: before-edit: pre-registered before creating own/stress-test/SKILL.md
 discriminating: yes

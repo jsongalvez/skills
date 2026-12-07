@@ -4,7 +4,7 @@ skill: optimize
 set: seed-overhaul-2026-12-06
 kind: positive
 mode: route
-opens: optimize,eliminate-the-class
+opens: optimize,diagnose
 source: seed-overhaul 2026-12-06: pre-registered disguised seed 3 positive (localized PDF-OCR cost vs proposal to shrink global gateway caps) before any Phase 4 consolidation edit
 written: before-edit: pre-registered in Phase 1 before Phase 4 consolidation
 discriminating: unknown

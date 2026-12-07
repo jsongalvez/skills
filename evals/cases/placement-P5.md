@@ -1,10 +1,10 @@
 ---
 id: placement-P5
-skill: single-source
+skill: verify
 set: pathfinder-config/placement
 kind: positive
 mode: route
-opens: 
+opens:
 source: pathfinder-config/placement/cases/P5-models-hint.md, expectations commit 6db6459
 written: with-edit: rebuilt from chat records in the session that drafted single-source
 discriminating: no: base CATCH 2/2

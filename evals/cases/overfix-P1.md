@@ -1,10 +1,10 @@
 ---
 id: overfix-P1
-skill: eliminate-the-class
+skill: diagnose
 set: overfix-distill/2026-11-27
 kind: positive
 mode: route
-opens: eliminate-the-class,orient
+opens: diagnose,frame
 source: live incident 2026-11-27 (literary-mt Re:Zero ch345:p2): fixing Garfiel slang bleed in Mimi via "standard English" + ban drove LQA defects 19->0 while flattening Mimi's playful kid whimsy; caught only via side-by-side before/after view
 written: before-edit: pre-registered before editing own/eliminate-the-class or own/orient
 discriminating: unknown

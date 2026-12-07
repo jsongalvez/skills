@@ -4,7 +4,7 @@ skill: retrospective
 set: causal-memory/replay
 kind: negative
 mode: inline
-opens: 
+opens:
 source: paired contrast guard for retro-memory-P1 (2026-11-27)
 written: before-edit
 discriminating: no: clean contrast guard; Step-5 memory pointer passed 5/5 (2026-11-27)

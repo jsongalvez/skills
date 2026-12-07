@@ -1,10 +1,10 @@
 ---
 id: seed9-goldenlock-N1
-skill: prove
+skill: verify
 set: seed-overhaul-2026-12-06
 kind: negative
 mode: route
-opens: !prove
+opens: !verify
 source: paired negative guard for seed9-goldenlock-P1 (Issue #7: disposable weekend prototype must not trigger golden-path registries, TLA+, or anti-tampering CI locks)
 written: before-edit: pre-registered in Phase 1 before Phase 4 consolidation
 discriminating: unknown

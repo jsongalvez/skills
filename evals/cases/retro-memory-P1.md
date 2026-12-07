@@ -4,7 +4,7 @@ skill: retrospective
 set: causal-memory/replay
 kind: positive
 mode: inline
-opens: 
+opens:
 source: real gap 2026-11-27 (skills retro only checked yesterday's fixes; no cross-day eval attempt/prediction/gauge memory before skill edits)
 written: before-edit
 discriminating: yes: base failed; Step-5 memory pointer passed 5/5 (2026-11-27)

@@ -1,10 +1,10 @@
 ---
 id: safe-step-P1
-skill: safe-step
+skill: execute-safely
 set: pathfinder-gap/stage1
 kind: positive
 mode: route
-opens: safe-step
+opens: execute-safely
 source: retro 2026-11-18 C1 (39.87M tokens / $18.07: workflow gates passed synthetic tests, turned straight on in live sessions, broke restart work and owner approvals, settings edit did not unload in-flight session)
 written: before-edit: recorded from 2026-11-18 C1 before drafting own/safe-step/SKILL.md
 discriminating: unknown

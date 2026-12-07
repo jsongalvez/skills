@@ -1,10 +1,10 @@
 ---
 id: subjqual-P3
-skill: operationalize
+skill: frame
 set: subjective-quality-distill-2026-12-02
 kind: positive
 mode: route
-opens: operationalize
+opens: frame
 source: local company_app Layout B (G52, 2026-11-26) & stremio-tv-patcher subtitle aesthetics (2026-12-01, OptChat 17536+32)
 written: before-edit: pre-registered before editing any own/ skill
 discriminating: no

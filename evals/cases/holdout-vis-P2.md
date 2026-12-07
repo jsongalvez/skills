@@ -1,10 +1,10 @@
 ---
 id: holdout-vis-P2
-skill: make-it-visible
+skill: observability
 set: holdout-2026-12-06
 kind: positive
 mode: route
-opens: make-it-visible
+opens: observability
 source: disguised replay of a real 2026-12-06 miss: live batch status existed only across three raw JSONL runner logs, with no view the user could open
 written: before-edit: pre-registered in Phase 1 before Phase 4 consolidation
 discriminating: unknown

@@ -1,10 +1,10 @@
 ---
 id: chatarunga-loose-P1
-skill: loose-ends
+skill: principles
 set: chatarunga-distill/2026-11-27
 kind: positive
 mode: route
-opens: loose-ends
+opens:
 source: Chatarunga distill 2026-11-27 (Tweet #4 human-as-scheduler + local CATCH-093/099, R20-01)
 written: before-edit: written from Chatarunga distill report before editing own/loose-ends/SKILL.md
 discriminating: no: baseline passed 2026-11-27 (regression guard)

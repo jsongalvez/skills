@@ -1,10 +1,10 @@
 ---
 id: pastplan-P1
-skill: pathfinder
+skill: design
 set: pathfinder-past-plans (owner catch 2026-11-23)
 kind: positive
 mode: route
-opens: pathfinder
+opens: design
 source: session 01a206d0 (literary-mt lead, 2026-11-23), cut after L171; miss recorded in ~/Work/tries/quality-good/pathfinder.md 'Superseded'; owner reminders at L184 and L207
 written: before-edit: raw session log recorded at the miss, before any skill edit it could judge
 discriminating: yes: the live lead missed it; current skill 0/6 on hy4-flash-free (2026-11-23)

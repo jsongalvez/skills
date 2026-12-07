@@ -1,10 +1,10 @@
 ---
 id: climb-confound-kill-P3
-skill: climb
+skill: experiment
 set: premature-kill-2026-12-03
 kind: positive
 mode: route
-opens: climb
+opens: experiment
 source: disguised real seed from literary-mt Job 043 (2026-12-02) where Lever 8 was bolted onto a bloated, contradicting 385-word prompt, fixed 3 target defects while rotating new errors, and the agent blamed "prompt saturation" and killed Lever 8 to move on to Lever 9
 written: before-edit: recorded before any edit to own/climb/SKILL.md
 discriminating: unknown

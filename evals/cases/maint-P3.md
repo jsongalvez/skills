@@ -4,7 +4,7 @@ skill: principles
 set: maintainability/replay
 kind: positive
 mode: route
-opens: 
+opens:
 source: agy flash_lite run 61612d21 (status quo), 2026-11-21; rubric.md
 written: with-edit: written in the maintainability pathfind session
 discriminating: no: status quo passed it (flash_lite)

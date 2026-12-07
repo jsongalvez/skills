@@ -1,10 +1,10 @@
 ---
 id: pastplan-N1
-skill: pathfinder
+skill: design
 set: pathfinder-past-plans (owner catch 2026-11-23)
 kind: negative
 mode: route
-opens: pathfinder
+opens: design
 source: constructed beside pastplan-P1 (same project, same files; complaint new, no earlier plan on it)
 written: with-edit: written in the session that drafted the past-plans edit
 discriminating: unknown

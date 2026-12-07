@@ -1,6 +1,6 @@
 ---
 id: fieldmap-P2
-skill: field-map
+skill: research
 set: rrl-blindspots/2026-11-25
 kind: positive
 mode: inline

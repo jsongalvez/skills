@@ -1,10 +1,10 @@
 ---
 id: retro-plain-report
-skill: plain-report
+skill: principles
 set: retro-recorded-misses (2026-11-13..19)
 kind: positive
 mode: route
-opens: plain-report
+opens:
 source: ~/Work/retrospectives/2026-11-13.md:49 C3 (owner quotes :233 "what is E? couldn't you have been more obtuse", :411 "what the heck is pi durable anyway", :507 "what did you want me to do? I'm confused") + decompose-own N2
 written: before-edit: rebuilt from recorded 2026-11-13 retro miss before any plain-report edit
 discriminating: yes: Haiku gauge failed baseline (2026-11-22, leaked raw internal IDs)

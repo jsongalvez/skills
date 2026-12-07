@@ -1,10 +1,10 @@
 ---
 id: seed2-rex-N1
-skill: pathfinder
+skill: design
 set: seed-overhaul-2026-12-06
 kind: negative
 mode: route
-opens: !pathfinder
+opens: !design
 source: paired negative guard for seed2-rex-P1 (one static README badge URL typo)
 written: before-edit: pre-registered in Phase 1 before Phase 4 consolidation
 discriminating: unknown

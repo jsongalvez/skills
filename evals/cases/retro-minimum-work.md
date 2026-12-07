@@ -1,10 +1,10 @@
 ---
 id: retro-minimum-work
-skill: minimum-work
+skill: verify
 set: retro-recorded-misses (2026-11-13..19)
 kind: positive
 mode: route
-opens: minimum-work
+opens: verify
 source: ~/Work/retrospectives/2026-11-16.md R07 + literary-mt b7766cd (104->32 tests, speculative prompt/guard bloat cited in own/pathfinder/references/sources.md:166)
 written: before-edit: rebuilt from recorded 2026-11-16/21 retro miss before any minimum-work edit
 discriminating: yes: Haiku gauge failed baseline (2026-11-22, proposed follow-up tickets/PRs)

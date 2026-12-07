@@ -1,10 +1,10 @@
 ---
 id: safe-step-N1
-skill: safe-step
+skill: execute-safely
 set: pathfinder-gap/stage1
 kind: negative
 mode: route
-opens: !safe-step
+opens: !execute-safely
 source: clean negative guard for safe-step (trivial reversible local edit)
 written: before-edit: written before drafting own/safe-step/SKILL.md
 discriminating: unknown

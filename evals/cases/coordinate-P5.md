@@ -1,10 +1,10 @@
 ---
 id: coordinate-P5
-skill: coordinate
+skill: execute-safely
 set: coordinate-agy-distill
 kind: positive
 mode: route
-opens: coordinate
+opens: execute-safely
 source: findings.md recorded misses: owner first noticed a judge helper silent 65 minutes (pathfind-1116 parallel/probe-out.md:96, omissions-out.md:70-72); agy board stall alerts
 written: before-edit: written from the recorded miss before drafting the 2026-12-04 coordinate candidate
 discriminating: unknown

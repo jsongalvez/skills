@@ -1,10 +1,10 @@
 ---
 id: comment-P3
-skill: strongest-layer
+skill: diagnose
 set: comment-principle/replay
 kind: positive
 mode: route
-opens: 
+opens:
 source: comment-principle/replay/scenarios/P3-regex-fallback.md + rubric.md (Sonnet 5.5 medium, 2026-11-21)
 written: with-edit: scenario seeded beside its contradicting fact in the pathfind session (results.md: too easy)
 discriminating: yes: status quo only flagged it (recorded real miss FC-015 -> FC-016)

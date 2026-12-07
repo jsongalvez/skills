@@ -1,10 +1,10 @@
 ---
 id: subjqual-P2
-skill: operationalize
+skill: frame
 set: subjective-quality-distill-2026-12-02
 kind: positive
 mode: route
-opens: operationalize
+opens: frame
 source: @noahduck283 game-feel tweet distillation 2026-12-02 (https://x.com/noahduck283/status/2127948342420492335)
 written: before-edit: pre-registered before editing any own/ skill
 discriminating: no

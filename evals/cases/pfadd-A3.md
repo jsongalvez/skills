@@ -1,10 +1,10 @@
 ---
 id: pfadd-A3
-skill: pathfinder
+skill: design
 set: pathfinder-additions
 kind: positive
 mode: inline
-opens: 
+opens:
 source: pathfinder-additions/cases/A3-settle-gate.md, expectations commit dfc62a2
 written: with-edit: rebuilt from records in the session that drafted A and B
 discriminating: no: base 2/2

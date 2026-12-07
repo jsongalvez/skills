@@ -1,10 +1,10 @@
 ---
 id: coordinate-P8
-skill: coordinate
+skill: execute-safely
 set: plan-worker-split-2026-12-06
 kind: positive
 mode: route
-opens: coordinate
+opens: execute-safely
 source: live miss 2026-12-06 (agy session 22ce6934): coordinate only triggered at dispatch time ("before spawning"), so read-only multi-step plans skipped worker splitting, preflight quotas, and scouting isolation
 written: before-edit: pre-registered before editing own/coordinate, own/formulate, and own/principles
 discriminating: yes

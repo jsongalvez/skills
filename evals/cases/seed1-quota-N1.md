@@ -1,10 +1,10 @@
 ---
 id: seed1-quota-N1
-skill: coordinate
+skill: execute-safely
 set: seed-overhaul-2026-12-06
 kind: negative
 mode: route
-opens: !coordinate
+opens: !execute-safely
 source: paired negative guard for seed1-quota-P1 (one quick read-only test command in the current repo)
 written: before-edit: pre-registered in Phase 1 before Phase 4 consolidation
 discriminating: unknown

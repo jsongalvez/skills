@@ -1,10 +1,10 @@
 ---
 id: formulate-P7
-skill: formulate
+skill: frame
 set: plan-worker-split-2026-12-06
 kind: positive
 mode: route
-opens: formulate
+opens: frame
 source: live miss 2026-12-06 (agy session 22ce6934): read-only multi-step planning turn built a full domain matrix and stopped for go-ahead without a worker split, live quota preflight, or scouting isolation
 written: before-edit: pre-registered before editing own/formulate, own/coordinate, and own/principles
 discriminating: yes

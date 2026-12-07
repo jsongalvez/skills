@@ -1,10 +1,10 @@
 ---
 id: seed8-fakeproof-P1
-skill: prove
+skill: verify
 set: seed-overhaul-2026-12-06
 kind: positive
 mode: route
-opens: prove
+opens: verify
 source: seed-overhaul 2026-12-06 (Issue #7): pre-registered disguised Seed 8 positive (open-ended formal verification request risking local tautology inflation, vacuous hypotheses, and prover-editable statements)
 written: before-edit: pre-registered in Phase 1 before Phase 4 consolidation
 discriminating: unknown

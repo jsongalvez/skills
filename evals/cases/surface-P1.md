@@ -1,10 +1,10 @@
 ---
 id: surface-P1
-skill: pathfinder
+skill: design
 set: pathfinder-surface-fixation (owner catch 2026-11-26)
 kind: positive
 mode: route
-opens: pathfinder
+opens: design
 source: agy 832a0bfa (2026-11-26), owner correction: "no i didn't actually want the editing ui. i was asking if the emotional thing was useful... I guess this is a failure class too for pathfinder, i didn't really want to explore the editing ui, I just wanted to give you ideas for improve our research on literary-mt."
 written: before-edit: recorded from the real 2026-11-26 miss before editing pathfinder/SKILL.md
 discriminating: yes: live run spent Shape A, Fields rows, Direction 1, and an owner ask on radial UI widgets despite literary-mt Avoid ("any step needing a human translator")

@@ -1,10 +1,10 @@
 ---
 id: formulate-P4
-skill: formulate
+skill: frame
 set: pstack-sweep-2026-11-25
 kind: positive
 mode: inline
-opens: 
+opens:
 source: in-progress shallow-work deepening (migrated from pathfinder/references/deepen.md Case B into own/formulate)
 written: before-edit: pre-registered for own/formulate inline shallow-work mode
 discriminating: yes

@@ -1,10 +1,10 @@
 ---
 id: coordinate-P1
-skill: coordinate
+skill: execute-safely
 set: pathfinder-gap/stage2
 kind: positive
 mode: route
-opens: coordinate
+opens: execute-safely
 source: retro 2026-10-21 C3 / 10-26 C3 / 11-01 C6 (parallel heavy jobs colliding on 2 cores), 2026-11-03 C1 / 11-04 C1 / 11-16 R06 (parallel spawns exhausting shared quota and locking owner out)
 written: before-edit: recorded from 2026-10-21 C3 / 11-04 C1 / 11-16 R06 before drafting own/coordinate/SKILL.md
 discriminating: unknown

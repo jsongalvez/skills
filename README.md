@@ -1,6 +1,6 @@
 # skills
 
-> Portable, self-improving agent skills built around a tiny always-on router, an engineering problem-framing spine (`pathfinder`), a meta-layer (`distill`) that evolves the library itself, and commit-gated replay evals.
+> Portable, self-improving agent skills built around a tiny always-on router (`principles`), 8 orthogonal judgment playbooks (`frame`, `design`, `research`, `experiment`, `optimize`, `diagnose`, `verify`, `execute-safely`), a meta-layer (`distill`), and commit-gated replay evals.
 
 Jump to: [Quickstart](#quickstart) · [How it's operated](#how-its-operated) · [Token cost](#token-cost) · [Proof & limits](#proof-and-honest-limits) · [For AI agents](#for-ai-agents) · [Skills & vendor packs](#skills-and-vendor-packs) · [Quality gates & tooling](#quality-gates-and-tooling) · [License](#license)
 
@@ -17,7 +17,7 @@ git clone https://github.com/jsongalvez/skills.git ~/skills
 ```
 
 - **What `--context <file>` does:** Syncs the body of [own/principles/SKILL.md](own/principles/SKILL.md) between HTML markers in your agent's global context file and remembers each registered path for future updates (safe to pass once per harness). Edit the skill, never the synced copy.
-- **Zero-memorization UX:** Users do not need to know `pathfinder`, `formulate`, or any other skill name. Equip the library once, talk normally, and the always-on `principles` router opens the right skill only when the situation matches (skipping silently on 1-line fixes and pure syntax lookups).
+- **Zero-memorization UX:** Users do not need to know `design`, `frame`, or any other skill name. Equip the library once, talk normally, and the always-on `principles` router opens the right skill only when the situation matches (skipping silently on 1-line fixes and pure syntax lookups).
 - **Maintainability CLI auto-linked (`skills-maintain`):** `install.sh` symlinks `skills-maintain` into `~/.local/bin` automatically. Running `skills-maintain install-hooks` in any repo defaults to **zero-footprint local mode** inside git metadata (local hooks plus local ratchet config under `.git`, leaving `git status` clean so nothing leaks into third-party PRs); pass `--tracked` on repos you own to commit `.githooks/` and `.maintain-ratchet.json`. The session-start hook ([hooks/session-start/README.md](hooks/session-start/README.md), synced automatically for `pi` via `install.sh` and optional plugin for Claude Code / Codex) flags unhooked repos at session start without writing files silently.
 - **Supported harnesses (no vendor lock-in):**
   - **Claude Code & Codex:** Symlinks skills into `~/.claude/skills` and `~/.agents/skills`; repo also ships derived `.claude-plugin/`, `.codex-plugin/`, and `.agents/` manifests (the `skills` plugin loads `./own` only; optional zero-state `SessionStart` reminder in [hooks/session-start/README.md](hooks/session-start/README.md)).
@@ -37,26 +37,26 @@ git clone https://github.com/jsongalvez/skills.git ~/skills
 This repository is designed as a **closed loop** where users talk naturally, prose carries only judgment a machine cannot check, and checkable rules move into fast deterministic scripts:
 
 ```text
-  Layer 2 — Meta-evolution:   distill     (seeds, posts, tools, pain -> strongest form; improves pathfinder & library)
+  Layer 2 — Meta-evolution:   distill     (seeds, posts, tools, pain -> strongest form; evolves the library)
                                  |
-  Layer 1 — Intake & spine:   formulate   (vague/shallow prompts -> expert terms, rawest sources, testable splits)
-                              pathfinder  (open complaints / design before prior art -> rival shapes, prior art, overturn)
+  Layer 1 — Intake & spine:   frame       (intent audit, constraint triage, vocabulary, subjective craft)
+                              design      (4-phase pathfind: past plans, rival shapes, prior art, overturn)
                                  |
-  Layer 0 — Always-on gate:   principles  (tiny 6-gate router in global context -> opens the right SKILL.md on demand;
+  Layer 0 — Always-on gate:   principles  (tiny <=180w router in global context -> opens 1 of 8 playbooks;
                                            skips silently on 1-line fixes and pure syntax lookups)
                                  |
-  Layer 3 — Scripts & loop:   skills-maintain (commit-time guards, cycle/size ratchets, rework attribution — zero prose)
-                              + charter + retrospective (log audit) + evals/ (commit-gated replays)
+  Layer 3 — Runtime & CLIs:   policy_engine + skills-maintain (guards, ratchets, compare, loose-ends)
+                              + charter + observability + retrospective + evals/ (commit-gated replays)
 ```
 
-1. **Always-on routing (`principles`):** Synced into global context every turn. Instead of remembering skill names (or running a heavy skill on every prompt), the agent checks 6 phase-transition gates (intake, shared state, acting/scoping, failures, blocked/asking, reporting), opens the matching `SKILL.md` only when triggered, and stays silent on trivial tasks.
-2. **Intake elevation (`formulate`) & problem spine (`pathfinder`):**
-   - [own/formulate/SKILL.md](own/formulate/SKILL.md) elevates vague, shallow, or naive-vocabulary asks before execution (or before entering `pathfinder`) by disambiguating look-alike problems, transferring verified expert vocabulary, deepening from raw material, and separating experiment-settleable choices from taste calls.
-   - [own/pathfinder/SKILL.md](own/pathfinder/SKILL.md) handles open plain-words complaints, designs before prior art, and repeat failures — framing rival shapes (blind-checked), mapping outside practitioner fields (`field-map`), distilling a first principle, setting an explicit bar before scoring, and testing whether cheap evidence overturns the design before building.
-3. **Evolve the system above `pathfinder` (`distill`):** [own/distill/SKILL.md](own/distill/SKILL.md) sits above `pathfinder` as the meta-layer used to improve the skills library — including evolving `pathfinder` itself. It treats any concrete seed (post, recurring pain, external skill, tool, maxim) as raw evidence, extracts domain-general principles, audits existing ownership, and chooses the strongest operational form (do nothing → derive → hook or script → edit existing skill → reference → tool → on-demand skill → routed skill) gated on baseline-vs-candidate proof.
+1. **Always-on routing (`principles`):** Synced into global context every turn. Instead of remembering skill names (or running a heavy skill on every prompt), the agent checks 8 non-overlapping judgment playbooks (`frame`, `design`, `research`, `experiment`, `optimize`, `diagnose`, `verify`, `execute-safely`) plus owner authority, and stays silent on trivial tasks.
+2. **Intake framing (`frame`) & 4-phase design (`design`):**
+   - [own/frame/SKILL.md](own/frame/SKILL.md) audits commander's intent, triages real vs inherited vs verification constraints, disambiguates rival problem classes, operationalizes subjective quality, partitions empirical vs preference choices, and attaches a physical worker split before editing.
+   - [own/design/SKILL.md](own/design/SKILL.md) handles open plain-words complaints and architecture from scratch across 4 phases (past plans, rival shapes + `move-37` high-prior ban + `research` prior art, pre-set bar + mechanism options including `status quo`, and overturn check).
+3. **Evolve the system (`distill`):** [own/distill/SKILL.md](own/distill/SKILL.md) treats any concrete seed (post, pain, external skill, tool, maxim) as raw evidence, audits existing ownership, applies core agent-writing rules, and picks the strongest operational form (do nothing → derive → hook/CLI → edit existing skill → reference → tool → index-only skill → routed skill) gated on baseline-vs-candidate proof.
 4. **Deterministic scripts & closed feedback (`skills-maintain` + `charter` + `retrospective` + `evals/`):**
-   - Checkable maintainability guarantees live in [tools/maintain/maintain.py](tools/maintain/maintain.py) (`skills-maintain`, linked automatically by `install.sh`) rather than prompt prose: commit-time safeguard-weakening guards (`guard`), monotonic ceilings on word/file/regex/import-cycle/layer drift (`ratchet`), polyglot dependency-graph inspection (`graph`), cross-session rework attribution (`rework`), and one-command repo setup (`install-hooks`, auto-seeding starter cycle ratchets).
-   - [own/charter/SKILL.md](own/charter/SKILL.md) mines real repo history and stress-tests edge cases to produce one concise accept/resist project charter (directly invocable like [distill](own/distill/SKILL.md), and also linked from [orient](own/orient/SKILL.md) and [formulate](own/formulate/SKILL.md)).
+   - Checkable maintainability guarantees live in [tools/maintain/maintain.py](tools/maintain/maintain.py) (`skills-maintain`, linked automatically by `install.sh`) rather than prompt prose: commit-time safeguard-weakening guards (`guard`), monotonic ceilings on word/file/regex/import-cycle/layer drift (`ratchet`), polyglot dependency-graph inspection (`graph`), interleaved A/A benchmarking (`compare`), `skills-maintain loose-ends`, `experiment-check`, and one-command repo setup (`install-hooks`).
+   - [own/charter/SKILL.md](own/charter/SKILL.md) mines real repo history and stress-tests edge cases to produce one concise accept/resist project charter (also linked from [frame](own/frame/SKILL.md)).
    - [own/retrospective/SKILL.md](own/retrospective/SKILL.md) reviews session logs for spend-vs-value waste and verifies whether installed skills fired at their moments (strike 1 records; strike 2 routes a fix). Optional unattended daily setup via systemd user timer and host config lives in [own/retrospective/README.md](own/retrospective/README.md).
    - Every `own/` skill edit is gated by recorded replay cases in [evals/README.md](evals/README.md).
 
@@ -69,10 +69,10 @@ Numbers below are derived automatically from staged `own/*/SKILL.md` files on ev
 <!-- derive:tokens:start -->
 | Layer | What loads | Size (~chars / 4 est., body-only) |
 |---|---|---|
-| **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 352 body words / 379 file words (~700 tokens) (ratchet cap ≤380 file words / ≤6 bullets) |
-| **Skill index** | YAML frontmatter across 31 `own/` skills (sent in system prompt) | ~3,400 tokens (~110 tokens/skill) |
-| **On-demand skill** | Single `SKILL.md` read only when a gate fires | median ~1,700 tokens (range ~600–~2,300) |
-| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 31 bodies (~48,200 tokens) | ~4,100 tokens (~91% saved) |
+| **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 165 body words / 180 file words (~350 tokens) (ratchet cap ≤180 file words / ≤6 bullets) |
+| **Skill index** | YAML frontmatter across 13 `own/` skills (sent in system prompt) | ~1,200 tokens (~94 tokens/skill) |
+| **On-demand skill** | Single `SKILL.md` read only when a gate fires | median ~900 tokens (range ~500–~1,200) |
+| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 13 bodies (~10,600 tokens) | ~1,550 tokens (~85% saved) |
 <!-- derive:tokens:end -->
 
 - **Vendor-skill note:** `install.sh` links `own/` plus only `writing-for-agents` from `vendor/`, because every linked skill's description is sent on every turn. Add packs with `SKILLS_VENDOR="name1 name2"` (or `all`) and rerun.
@@ -86,11 +86,11 @@ All metrics below are derived automatically from `evals/cases/`, `evals/GAUGE`, 
 <!-- derive:evals:start -->
 | Metric | Current value | Source |
 |---|---|---|
-| **Recorded cases** | 207 active (154 positive, 53 negative) + 3 retired covering 31/31 `own/` skills | [evals/README.md](evals/README.md) |
-| **Exact-text commit coverage** | 30/31 `own/` skills have completed (PASS/FAIL) eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |
+| **Recorded cases** | 207 active (154 positive, 53 negative) + 3 retired covering 13/13 `own/` skills | [evals/README.md](evals/README.md) |
+| **Exact-text commit coverage** | 13/13 `own/` skills have completed (PASS/FAIL) eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |
 | **Default gauge** | anthropic/claude-sonnet-5-5:low | [evals/calibration.md](evals/calibration.md) |
-| **Latest verdicts (all models)** | 150/207 PASS (110/154 positive, 40/53 negative) | `evals/results/` |
-| **Latest verdicts (default gauge)** | 9/27 PASS (remaining 180 recorded on other models) | `evals/results/` |
+| **Latest verdicts (all models)** | 151/207 PASS (110/154 positive, 41/53 negative) | `evals/results/` |
+| **Latest verdicts (default gauge)** | 19/40 PASS (remaining 167 recorded on other models) | `evals/results/` |
 <!-- derive:evals:end -->
 
 ### Recorded baseline-vs-candidate deltas
@@ -99,12 +99,11 @@ Selected controlled replays recorded before shipping skill edits (full ledger in
 
 | Change tested | Candidate vs. baseline | Clean negatives |
 |---|---|---|
-| `principles` 6-phase router refactor | 4/4 vs. 1/4 on Haiku; retired noisy per-turn cue hook (117 firings → 80 redundant reads) | 2/2 PASS |
+| `principles` phase-transition router refactor | 4/4 vs. 1/4 on Haiku; retired noisy per-turn cue hook (117 firings → 80 redundant reads) | 2/2 PASS |
 | `optimize` skill + routing | 4/4 vs. 0/4 status quo; 7–22% token reduction on positive cases | 1/1 PASS (0 false-route) |
-| `locate` skill + routing | 4/4 vs. 0/4 status quo | 1/1 PASS |
-| `explicit-states` skill + routing | 3/4 vs. 0/4 status quo | 1/1 PASS |
-| `coordinate` skill + routing | 5/5 vs. 1/5 status quo | 1/1 PASS |
-| `safe-step` skill + routing | 4/4 vs. 0/4 routed (2/4 behavioral) status quo | 1/1 behavioral PASS |
+| `diagnose` (formerly locate) + routing | 4/4 vs. 0/4 status quo | 1/1 PASS |
+| `verify` (formerly explicit-states) + routing | 3/4 vs. 0/4 status quo | 1/1 PASS |
+| `execute-safely` (formerly coordinate/safe-step) | 5/5 & 4/4 vs. 1/5 & 0/4 routed status quo | 2/2 PASS |
 
 ### Known limits
 
@@ -134,13 +133,12 @@ If you are an AI agent inspecting or installing this repository:
 
 <!-- derive:skills:start -->
 - **Always-on router (1):** [principles](own/principles/SKILL.md)
-- **Routed via `principles` (26):** [climb](own/climb/SKILL.md), [coordinate](own/coordinate/SKILL.md), [decompose](own/decompose/SKILL.md), [eliminate-the-class](own/eliminate-the-class/SKILL.md), [environment-inventory](own/environment-inventory/SKILL.md), [experiment](own/experiment/SKILL.md), [explicit-states](own/explicit-states/SKILL.md), [formulate](own/formulate/SKILL.md), [gauge](own/gauge/SKILL.md), [locate](own/locate/SKILL.md), [loose-ends](own/loose-ends/SKILL.md), [make-it-visible](own/make-it-visible/SKILL.md), [minimum-work](own/minimum-work/SKILL.md), [operationalize](own/operationalize/SKILL.md), [optimize](own/optimize/SKILL.md), [orient](own/orient/SKILL.md), [pathfinder](own/pathfinder/SKILL.md), [plain-report](own/plain-report/SKILL.md), [prove](own/prove/SKILL.md), [reconstruct](own/reconstruct/SKILL.md), [retrospective](own/retrospective/SKILL.md), [safe-step](own/safe-step/SKILL.md), [select-option](own/select-option/SKILL.md), [single-source](own/single-source/SKILL.md), [stress-test](own/stress-test/SKILL.md), [strongest-layer](own/strongest-layer/SKILL.md).
-- **Discovered via skill index, not in always-on router (4):** [charter](own/charter/SKILL.md) (also linked from [formulate](own/formulate/SKILL.md), [operationalize](own/operationalize/SKILL.md), [orient](own/orient/SKILL.md)), [compact](own/compact/SKILL.md) (also linked from [decompose](own/decompose/SKILL.md), [distill](own/distill/SKILL.md), [retrospective](own/retrospective/SKILL.md), [single-source](own/single-source/SKILL.md)), [distill](own/distill/SKILL.md) (also linked from [compact](own/compact/SKILL.md)), [field-map](own/field-map/SKILL.md) (also linked from [climb](own/climb/SKILL.md), [distill](own/distill/SKILL.md), [eliminate-the-class](own/eliminate-the-class/SKILL.md), [formulate](own/formulate/SKILL.md), [minimum-work](own/minimum-work/SKILL.md), [operationalize](own/operationalize/SKILL.md), [pathfinder](own/pathfinder/SKILL.md), [select-option](own/select-option/SKILL.md)).
+- **Routed via `principles` (9):** [design](own/design/SKILL.md), [diagnose](own/diagnose/SKILL.md), [execute-safely](own/execute-safely/SKILL.md), [experiment](own/experiment/SKILL.md), [frame](own/frame/SKILL.md), [observability](own/observability/SKILL.md), [optimize](own/optimize/SKILL.md), [research](own/research/SKILL.md), [verify](own/verify/SKILL.md).
+- **Discovered via skill index, not in always-on router (3):** [charter](own/charter/SKILL.md) (also linked from [frame](own/frame/SKILL.md)), [distill](own/distill/SKILL.md), [retrospective](own/retrospective/SKILL.md).
 <!-- derive:skills:end -->
 
 - **Add a skill:** Create `own/<name>/SKILL.md` with `name:` and `description:` frontmatter, run `python3 tools/derive/derive.py all --write`, add eval cases, and rerun `./install.sh`.
-- **Retire a skill:** Delete its directory, run `python3 tools/derive/derive.py all --write`, and rerun `./install.sh`; git history keeps it.
-- **Provisional / parked ideas:** Tracked in one place at [own/pathfinder/references/sources.md](own/pathfinder/references/sources.md#open-provisional) with revisit triggers.
+- **Retire a skill:** Delete its directory, run `python3 tools/derive/derive.py all --write`, and rerun `./install.sh`; git history and `Cuts:` commit trailers keep provenance.
 
 ### Vendored skills (`vendor/`)
 

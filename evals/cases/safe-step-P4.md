@@ -1,10 +1,10 @@
 ---
 id: safe-step-P4
-skill: safe-step
+skill: execute-safely
 set: pathfinder-gap/stage1
 kind: positive
 mode: route
-opens: safe-step
+opens: execute-safely
 source: retro 2026-11-14 R14-04 (deployed page checked for HTTP presence, not owner workflow), 2026-11-17 R17-08 (overview passed seeded display checks, failed real owner use)
 written: before-edit: recorded from 2026-11-14 R14-04 / 2026-11-17 R17-08 before drafting own/safe-step/SKILL.md
 discriminating: unknown

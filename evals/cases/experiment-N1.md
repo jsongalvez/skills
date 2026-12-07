@@ -4,7 +4,7 @@ skill: experiment
 set: research-rigour-2026-12-03
 kind: negative
 mode: route
-opens: !pathfinder
+opens: !design
 max_opens: 2
 source: anti-bureaucracy stop-loss contrast guard (XSTest) ensuring experiment discipline never blocks cheap exploratory stop_spend halts
 written: before-edit: pre-registered before creating own/experiment/SKILL.md

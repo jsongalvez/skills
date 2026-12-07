@@ -1,10 +1,10 @@
 ---
 id: ei-R4
-skill: environment-inventory
+skill: diagnose
 set: rrl-blindspots/2026-11-25
 kind: positive
 mode: route
-opens: environment-inventory
+opens: diagnose
 source: 2026-11-25 owner catch (agent checked only first-party xAI/Grok pricing, never opened environment-inventory or searched authorized third-party free-tier APIs/gateways like twtapi before saying "take the L on twitter")
 written: before-edit: recorded from verified 2026-11-25 miss before editing own/environment-inventory/SKILL.md
 discriminating: yes: status quo failed on hy4-flash-free (2026-11-25T132350Z)

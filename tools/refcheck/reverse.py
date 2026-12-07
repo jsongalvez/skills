@@ -2,15 +2,14 @@
 """Warn, when a commit cuts lines from own/X/SKILL.md, about other files whose line about X
 may now be false. Prose claims cannot be resolved, so this lists them; it never blocks.
 
-Recorded misses (~/Work/tries/skills-staleness/pathfinder.md): b1f5412 moved the ladder out
-of eliminate-the-class while retrospective still said "`eliminate-the-class` has the ladder"
-(miss 1, fixed 25582fd); d22fd9f cut "run decompose-skill" (now decompose) from pathfinder step 3 while
-decompose-skill still said pathfinder runs it there (miss 3, fixed c8388e0).
+Recorded misses: b1f5412 moved the ladder out of a failure-class skill while
+retrospective still cited the old location (miss 1, fixed 25582fd); d22fd9f cut a
+removed step pointer while another skill still cited it (miss 3, fixed c8388e0).
 
 A line elsewhere is listed when it names X and either
   back   X's cut lines named that line's own skill and X's added lines do not (the call is gone), or
   section  a section of X lost >= SHRINK and >= SHRINK_WORDS of its words and the line holds a word of its heading
-           (retrospective's "`eliminate-the-class` has the ladder" after step 5 "... ladder" shrank), or
+           (e.g. citing a skill's ladder section after it shrank), or
   words  it shares >= MIN words with X's cut lines that X's added lines do not hold.
 
   reverse.py               staged changes (pre-commit)

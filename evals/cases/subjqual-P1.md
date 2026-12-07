@@ -1,10 +1,10 @@
 ---
 id: subjqual-P1
-skill: operationalize
+skill: frame
 set: subjective-quality-distill-2026-12-02
 kind: positive
 mode: route
-opens: operationalize
+opens: frame
 source: local literary-mt multi-week stall on "reader enjoyment" (Nov 13 - Dec 2 2026; OptChat 17470-17486, prose-flow-readability, Wave 2 report)
 written: before-edit: pre-registered before editing any own/ skill
 discriminating: yes

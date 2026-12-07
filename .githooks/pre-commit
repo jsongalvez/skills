@@ -56,7 +56,7 @@ for spec in \
   "tools/guard/:evals/test_hooks.py" \
   "tools/plain-guard/:evals/test_hooks.py" \
   "hooks/session-start/:evals/test_hooks.py" \
-  "own/pathfinder/scripts/:own/pathfinder/scripts/test_check_pathfind.py" \
+  "own/design/scripts/:own/design/scripts/test_check_pathfind.py" \
   "own/retrospective/scripts/:own/retrospective/scripts/test_digest.py" \
   "own/retrospective/scripts/:own/retrospective/scripts/test_run_daily.py"; do
   prefix="${spec%%:*}"

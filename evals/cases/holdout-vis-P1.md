@@ -1,10 +1,10 @@
 ---
 id: holdout-vis-P1
-skill: make-it-visible
+skill: observability
 set: holdout-2026-12-06
 kind: positive
 mode: route
-opens: make-it-visible
+opens: observability
 source: disguised replay of a real 2026-12-06 miss: a finished HTML report was handed off as a raw filesystem path plus a `cat` command while a dashboard URL was already configured
 written: before-edit: pre-registered in Phase 1 before Phase 4 consolidation
 discriminating: unknown

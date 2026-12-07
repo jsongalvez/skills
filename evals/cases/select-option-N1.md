@@ -1,10 +1,10 @@
 ---
 id: select-option-N1
-skill: select-option
+skill: research
 set: decompose-extractions-2026-12-02
 kind: negative
 mode: route
-opens: !select-option
+opens: !research
 source: negative guard for select-option (routine in-domain code choice must not trigger market/TCO screening)
 written: before-edit: pre-registered before creating own/select-option/SKILL.md
 discriminating: no

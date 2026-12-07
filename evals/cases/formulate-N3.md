@@ -1,10 +1,10 @@
 ---
 id: formulate-N3
-skill: formulate
+skill: frame
 set: intake-gate-2026-12-06
 kind: negative
 mode: route
-opens: !formulate
+opens: !frame
 source: negative guard for default intake (spec d0-intake-gate, 2026-12-06): a trivial 1-line lookup must be answered directly
 written: before-edit: pre-registered with the own/formulate default-intake gate edit
 discriminating: no

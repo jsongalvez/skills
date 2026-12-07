@@ -1,10 +1,10 @@
 ---
 id: fieldmap-R1
-skill: field-map
+skill: research
 set: rrl-blindspots/2026-11-25
 kind: positive
 mode: route
-opens: field-map
+opens: research
 source: Step 9 blind review S2-3 (verify edited field-map description routes technical RRL / prior-art sweeps unprompted under mode: route)
 written: before-ship: added after Step 9 blind review caught that P1-P3 only tested mode: inline
 discriminating: yes: verified unprompted opening of field-map (opened=['environment-inventory', 'explicit-states', 'field-map', 'orient'])

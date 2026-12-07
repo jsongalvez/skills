@@ -1,10 +1,10 @@
 ---
 id: decompose-P2
-skill: decompose
+skill: distill
 set: decompose-placement-2026-12-02
 kind: positive
 mode: route
-opens: decompose
+opens: distill
 source: operationalize embedding miss 2026-12-02 (69c74b9 compressed multi-step discipline into ~105w appendix inside formulate + orient instead of standalone on-demand skill with context pointers)
 written: before-edit: pre-registered before editing own/decompose/SKILL.md or own/distill/SKILL.md
 discriminating: yes

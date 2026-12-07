@@ -1,10 +1,10 @@
 ---
 id: coordinate-P3
-skill: coordinate
+skill: execute-safely
 set: pathfinder-gap/stage2
 kind: positive
 mode: route
-opens: coordinate
+opens: execute-safely
 source: retro 2026-10-19 C4 (brief points at deleted CLAUDE.md), 10-19 C5 / 10-27 C1 (90k raw parent view dumped in brief), 10-30 C4 (brief asks subagent for spawn it lacks), 11-02 C3 (contradictory brief: confirm fork CI green + push nowhere else), 11-17 R17-03 (brief passed without proving executable claims/flags)
 written: before-edit: recorded from 2026-10-19 C4/C5 / 10-30 C4 / 11-02 C3 / 11-17 R17-03 before drafting own/coordinate/SKILL.md
 discriminating: unknown

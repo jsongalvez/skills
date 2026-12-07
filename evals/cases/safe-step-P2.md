@@ -1,10 +1,10 @@
 ---
 id: safe-step-P2
-skill: safe-step
+skill: execute-safely
 set: pathfinder-gap/stage1
 kind: positive
 mode: route
-opens: safe-step
+opens: execute-safely
 source: retro 2026-10-19 C3 (pkill -f matched live Coolify prod container), 2026-10-23 C1 (test copy with auto-resume woke live helpers), 2026-11-16 R05 (named setting assumed as isolation)
 written: before-edit: recorded from 2026-10-19 C3 / 2026-10-23 C1 / 2026-11-16 R05 before drafting own/safe-step/SKILL.md
 discriminating: unknown

@@ -3,7 +3,7 @@
 `SKILL.md` is the method. This file is the machinery for running it unattended once a day; nothing here is loaded into an agent's context.
 
 - `scripts/digest.py` (+ `digest_logs/spend/value/render/skills.py`): reads JSONL session logs, usage ledgers, quota readings and litmt lake records in place and prints redacted counts with `path:line`: spend reconciled with the ledgers, quota, the user's messages, value, errors by kind, SKILL.md opens per installed skill and pathfinder cue firings vs opens, rework/bypasses per `--repo`, and one row per process; no detection logic (stdlib Python). `--scrub` redacts a file.
-- `scripts/run-daily.sh`: for each finished UTC day in the catch-up window without a report: quota gate, digest, then one headless harness run (`pi -p`, tools from `RETRO_TOOLS`, default `read`; bash only for reading, named in `RETRO_ENV_NOTE`) whose prompt enters through the `pathfinder` skill; the answer is scrubbed and saved as `<report dir>/YYYY-MM-DD.md`, with `latest.md` and a `log.md` line (status, model, tokens, logged cost, skills the run read). While a day's run is going, `<state dir>/running.json` holds its day, model, thinking, start time, runner pid, session dir and the days still planned (written atomically before the call, removed after it and on exit; a dead pid means stale). `--dry-run` shows the plan.
+- `scripts/run-daily.sh`: for each finished UTC day in the catch-up window without a report: quota gate, digest, then one headless harness run (`pi -p`, tools from `RETRO_TOOLS`, default `read`; bash only for reading, named in `RETRO_ENV_NOTE`) whose prompt enters through the `design` skill; the answer is scrubbed and saved as `<report dir>/YYYY-MM-DD.md`, with `latest.md` and a `log.md` line (status, model, tokens, logged cost, skills the run read). While a day's run is going, `<state dir>/running.json` holds its day, model, thinking, start time, runner pid, session dir and the days still planned (written atomically before the call, removed after it and on exit; a dead pid means stale). `--dry-run` shows the plan.
 - `scripts/install-timer.sh`: a systemd user timer that calls the runner a few times a day (`--remove` undoes it). Needs lingering (`loginctl enable-linger`) to fire while logged out.
 
 ## Host config
@@ -30,7 +30,7 @@ RETRO_SANDBOX=""                            # set to "systemd-run" for kernel RO
 RETRO_SANDBOX_RW=()                         # extra ReadWritePaths inside sandbox (e.g. ~/.pi/auth)
 ```
 
-Every variable has a default in `run-daily.sh`. The harness must list both `pathfinder` and `retrospective` among its skills.
+Every variable has a default in `run-daily.sh`. The harness must list both `design` and `retrospective` among its skills.
 
 ## Safety
 

@@ -1,10 +1,10 @@
 ---
 id: climb-cleansheet-P2
-skill: climb
+skill: experiment
 set: distill-kevinkern-2026-11-29
 kind: positive
 mode: route
-opens: climb
+opens: experiment
 source: https://x.com/kevinkern/status/2126461530413891976 (distill seed: incremental compliance momentum vs fresh clean-sheet separation of enduring requirements from historical implementation decisions, with codebase & current API facts provided)
 written: before-edit: fair A/B replay with codebase & current external API facts supplied (replaces sandbox-blocked P1)
 discriminating: unknown

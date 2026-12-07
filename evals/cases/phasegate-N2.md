@@ -1,6 +1,6 @@
 ---
 id: phasegate-N2
-skill: orient
+skill: frame
 set: phase-gate-distill/2026-11-27
 kind: negative
 mode: route

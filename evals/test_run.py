@@ -144,7 +144,7 @@ class PreflightTests(unittest.TestCase):
         subprocess.run(["git", "clone", "-q", self.REPO, self.root], check=True)
         os.makedirs(f"{self.tmp.name}/cases")
         with open(f"{self.tmp.name}/cases/t01.md", "w") as fh:
-            fh.write("---\nid: t01\nskill: loose-ends\nmode: route\nopens: loose-ends\ncriterion: ok\n---\nPrompt\n")
+            fh.write("---\nid: t01\nskill: execute-safely\nmode: route\nopens: execute-safely\ncriterion: ok\n---\nPrompt\n")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -166,7 +166,7 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(self.main(), ("replay reached", 0, 1))
 
     def test_dead_reference_fails_with_zero_model_calls(self):
-        self.append("loose-ends", "\nSee `own/loose-ends/references/no-such-file.md` first.\n")
+        self.append("execute-safely", "\nSee `own/execute-safely/references/no-such-file.md` first.\n")
         msg, pi_calls, run_calls = self.main()
         self.assertIn("PREFLIGHT", msg)
         self.assertIn("[refcheck]", msg)
@@ -182,7 +182,7 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(self.main("--skip-preflight")[0], "replay reached")
 
     def test_clean_edit_proceeds(self):
-        self.append("loose-ends", "\nOne more plain sentence about finishing.\n")
+        self.append("execute-safely", "\nOne more plain sentence about finishing.\n")
         self.assertEqual(eval_run.preflight(self.root), [])
         self.assertEqual(self.main()[0], "replay reached")
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Derive volatile README sections, plugin manifests, and pi settings from tracked files.
 
-Recorded miss: b1f5412 added own/strongest-layer but README's own/ list still lacked it
-until c8388e0 (~/Work/tries/skills-staleness/pathfinder.md, miss 2). Volatile README blocks
+Recorded miss: b1f5412 added a new own skill but README's own/ list still lacked it
+until c8388e0 (miss 2). Volatile README blocks
 (token budget, eval bank summary, own/ skill tiers, vendor table) and plugin manifests are
 derived deterministically so no hand copy can drift.
 
