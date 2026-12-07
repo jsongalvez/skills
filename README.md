@@ -69,10 +69,10 @@ Numbers below are derived automatically from staged `own/*/SKILL.md` files on ev
 <!-- derive:tokens:start -->
 | Layer | What loads | Size (~chars / 4 est., body-only) |
 |---|---|---|
-| **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 159 body words / 178 file words (~300 tokens) (ratchet cap ≤180 file words / ≤6 bullets) |
-| **Skill index** | YAML frontmatter across 13 `own/` skills (sent in system prompt) | ~1,250 tokens (~97 tokens/skill) |
+| **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 165 body words / 180 file words (~350 tokens) (ratchet cap ≤180 file words / ≤6 bullets) |
+| **Skill index** | YAML frontmatter across 13 `own/` skills (sent in system prompt) | ~1,200 tokens (~94 tokens/skill) |
 | **On-demand skill** | Single `SKILL.md` read only when a gate fires | median ~900 tokens (range ~500–~1,200) |
-| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 13 bodies (~10,400 tokens) | ~1,550 tokens (~85% saved) |
+| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 13 bodies (~10,600 tokens) | ~1,550 tokens (~85% saved) |
 <!-- derive:tokens:end -->
 
 - **Vendor-skill note:** `install.sh` links `own/` plus only `writing-for-agents` from `vendor/`, because every linked skill's description is sent on every turn. Add packs with `SKILLS_VENDOR="name1 name2"` (or `all`) and rerun.
@@ -89,8 +89,8 @@ All metrics below are derived automatically from `evals/cases/`, `evals/GAUGE`, 
 | **Recorded cases** | 207 active (154 positive, 53 negative) + 3 retired covering 13/13 `own/` skills | [evals/README.md](evals/README.md) |
 | **Exact-text commit coverage** | 13/13 `own/` skills have completed (PASS/FAIL) eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |
 | **Default gauge** | anthropic/claude-sonnet-5-5:low | [evals/calibration.md](evals/calibration.md) |
-| **Latest verdicts (all models)** | 148/207 PASS (108/154 positive, 40/53 negative) | `evals/results/` |
-| **Latest verdicts (default gauge)** | 16/40 PASS (remaining 167 recorded on other models) | `evals/results/` |
+| **Latest verdicts (all models)** | 151/207 PASS (110/154 positive, 41/53 negative) | `evals/results/` |
+| **Latest verdicts (default gauge)** | 19/40 PASS (remaining 167 recorded on other models) | `evals/results/` |
 <!-- derive:evals:end -->
 
 ### Recorded baseline-vs-candidate deltas
@@ -133,8 +133,8 @@ If you are an AI agent inspecting or installing this repository:
 
 <!-- derive:skills:start -->
 - **Always-on router (1):** [principles](own/principles/SKILL.md)
-- **Routed via `principles` (8):** [design](own/design/SKILL.md), [diagnose](own/diagnose/SKILL.md), [execute-safely](own/execute-safely/SKILL.md), [experiment](own/experiment/SKILL.md), [frame](own/frame/SKILL.md), [optimize](own/optimize/SKILL.md), [research](own/research/SKILL.md), [verify](own/verify/SKILL.md).
-- **Discovered via skill index, not in always-on router (4):** [charter](own/charter/SKILL.md) (also linked from [frame](own/frame/SKILL.md)), [distill](own/distill/SKILL.md), [observability](own/observability/SKILL.md) (also linked from [design](own/design/SKILL.md)), [retrospective](own/retrospective/SKILL.md).
+- **Routed via `principles` (9):** [design](own/design/SKILL.md), [diagnose](own/diagnose/SKILL.md), [execute-safely](own/execute-safely/SKILL.md), [experiment](own/experiment/SKILL.md), [frame](own/frame/SKILL.md), [observability](own/observability/SKILL.md), [optimize](own/optimize/SKILL.md), [research](own/research/SKILL.md), [verify](own/verify/SKILL.md).
+- **Discovered via skill index, not in always-on router (3):** [charter](own/charter/SKILL.md) (also linked from [frame](own/frame/SKILL.md)), [distill](own/distill/SKILL.md), [retrospective](own/retrospective/SKILL.md).
 <!-- derive:skills:end -->
 
 - **Add a skill:** Create `own/<name>/SKILL.md` with `name:` and `description:` frontmatter, run `python3 tools/derive/derive.py all --write`, add eval cases, and rerun `./install.sh`.

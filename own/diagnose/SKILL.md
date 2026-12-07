@@ -1,31 +1,31 @@
 ---
 name: diagnose
-description: Use the moment something fails (tool call, test, CI, wrong number, stale read), when a cause/bottleneck is unknown or intermittent, before claiming a capability is missing or owner-only, or when picking the strongest enforcement layer. Calibrates probes, runs live environment lookups, names the failure class, removes silent fallbacks, and enforces derive > block > warn > text.
+description: Use when a failure's root cause or structural class is unknown/unfixed, on missing-capability or owner-only claims, or choosing enforcement layers; skip when the cause is already a known 1-line typo/config fix. Calibrates probes, runs live lookups, names the failure class, removes silent fallbacks, and enforces derive > block > warn > text.
 ---
 
 # Diagnose
 
-Triggered on any failure, unknown cause, missing-capability claim, or 2nd repeat failure (auto-cued by hooks). Eliminates the **failure class** at its owning layer instead of patching one case.
+Eliminate the **failure class** at its owning layer instead of patching one case (auto-cued on 2nd repeat failure).
 
 ## 1. Locate Elusive Causes (Containment × Detection)
-Skip if the failure is directly observed or the space is tiny (2–3 cheap checks).
-- **Calibrate probe:** define the sighting; confirm fastest probe fires on a positive control and stays steady on baseline noise (noisy miss = inconclusive, never "absent").
+Skip if failure is directly observed or space is tiny (2–3 checks).
+- **Calibrate probe:** confirm probe fires on positive control and stays steady on baseline noise (noisy miss = inconclusive, never "absent").
 - **Map coarse mass:** measure cheaply across stages, cohorts, windows, or resources to clear barren regions first.
-- **Bisect by diagnosticity:** keep >=2 rivals; run the cheapest probe eliminating the most rivals (skip checks fitting every rival). Log driver and ruled-out suspects.
+- **Bisect by diagnosticity:** keep >=2 rivals; run cheapest probe eliminating most rivals. Log driver and ruled-out suspects.
 
-Done when: driver is isolated above noise (or bounded diffuse) with ruled-out suspects logged.
+Done when: driver is isolated above noise (or bounded diffuse) with suspects logged.
 
 ## 2. Live Environment Lookups
 - Run live lookups (`python3 tools/deps/deps.py snapshot`, local CLIs, `--help`, docs/source) instead of memory; test optional imports.
-- **Depleted provider/key/quota:** run real usage calls this turn across every open-plan provider and update affected plans/briefs.
-- **Before claiming paid-only or owner-only:** try free local routes (including local helper CLIs) and authorized third-party free-tier APIs first; ask only when every free route is recorded unavailable (`principles` Owner authority).
-- **Native switches first:** inspect the owning layer's docs/flags for an existing switch before building.
+- **Depleted provider/key/quota:** run live usage calls across open-plan providers and update affected plans/briefs.
+- **Before claiming paid-only or owner-only:** try free local routes/CLIs and authorized third-party free APIs first; ask only if all free routes are recorded unavailable (`principles` Owner authority).
+- **Native switches first:** check owning layer's docs/flags before building.
 
-Done when: live lookups ran and native switches/free routes were checked before building or asking.
+Done when: live lookups ran and native switches/free routes checked.
 
 ## 3. Name the Failure Class & Halt Patching
 - **Evidence:** state mechanism (action, assumption, ground truth with `file:line`/log), separating **damage** from **cost**.
-- **Unify & halt:** group symptoms, retries, and limit raises into **one failure class** and **immediately stop any active patching or limit-raise run**.
+- **Halt & propose now:** group recurring false flags, retries, and allowance/limit raises into **one failure class**, **immediately stop any active patch or limit-raise run**, and **in this reply** propose removing it at its source (drop silent fallbacks + require the dependency, or narrow what the check may decide) — even when wider redesign/pathfinding is also requested; never defer that proposal to later research.
 - **2nd fix for one failure:** state the shared premise behind failed fixes and run a crucial observation testing it before another edit.
 - **Owning layer & prior art:** name the layer controlling the guarantee and its field term; check >=2 outside fields (`research`) for the shared structural move.
 
@@ -45,6 +45,6 @@ Pick the highest machine-sensed layer:
 Done when: layer, sensor, cost, and contrast guard are stated and silent fallbacks/excuses are deleted.
 
 ## 5. Prove the Class Gone
-Reproduce the original failure plus one sibling member, apply the fix, and verify both pass (else mark "not verified" with steps).
+Reproduce original + one sibling member, fix, and verify both pass (else mark "not verified" with steps).
 
-Done when: original + sibling repro pass, or unproven status is recorded.
+Done when: original + sibling pass, or unproven recorded.

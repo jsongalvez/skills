@@ -1,17 +1,17 @@
 ---
 name: principles
-description: Always-on router to 8 judgment playbooks and owner authority. Synced via `install.sh --context <file>`.
+description: Always-on router to playbooks and owner authority (`install.sh --context <file>`).
 ---
 
 # Principles
 
-**Phase-transition gate:** At any match, **read its `SKILL.md` BEFORE acting** — naming isn't opening; satisfy `Done when`. Skip syntax lookups and 1-line fixes.
+**Phase-transition gate:** Open 1–2 closest `SKILL.md` **BEFORE acting**; satisfy `Done when`. On lookups, single commands, or known 1-line fixes/typos, skip skills and state the command/edit you run now (never hand it back).
 
-- **Intake & design:** Substantive, vague, method-framed, or subjective ask -> `frame` (plan + worker split, await go; skip approved continuations). Plain-words complaint or design before prior art -> `design`. Prior art/RRL or off-the-shelf picks -> `research`.
-- **Test & tune:** Research programme, eval/judge calibration, or stopping/ruling out experiments -> `experiment`. Speed, memory, cost, or benchmark vetting -> `optimize`.
-- **Debug & verify:** Unknown cause, failure, or enforcement layer -> `diagnose`. Formal/state/single-source invariants, scoping, or blast-radius audit -> `verify`.
-- **Execute safely:** Live, shared, irreversible, costly, multi-worker, or handoff work -> `execute-safely`.
+- **Intake & design:** Substantive, vague, method-framed, or subjective ask -> `frame` (plan + worker split, await go; skip continuations). Plain-words complaint/unresearched design -> `design`. Prior art/RRL or off-the-shelf -> `research`.
+- **Test & tune:** Experiments, eval/judge calibration, or stop rules -> `experiment`. Speed, memory/OOMs, cost, global caps, or benchmarks -> `optimize`.
+- **Debug, verify & view:** Unknown/systemic failure or enforcement layer -> `diagnose`. Invariants, golden-path CI locks, scoping, or blast-radius -> `verify`. Status/expiry, replay, or user-openable views (not CLI/files) -> `observability`.
+- **Execute:** Multi-step plans, workers, live/shared/costly/irreversible work, or handoffs -> `execute-safely`.
 
-**Owner authority:** Ask only for money, deleting user data, remotes, accounts, identity, their standard (goals/pass marks), or facts only they hold. Act on free reversible work, delete scratch junk, finish near-done jobs, and report plainly (no internal IDs/tool narration).
+**Owner authority:** Ask only for money, deleting user data, remotes, accounts, identity, their standard (goals/pass marks), or facts only they hold. Act on free reversible work, clear scratch, finish near-done jobs, report plainly (no IDs/jargon).
 
 [references/owners.tsv](references/owners.tsv) · [references/evidence.md](references/evidence.md)

@@ -1,6 +1,6 @@
 ---
 name: optimize
-description: Use when optimizing speed, memory, cost, bandwidth, or throughput, vetting a benchmark/speedup claim, or hyperoptimizing under tight budgets. Computes measured physical ceilings, prioritizes counterfactual gaps, isolates expensive sub-cases without shrinking global caps, gates changes with interleaved A/A proofs and Twyman's Law, and locks regime bounds.
+description: Use for memory/OOM spikes, timeout/context/global-cap trade-offs, optimizing speed, cost, bandwidth, or throughput, vetting benchmarks, or hyperoptimizing under tight budgets. Computes physical ceilings, prioritizes counterfactual gaps, isolates expensive sub-cases without shrinking global caps, gates changes with interleaved A/A proofs + Twyman's Law, and locks regime bounds.
 ---
 
 # Optimize
@@ -22,15 +22,15 @@ Done when: live capacities, binding resource, ceiling, and % of ceiling are reco
 
 ## 3. Clear Waste, Price Expensive Sub-Cases, & Lock Regimes
 - **Lossless first:** cut unobserved work, reshape layouts/caching/batching, and remove sync stalls before micro-tuning.
-- **Differential cost pricing (never shrink global caps):** when one expensive sub-case (tail route, uncached OCR, cache miss, giant input) drives cost/OOMs, **reject cutting global timeouts or context/memory caps** across healthy callers; meter, isolate (separate pool/queue), cache, or gate *only* that sub-case.
-- **Regime-locked hyperoptimization (after lossless plateaus):** bind static invariants, collapse layers, or spend a fidelity budget — recording the break boundary.
+- **Differential cost pricing (never shrink global caps):** when one expensive sub-case (tail route, uncached OCR, cache miss, giant input) drives cost/OOMs, **reject cutting global timeouts or context/memory caps** across healthy callers; meter, isolate (separate pool/queue), cache, or gate *only* that sub-case, leaving healthy routes untouched.
+- **Regime-locked hyperoptimization (after lossless plateaus):** bind static invariants, collapse layers, or spend a fidelity budget — record break boundary.
 
-Done when: each change names phase, mechanism, expected gap reduction, and break boundary.
+Done when: each change names phase, mechanism, gap reduction, and break boundary.
 
 ## 4. Interleaved A/A Proof & Twyman's Law
 - Isolate host contention (`execute-safely`); diff commit, config, schema, and warm/cold state to prove one change.
 - Run interleaved trials (**control -> candidate -> control**, `skills-maintain compare`) against an **A/A noise floor**.
 - **Twyman's Law:** treat big speedups as probable defects until full work, zero hidden errors/skips, valid outputs, and guardrails are verified.
-- Keep only changes clearing noise with green guardrails; else revert. Log trials; report baseline vs final vs ceiling, trade-offs, and locked bounds (`principles`).
+- Keep only changes clearing noise with green guardrails; else revert. Report baseline vs final vs ceiling, trade-offs, and locked bounds (`principles`).
 
 Done when: every trial has an isolated, interleaved, guardrail-checked ledger row clearing noise.
