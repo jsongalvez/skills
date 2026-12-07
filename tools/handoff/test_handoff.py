@@ -53,7 +53,7 @@ class MockService:
                     if svc.fail_create:
                         self._send(500, {"error": "boom"})
                     else:
-                        self._send(200, {"conversation": {"id": "child-123"}})
+                        self._send(200, {"conversation": {"id": getattr(svc, "child_id", "child-123")}})
                 elif method == "GetConversation":
                     self._send(200, {"conversation": {"id": body.get("conversationId"),
                                                       "annotations": {"tags": svc.old_tags}}})
@@ -279,7 +279,8 @@ class TestSpawn(HandoffTestBase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(r.stdout.startswith("conversation://child-123"))
         upd = mock.by_method("UpdateConversation")
-        self.assertIs(upd[0]["body"]["archived"], True)
+        self.assertIs(upd[0]["body"]["annotations"]["archived"], True)
+        self.assertNotIn("archived", upd[0]["body"])
         self.assertEqual(upd[0]["body"]["annotations"]["tags"], ["handed-off"])
 
     def test_no_spawn_flag_skips_http(self):
@@ -289,12 +290,20 @@ class TestSpawn(HandoffTestBase):
         self.assertEqual(mock.requests, [])
         self.assertTrue(os.path.isfile(os.path.join(self.state, f"{self.key()}.md")))
 
-    def test_create_failure_cleans_up(self):
+    def test_create_failure_cleans_up_on_definite_rejection_and_keeps_on_uncertain(self):
         self.start_mock(fail_create=True)
         r = self.create()
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("Fix:", r.stderr)
         self.assertEqual(self.all_files(), [])
+
+        # Missing conversation.id after 200 OK is an uncertain outcome: keep checkpoint intact.
+        self.mock.child_id = ""
+        self.mock.fail_create = False
+        r2 = self.create()
+        self.assertNotEqual(r2.returncode, 0)
+        self.assertIn("Kept checkpoint at", r2.stderr)
+        self.assertEqual(len(os.listdir(os.path.join(self.state, "archive"))), 1)
 
 
 class TestDepthGuard(HandoffTestBase):
@@ -349,6 +358,22 @@ class TestDepthGuard(HandoffTestBase):
         self.assertEqual(sorted(os.listdir(os.path.join(self.state, "archive"))), before)
         self.assertEqual(len(self.mock.requests), n_req)
 
+    def test_file_mode_chain_tracks_depth_across_pickups(self):
+        for expected in (1, 2, 3):
+            r = self.create("--no-spawn", "--json")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(json.loads(r.stdout)["depth"], expected)
+            p = self.run_cli("pickup", "--cwd", self.repo)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertIn(f"depth {expected}/3", p.stdout)
+        blocked = self.create("--no-spawn")
+        self.assertEqual(blocked.returncode, 2)
+        self.assertIn("depth 4 > max_depth 3", blocked.stderr)
+        # Explicit --depth 1 resets the chain cleanly.
+        reset = self.create("--no-spawn", "--depth", "1", "--json")
+        self.assertEqual(reset.returncode, 0, reset.stderr)
+        self.assertEqual(json.loads(reset.stdout)["depth"], 1)
+
 
 class TestPickup(HandoffTestBase):
     def test_pickup_claims_once(self):
@@ -399,27 +424,36 @@ class TestPickup(HandoffTestBase):
         self.assertEqual(len(winners), 1, results)
         self.assertEqual(len(os.listdir(os.path.join(self.state, "archive"))), 1)
 
-    def test_cross_device_move(self):
+    def test_claim_rollback_on_archive_write_error(self):
         self.assertEqual(self.create("--no-spawn").returncode, 0)
         src = os.path.join(self.state, f"{self.key()}.md")
-        dst = os.path.join(self.state, "archive", "x.md")
-        real_replace = os.replace
-        calls = {"n": 0}
+        real_write = handoff.atomic_write
 
-        def fake_replace(a, b):
-            calls["n"] += 1
-            if calls["n"] == 1:
-                raise OSError(handoff.errno.EXDEV, "cross-device")
-            return real_replace(a, b)
+        def boom(*_args, **_kwargs):
+            raise OSError("disk full")
 
-        handoff.os.replace = fake_replace
+        handoff.atomic_write = boom
         try:
-            self.assertTrue(handoff.claim_move(src, dst))
+            with self.assertRaises(OSError):
+                handoff.claim_unclaimed(src, self.key())
         finally:
-            handoff.os.replace = real_replace
-        self.assertFalse(os.path.exists(src))
-        self.assertEqual(self.meta(dst)["status"], "unclaimed")
-        self.assertEqual(os.listdir(self.state), ["archive"])
+            handoff.atomic_write = real_write
+        self.assertTrue(os.path.isfile(src))
+        self.assertEqual([n for n in os.listdir(self.state) if ".claiming-" in n], [])
+
+    def test_unique_archive_path_never_overwrites_existing(self):
+        self.assertEqual(self.create("--no-spawn").returncode, 0)
+        src = os.path.join(self.state, f"{self.key()}.md")
+        meta = self.meta(src)
+        existing = handoff.archive_path(meta["handoff_id"], self.key())
+        os.makedirs(os.path.dirname(existing), exist_ok=True)
+        write_text(existing, "sentinel-archive")
+        res = handoff.claim_unclaimed(src, self.key())
+        self.assertIsNotNone(res)
+        dst, claimed_meta = res
+        self.assertNotEqual(dst, existing)
+        self.assertEqual(claimed_meta["status"], "claimed")
+        self.assertEqual(read_text(existing), "sentinel-archive")
 
     def test_status(self):
         self.assertEqual(self.create("--no-spawn").returncode, 0)

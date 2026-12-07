@@ -417,6 +417,22 @@ class PolicyEngineTest(unittest.TestCase):
         )) + "\nnot-json{\n", encoding="utf-8")
         self.assertEqual(pe.extract_context_tokens("agy", {"transcriptPath": str(agy)}), 190000)
 
+        agy_camel = self.tmp / "agy-camel.jsonl"
+        agy_camel.write_text(
+            json.dumps({"type": "PLANNER_RESPONSE", "usage": {"inputTokens": 100000, "cacheReadTokens": 90000}}) + "\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(pe.extract_context_tokens("agy", {"transcriptPath": str(agy_camel)}), 190000)
+
+        # Oversized trailing row (>128 KiB) still resolves newest usage instead of older row
+        big_agy = self.tmp / "agy-big.jsonl"
+        big_agy.write_text(
+            json.dumps({"type": "PLANNER_RESPONSE", "usage": {"input_tokens": 5000, "cache_read_tokens": 1000}}) + "\n"
+            + json.dumps({"type": "PLANNER_RESPONSE", "blob": "x" * 160000, "usage": {"input_tokens": 120000, "cache_read_tokens": 70000}}) + "\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(pe.extract_context_tokens("agy", {"transcriptPath": str(big_agy)}), 190000)
+
         claude = self.tmp / "claude.jsonl"
         claude.write_text("\n".join(json.dumps(r) for r in (
             {"type": "assistant", "message": {"usage": {"input_tokens": 10, "cache_creation_input_tokens": 20,
@@ -518,6 +534,10 @@ class PolicyEngineTest(unittest.TestCase):
         cfg_low = pe.load_config()
         cue, tokens, fired = pe.check_high_context("pi", pe._default_state("hc-custom"), {"context_tokens": 1500}, cfg_low)
         self.assertTrue(fired)
+        # Concurrent caller with stale in-memory state still suppressed by atomic marker
+        cue2, _tok2, fired2 = pe.check_high_context("pi", pe._default_state("hc-custom"), {"context_tokens": 1600}, cfg_low)
+        self.assertFalse(fired2)
+        self.assertEqual(cue2, "")
         self.assertEqual(tokens, 1500)
         self.assertIn("threshold 1,000", cue)
 

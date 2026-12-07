@@ -75,9 +75,10 @@ PLAIN_RE = re.compile(r"^[A-Za-z0-9_./@+=,-][A-Za-z0-9 _./@+=,:-]*$")
 
 
 class HandoffError(Exception):
-    def __init__(self, message: str, code: int = EXIT_FAILED):
+    def __init__(self, message: str, code: int = EXIT_FAILED, *, definite_not_created: bool = True):
         super().__init__(message)
         self.code = code
+        self.definite_not_created = definite_not_created
 
 
 # --------------------------------------------------------------------------- paths
@@ -244,14 +245,18 @@ def atomic_write(path: str, text: str) -> None:
         raise
 
 
+def render_frontmatter(meta: dict[str, Any]) -> str:
+    head = ["---"] + [f"{k}: {encode_scalar(meta.get(k, ''))}" for k in FIELD_ORDER] + ["---"]
+    return "\n".join(head)
+
+
 def update_checkpoint(path: str, **changes: Any) -> dict[str, Any]:
     found = read_checkpoint(path)
     if found is None:
         raise HandoffError(f"checkpoint vanished: {path}. Fix: rerun the command.")
     meta, body = found
     meta.update(changes)
-    head = ["---"] + [f"{k}: {encode_scalar(meta.get(k, ''))}" for k in FIELD_ORDER] + ["---"]
-    atomic_write(path, "\n".join(head) + "\n" + body)
+    atomic_write(path, render_frontmatter(meta) + "\n" + body)
     return meta
 
 
@@ -266,7 +271,40 @@ def archive_entries() -> list[str]:
     return [os.path.join(d, n) for n in names if n.endswith(".md") and not n.startswith(".")]
 
 
-def inferred_prev_depth() -> int:
+def chain_path(key: str) -> str:
+    return os.path.join(handoff_root(), f".chain-{key}.json")
+
+
+def read_chain_depth(key: str) -> int:
+    if not key:
+        return 0
+    try:
+        with open(chain_path(key), encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return 0
+    if not isinstance(data, dict):
+        return 0
+    return positive_int(data.get("depth")) or 0
+
+
+def write_chain_depth(key: str, depth: int, handoff_id: str) -> None:
+    if not key or depth < 1:
+        return
+    payload = {"repo_key": key, "depth": depth, "handoff_id": handoff_id, "updated_at": now_iso()}
+    atomic_write(chain_path(key), json.dumps(payload, indent=2) + "\n")
+
+
+def clear_chain_depth(key: str) -> None:
+    if not key:
+        return
+    try:
+        os.unlink(chain_path(key))
+    except FileNotFoundError:
+        return
+
+
+def inferred_prev_depth(key: str = "") -> int:
     prev = positive_int(os.environ.get("SKILLS_HANDOFF_DEPTH", "")) or 0
     conv = os.environ.get("ANTIGRAVITY_CONVERSATION_ID", "")
     if conv:
@@ -277,16 +315,18 @@ def inferred_prev_depth() -> int:
             meta = found[0]
             if str(meta.get("child_conversation_id", "")) == conv:
                 prev = max(prev, positive_int(meta.get("depth")) or 0)
+    elif key:
+        prev = max(prev, read_chain_depth(key))
     return prev
 
 
-def resolve_depths(args: argparse.Namespace, policy: dict[str, Any]) -> tuple[int, int]:
+def resolve_depths(args: argparse.Namespace, policy: dict[str, Any], key: str = "") -> tuple[int, int]:
     if args.depth is not None:
         if args.depth < 1:
             raise HandoffError(f"--depth must be >= 1 (got {args.depth}). Fix: pass a positive depth.")
         next_depth = args.depth
     else:
-        next_depth = inferred_prev_depth() + 1
+        next_depth = inferred_prev_depth(key) + 1
     if args.max_depth is not None and args.max_depth < 1:
         raise HandoffError(f"--max-depth must be >= 1 (got {args.max_depth}). Fix: pass a positive limit.")
     max_depth = args.max_depth or positive_int(policy.get("max_depth")) or DEFAULT_MAX_DEPTH
@@ -332,15 +372,19 @@ def call_service(method: str, payload: dict[str, Any]) -> dict[str, Any]:
             raw = resp.read()
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", "replace")[:300]
-        raise HandoffError(f"{method} returned HTTP {exc.code}: {detail}") from exc
-    except (urllib.error.URLError, OSError) as exc:
-        raise HandoffError(f"{method} request failed: {exc}") from exc
+        raise HandoffError(f"{method} returned HTTP {exc.code}: {detail}", definite_not_created=True) from exc
+    except urllib.error.URLError as exc:
+        refused = isinstance(exc.reason, ConnectionRefusedError)
+        raise HandoffError(f"{method} request failed: {exc}", definite_not_created=refused) from exc
+    except OSError as exc:
+        refused = isinstance(exc, ConnectionRefusedError)
+        raise HandoffError(f"{method} request failed: {exc}", definite_not_created=refused) from exc
     try:
         data = json.loads(raw.decode("utf-8") or "{}")
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-        raise HandoffError(f"{method} returned non-JSON body") from exc
+        raise HandoffError(f"{method} returned non-JSON body", definite_not_created=False) from exc
     if not isinstance(data, dict):
-        raise HandoffError(f"{method} returned a non-object JSON body")
+        raise HandoffError(f"{method} returned a non-object JSON body", definite_not_created=False)
     return data
 
 
@@ -409,10 +453,10 @@ def load_sections(args: argparse.Namespace) -> tuple[str, dict[str, str]]:
 
 def cmd_create(args: argparse.Namespace) -> int:
     policy = load_policy()
-    next_depth, max_depth = resolve_depths(args, policy)
-    title, sections = load_sections(args)
     root = resolve_repo_root(args.cwd)
     key = repo_key(root)
+    next_depth, max_depth = resolve_depths(args, policy, key)
+    title, sections = load_sections(args)
     spawn = not args.no_spawn and antigravity_available()
     model = args.model or str(policy.get("default_model") or "") or DEFAULT_MODEL
     archive_old = bool(args.archive_old or policy.get("archive_old") is True)
@@ -485,6 +529,8 @@ def cmd_create(args: argparse.Namespace) -> int:
             if prev and prev[0].get("status") == "unclaimed":
                 print(f"skills-handoff: replacing unclaimed checkpoint {target}", file=sys.stderr)
         atomic_write(target, checkpoint)
+        if args.depth == 1:
+            clear_chain_depth(key)
         result = {"mode": "file", "checkpoint_path": target, "status": "unclaimed",
                   "depth": next_depth, "max_depth": max_depth}
         if args.json:
@@ -498,18 +544,27 @@ def cmd_create(args: argparse.Namespace) -> int:
     try:
         resp = call_service("CreateConversation", payload or {})
     except HandoffError as exc:
-        os.unlink(target)
+        if exc.definite_not_created:
+            try:
+                os.unlink(target)
+            except FileNotFoundError:
+                pass
+            raise HandoffError(
+                f"{exc}. Fix: check that Antigravity is running and ANTIGRAVITY_LS_ADDRESS/ANTIGRAVITY_CSRF_TOKEN "
+                "are current, or rerun with --no-spawn to leave a file checkpoint."
+            ) from exc
         raise HandoffError(
-            f"{exc}. Fix: check that Antigravity is running and ANTIGRAVITY_LS_ADDRESS/ANTIGRAVITY_CSRF_TOKEN "
-            "are current, or rerun with --no-spawn to leave a file checkpoint."
+            f"{exc}. Kept checkpoint at {target} in case the successor conversation was created. "
+            "Fix: check active conversations before retrying, or rerun with --no-spawn.",
+            definite_not_created=False,
         ) from exc
     conv = resp.get("conversation")
     child = str(conv.get("id") or "") if isinstance(conv, dict) else ""
     if not child:
-        os.unlink(target)
         raise HandoffError(
-            "CreateConversation response had no conversation.id. "
-            "Fix: rerun with --no-spawn to leave a file checkpoint."
+            f"CreateConversation response had no conversation.id. Kept checkpoint at {target} in case "
+            "the successor conversation was created. Fix: check active conversations or rerun with --no-spawn.",
+            definite_not_created=False,
         )
     update_checkpoint(target, child_conversation_id=child)
 
@@ -521,12 +576,13 @@ def cmd_create(args: argparse.Namespace) -> int:
             ann = holder.get("annotations") if isinstance(holder, dict) else None
             tags = ann.get("tags") if isinstance(ann, dict) else None
             existing = [str(t) for t in tags] if isinstance(tags, list) else []
+            annotations: dict[str, Any] = {"tags": dedupe([*existing, "handed-off"])}
+            if archive_old:
+                annotations["archived"] = True
             update: dict[str, Any] = {
                 "conversationId": parent,
-                "annotations": {"tags": dedupe([*existing, "handed-off"])},
+                "annotations": annotations,
             }
-            if archive_old:
-                update["archived"] = True
             call_service("UpdateConversation", update)
         except HandoffError as exc:
             warnings.append(f"old conversation not tagged: {exc}")
@@ -566,28 +622,44 @@ def find_unclaimed(root: str) -> tuple[str, dict[str, Any]] | None:
     return None
 
 
-def claim_move(src: str, dst: str) -> bool:
-    """Move src to dst so that exactly one concurrent caller wins."""
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
+def unique_archive_path(handoff_id: str, key: str) -> str:
+    dst = archive_path(handoff_id, key)
+    if not os.path.exists(dst):
+        return dst
+    return archive_path(f"{handoff_id}-{secrets.token_hex(3)}", key)
+
+
+def claim_unclaimed(src: str, key: str) -> tuple[str, dict[str, Any]] | None:
+    """Atomically claim src on its own filesystem, then write claimed archive copy with rollback on error."""
+    staged = f"{src}.claiming-{os.getpid()}-{secrets.token_hex(4)}"
     try:
-        os.replace(src, dst)
-        return True
+        os.replace(src, staged)
     except FileNotFoundError:
-        return False
-    except OSError as exc:
-        if exc.errno != errno.EXDEV:
-            raise
-    # Cross-device: first claim by renaming inside the source dir (atomic there).
-    claimed = f"{src}.claim-{os.getpid()}-{secrets.token_hex(4)}"
+        return None
     try:
-        os.replace(src, claimed)
-    except FileNotFoundError:
-        return False
-    with open(claimed, encoding="utf-8") as fh:
-        text = fh.read()
-    atomic_write(dst, text)
-    os.unlink(claimed)
-    return True
+        found = read_checkpoint(staged)
+        if found is None or found[0].get("status") != "unclaimed":
+            if not os.path.exists(src):
+                os.replace(staged, src)
+            else:
+                os.unlink(staged)
+            return None
+        meta, body = found
+        hid = str(meta.get("handoff_id") or new_handoff_id())
+        actual_key = str(meta.get("repo_key") or key)
+        meta["status"] = "claimed"
+        meta["claimed_at"] = now_iso()
+        dst = unique_archive_path(hid, actual_key)
+        atomic_write(dst, render_frontmatter(meta) + "\n" + body)
+        os.unlink(staged)
+        return dst, meta
+    except (OSError, ValueError):
+        if os.path.exists(staged) and not os.path.exists(src):
+            try:
+                os.replace(staged, src)
+            except OSError:
+                pass
+        raise
 
 
 def pointer_line(meta: dict[str, Any], path: str) -> str:
@@ -599,29 +671,36 @@ def pointer_line(meta: dict[str, Any], path: str) -> str:
 
 def cmd_pickup(args: argparse.Namespace) -> int:
     root = resolve_repo_root(args.cwd)
-    found = find_unclaimed(root)
-    if found is None:
-        if args.json:
-            print("{}")
-        return EXIT_OK
-    src, meta = found
+    key = repo_key(root)
     if args.peek:
+        found = find_unclaimed(root)
+        if found is None:
+            if args.json:
+                print("{}")
+            return EXIT_OK
+        src, meta = found
         if args.json:
             print(json.dumps({"peek": True, "path": src, **meta}, indent=2))
         else:
             print(pointer_line(meta, src))
         return EXIT_OK
-    hid = str(meta.get("handoff_id") or new_handoff_id())
-    dst = archive_path(hid, repo_key(root))
-    if not claim_move(src, dst):
+    for src in candidate_paths(root):
+        claimed = claim_unclaimed(src, key)
+        if claimed is None:
+            continue
+        dst, meta = claimed
+        write_chain_depth(
+            str(meta.get("repo_key") or key),
+            positive_int(meta.get("depth")) or 1,
+            str(meta.get("handoff_id") or ""),
+        )
         if args.json:
-            print("{}")
+            print(json.dumps({"claimed": True, "path": dst, "source": src, **meta}, indent=2))
+        else:
+            print(pointer_line(meta, dst))
         return EXIT_OK
-    meta = update_checkpoint(dst, status="claimed", claimed_at=now_iso())
     if args.json:
-        print(json.dumps({"claimed": True, "path": dst, "source": src, **meta}, indent=2))
-    else:
-        print(pointer_line(meta, dst))
+        print("{}")
     return EXIT_OK
 
 
@@ -638,7 +717,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         "repo_key": key,
         "unclaimed_path": found[0] if found else None,
         "latest_archived": archived[-1] if archived else None,
-        "current_depth": inferred_prev_depth(),
+        "current_depth": inferred_prev_depth(key),
         "max_depth": positive_int(policy.get("max_depth")) or DEFAULT_MAX_DEPTH,
         "antigravity_available": antigravity_available(),
     }

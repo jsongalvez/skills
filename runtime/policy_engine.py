@@ -1850,19 +1850,20 @@ def _usage_tokens(row: dict[str, Any]) -> int:
                 if isinstance(sub.get("usage"), dict):
                     candidates.append(sub["usage"])
     for d in candidates:
-        # Claude Code: message.usage
-        claude = (
-            _pos_num(d.get("input_tokens"))
-            + _pos_num(d.get("cache_creation_input_tokens"))
-            + _pos_num(d.get("cache_read_input_tokens"))
+        # Snake-case usage (Claude Code and Antigravity)
+        snake_in = _pos_num(d.get("input_tokens"))
+        snake_cache = _pos_num(d.get("cache_creation_input_tokens")) + (
+            _pos_num(d.get("cache_read_input_tokens")) or _pos_num(d.get("cache_read_tokens"))
         )
-        # Antigravity: input_tokens + cache_read_tokens (snake or camel case)
-        agy_cache = _pos_num(d.get("cache_read_tokens")) or _pos_num(d.get("cacheReadTokens"))
-        if claude or agy_cache:
-            return claude + agy_cache
-        camel = _pos_num(d.get("inputTokens")) + _pos_num(d.get("cacheReadTokens"))
-        if camel:
-            return camel
+        if snake_in or snake_cache:
+            return snake_in + snake_cache
+        # Camel-case usage (Antigravity)
+        camel_in = _pos_num(d.get("inputTokens"))
+        camel_cache = _pos_num(d.get("cacheCreationInputTokens")) + (
+            _pos_num(d.get("cacheReadInputTokens")) or _pos_num(d.get("cacheReadTokens"))
+        )
+        if camel_in or camel_cache:
+            return camel_in + camel_cache
         # Pi / generic: input + cacheRead + cacheWrite, else totalTokens
         pi = _pos_num(d.get("input")) + _pos_num(d.get("cacheRead")) + _pos_num(d.get("cacheWrite"))
         if pi:
@@ -1879,26 +1880,53 @@ def _transcript_tail_tokens(path: str) -> int:
         if not p.is_file():
             return 0
         size = p.stat().st_size
-        with open(p, "rb") as fh:
-            if size > TRANSCRIPT_TAIL_BYTES:
-                fh.seek(size - TRANSCRIPT_TAIL_BYTES)
-            data = fh.read(TRANSCRIPT_TAIL_BYTES)
     except (OSError, ValueError, TypeError):
         return 0
-    for line in reversed(data.decode("utf-8", errors="replace").splitlines()):
-        if not line.strip():
-            continue
+    if size <= 0:
+        return 0
+    max_window = min(size, TRANSCRIPT_TAIL_BYTES * 32)
+    window = min(size, TRANSCRIPT_TAIL_BYTES)
+    while True:
+        offset = max(0, size - window)
         try:
-            obj = json.loads(line)
-        except ValueError:
-            continue
-        # Pi out-of-context usage rows (cache warming, summaries) do not reflect live context size
-        if not isinstance(obj, dict) or obj.get("type") in NON_CONTEXT_ROW_TYPES:
-            continue
-        tokens = _usage_tokens(obj)
-        if tokens > 0:
-            return tokens
-    return 0
+            with open(p, "rb") as fh:
+                if offset > 0:
+                    fh.seek(offset)
+                data = fh.read(window)
+        except (OSError, ValueError, TypeError):
+            return 0
+        raw_lines = data.decode("utf-8", errors="replace").splitlines()
+        if offset > 0 and raw_lines:
+            raw_lines = raw_lines[1:]
+        non_empty = [ln for ln in raw_lines if ln.strip()]
+        if non_empty:
+            for line in reversed(non_empty):
+                try:
+                    obj = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(obj, dict) or obj.get("type") in NON_CONTEXT_ROW_TYPES:
+                    continue
+                tokens = _usage_tokens(obj)
+                if tokens > 0:
+                    return tokens
+        if offset == 0 or window >= max_window:
+            return 0
+        window = min(max_window, window * 4)
+
+
+def _claim_high_context_fire(sid: Any) -> bool:
+    """Atomically claim the single-fire high-context lock for a session across concurrent hooks."""
+    marker = os.path.join(state_dir(), safe_session_id(sid) + ".high_context_warned")
+    try:
+        os.makedirs(os.path.dirname(marker), exist_ok=True)
+        fd = os.open(marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        os.close(fd)
+        return True
+    except FileExistsError:
+        return False
+    except OSError:
+        return True
 
 
 def extract_context_tokens(harness: str, payload: dict[str, Any]) -> int:
@@ -1930,6 +1958,9 @@ def check_high_context(
     if tokens > 0:
         st["last_context_tokens"] = tokens
     if tokens >= threshold and not st.get("high_context_warned"):
+        if not _claim_high_context_fire(st["session_id"]):
+            st["high_context_warned"] = True
+            return "", tokens, False
         st["high_context_warned"] = True
         cue = (
             f"[policy:high-context] Context reached {tokens:,} tokens (threshold {threshold:,}). "

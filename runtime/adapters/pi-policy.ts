@@ -177,6 +177,7 @@ function callEngine(subcmd: string, payload: Record<string, unknown>): Record<st
 
 export default function (pi: ExtensionAPI) {
   let pendingCues: string[] = [];
+  let stopContinuation = false;
 
   if (typeof (pi as any).registerMarkdownTransformer === "function") {
     (pi as any).registerMarkdownTransformer(
@@ -187,6 +188,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("session_start", async (_event: any, ctx: any) => {
     pendingCues = [];
+    stopContinuation = false;
     if (skipped()) return;
     const res = callEngine("pi-session-start", {
       session_id: sessionId(ctx),
@@ -198,6 +200,7 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("input", (event: any, ctx: any) => {
+    stopContinuation = false;
     if (!skipped()) {
       const res = callEngine("pi-input", {
         session_id: sessionId(ctx),
@@ -251,19 +254,42 @@ export default function (pi: ExtensionAPI) {
       transcript_path: sessionFile(ctx),
     });
     if (typeof res.context === "string" && res.context.trim()) {
-      pendingCues.push(res.context.trim());
+      const content = res.context.trim();
+      if (typeof (pi as any).sendMessage === "function") {
+        (pi as any).sendMessage(
+          { customType: "skills-policy-cue", content, display: false },
+          { deliverAs: "steer" },
+        );
+      } else {
+        pendingCues.push(content);
+      }
     }
     return undefined;
   });
 
   pi.on("agent_end", (event: any, ctx: any) => {
     if (skipped()) return;
-    callEngine("pi-stop", {
+    const res = callEngine("pi-stop", {
       session_id: sessionId(ctx),
       cwd: ctx?.cwd ?? process.cwd(),
       reply: event?.lastAssistantMessage ?? "",
       context_tokens: contextTokens(ctx),
       transcript_path: sessionFile(ctx),
+      continuation_active: stopContinuation,
     });
+    if (res.continue === true && Array.isArray(res.reasons) && res.reasons.length) {
+      const content = res.reasons.map((r: unknown) => String(r)).join("\n").trim();
+      if (content) {
+        if (typeof (pi as any).sendMessage === "function" && !stopContinuation) {
+          stopContinuation = true;
+          (pi as any).sendMessage(
+            { customType: "skills-policy-stop", content, display: false },
+            { triggerTurn: true },
+          );
+        } else {
+          pendingCues.push(content);
+        }
+      }
+    }
   });
 }
