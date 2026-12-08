@@ -6,3 +6,5 @@ inference-optimisation	https://github.com/sybil-solutions/inference-optimisation
 mattpocock	https://github.com/mattpocock/skills	72188b29f453b07d5759c56e303e1542cb1cea92		skills/*/*	LICENSE skills/engineering skills/misc skills/productivity
 pstack	https://github.com/michael-denyer/pstack-claude	ba33fc8631996e991b1c743866597535d69dc68f	plugins/pstack	skills/*	
 rea	https://github.com/morluto/rea	f97e823e7d4cc5ad008001b2447c2ac0a9568366		.agents/skills/*	LICENSE .agents/skills/reverse-engineer-anything
+impeccable	https://github.com/pbakaus/impeccable	f28c8037d990fc9231c2bf7d80bd5e2bdad246dd		.agent/skills/*	LICENSE .agent/skills/impeccable
+vtrivedy	https://github.com/vtrivedy/skills	0bfbf8cbc5f4f3d91c00c9a6d037879c20c8265b		skills/*	skills

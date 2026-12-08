@@ -151,7 +151,9 @@ If you are an AI agent inspecting or installing this repository:
 | `mattpocock` | [mattpocock/skills](https://github.com/mattpocock/skills) (`72188b2`) | `skills/*/*` |
 | `pstack` | [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude) (`ba33fc8`) | `plugins/pstack/skills/*` |
 | `rea` | [morluto/rea](https://github.com/morluto/rea) (`f97e823`) | `.agents/skills/*` |
-| **Total watched** | **6 upstream repos** ([upstreams.tsv](upstreams.tsv)) | 0 local vendored copies |
+| `impeccable` | [pbakaus/impeccable](https://github.com/pbakaus/impeccable) (`f28c803`) | `.agent/skills/*` |
+| `vtrivedy` | [vtrivedy/skills](https://github.com/vtrivedy/skills) (`0bfbf8c`) | `skills/*` |
+| **Total watched** | **8 upstream repos** ([upstreams.tsv](upstreams.tsv)) | 0 local vendored copies |
 <!-- derive:vendor:end -->
 
 [tools/vendor-watch/vendor_watch.py](tools/vendor-watch/vendor_watch.py) checks [upstreams.tsv](upstreams.tsv) against GitHub compare diffs for new or changed upstream skills to distill, and `vendor_watch.py bump <name> <sha>` advances each pin (no vendored file copies).
