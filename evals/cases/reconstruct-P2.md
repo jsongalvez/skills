@@ -1,10 +1,10 @@
 ---
 id: reconstruct-P2
-skill: diagnose
+skill: reconstruct
 set: reverse-engineering-principle/o4
 kind: positive
 mode: route
-opens: diagnose
+opens: reconstruct
 source: reverse-engineering-principle pathfind 2026-11-22 (heygen-com/hyperframes reverse-any-video coarse-screenshot & eyeball-check trap)
 written: with-edit: pre-registered in ~/Work/tries/reverse-engineering-principle/replay/rubric.md before landing own/reconstruct/SKILL.md
 discriminating: unknown

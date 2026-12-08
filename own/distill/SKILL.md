@@ -18,7 +18,7 @@ Done when: domain-free outcome is proven distinct (or closed as covered).
 ## 2. Decompose Obligations & Ownership
 - Map operative rules to `(executor, job, when, input, output, done-when, fails-when)`. Merge only when behavior and checks match across callers.
 - Audit ownership (`verify` single-source, `owners.tsv`, hooks, CLIs) and local misses.
-- **Placement:** keep 1–4 sentence rules inline at one owner; extract a **standalone unit + 1-line caller pointers** only when embedding compresses a multi-step discipline or couples unrelated callers.
+- **Placement & 4-step corpus extraction:** keep 1–4 sentence micro-clauses inline at one owner. Extract a standalone unit only when embedding compresses a multi-step discipline or couples unrelated callers, following all 4 gated steps: (1) audit the corpus with exact `file:line` citations, (2) **pre-register disguised positive and negative contrast cases and require a demonstrated baseline failure on the unedited host before editing or extracting**, (3) extract the standalone unit, delete embedded fragments, leave only crisp 1-line `trigger -> target` caller pointers, and update single-owner registries (`owners.tsv`), derived manifests, and test/eval pointers, and (4) **gate advancing the consolidation watermark on replay-proven lift on new units and zero regressions on every rewired host**.
 
 Done when: obligations, overlap, evidence, and placement are written.
 
@@ -26,7 +26,9 @@ Done when: obligations, overlap, evidence, and placement are written.
 Score rivals (including `status quo`) down `diagnose`'s ladder:
 `Do nothing` -> `Derive` -> `Hook, CLI, or ratchet` (preferred when machine-sensed) -> `Amend skill` -> `Reference` -> `Tool adapter` -> `Index-only skill` -> `Routed skill` (within router cap).
 
-Done when: rivals span enforcement forms and winner passes `verify`'s deletion test.
+- **Skill-to-code graduation:** once a multi-step agent routine stabilizes into repeated deterministic transitions, compile it into typed code, a decision graph, or a CLI/hook and delete the prose.
+
+Done when: rivals span enforcement forms, repeated deterministic flows graduate to code, and winner passes `verify`'s deletion test.
 
 ## 4. Core Agent-Writing Rules (Skills & `AGENTS.md`)
 1. **Front-load leading words** in `description:` — one trigger per branch; cut synonyms.
@@ -37,7 +39,7 @@ Done when: rivals span enforcement forms and winner passes `verify`'s deletion t
 6. **Split sparingly:** by sequence across context boundaries; by invocation (`index-only` vs routed) when reach earns load.
 7. **Leading words & positive targets:** use pretrained concepts; state what to do over weak negations.
 8. **Single source, no caches:** point to `--help`, configs, or owners.
-9. **Delete whole no-ops:** prune sediment and default model behavior.
-10. **Prove prose (`experiment`):** require baseline-vs-candidate lift (positives + clean contrast guards); kill prose that ties baseline.
+9. **Delete whole no-ops & Bitter Lesson prune:** periodically ablate skills against `--zero-skill` on new frontier models (`evals/compare_ablation.py`); prune sediment and scaffolding that frontier models match without help.
+10. **Prove prose (`experiment`):** require baseline-vs-candidate lift (positives + clean contrast guards, zero host regressions); kill prose that ties baseline.
 
 Done when: authored skills obey all 10 rules and clear empirical + static gates.

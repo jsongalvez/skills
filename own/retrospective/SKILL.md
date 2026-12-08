@@ -30,7 +30,7 @@ Done when: every installed skill has a row and every owner correction is recorde
 
 ## 4. Classify, Check Memory, & Rank
 - Group gaps into **failure classes** with owning layer and total cost.
-- Before drafting any skill edit, run `python3 tools/memory/skill_memory.py` for past attempts, flips/regressions, gauge provenance, and **`RETEST CEILING`** alerts when model upgrades reopen `vehicle-ceiling` records (`experiment`).
+- Before drafting any skill edit, run `python3 tools/memory/skill_memory.py` to inspect past attempts, **predicted vs observed flips/regressions**, gauge model provenance, and **`RETEST CEILING`** alerts (when model upgrades reopen `vehicle-ceiling` records in `experiment`). Explicitly **flag older-model eval evidence for re-verification on the current gauge** rather than patching blindly from yesterday's report alone.
 - Rank **S1** (user/commit/data/money damage or Recurring), **S2** (large spend or repeated attention), **S3** (rest). Pair empirical lines with `experiment` normal-ops audits; never change model defaults from one run.
 
 Done when: every gap is classed, ranked, and checked against `skill_memory.py`.

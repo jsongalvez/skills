@@ -23,6 +23,7 @@ Done when: live capacities, binding resource, ceiling, and % of ceiling are reco
 ## 3. Clear Waste, Price Expensive Sub-Cases, & Lock Regimes
 - **Lossless first:** cut unobserved work, reshape layouts/caching/batching, and remove sync stalls before micro-tuning.
 - **Differential cost pricing (never shrink global caps):** when one expensive sub-case (tail route, uncached OCR, cache miss, giant input) drives cost/OOMs, **reject cutting global timeouts or context/memory caps** across healthy callers; meter, isolate (separate pool/queue), cache, or gate *only* that sub-case, leaving healthy routes untouched.
+- **Lossless trace deduplication & proportionate tiering:** when replayed multi-turn histories inflate eval/inference cost, factor repeated prefix events into one stored copy with ordered per-call references (`evals/trace_dedupe.py`) guaranteeing **exact request reconstruction** while preserving genuine repeated actions (e.g., real retries) as distinct events. Keep deterministic schema/format validation in code, route narrow per-turn binary flags to a calibrated low-cost classifier (escalating uncertain flags to a targeted secondary/human check rather than sending all flags to the frontier judge), and reserve the frontier model exclusively for cross-turn reasoning using **retrieved, cited trace slices — never the full raw or full deduplicated transcript**. Only skip dedupe stores and multi-tier pipelines on tiny one-off high-stakes traces (grade directly in one strong model call).
 - **Regime-locked hyperoptimization (after lossless plateaus):** bind static invariants, collapse layers, or spend a fidelity budget — record break boundary.
 
 Done when: each change names phase, mechanism, gap reduction, and break boundary.
@@ -30,7 +31,7 @@ Done when: each change names phase, mechanism, gap reduction, and break boundary
 ## 4. Interleaved A/A Proof & Twyman's Law
 - Isolate host contention (`execute-safely`); diff commit, config, schema, and warm/cold state to prove one change.
 - Run interleaved trials (**control -> candidate -> control**, `skills-maintain compare`) against an **A/A noise floor**.
-- **Twyman's Law:** treat big speedups as probable defects until full work, zero hidden errors/skips, valid outputs, and guardrails are verified.
+- **Twyman's Law & physical plausibility:** treat big speedups as probable defects until full work, zero hidden errors/skips, valid outputs, and guardrails are verified. Never treat matching query plans as proof of noise when untouched routes regress — check shared-host CPU/I/O contention and bound plausible gains against Step 2's physical ceiling before reporting a verdict.
 - Keep only changes clearing noise with green guardrails; else revert. Report baseline vs final vs ceiling, trade-offs, and locked bounds (`principles`).
 
 Done when: every trial has an isolated, interleaved, guardrail-checked ledger row clearing noise.

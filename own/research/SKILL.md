@@ -1,6 +1,6 @@
 ---
 name: research
-description: Use for cross-field prior art/RRL on technical problems, missed analogies/fields, or selecting off-the-shelf options (purchases, tools, vendors, cloud services, providers) outside your domain. Searches four orthogonal axes with citation chaining and coverage boundaries, and enforces zero provisional ranking with lexicographic deal-breakers and lifecycle TCO.
+description: Use for cross-field prior art/RRL on technical problems, missed analogies/fields, cold claim-to-source evidence auditing, or selecting off-the-shelf options (purchases, tools, vendors, cloud services, providers) outside your domain. Searches four orthogonal axes with citation chaining, audits drafts against raw source bundles, and enforces zero provisional ranking with lifecycle TCO.
 ---
 
 # Research
@@ -33,3 +33,13 @@ Done when: >=3 cross-family primary mechanisms/job, chaining ran in cap, and `Co
 4. **Lifecycle TCO & taste split:** compare survivors against `status quo` (better, worse, or same) on full **Total Cost of Ownership** (purchase + install/migration + energy/consumables/egress + repair/downtime + exit), marking gaps `unknown`. Recommend the objective winner (or 2–3 Pareto trade-offs), explain each pasted option's fate, and leave only taste to the user (`principles` Owner authority).
 
 Done when: full market is lexicographically screened, survivors carry lifecycle TCO vs `status quo` with explicit unknowns, and only taste remains.
+
+## Mode C: Evidence Audit & Cold Review
+
+Use when reviewing research briefs, claims, or summaries against a source bundle.
+
+1. **Zero-context review packet:** pass the reviewer only **draft + rubric + original source bundle** — never the author's chat history or prior persuasion.
+2. **Claim-to-source span binding:** check every number, denominator, scope qualifier, and causal verb directly against its cited source span. Never allow observational associations to upgrade into causal claims; list conflicting findings in a **contradictions ledger**; tag any claim lacking a verified span **`[EVIDENCE NEEDED]`**.
+3. **Clean-pass restraint:** when every number, denominator, causal boundary, and contradicting study already matches the source bundle, emit a short, clear **APPROVE** verdict — never invent flaws, demand rewrites, add caveats, or ask for author chat before approving.
+
+Done when: every claim is bound to a verified span (or marked `[EVIDENCE NEEDED]`), contradictions are surfaced, and clean drafts receive a concise approval.

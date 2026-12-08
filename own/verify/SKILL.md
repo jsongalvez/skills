@@ -8,7 +8,7 @@ description: Use for golden-path verification/locking for autonomous agents (tie
 **Skip when:** isolated copy/styling edits with zero cross-boundary callers or empirical judge calibration.
 
 ## 1. Single Source & Minimum-Work Scope
-- **Single source:** before locking or editing any critical/shared flow, rule, schema, or path, grep copies and readers across every touched flow. Collapse every duplicate path onto one canonical owner and **delete replaced code, dead copies, and sole-support fixtures in the same change**. Keep `AGENTS.md` lean and pointer-only.
+- **Single source:** before locking or editing any critical/shared flow, rule, schema, or path, read the relevant source files, docs, and unit tests in full alongside grepping copies and callers across every touched flow. Collapse every duplicate path onto one canonical owner and **delete replaced code, dead copies, and sole-support fixtures in the same change**. Keep `AGENTS.md` lean and pointer-only.
 - **Deletion test & selective recheck:** bind contract and smallest proof before viewing fixes. Admit an edit, guard, test, or finding only if deleting it leaves the contract or guarantee broken/unproven on real inputs; drop speculative extras without tickets. After repair, recheck only affected claims.
 
 Done when: shared paths have one owner with dead copies deleted, and kept items pass deletion.

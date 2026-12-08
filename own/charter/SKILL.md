@@ -19,8 +19,8 @@ A standing charter stops re-litigating values or shipping green-CI changes off-m
 Done when: home, mode, baseline date, and migration target are recorded.
 
 ## 2. Mine Revealed Values
-- Inspect README, refusal paths, and merged PRs (`gh pr list --state merged`) or commits (`git log`) after baseline date.
-- Map each value to real PRs, commits, or files in a private evidence sheet; ban uncited platitudes.
+- Inspect README, refusal paths, and real multi-commit decision history (`gh pr list --state merged` or `git log --oneline -n 30` plus commit bodies/diffs — never stop at a single commit's date/subject) after baseline date.
+- Map each drafted value to concrete PRs, commits, or files in a private evidence sheet before drafting; ban uncited platitudes.
 - **Empty history:** state the gap — never fabricate citations; elicit boundaries via Step 4.
 
 Done when: every principle cites history (or empty-history elicitation).

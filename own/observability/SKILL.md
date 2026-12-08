@@ -16,8 +16,8 @@ Close blind spots: **record raw events at source**, then **derive every view** f
 Done when: each blind spot maps to audience, question, and record status.
 
 ## 2. Append-Only Event Logs
-- One run header (purpose, inputs + hashes, settings, version) and immutable numbered events with zero extra paid calls.
-- **Intent-before-call:** emit *intent* before each external call, *result* after, and terminal event — interrupted calls show intent without result.
+- One run header (purpose, commit SHA, inputs + hashes, config/settings, artifact paths, version, originating run/chat ID) and immutable numbered events with zero extra paid calls.
+- **Intent-before-call & refusal logging:** emit *intent* before each external call, *result* after, **refusals/blocks** when guards deny an action, and a terminal event — interrupted calls show intent without result.
 - Record stage, actor, tokens, duration, cost (`"unknown"` when absent — never silent zero, `verify` closed states). Hash large payloads once; exclude secrets.
 
 Done when: a fresh run answers every inventoried question from append-only records alone.

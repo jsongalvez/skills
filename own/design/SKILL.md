@@ -11,7 +11,7 @@ Prevents **premature travel**: building before proving direction fits. Record ea
 
 1. **Past plans:** run `python3 scripts/check_pathfind.py --past "<goal>"` + inspect `docs/`, `ROUTE.md`, `design.md`; resume approved plans. Record `Past runs searched: ...`.
 2. **Gate:** pathfind only if (a) no lookup/single run settles it and (b) >=2 rival readings imply different actions; else route via `principles`.
-3. **No speculative fix before prior art:** halt active unresearched build/patch runs; never propose/build speculative fixes from code, memory, or training data before Phase 2 searches outside fields/sources; state reading + planned search. Exception: immediately reject a repeated symptom patch and name a visible structural defect (e.g., lossy relays -> raw canonical event stream).
+3. **No speculative fix before prior art:** halt active unresearched build/patch runs; never propose or build speculative new mechanisms (whether for patching, stalled work, or any other unresearched problem) from code, memory, or training data before Phase 2 searches outside fields/sources; state reading + planned outside prior-art search first. You may immediately reject a repeated symptom patch and propose removing a proven local defect (e.g., dropping a broken guard or narrowing a faulty check), while still searching outside prior art before proposing any new replacement architecture.
 4. **Raw problem & goal:** quote complaint verbatim, re-derive facts/numbers, check earlier fixes run on real path, separate **taste** (spec) from **mechanism** (clue). On outside demos/tools, apply **structure-mapping**: drop Avoid-ruled-out UI/media in one line, keep the transferable mechanism.
 
 Done when: `check_pathfind.py <workdir> --phase 1` passes with zero speculative fixes.

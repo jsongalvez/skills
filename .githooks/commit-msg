@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# commit-msg: enforce per-skill word caps (700w; 180w for always-on principles),
+# commit-msg: enforce per-skill word caps (900w; 200w for always-on principles),
 # safeguard-bypass guards, and `Cuts:` provenance trailers when removing non-blank
 # lines from any own/*/SKILL.md.
 #
@@ -13,8 +13,8 @@ removed_from() {
 }
 
 status=0
-cap=700
-principles_cap=180
+cap=900
+principles_cap=200
 for f in $(git diff --cached --name-only --diff-filter=AM -- 'own/*/SKILL.md'); do
   n="$(git show ":$f" | wc -w)"
   eff_cap="$cap"

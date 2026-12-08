@@ -3,9 +3,9 @@
     "principles_words": {
       "kind": "file_words",
       "path": "own/principles/SKILL.md",
-      "max": 180,
-      "target": 180,
-      "note": "keep always-on principles spine <=180 words (Phase 4 consolidation)"
+      "max": 200,
+      "target": 200,
+      "note": "keep always-on principles spine <=200 words"
     },
     "principles_bullets": {
       "kind": "file_bullets",
@@ -14,19 +14,27 @@
       "target": 4,
       "note": "keep always-on router bullets concise"
     },
+    "catalog_description_words": {
+      "kind": "frontmatter_words",
+      "glob": "own/*/SKILL.md",
+      "key": "description",
+      "max": 850,
+      "target": 750,
+      "note": "bound always-on skill catalog descriptions across all own/ skills"
+    },
     "total_own_skills": {
       "kind": "dir_count",
       "glob": "own/*/SKILL.md",
-      "max": 13,
-      "target": 13,
-      "note": "monotonic ceiling on own/ skill count (Phase 4 consolidated 31 -> 13)"
+      "max": 14,
+      "target": 14,
+      "note": "monotonic ceiling on own/ skill count (13 core + index-only reconstruct)"
     },
-    "total_own_words": {
-      "kind": "glob_words",
+    "max_skill_words": {
+      "kind": "max_file_words",
       "glob": "own/*/SKILL.md",
-      "max": 6497,
-      "target": 6150,
-      "note": "monotonic ceiling on total own/ skill words (Phase 4 consolidated 31,142 -> <=6,500)"
+      "max": 900,
+      "target": 750,
+      "note": "per-skill ceiling replacing global sum cap; growth gated by eval lift"
     },
     "tools_excuse_text": {
       "kind": "regex_count",

@@ -204,6 +204,42 @@ class RatchetTests(unittest.TestCase):
             git(td, "add", "own/c/SKILL.md")
             self.assertEqual(ratchet.main(["--root", td]), 1)
 
+    def test_max_file_words_and_frontmatter_words(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            init_repo(td)
+            os.makedirs(os.path.join(td, "own", "a"))
+            os.makedirs(os.path.join(td, "own", "b"))
+            with open(os.path.join(td, "own", "a", "SKILL.md"), "w", encoding="utf-8") as fh:
+                fh.write("---\nname: a\ndescription: alpha beta\n  gamma\n---\nbody words here\n")
+            with open(os.path.join(td, "own", "b", "SKILL.md"), "w", encoding="utf-8") as fh:
+                fh.write("---\nname: b\ndescription: >+\n  delta\n  ---\n  epsilon\n---\nonly one\n")
+            cfg = os.path.join(td, ".maintain-ratchet.json")
+            with open(cfg, "w", encoding="utf-8") as fh:
+                json.dump(
+                    {
+                        "metrics": {
+                            "max_skill_words": {"kind": "max_file_words", "glob": "own/*/SKILL.md", "max": 14, "target": 10},
+                            "catalog_desc": {"kind": "frontmatter_words", "glob": "own/*/SKILL.md", "key": "description", "max": 6, "target": 6},
+                        }
+                    },
+                    fh,
+                )
+            git(td, "add", ".")
+            git(td, "commit", "-q", "-m", "init")
+            self.assertEqual(ratchet.main(["--root", td]), 0)
+            # Multiline plain scalar growth breaches catalog_desc even if workdir config is relaxed unstaged
+            with open(os.path.join(td, "own", "a", "SKILL.md"), "w", encoding="utf-8") as fh:
+                fh.write("---\nname: a\ndescription: alpha beta\n  gamma extra\n---\nbody words here\n")
+            git(td, "add", "own/a/SKILL.md")
+            with open(cfg, "w", encoding="utf-8") as fh:
+                json.dump({"metrics": {"catalog_desc": {"kind": "frontmatter_words", "glob": "own/*/SKILL.md", "key": "description", "max": 999}}}, fh)
+            self.assertEqual(ratchet.main(["--root", td]), 1)
+            # Restoring description and exceeding max_skill_words blocks
+            with open(os.path.join(td, "own", "a", "SKILL.md"), "w", encoding="utf-8") as fh:
+                fh.write("---\nname: a\ndescription: alpha beta\n  gamma\n---\n" + "word " * 20 + "\n")
+            git(td, "add", "own/a/SKILL.md")
+            self.assertEqual(ratchet.main(["--root", td]), 1)
+
 
 class CompareAndCLIsTests(unittest.TestCase):
     def test_compare_head_aa_and_cleans_tmp_on_success_and_crash(self) -> None:
@@ -251,6 +287,29 @@ class CompareAndCLIsTests(unittest.TestCase):
             dirty = loose_ends.scan_loose_ends(td, wd_state_dir=os.path.join(td, "no-wd"))
             self.assertFalse(dirty["clean"])
             self.assertEqual(len(dirty["dirty_files"]), 1)
+
+    def test_loose_ends_plan_promise_audit(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            init_repo(td)
+            plan = os.path.join(td, "plan.md")
+            with open(plan, "w", encoding="utf-8") as fh:
+                fh.write(
+                    "# Plan\n"
+                    "- [x] Wave 1 complete\n"
+                    "- [ ] Verify the client used the new parser\n"
+                    "1. [ ] Verify the parser\n"
+                    "- [ ] Wave 4 — DROPPED: superseded\n"
+                    "OPEN: audit research skill\n"
+                    "NEXT: push — LANDED: abc123\n"
+                )
+            git(td, "add", ".")
+            git(td, "commit", "-q", "-m", "init")
+            res = loose_ends.scan_loose_ends(td, wd_state_dir=os.path.join(td, "no-wd"), plan_files=["plan.md"])
+            self.assertFalse(res["clean"])
+            self.assertEqual(len(res["open_promises"]), 3)
+            self.assertIn("used the new parser", res["open_promises"][0]["text"])
+            self.assertIn("Verify the parser", res["open_promises"][1]["text"])
+            self.assertIn("audit research skill", res["open_promises"][2]["text"])
 
     def test_experiment_check_validates_closed_verdicts_and_rule_out_n(self) -> None:
         ok = {

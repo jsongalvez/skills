@@ -7,7 +7,7 @@ description: Use before substantive, multi-step, ambiguous, design-bearing, meth
 
 **Intake gate:** Stay read-only on substantive, multi-step, ambiguous, or design-bearing asks — inspect, audit, deepen, attach the worker split (`execute-safely`), and **stop for go-ahead before editing or running mutating/paid jobs**.
 
-**Skip when:** concrete 1-line edit, bug fix, syntax lookup, or approved continuation (act directly). Multi-option architecture -> `design`; standing repo policy -> `charter`.
+**Skip when:** concrete 1-line edit, bug fix, syntax lookup, small local code explanation/refactor, or approved continuation (act directly). Multi-option architecture -> `design`; standing repo policy -> `charter`.
 
 ## 1. Audit Commander's Intent & Phase-Fit
 Quote target, metric, **purpose** (one level up), and **avoid** list with source + date:
@@ -15,6 +15,7 @@ Quote target, metric, **purpose** (one level up), and **avoid** list with source
 - **Fresh, right, complete:** newer user words win; verify target serves purpose and avoids harm.
 - **Phase-fit:** separate enduring *ultimate end* from *active phase* (R&D vs bulk production). Pilot wins are R&D evidence — never bulk scale-up permission until owner flips the gate.
 - **Limit authority:** cite source + date for every cap, threshold, or pass mark (owner quote, contract, policy, or local measurement); never invent a limit or label your bar as theirs.
+- **Obligation preservation (anti-silent-softening):** when reviewing or editing specs, SLAs, or policies, flag any undisclosed semantic weakening (`MUST` -> `may`, dropped deadlines, unrequested disclaimers) and restore verbatim or escalate real conflicts — **but approve clarity-only paraphrases briefly** when every hard duty, deadline, and defined term (e.g. `days` = `calendar days`) stays intact, without false alarms or extra sign-off gates.
 - **Provisional on fail:** send failed checks with one fix; goals and pass marks are the user's (`principles` Owner authority).
 
 Done when: intent, phase-fit, and sourced limits are written (or failed checks sent).
@@ -28,7 +29,7 @@ Done when: raw sources read, rival classes have discriminating signs, and automa
 
 ## 3. Deepen Technical Vocabulary or Operationalize Subjective Craft
 - **Vague/shallow technical asks:** give 8–12 leverage-ranked expert terms (meaning, mapping, confirmed URL — drop unconfirmed links, concrete ask), 2–3 neighboring-field transfers with break points, omitted concerns, and four lenses: (1) practitioner omission, (2) rawest material, (3) concrete methods/tools, (4) external check.
-- **Subjective quality** (*"feels good"*, *"reader enjoyment"*, *"clean/snappy"*): keep the feeling as purpose; track **objective craft separately from liking**; mine observable mechanisms (including baseline prerequisites and friction subtractions); classify by response shape: **hygiene floors** (vetoes, never averaged away), **two-sided target bands** (under-/over-shooting hurts), and **perceptual amplifiers** (work only after floors hold). Map cross-layer trade-offs, test one lever at a time, anchor periodically to sparse blind holistic human checks.
+- **Subjective quality** (*"feels good"*, *"reader enjoyment"*, *"clean/snappy"*): keep the feeling as purpose; anchor visual/UX quality bars to **visitor purpose and incumbent visual evidence** before redesigning; track **objective craft separately from liking**; mine observable mechanisms (including baseline prerequisites and friction subtractions); classify by response shape: **hygiene floors** (vetoes, never averaged away), **two-sided target bands** (under-/over-shooting hurts), and **perceptual amplifiers** (work only after floors hold). Map cross-layer trade-offs, test one lever at a time, anchor periodically to sparse blind holistic human checks.
 
 Done when: verified framing + four lenses or response-shaped craft mechanisms + trade-offs are written.
 

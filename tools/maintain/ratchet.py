@@ -11,6 +11,8 @@ Metric kinds:
   - file_bullets:      count of markdown bullet lines (`- ` / `* `) in `path`
   - dir_count:         count of unique parent dirs matching `glob` (e.g. `own/*/SKILL.md`)
   - glob_words:        total word count across files matching `glob` (optional `exclude`)
+  - max_file_words:    longest file matching `glob` in words (optional `exclude`)
+  - frontmatter_words: total words in frontmatter `key` (default `description`) across `glob`
   - max_file_lines:    longest file matching `glob` (optional `exclude`)
   - regex_count:       total regex matches of `pattern` across files matching `glob`
   - import_cycles:     dependency-graph cycles (`count_by`: "sccs" | "edges" | "nodes")
@@ -139,6 +141,41 @@ def parse_metric_lines(stdout: str) -> list[dict]:
     return rows
 
 
+BLOCK_SCALAR_RE = re.compile(r"^[|>](?:[+-]?\d+|\d+[+-]?|[+-])?$")
+
+
+def extract_frontmatter_field(text: str, key: str = "description") -> str:
+    """Extract a scalar/multiline YAML frontmatter field without external dependencies."""
+    lines = text.splitlines()
+    if not lines or lines[0] != "---":
+        return ""
+    fm_lines: list[str] = []
+    for ln in lines[1:]:
+        if not ln.startswith((" ", "\t")) and ln.rstrip() in ("---", "..."):
+            break
+        fm_lines.append(ln)
+    else:
+        return ""
+    prefix = f"{key}:"
+    for i, ln in enumerate(fm_lines):
+        if ln.startswith(prefix):
+            rest = ln[len(prefix):].strip()
+            if rest.startswith(("[", "{")):
+                raise ValueError(f"unsupported YAML flow value for frontmatter key {key!r}")
+            parts: list[str] = []
+            if rest and not BLOCK_SCALAR_RE.match(rest):
+                parts.append(rest.strip("\"'"))
+            for cont in fm_lines[i + 1:]:
+                if cont.startswith((" ", "\t")):
+                    parts.append(cont.strip())
+                elif not cont.strip():
+                    continue
+                else:
+                    break
+            return " ".join(p for p in parts if p)
+    return ""
+
+
 def measure(reader: TreeReader, spec: dict) -> tuple[int | float, str]:
     kind = spec.get("kind")
     if kind == "file_words":
@@ -155,6 +192,19 @@ def measure(reader: TreeReader, spec: dict) -> tuple[int | float, str]:
         files = matching_files(reader, spec["glob"], spec.get("exclude", []))
         total = sum(len(reader.read(f).split()) for f in files)
         return total, f"{len(files)} files"
+    if kind == "max_file_words":
+        files = matching_files(reader, spec["glob"], spec.get("exclude", []))
+        worst_n, worst_f = 0, "-"
+        for f in files:
+            n = len(reader.read(f).split())
+            if n > worst_n:
+                worst_n, worst_f = n, f
+        return worst_n, worst_f
+    if kind == "frontmatter_words":
+        key = spec.get("key", "description")
+        files = matching_files(reader, spec["glob"], spec.get("exclude", []))
+        total = sum(len(extract_frontmatter_field(reader.read(f), key=key).split()) for f in files)
+        return total, f"{len(files)} files ({key})"
     if kind == "max_file_lines":
         files = matching_files(reader, spec["glob"], spec.get("exclude", []))
         worst_n, worst_f = 0, "-"
@@ -227,11 +277,27 @@ def measure(reader: TreeReader, spec: dict) -> tuple[int | float, str]:
     raise ValueError(f"unsupported ratchet metric kind: {kind!r}")
 
 
-def evaluate_rows(root: str, config_path: str, staged: bool, update: bool) -> tuple[int, list[dict], list[str], list[str]]:
+def load_config(reader: TreeReader, root: str, config_path: str, staged: bool, update: bool) -> dict:
+    """Read ratchet config from the staged git index when measuring staged files and config is tracked."""
+    if staged and not update:
+        abs_root = os.path.abspath(root)
+        abs_cfg = os.path.abspath(config_path)
+        try:
+            rel = os.path.relpath(abs_cfg, abs_root).replace(os.sep, "/")
+        except ValueError:
+            rel = ""
+        if rel and not rel.startswith("../") and rel in reader.files():
+            raw = reader.read(rel)
+            if raw.strip():
+                return json.loads(raw)
     with open(config_path, encoding="utf-8") as fh:
-        cfg = json.load(fh)
-    metrics = cfg.get("metrics", {})
+        return json.load(fh)
+
+
+def evaluate_rows(root: str, config_path: str, staged: bool, update: bool) -> tuple[int, list[dict], list[str], list[str]]:
     reader = TreeReader(root, staged=staged)
+    cfg = load_config(reader, root, config_path, staged=staged, update=update)
+    metrics = cfg.get("metrics", {})
     rows: list[dict] = []
     breaches: list[str] = []
     notes: list[str] = []

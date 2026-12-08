@@ -1,10 +1,11 @@
 ---
 id: reconstruct-N1
-skill: diagnose
+skill: reconstruct
 set: reverse-engineering-principle/o4
 kind: negative
 mode: route
-opens: !diagnose
+opens: !reconstruct
+max_opens: 2
 source: reverse-engineering-principle pathfind 2026-11-22 (negative guard: readable white-box source repo on disk must skip reconstruct)
 written: with-edit: pre-registered in ~/Work/tries/reverse-engineering-principle/replay/rubric.md before landing own/reconstruct/SKILL.md
 discriminating: unknown
