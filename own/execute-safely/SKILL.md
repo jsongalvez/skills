@@ -44,6 +44,6 @@ Done when: disputes are adjudicated independently on evidence, retractions stale
 
 ## 6. Durable Handoffs (I-PASS) & Evidence-Derived Closeout
 - **I-PASS handoff:** on any pause, quota stop, cancellation, or transfer, write a checkpoint file on disk carrying: **State** (completed vs remaining paths/commits/artifacts), **Action list** (ordered next steps), **Traps & contingencies** (gotchas, env flags, if/then mitigations), and **Receiver startup check** (command confirming live state).
-- **Evidence-derived closeout (naming is not use):** before declaring multi-step work done, run `skills-maintain loose-ends --plan <plan.md>` to screen git/workers/scratch and unclosed promises, then verify every promised step directly against real commits or resolving artifacts (`LANDED`/`USED`) — or explicitly close it as `DROPPED`/`HELD` with its reason. Report only reader-actionable state (`theirs` vs `instrument`).
+- **Evidence-derived closeout (naming is not use):** before declaring multi-step work done, run `skills-maintain loose-ends --plan <plan.md>` to screen git/workers/scratch and unclosed promises, then verify every promised step directly against real commits or resolving artifacts (`LANDED`/`USED`) — or explicitly close it as `DROPPED`/`HELD` with its reason. Resolve flagged items via [references/closeout.md](references/closeout.md). Report only reader-actionable state (`theirs` vs `instrument`).
 
 Done when: checkpoint or closeout verifies every promised item from artifacts, leaving zero silent open ends.

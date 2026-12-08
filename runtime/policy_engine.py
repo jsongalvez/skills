@@ -79,6 +79,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "self_hosts": [],
     "extra_read_only_cmds": [],
     "front_door_urls": [],
+    "artifact_view_map": {},
+    "front_door_routes": {},
+    "plan_files": [],
     "retro_report_dir": "",
     "production_models": [],
     "jargon_terms": [],
@@ -154,12 +157,16 @@ def load_config(path: str | None = None) -> dict[str, Any]:
             "self_hosts",
             "extra_read_only_cmds",
             "front_door_urls",
+            "plan_files",
             "production_models",
             "jargon_terms",
             "id_patterns",
         ):
             if isinstance(raw.get(key), list):
                 cfg[key] = raw[key]
+        for map_key in ("artifact_view_map", "front_door_routes"):
+            if isinstance(raw.get(map_key), dict):
+                cfg[map_key] = raw[map_key]
         if isinstance(raw.get("allow_guard_edits"), bool):
             cfg["allow_guard_edits"] = raw["allow_guard_edits"]
         if isinstance(raw.get("retro_report_dir"), str):
@@ -241,6 +248,7 @@ def _default_state(sid: Any) -> dict[str, Any]:
         "sleep_window": [],
         "failures": {},
         "written_artifacts": [],
+        "plan_files": [],
         "high_context_warned": False,
         "last_context_tokens": 0,
     }
@@ -1641,7 +1649,11 @@ RAW_DELIVERABLE_REPLY_RE = re.compile(
     re.I,
 )
 CLICKABLE_LINK_RE = re.compile(r"https?://[^\s<>)\]]+|file://[^\s<>)\]]+", re.I)
-NO_VIEW_EXCUSE_RE = re.compile(r"\b(?:cli[- ]only by request|headless[- ]only|no web view|terminal[- ]only)\b", re.I)
+NO_VIEW_EXCUSE_RE = re.compile(
+    r"\b(?:cli[- ]only by request|cli[- ]only (?:as|per) (?:agreed|requested|asked)|agreed (?:to )?(?:a )?cli[- ]only"
+    r"|(?:you|user|owner) (?:asked|requested|agreed) (?:for )?(?:a )?cli[- ]only|headless[- ]only|no web view|terminal[- ]only)\b",
+    re.I,
+)
 
 
 def _strip_non_prose(text: str) -> str:
@@ -1720,76 +1732,242 @@ def check_plain_language(text: str, cfg: dict[str, Any]) -> list[dict[str, str]]
     return findings
 
 
+def _view_slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+def _artifact_names(path: str) -> tuple[str, str]:
+    base = os.path.basename(path.rstrip("/")).lower()
+    stem = base.rsplit(".", 1)[0] if "." in base else base
+    return base, _view_slug(stem)
+
+
+def _norm_artifact(path: str) -> str:
+    return path.strip().replace("\\", "/").lstrip("./").rstrip("/")
+
+
+def _artifact_matches_key(artifact: str, key: str, *, allow_basename: bool = True) -> bool:
+    a, k = _norm_artifact(artifact), _norm_artifact(str(key))
+    if not k:
+        return False
+    if a == k or a.endswith("/" + k.lstrip("/")) or k.endswith("/" + a.lstrip("/")):
+        return True
+    if allow_basename and "/" not in k and os.path.basename(a).lower() == os.path.basename(k).lower():
+        return True
+    if fnmatch.fnmatch(a, k):
+        return True
+    return allow_basename and "/" not in k and fnmatch.fnmatch(os.path.basename(a), k)
+
+
+def _route_matches_url(route: str, link: str) -> bool:
+    """Match an explicit route or URL against a link at URL path boundaries (never /v/42 -> /v/420)."""
+    from urllib.parse import urlsplit
+
+    r = str(route or "").strip().rstrip("/")
+    lk = str(link or "").strip().rstrip("/")
+    if not r or not lk:
+        return False
+    if re.match(r"^(?:https?|file)://", r, re.I):
+        if lk == r:
+            return True
+        return lk.startswith(r) and lk[len(r)] in ("/", "?", "#")
+    path = urlsplit(lk).path.rstrip("/")
+    r_path = "/" + r.lstrip("/")
+    if path == r_path:
+        return True
+    return path.startswith(r_path + "/")
+
+
+def _url_binds_artifact(url: str, label: str, artifact: str, ambiguous_basenames: set[str]) -> bool:
+    """True when a link's path/slug/filename or non-homepage label names this specific artifact (local evidence only)."""
+    from urllib.parse import unquote, urlsplit
+
+    norm_art = _norm_artifact(artifact)
+    base, slug = _artifact_names(norm_art)
+    if not slug:
+        return False
+    ambiguous = base in ambiguous_basenames
+    has_dir = "/" in norm_art
+    parent_tail = norm_art.lower()
+    parent_stem = parent_tail.rsplit(".", 1)[0] if "." in parent_tail else parent_tail
+
+    if url.lower().startswith("file://"):
+        local = unquote(url[7:]).replace("\\", "/").rstrip("/")
+        if local == artifact.rstrip("/") or local.lower() == parent_tail or local.lower().endswith("/" + parent_tail):
+            return True
+        if not has_dir and not ambiguous and os.path.basename(local).lower() == base:
+            return True
+        return False
+
+    parts = urlsplit(url)
+    path_segs = [unquote(seg) for seg in parts.path.split("/") if seg]
+    query_vals = [unquote(v) for kv in (parts.query or "").split("&") for v in kv.split("=")[1:] if v]
+    frag = [unquote(parts.fragment)] if parts.fragment else []
+    pieces = path_segs + query_vals + frag
+    if not pieces:
+        # Bare homepage (e.g. https://example.org/) never binds a specific artifact without explicit view_map.
+        return False
+
+    joined_path = "/".join(seg.lower() for seg in path_segs)
+    if ambiguous and has_dir:
+        joined_stem = joined_path.rsplit(".", 1)[0] if "." in joined_path else joined_path
+        if (
+            joined_path == parent_tail
+            or joined_path.endswith("/" + parent_tail)
+            or joined_stem == parent_stem
+            or joined_stem.endswith("/" + parent_stem)
+        ):
+            return True
+        return bool(label and parent_tail in label.lower())
+
+    for piece in pieces:
+        p_base = os.path.basename(piece).lower()
+        p_stem = p_base.rsplit(".", 1)[0] if "." in p_base else p_base
+        if p_base == base or _view_slug(p_stem) == slug:
+            return True
+    if label:
+        if base in label.lower():
+            return True
+        if f"-{slug}-" in f"-{_view_slug(label)}-":
+            return True
+    return False
+
+
+MD_URL_LINK_RE = re.compile(r"\[([^\]]+)\]\(((?:https?|file)://[^)\s]+)\)", re.I)
+VIEW_MAP_KEYS = ("artifact_view_map", "front_door_routes")
+DELIVERABLE_EXT_RE = re.compile(r"\.(?:html|md|csv|tsv|pdf|png|svg)$", re.I)
+
+
+def _bound_by_view_map(artifact: str, links: list[str], cfg: dict[str, Any], ambiguous_basenames: set[str]) -> bool:
+    base, _ = _artifact_names(artifact)
+    allow_base = base not in ambiguous_basenames
+    for key in VIEW_MAP_KEYS:
+        mapping = cfg.get(key) or {}
+        if not isinstance(mapping, dict):
+            continue
+        for pattern, routes in mapping.items():
+            if not _artifact_matches_key(artifact, pattern, allow_basename=allow_base):
+                continue
+            for route in routes if isinstance(routes, list) else [routes]:
+                if any(_route_matches_url(route, link) for link in links):
+                    return True
+    return False
+
+
 def check_deliverable_ux(
     reply: str, written_artifacts: list[str], cfg: dict[str, Any]
 ) -> dict[str, Any] | None:
-    """Seed 4 deliverable user-view sensor: flags user-facing artifacts handed off without a clickable view."""
+    """Seed 4 deliverable user-view sensor: every user-facing deliverable needs its own openable view.
+
+    A deliverable is bound when a file:// link points at it, a non-homepage http(s) link's path/slug/filename
+    or label names it, or `artifact_view_map` / `front_door_routes` maps it to a link present in the reply.
+    Links inside fenced code blocks, bare homepages, or unrelated URLs bind nothing. Only unbound deliverables
+    are reported. Local evidence only; nothing is fetched.
+    """
     text = (reply or "").strip()
     if not text or NO_VIEW_EXCUSE_RE.search(text):
         return None
     front_doors = [str(u).strip() for u in (cfg.get("front_door_urls") or []) if str(u).strip()]
-    has_clickable = bool(CLICKABLE_LINK_RE.search(text)) or any(u in text for u in front_doors)
-    if has_clickable:
-        return None
-    prose_no_fences = FENCE_RE.sub(" ", text)
+    unFenced = FENCE_RE.sub(" ", text)
+    labelled = [(m.group(2), m.group(1)) for m in MD_URL_LINK_RE.finditer(unFenced)]
+    labelled_urls = {u for u, _ in labelled}
+    links = labelled + [
+        (u.rstrip(".,;:"), "") for u in CLICKABLE_LINK_RE.findall(unFenced) if u.rstrip(".,;:") not in labelled_urls
+    ]
+    prose = CLICKABLE_LINK_RE.sub(" ", MD_URL_LINK_RE.sub(r"\1", unFenced))
     matched_artifacts = [a for a in written_artifacts if USER_ARTIFACT_RE.search(a)]
-    raw_matches = [m.group(0).strip("`() ") for m in RAW_DELIVERABLE_REPLY_RE.finditer(prose_no_fences)]
+    raw_matches = [m.group(0).strip("`() ").rstrip(".,;:") for m in RAW_DELIVERABLE_REPLY_RE.finditer(prose)]
     # Ignore pure source-code mentions unless an actual user-facing deliverable or local run/report path was handed off.
     raw_hits = [
         r for r in raw_matches
-        if USER_ARTIFACT_RE.search(r) or r.startswith(("runs/", "report/", "reports/", "/mnt/", "/data/"))
-        or (r.startswith(("/home/", "/tmp/")) and re.search(r"\.(?:html|md|csv|tsv|pdf|png|svg)$", r, re.I))
+        if USER_ARTIFACT_RE.search(r)
+        or r.startswith(("runs/", "report/", "reports/"))
+        or (r.startswith(("/home/", "/tmp/", "/mnt/", "/data/")) and DELIVERABLE_EXT_RE.search(r))
     ]
-    if not matched_artifacts and not raw_hits:
+    raw_items: list[str] = []
+    seen_paths: set[str] = set()
+    for item in matched_artifacts + raw_hits:
+        norm = _norm_artifact(item).lower()
+        if norm and norm not in seen_paths:
+            seen_paths.add(norm)
+            raw_items.append(item)
+    qualified_by_base: dict[str, list[str]] = {}
+    for item in raw_items:
+        if "/" in _norm_artifact(item):
+            b = os.path.basename(_norm_artifact(item)).lower()
+            qualified_by_base.setdefault(b, []).append(item)
+    deliverables: list[str] = []
+    for item in raw_items:
+        norm = _norm_artifact(item)
+        if "/" not in norm and len(qualified_by_base.get(norm.lower(), [])) == 1:
+            continue
+        deliverables.append(item)
+    if not deliverables:
         return None
-    evidence = matched_artifacts[:3] or raw_hits[:3]
-    hint_url = front_doors[0] if front_doors else "a clickable URL (or served viewer link)"
+    base_counts: dict[str, int] = {}
+    for d in deliverables:
+        b = os.path.basename(_norm_artifact(d)).lower()
+        base_counts[b] = base_counts.get(b, 0) + 1
+    ambiguous_basenames = {b for b, c in base_counts.items() if c > 1}
+    link_urls = [u for u, _ in links]
+    unbound = [
+        d for d in deliverables
+        if not (
+            any(_url_binds_artifact(u, label, d, ambiguous_basenames) for u, label in links)
+            or _bound_by_view_map(d, link_urls, cfg, ambiguous_basenames)
+        )
+    ]
+    if not unbound:
+        return None
+    evidence = unbound[:5]
+    where = f"a link under {front_doors[0]}" if front_doors else "a clickable URL (or served viewer link)"
     return {
         "evidence": evidence,
-        "fix": f"Include {hint_url} so the owner can inspect {', '.join(evidence)} directly instead of a raw local path or CLI command.",
+        "fix": (
+            f"Include {where} that opens {', '.join(evidence)} itself (file:// path, route naming it, or an "
+            "artifact_view_map entry); a bare homepage or unrelated link does not count."
+        ),
     }
 
 
-def check_loose_ends(cwd: str | None) -> list[str]:
-    """Deterministic loose-ends check: dirty git tree, unpushed commits, active worker PIDs."""
-    findings: list[str] = []
-    if cwd and os.path.isdir(cwd):
-        res = subprocess.run(
-            ["git", "-C", cwd, "rev-parse", "--is-inside-work-tree"],
-            capture_output=True, text=True,
-        )
-        if res.returncode == 0 and res.stdout.strip() == "true":
-            st = subprocess.run(["git", "-C", cwd, "status", "--porcelain"], capture_output=True, text=True)
-            dirty = [ln for ln in st.stdout.splitlines() if ln.strip()]
-            if dirty:
-                findings.append(f"dirty git tree ({len(dirty)} uncommitted path(s))")
-            up = subprocess.run(
-                ["git", "-C", cwd, "rev-list", "--count", "@{u}..HEAD"],
-                capture_output=True, text=True,
-            )
-            if up.returncode == 0:
-                try:
-                    ahead = int(up.stdout.strip())
-                    if ahead > 0:
-                        findings.append(f"{ahead} unpushed commit(s) on current branch")
-                except ValueError:
-                    pass
-    wd_state = Path(os.environ.get("WD_STATE_DIR") or (Path.home() / ".local" / "state" / "worker-dispatch"))
-    adir = wd_state / "active"
-    if adir.is_dir():
-        live = []
-        for p in sorted(adir.glob("*.json")):
-            try:
-                row = json.loads(p.read_text(encoding="utf-8"))
-                pid = int(row.get("pid") or -1)
-                if pid > 0:
-                    os.kill(pid, 0)
-                    live.append(row.get("run_id") or p.stem)
-            except (OSError, ValueError):
-                continue
-        if live:
-            findings.append(f"live worker-dispatch run(s): {', '.join(live[:4])}")
-    return findings
+_LOOSE_ENDS_PATH = Path(__file__).resolve().parent.parent / "tools" / "maintain" / "loose_ends.py"
+_LOOSE_ENDS_MOD: Any = None
+
+
+def _loose_ends_module() -> Any:
+    """Load the canonical collector (tools/maintain/loose_ends.py) shared with the CLI."""
+    global _LOOSE_ENDS_MOD
+    if _LOOSE_ENDS_MOD is None:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("skills_loose_ends", _LOOSE_ENDS_PATH)
+        if spec is None or spec.loader is None:
+            raise ImportError(f"cannot load {_LOOSE_ENDS_PATH}")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        spec.loader.exec_module(mod)
+        _LOOSE_ENDS_MOD = mod
+    return _LOOSE_ENDS_MOD
+
+
+PLAN_FILE_RE = re.compile(r"(?:^|/)[^/\s]*(?:plan|handoff|todo|tasks|checklist)[^/\s]*\.md$", re.I)
+
+
+def check_loose_ends(
+    cwd: str | None,
+    plan_files: list[str] | None = None,
+    *,
+    session_paths: list[str] | None = None,
+    now: Any = None,
+) -> list[str]:
+    """Stop-side loose-ends check via the shared collector; unavailable collector is reported, never clean."""
+    try:
+        mod = _loose_ends_module()
+    except (ImportError, OSError, SyntaxError) as exc:
+        return [f"[UNKNOWN] loose-ends collector unavailable at {_LOOSE_ENDS_PATH} ({exc.__class__.__name__})"]
+    root = cwd if cwd and os.path.isdir(cwd) else None
+    data = mod.scan_loose_ends(root, plan_files=plan_files, session_paths=session_paths, now=now)
+    return mod.format_findings(data, limit=8, plan_files=plan_files)
 
 
 def _latest_reply_from_transcript(transcript_path: str) -> str:
@@ -2271,6 +2449,12 @@ def on_post_tool(
                     arts.append(val)
                     st["written_artifacts"] = arts[-30:]
                     changed = True
+            if isinstance(val, str) and PLAN_FILE_RE.search(val):
+                plans = list(st.get("plan_files") or [])
+                if val not in plans:
+                    plans.append(val)
+                    st["plan_files"] = plans[-10:]
+                    changed = True
 
     target = _extract_target_key(name, inp)
     failures = dict(st.get("failures") or {})
@@ -2364,7 +2548,17 @@ def on_stop(
     # 1. Deterministic loose-ends sensor
     le_mode = hook_mode(cfg, "stop_loose_ends")
     if le_mode != "off":
-        le_hits = check_loose_ends(cwd)
+        sess = st or {}
+        session_plans = [
+            str(p) for p in (
+                list(sess.get("plan_files") or [])
+                + [a for a in (sess.get("written_artifacts") or []) if PLAN_FILE_RE.search(str(a))]
+                + list(cfg.get("plan_files") or [])
+            ) if p
+        ]
+        session_plans = list(dict.fromkeys(session_plans))
+        session_paths = list(dict.fromkeys(list(sess.get("written_artifacts") or [])))
+        le_hits = check_loose_ends(cwd, plan_files=session_plans or None, session_paths=session_paths or None)
         if le_hits:
             msg = format_deny(
                 "loose-ends",

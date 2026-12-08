@@ -28,8 +28,9 @@ Done when: illegal states are unrepresentable and one place owns transitions.
   - **Tier 2 (multi-step stateful):** stateful/property-based test against recorded real DB/state writes.
   - **Tier 3 (concurrency/distributed/billing/auth):** TLA+/TLC + **trace-to-spec conformance** (`S ∩ T ≠ ∅`) on recorded real runtime/DB writes.
   Use **path-scoped verification triggers** (`owner_files -> spec/e2e_cmd`), never mandatory spec-diff locks (which train dummy whitespace edits).
+- **Proof binding (Tier 2/3 only; never Tier 1 CRUD or copy edits):** a green model proves the code only through its binding. Map each modeled state, variable, and atomic action to real `file:line`; check each modeled atomic step is atomic in execution (split `await`, 2-step write, unmodeled writer) or narrow the claim to the proven boundary; state assumptions, finite bounds, uncovered scope, exact command, and sync commit ([proof-binding.md](references/proof-binding.md)).
 
-Done when: global laws are isolated/audited and each flow uses its matched tier.
+Done when: global laws are isolated/audited, each flow uses its matched tier, and Tier 2/3 claims carry a binding table and bounded claim.
 
 ## 4. Non-Vacuous Falsifiability & Living Sync
 - **Red is a colour, not a measurement:** verify precondition reachability (`cover`/witness), inject a scratch break on real boundaries (never mocks) plus a broken-guard/config negative control proving CI fails when a lock is disabled, confirm the *predicted* violation fires, then restore cleanly. Replay formal counterexamples on real code; never weaken invariants.

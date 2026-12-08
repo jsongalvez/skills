@@ -9,10 +9,20 @@ JSONL-native (zero markdown-table scraping — Rex raw-stream principle):
   - Reads structured `vehicle-ceiling` records (`{id, model, date, repro, reopen_on_model_upgrade}`)
     and emits `RETEST CEILING` alerts whenever `evals/GAUGE` or configured `production_models`
     upgrade beyond the recorded model.
+  - Derives a live `corpus_review` cue (`CORPUS REVIEW DUE`) when >= 2 documented failure-class /
+    strike / obligation-scatter records (or still-failing cross-skill eval root causes) spanning
+    >= 2 distinct skills accumulate after the latest verified `corpus_review` ledger record. Size
+    caps play no part; skill-wording commits and a single isolated miss never fire it.
+  - `--record-review` appends that `corpus_review` record (`reviewed_through`, scope, replay
+    evidence) only when every supplied replay row is PASS; any FAIL/ERROR or empty replay refuses
+    and the review stays unresolved.
   - Never copies raw model answers or raw transcript quotes.
 
 Usage:
     python3 tools/memory/skill_memory.py [--json] [--skill NAME] [--retros DIR | --no-retros] [--policy-log FILE]
+    python3 tools/memory/skill_memory.py --record-review --review-rev REV --review-scope SCOPE \
+        --replay-jsonl evals/results/<run>.jsonl [--replay-jsonl ...] [--retros DIR]
+    (the record is appended to <retros>/corpus-review.jsonl, which later runs read back)
 """
 from __future__ import annotations
 
@@ -23,6 +33,7 @@ import os
 import re
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -261,6 +272,370 @@ def compute_ceiling_retests(
     return alerts
 
 
+CORPUS_FAILURE_KINDS = ("failure_class", "strike", "retro_class", "obligation_scatter",
+                        "obligation-scatter", "scattered_obligation", "scattered-obligation")
+CORPUS_REVIEW_KIND = "corpus_review"
+CORPUS_LEDGER_NAME = "corpus-review.jsonl"
+CORPUS_MIN_RECORDS = 2
+CORPUS_MIN_SKILLS = 2
+
+
+def _ts_key(value: str) -> str:
+    """Digits-only sortable key for ISO dates/timestamps and eval run prefixes ('' when undated)."""
+    digits = re.sub(r"\D", "", value or "")
+    return digits if len(digits) >= 8 else ""
+
+
+def _parse_run_ts(fname: str) -> str:
+    """Preserve full timestamp prefix (including seconds) from an eval result filename."""
+    m = re.match(r"^(\d{4}-?\d{2}-?\d{2}T\d{2}:?\d{2}:?\d{2}Z?)", fname)
+    if m:
+        return m.group(1)
+    m2 = re.match(r"^(\d{4}-?\d{2}-?\d{2})", fname)
+    if m2:
+        return m2.group(1)
+    return fname[:16] if len(fname) >= 16 else fname
+
+
+def _strictly_after(value: str, cutoff: str) -> bool:
+    """True when `value` is strictly newer than `cutoff` at full available precision."""
+    a, b = _ts_key(value), _ts_key(cutoff)
+    if not a or not b:
+        return True
+    # Pad shorter date-only keys conservatively? Only compare full timestamps when both have time;
+    # if both are full (>=14 digits), compare exact seconds.
+    if len(a) >= 14 and len(b) >= 14:
+        return a[:14] > b[:14]
+    n = min(len(a), len(b))
+    return a[:n] > b[:n]
+
+
+def _on_or_before(value: str, cutoff: str) -> bool:
+    """True when `value` is dated on or before `cutoff` (full second precision when available)."""
+    a, b = _ts_key(value), _ts_key(cutoff)
+    if not a or not b:
+        return False
+    if len(a) >= 14 and len(b) >= 14:
+        return a[:14] <= b[:14]
+    n = min(len(a), len(b))
+    return a[:n] <= b[:n]
+
+
+def _row_skills(row: dict) -> list[str]:
+    out: list[str] = []
+    for key in ("skill", "skills", "hosts"):
+        val = row.get(key)
+        items = val if isinstance(val, list) else [val] if isinstance(val, str) else []
+        for it in items:
+            name = str(it or "").strip()
+            if name and name not in out:
+                out.append(name)
+    return out
+
+
+def _read_retro_rows(retros_dir: Path | None) -> list[tuple[Path, int, dict]]:
+    if not retros_dir or not retros_dir.is_dir():
+        return []
+    rows: list[tuple[Path, int, dict]] = []
+    for p in sorted(retros_dir.glob("*.jsonl")):
+        try:
+            lines = p.read_text("utf-8", "replace").splitlines()
+        except OSError:
+            continue
+        for lineno, raw in enumerate(lines, 1):
+            if not raw.strip():
+                continue
+            try:
+                row = json.loads(raw)
+            except ValueError:
+                continue
+            if isinstance(row, dict):
+                rows.append((p, lineno, row))
+    return rows
+
+
+def _corpus_reviews(rows: list[tuple[Path, int, dict]]) -> list[dict]:
+    reviews = [r for _, _, r in rows if str(r.get("kind") or "").lower() == CORPUS_REVIEW_KIND
+               and r.get("reviewed_through") and _ts_key(str(r.get("reviewed_at") or ""))]
+    return sorted(reviews, key=lambda r: _ts_key(str(r["reviewed_at"])))
+
+
+def _latest_corpus_review(rows: list[tuple[Path, int, dict]]) -> dict | None:
+    reviews = _corpus_reviews(rows)
+    return reviews[-1] if reviews else None
+
+
+def _corpus_failure_records(rows: list[tuple[Path, int, dict]]) -> list[dict]:
+    """Documented cross-skill evidence rows from the retrospective JSONL ledger.
+
+    Requires skill attribution so unattributed rows never inflate counts; deduplicates by explicit
+    (date, id) when an id is provided, or by occurrence (file:line) when no id is present.
+    """
+    out: list[dict] = []
+    seen_ids: set[tuple[str, str]] = set()
+    for p, lineno, row in rows:
+        kind = str(row.get("kind") or row.get("type") or "").lower()
+        if kind not in CORPUS_FAILURE_KINDS:
+            continue
+        skills = _row_skills(row)
+        if not skills:
+            continue
+        raw_id = str(row.get("id") or "").strip()
+        rdate = str(row.get("report_date") or row.get("date") or p.stem)
+        if raw_id:
+            if (rdate, raw_id) in seen_ids:
+                continue
+            seen_ids.add((rdate, raw_id))
+            rid = raw_id
+            rkey = f"retro:{p.name}:{rdate}:{rid}"
+        else:
+            rid = f"{kind}@{p.name}:{lineno}"
+            rkey = f"retro:{p.name}:{lineno}:{kind}"
+        out.append({
+            "record_key": rkey,
+            "source": "retro",
+            "kind": kind,
+            "id": rid,
+            "date": rdate,
+            "skills": skills,
+        })
+    return out
+
+
+def _eval_cross_skill_records(
+    latest_cases: dict[tuple[str, str], dict],
+    installed: set[str],
+    reviews: list[dict],
+) -> list[dict]:
+    """Current unresolved eval failures (not superseded by a later PASS) grouped by shared root_cause."""
+    by_rc: dict[str, list[dict]] = {}
+    for (_cid, sk), info in latest_cases.items():
+        if info["verdict"] != "FAIL" or sk not in installed:
+            continue
+        rc = info.get("root_cause") or ""
+        if not rc or rc == sk:
+            continue
+        by_rc.setdefault(rc, []).append(info)
+
+    out: list[dict] = []
+    for rc, items in sorted(by_rc.items()):
+        skills = sorted({i["skill"] for i in items})
+        if len(skills) < CORPUS_MIN_SKILLS:
+            continue
+        latest_ts = max((i["run_ts"] for i in items), key=_ts_key)
+        rkey = f"eval:{rc}:{latest_ts}"
+        # Covered only if a verified review explicitly resolved this exact eval record (or class+skills at/after latest_ts)
+        is_covered = False
+        for rev in reviews:
+            res_keys = set(rev.get("resolved_records") or [])
+            if rkey in res_keys:
+                is_covered = True
+                break
+            if not res_keys:
+                rev_at = str(rev.get("reviewed_at") or "")
+                res_cls = set(rev.get("resolved_classes") or [])
+                cov_sk = set(rev.get("covered_skills") or [])
+                if rc in res_cls and (not cov_sk or set(skills).issubset(cov_sk)) and _on_or_before(latest_ts, rev_at):
+                    is_covered = True
+                    break
+        if not is_covered:
+            out.append({
+                "record_key": rkey,
+                "source": "eval",
+                "kind": "eval_root_cause",
+                "id": rc,
+                "date": latest_ts,
+                "skills": skills,
+            })
+    return out
+
+
+def derive_corpus_review(
+    retro_rows: list[tuple[Path, int, dict]],
+    latest_cases: dict[tuple[str, str], dict],
+    installed_skills: set[str],
+    commits: dict[str, list[dict]],
+) -> dict:
+    """Live corpus-review cue: repeated documented cross-skill misses since the last verified review.
+
+    Size caps and ratchets are not inputs. Skill-wording commits are reported but never trigger.
+    Completion is bound to exact resolved record keys (or explicit scope+class on legacy reviews),
+    so partial replays never clear unreviewed skills and same-day post-review misses stay visible.
+    """
+    reviews = _corpus_reviews(retro_rows)
+    last = reviews[-1] if reviews else None
+    reviewed_at = str(last.get("reviewed_at") or "") if last else ""
+
+    resolved_keys: set[str] = set()
+    legacy_resolved: list[tuple[set[str], set[str], str]] = []
+    for rev in reviews:
+        rk = set(rev.get("resolved_records") or [])
+        if rk:
+            resolved_keys.update(rk)
+        else:
+            legacy_resolved.append((
+                {str(c) for c in (rev.get("resolved_classes") or [])},
+                {str(s) for s in (rev.get("covered_skills") or [])},
+                str(rev.get("reviewed_at") or ""),
+            ))
+
+    def covered(rec: dict) -> bool:
+        if rec["record_key"] in resolved_keys:
+            return True
+        for res_cls, cov_sk, rev_at in legacy_resolved:
+            if rec["id"] in res_cls and (not cov_sk or set(rec["skills"]).issubset(cov_sk)):
+                if not _ts_key(rec["date"]) or not _strictly_after(rec["date"], rev_at):
+                    return True
+        return False
+
+    records = [r for r in _corpus_failure_records(retro_rows) if not covered(r)]
+    records += _eval_cross_skill_records(latest_cases, installed_skills, reviews)
+    skills = sorted({s for r in records for s in r["skills"]})
+    classes = sorted({r["id"] for r in records})
+    due = len(records) >= CORPUS_MIN_RECORDS and len(skills) >= CORPUS_MIN_SKILLS
+    churn = sum(
+        1 for lst in commits.values() for c in lst
+        if not (reviewed_at and _on_or_before(c.get("date", ""), reviewed_at))
+    )
+    if due:
+        reason = (f"{len(records)} documented cross-skill failure/obligation records across "
+                  f"{len(skills)} skills since last verified review")
+    elif records:
+        reason = (f"{len(records)} record(s) across {len(skills)} skill(s) since last verified review; "
+                  f"needs >= {CORPUS_MIN_RECORDS} records spanning >= {CORPUS_MIN_SKILLS} skills")
+    else:
+        reason = "no documented cross-skill failures since last verified review"
+    return {
+        "review_due": due,
+        "reason": reason,
+        "triggering_skills": skills if due else [],
+        "triggering_classes": classes if due else [],
+        "pending_records": records,
+        "reviewed_through": str(last.get("reviewed_through") or "") if last else "",
+        "reviewed_at": reviewed_at,
+        "review_scope": str(last.get("scope") or "") if last else "",
+        "skill_wording_commits_since_review": churn,
+    }
+
+
+def _installed_skills(repo_root: Path) -> set[str]:
+    return {p.parent.name for p in (repo_root / "own").glob("*/SKILL.md")}
+
+
+def _parse_scope_tokens(scope: str) -> set[str]:
+    return {t.strip() for t in re.split(r"[\s,;]+", scope or "") if t.strip()}
+
+
+def check_replay(paths: list[Path]) -> tuple[bool, list[dict], str, set[str]]:
+    """-> (passed, evidence, problem, replayed_skills).
+
+    Passed only when >= 1 completed row exists and every result row has exact verdict == 'PASS'.
+    Non-dict rows or rows lacking 'verdict' (other than explicit kind/type == 'meta' rows) fail.
+    """
+    evidence: list[dict] = []
+    problems: list[str] = []
+    replayed_skills: set[str] = set()
+    for path in paths:
+        if not path.is_file():
+            problems.append(f"{path}: replay file not found")
+            continue
+        counts: dict[str, int] = {}
+        failing: list[str] = []
+        malformed = 0
+        for lineno, raw in enumerate(path.read_text("utf-8", "replace").splitlines(), 1):
+            if not raw.strip():
+                continue
+            try:
+                row = json.loads(raw)
+            except ValueError:
+                problems.append(f"{path}:{lineno}: unparseable JSONL row")
+                malformed += 1
+                continue
+            if not isinstance(row, dict):
+                problems.append(f"{path}:{lineno}: non-object JSONL row")
+                malformed += 1
+                continue
+            if "verdict" not in row:
+                if str(row.get("kind") or row.get("type") or "").lower() == "meta":
+                    continue
+                problems.append(f"{path}:{lineno}: missing 'verdict' field")
+                malformed += 1
+                continue
+            verdict = row.get("verdict")
+            if not isinstance(verdict, str) or not verdict:
+                vlabel = "EMPTY"
+            else:
+                vlabel = verdict
+            counts[vlabel] = counts.get(vlabel, 0) + 1
+            if vlabel != "PASS":
+                failing.append(f"{row.get('case') or '?'}={vlabel}")
+            sk = str(row.get("skill") or "").strip()
+            if sk:
+                replayed_skills.add(sk)
+        total = sum(counts.values())
+        if not total and not malformed:
+            problems.append(f"{path}: zero completed replay rows")
+        if failing:
+            problems.append(f"{path}: non-PASS rows {', '.join(failing[:8])}")
+        evidence.append({"path": str(path), "rows": total, "pass": counts.get("PASS", 0)})
+    if not paths:
+        problems.append("no --replay-jsonl supplied")
+    return (not problems), evidence, "; ".join(problems), replayed_skills
+
+
+def _select_covered_records(
+    pending_records: list[dict], scope: str, replayed_skills: set[str]
+) -> tuple[list[dict], list[str]]:
+    """Return (covered_records, uncovered_reasons) bound strictly to scope and replayed skills."""
+    tokens = _parse_scope_tokens(scope)
+    wildcard = bool(tokens & {"*", "all"})
+    covered: list[dict] = []
+    for rec in pending_records:
+        rec_skills = set(rec.get("skills") or [])
+        in_scope = wildcard or (rec["id"] in tokens) or (bool(rec_skills) and rec_skills.issubset(tokens))
+        if not in_scope:
+            continue
+        if replayed_skills and rec_skills and not rec_skills.issubset(replayed_skills):
+            continue
+        covered.append(rec)
+    covered_skills = sorted({s for r in covered for s in r.get("skills") or []})
+    return covered, covered_skills
+
+
+def record_review(
+    ledger: Path,
+    review_rev: str,
+    scope: str,
+    replay_paths: list[Path],
+    pending_records: list[dict],
+    reviewed_at: str | None = None,
+) -> tuple[bool, str]:
+    """Append a verified `corpus_review` record to `ledger` only on a clean replay covering scoped records."""
+    ok, evidence, problem, replayed_skills = check_replay(replay_paths)
+    if not ok:
+        return False, problem
+    covered, covered_skills = _select_covered_records(pending_records, scope, replayed_skills)
+    if pending_records and not covered:
+        return (
+            False,
+            f"replay/scope ({scope!r}, replayed_skills={sorted(replayed_skills)}) does not cover any pending review records",
+        )
+    rec = {
+        "kind": CORPUS_REVIEW_KIND,
+        "reviewed_through": review_rev,
+        "reviewed_at": reviewed_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "scope": scope,
+        "replay_evidence": evidence,
+        "covered_skills": covered_skills,
+        "resolved_classes": sorted({r["id"] for r in covered}),
+        "resolved_records": sorted({r["record_key"] for r in covered}),
+    }
+    ledger.parent.mkdir(parents=True, exist_ok=True)
+    with ledger.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    return True, f"recorded corpus_review reviewed_through={review_rev} in {ledger}"
+
+
 def derive_skill_memory(
     repo_root: Path = REPO_ROOT,
     retros_dir: Path | None = None,
@@ -275,10 +650,11 @@ def derive_skill_memory(
 
     attempts_by_group: dict[str, dict[tuple[str, str, str, str], dict]] = {}
     prev_by_case: dict[str, str] = {}
+    latest_cases: dict[tuple[str, str], dict] = {}
 
     for rf in sorted(glob.glob(str(evals_dir / "results" / "*.jsonl"))):
         fname = os.path.basename(rf)
-        ts = fname[:16] if len(fname) >= 16 else fname
+        ts = _parse_run_ts(fname)
         try:
             lines = Path(rf).read_text("utf-8", "replace").splitlines()
         except OSError:
@@ -302,7 +678,9 @@ def derive_skill_memory(
             sk = r.get("skill") or cmeta.get("skill") or "unknown"
             if skill_filter and sk != skill_filter:
                 continue
-            group = (r.get("root_cause") or "").strip() or sk
+            rc_tag = (r.get("root_cause") or "").strip()
+            latest_cases[(cid, sk)] = {"case": cid, "skill": sk, "verdict": verdict, "root_cause": rc_tag, "run_ts": ts}
+            group = rc_tag or sk
             model = r.get("model") or ""
             sha = r.get("skill_sha") or ""
             key = (ts, sk, sha, model)
@@ -369,6 +747,9 @@ def derive_skill_memory(
     cfg_models = production_models if production_models is not None else list(_load_policy_config().get("production_models") or [])
     retest_alerts = compute_ceiling_retests(all_ceilings, gauge, cfg_models)
     runtime_telemetry = _ingest_policy_events(policy_log)
+    corpus_review = derive_corpus_review(
+        _read_retro_rows(retros_dir), latest_cases, _installed_skills(repo_root), commits,
+    )
 
     return {
         "schema_version": 2,
@@ -380,6 +761,7 @@ def derive_skill_memory(
         "runtime_telemetry": runtime_telemetry,
         "vehicle_ceilings": all_ceilings,
         "retest_ceiling_alerts": retest_alerts,
+        "corpus_review": corpus_review,
     }
 
 
@@ -393,6 +775,19 @@ def render_text(data: dict) -> str:
         lines.append("## RETEST CEILING Alerts")
         for al in data["retest_ceiling_alerts"]:
             lines.append(f"  - {al['message']}")
+        lines.append("")
+
+    cr = data.get("corpus_review") or {}
+    if cr.get("review_due"):
+        lines.append(f"## CORPUS REVIEW DUE: {cr['reason']}")
+        lines.append(f"  skills: {', '.join(cr['triggering_skills'])}")
+        lines.append(f"  classes: {', '.join(cr['triggering_classes'])}")
+        lines.append(f"  last verified review: {cr['reviewed_through'] or 'none'} {cr['reviewed_at']}".rstrip())
+        lines.append("  Next: run distill §2 corpus review, replay, then close with "
+                     "`skill_memory.py --record-review --review-rev REV --review-scope SCOPE --replay-jsonl FILE`.")
+        lines.append("")
+    elif cr:
+        lines.append(f"Corpus review: not due ({cr['reason']}; last verified {cr['reviewed_through'] or 'none'})")
         lines.append("")
 
     for g in data["groups"]:
@@ -435,6 +830,28 @@ def render_text(data: dict) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+def _cmd_record_review(a: argparse.Namespace, retros_dir: Path | None, policy_log: Path | None) -> int:
+    if not a.review_rev or not a.review_scope:
+        print("record-review: missing --review-rev or --review-scope. "
+              "Fix: pass the reviewed git revision and the review scope.", file=sys.stderr)
+        return 2
+    if retros_dir is None:
+        print("record-review: no retro JSONL ledger dir resolved. Fix: pass --retros DIR "
+              "or set RETRO_REPORT_DIR.", file=sys.stderr)
+        return 2
+    ledger = retros_dir / CORPUS_LEDGER_NAME
+    data = derive_skill_memory(Path(a.root), retros_dir=retros_dir, policy_log=policy_log)
+    pending = data["corpus_review"]["pending_records"]
+    ok, msg = record_review(ledger, a.review_rev, a.review_scope,
+                            [Path(os.path.expanduser(p)) for p in a.replay_jsonl], pending, a.reviewed_at)
+    if not ok:
+        print(f"record-review: REFUSED, review stays unresolved: {msg}. "
+              "Fix: repair the failing cases and re-run the replay until every row is PASS.", file=sys.stderr)
+        return 1
+    print(msg)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Derive compact JSONL-native Skill Improvement Memory.")
     ap.add_argument("--json", action="store_true", help="output compact JSON")
@@ -442,10 +859,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--retros", help="retrospectives JSONL dir (defaults to RETRO_REPORT_DIR or policy.json)")
     ap.add_argument("--no-retros", action="store_true", help="skip reading retrospective JSONL files")
     ap.add_argument("--policy-log", help="runtime policy events.jsonl path")
+    ap.add_argument("--record-review", action="store_true",
+                    help="append a verified corpus_review record (requires clean --replay-jsonl)")
+    ap.add_argument("--review-rev", help="git revision the corpus review covers (reviewed_through)")
+    ap.add_argument("--review-scope", help="scope of the corpus review (skills/classes covered)")
+    ap.add_argument("--replay-jsonl", action="append", default=[], help="replay results JSONL (repeatable)")
+    ap.add_argument("--root", default=str(REPO_ROOT), help="skills repo root (default: this repo)")
+    ap.add_argument("--reviewed-at", help="ISO UTC timestamp for the record (default: now)")
     a = ap.parse_args(argv)
     retros_dir = None if a.no_retros else resolve_retros_dir(a.retros)
     policy_log = resolve_policy_log(a.policy_log)
-    data = derive_skill_memory(REPO_ROOT, retros_dir=retros_dir, skill_filter=a.skill, policy_log=policy_log)
+    if a.record_review:
+        return _cmd_record_review(a, retros_dir, policy_log)
+    data = derive_skill_memory(Path(a.root), retros_dir=retros_dir, skill_filter=a.skill, policy_log=policy_log)
     print(json.dumps(data, ensure_ascii=False, indent=2) if a.json else render_text(data))
     return 0
 

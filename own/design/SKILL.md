@@ -5,7 +5,7 @@ description: Use for plain-words complaints/wishes, fixes forming before prior a
 
 # Design
 
-Prevents **premature travel**: building before proving direction fits. Record each phase in scratch `pathfinder.md` (`scripts/check_pathfind.py`: `## Frame`, `## Shapes`, `## Fields`, `## Options`, `## Overturn`). Loop back when evidence breaks an assumption, keeping original bar.
+Prevents **premature travel**: building before proving direction fits. Record each phase in scratch `pathfinder.md` (`scripts/check_pathfind.py`: `## Frame`, `## Shapes`, `## Fields`, `## First Principle`, `## Options`, `## Overturn`, `## Handoff`). Loop back when evidence breaks an assumption, keeping original bar.
 
 ## Phase 1: Frame & Past-Plan Check
 
@@ -22,7 +22,7 @@ Done when: `check_pathfind.py <workdir> --phase 1` passes with zero speculative 
 2. **High-prior ban (`move-37`):** ban the obvious incremental patch first so >=1 shape attacks the root. When state crosses lossy presentation relays (Markdown tables -> regex scraper -> HTML -> alerts), include **boundary-collapse / raw-stream ownership**: producers append canonical structured events (JSONL) directly and consumers derive views/alerts from that stream.
 3. **Confirm shape before scouts:** when the user expresses doubt (*"idk"*, *"maybe"*) or the problem space is unconfirmed, state rival readings and **wait for user confirmation or a blind helper verdict** (verbatim complaint + shapes only) **before spawning any scout, research, or experiment** — never spawn a scout on an unconfirmed reading this turn. Split confirmed shape into sub-problems.
 4. **Orthogonal prior art (`research`):** run `research` Mode A per sub-problem into `## Fields` (`shape | family | field | concept | mechanism | condition | breaks here | source | verdict`, keep dead rows) + `Coverage boundary:`.
-5. **First principle:** spell kept mechanisms as steps, ask "why?" to one first principle, test **watcher** (removes watching?), **falsifier**, and **goal**.
+5. **First principle (`## First Principle`):** spell kept mechanisms as steps, ask "why?" to one first principle, record results as `Watcher:` (removes watching?), `Falsifier:`, and `Goal:` lines.
 
 Done when: `check_pathfind.py <workdir> --phase 2` passes and first principle clears all three tests.
 
@@ -36,8 +36,9 @@ Done when: `check_pathfind.py <workdir> --phase 3` passes and every option is go
 
 ## Phase 4: Overturn Check & Approval
 
-1. **Fast-track restores:** restores and cheap reversible fixes settled by listed tests ship immediately.
+1. **Fast-track restores:** restores and cheap reversible fixes settled by listed tests ship immediately; record `Fast-track: <tests>` and check with `--fast-track` (short path, like `--exit`).
 2. **Overturn (`## Overturn`):** price and run the cheapest real check that could flip the pick; stop once none can. Quantify live breakage (human min/item, observe-only false-fire rate).
-3. **Stop rule:** per `principles` Owner authority, approve with a note if decisions are yours; else send open owner decisions with one pick and continue independent work.
+3. **Executable handoff:** inline `## Handoff` or sibling `design.md` (template: `references/handoff.md`) with `Decision:`, `Constraints:` (evidence or `untested`/`unknown`), `First build slice:`, and a live `Acceptance check:`.
+4. **Stop rule:** per `principles` Owner authority, approve with a note if decisions are yours; else send open owner decisions with one pick and continue independent work.
 
 Done when: `check_pathfind.py <workdir> --phase 4` passes and design is approved or handed off.

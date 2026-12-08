@@ -311,38 +311,291 @@ class CompareAndCLIsTests(unittest.TestCase):
             self.assertIn("Verify the parser", res["open_promises"][1]["text"])
             self.assertIn("audit research skill", res["open_promises"][2]["text"])
 
-    def test_experiment_check_validates_closed_verdicts_and_rule_out_n(self) -> None:
-        ok = {
-            "verdict": "rule_out",
-            "n": 2,
-            "units": ["unit-1", "unit-2"],
-            "isolates": "single",
-            "exposure": {"calls": 10, "usd": 0.0},
-            "reopen_if": "new model release changes failure rate",
-        }
-        self.assertEqual(experiment_check.validate_experiment(ok), [])
+    # ------------------------------------------------ Issue #20: evidence-derived closeout collector
 
-        bad = {
-            "verdict": "rule_out",
-            "n": 1,
-            "isolates": "mixed",
-            "exposure": {},
-            "reopen_if": "",
+    def _assert_actionable(self, items: list) -> None:
+        for item in items:
+            self.assertTrue(item.get("holder"), item)
+            self.assertTrue(item.get("next_action"), item)
+            self.assertIsInstance(item.get("provenance"), dict, item)
+            self.assertNotIn("restart", item["next_action"].replace("do not restart", "").replace("no restart", ""))
+
+    def test_loose_ends_unavailable_plan_is_unknown_never_clean(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            init_repo(td)
+            git(td, "commit", "-q", "--allow-empty", "-m", "init")
+            res = loose_ends.scan_loose_ends(td, wd_state_dir=os.path.join(td, "no-wd"), plan_files=["gone-plan.md"])
+            self.assertFalse(res["clean"])
+            self.assertEqual([p["status"] for p in res["open_promises"]], ["UNKNOWN"])
+            self._assert_actionable(res["unresolved"])
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = loose_ends.main([td, "--wd-state-dir", os.path.join(td, "no-wd"), "--plan", "gone-plan.md", "--fail-on-open"])
+            self.assertEqual(rc, 1)
+            self.assertIn("[UNKNOWN] plan_promise: gone-plan.md:0", buf.getvalue())
+
+    def test_loose_ends_unrelated_stash_is_info_but_session_stash_blocks(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            init_repo(td)
+            with open(os.path.join(td, "a.txt"), "w", encoding="utf-8") as fh:
+                fh.write("1\n")
+            git(td, "add", ".")
+            git(td, "commit", "-q", "-m", "init")
+            main_branch = git(td, "symbolic-ref", "--short", "HEAD").strip()
+            git(td, "checkout", "-q", "-b", "other")
+            with open(os.path.join(td, "a.txt"), "w", encoding="utf-8") as fh:
+                fh.write("other work\n")
+            git(td, "stash", "push", "-q", "-m", "unrelated experiment")
+            git(td, "checkout", "-q", main_branch)
+            with open(os.path.join(td, "plan.md"), "w", encoding="utf-8") as fh:
+                fh.write("- [ ] Ship the session fix\n")
+            git(td, "add", "plan.md")
+            git(td, "commit", "-q", "-m", "plan")
+            wd = os.path.join(td, "no-wd")
+
+            bare = loose_ends.scan_loose_ends(td, wd_state_dir=wd)
+            self.assertTrue(bare["clean"], bare["unresolved"])
+            self.assertEqual(bare["stashes"], [])
+            self.assertEqual(len(bare["unrelated_stashes"]), 1)
+            self.assertEqual(bare["unrelated_stashes"][0]["branch"], "other")
+
+            res = loose_ends.scan_loose_ends(td, wd_state_dir=wd, plan_files=["plan.md"])
+            self.assertFalse(res["clean"])
+            self.assertEqual([u["kind"] for u in res["unresolved"]], ["plan_promise"])
+            self.assertIn("Ship the session fix", res["open_promises"][0]["text"])
+
+            flagged = loose_ends.scan_loose_ends(td, wd_state_dir=wd, flagged_stashes=["unrelated experiment"])
+            self.assertFalse(flagged["clean"])
+            self.assertEqual(flagged["stashes"][0]["provenance"]["why_relevant"], ["flagged"])
+            touched = loose_ends.scan_loose_ends(td, wd_state_dir=wd, session_paths=["a.txt"])
+            self.assertEqual(touched["stashes"][0]["provenance"]["why_relevant"], ["touches session path"])
+
+            with open(os.path.join(td, "a.txt"), "w", encoding="utf-8") as fh:
+                fh.write("session work\n")
+            git(td, "stash", "push", "-q", "-m", "session wip")
+            mine = loose_ends.scan_loose_ends(td, wd_state_dir=wd)
+            self.assertFalse(mine["clean"])
+            self.assertEqual(len(mine["stashes"]), 1)
+            self.assertEqual(mine["stashes"][0]["provenance"]["why_relevant"], ["current branch"])
+            self.assertEqual(len(mine["unrelated_stashes"]), 1)
+            self._assert_actionable(mine["unresolved"])
+
+    def test_loose_ends_dead_worker_reconciled_against_terminal_receipts(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            wd = os.path.join(td, "wd")
+            os.makedirs(os.path.join(wd, "active"))
+            proc = subprocess.Popen([sys.executable, "-c", "pass"])
+            proc.wait()
+            dead_pid = proc.pid
+
+            def lock(run_id: str, pid: int) -> None:
+                with open(os.path.join(wd, "active", f"{run_id}.json"), "w", encoding="utf-8") as fh:
+                    json.dump({"run_id": run_id, "pid": pid, "role": "engineer"}, fh)
+
+            def receipt(run_id: str, status: str) -> None:
+                os.makedirs(os.path.join(wd, "runs", run_id))
+                with open(os.path.join(wd, "runs", run_id, "receipt.json"), "w", encoding="utf-8") as fh:
+                    json.dump({"run_id": run_id, "status": status}, fh)
+
+            lock("live-run", os.getpid())
+            lock("done-receipt", dead_pid)
+            receipt("done-receipt", "ok")
+            lock("done-history", dead_pid)
+            lock("detached-died", dead_pid)
+            receipt("detached-died", "running_detached")
+            lock("no-receipt", dead_pid)
+            with open(os.path.join(wd, "history.jsonl"), "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"run_id": "done-history", "status": "running_detached"}) + "\n")
+                fh.write(json.dumps({"run_id": "done-history", "status": "failed"}) + "\n")
+                fh.write(json.dumps({"run_id": "detached-died", "status": "running_detached"}) + "\n")
+
+            res = loose_ends.scan_loose_ends(os.path.join(td, "not-a-repo"), wd_state_dir=wd)
+            self.assertFalse(res["clean"])
+            self.assertEqual([r["run_id"] for r in res["active_runs"]], ["live-run"])
+            self.assertEqual(res["active_runs"][0]["status"], "RUNNING")
+            self.assertEqual(sorted(r["run_id"] for r in res["finished_workers"]), ["done-history", "done-receipt"])
+            dead = {r["run_id"]: r for r in res["dead_workers"]}
+            self.assertEqual(sorted(dead), ["detached-died", "no-receipt"])
+            row = dead["no-receipt"]
+            self.assertEqual(row["status"], "DIED")
+            self.assertEqual(row["pid"], dead_pid)
+            self.assertTrue(row["lock_file"].endswith(os.path.join("active", "no-receipt.json")))
+            self.assertTrue(row["expected_receipt"].endswith(os.path.join("runs", "no-receipt", "receipt.json")))
+            self.assertIn("do not restart", row["next_action"])
+            self._assert_actionable(res["unresolved"])
+
+            os.remove(os.path.join(wd, "active", "live-run.json"))
+            os.remove(os.path.join(wd, "active", "no-receipt.json"))
+            os.remove(os.path.join(wd, "active", "detached-died.json"))
+            finished_only = loose_ends.scan_loose_ends(os.path.join(td, "not-a-repo"), wd_state_dir=wd)
+            self.assertTrue(finished_only["clean"], finished_only["unresolved"])
+            self.assertEqual(len(finished_only["finished_workers"]), 2)
+
+    def test_loose_ends_elapsed_vs_unelapsed_holds(self) -> None:
+        import datetime as dt
+
+        with tempfile.TemporaryDirectory() as td:
+            with open(os.path.join(td, "handoff.md"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    "- [ ] Wave 3 rerun — HELD until 2026-12-01 (holder: alice)\n"
+                    "- Paid batch HELD (until 2026-12-10T12:00:00Z): quota window\n"
+                    "- [ ] Deploy HOLD until 2026-12-09T08:00:00Z\n"
+                    "- [ ] Docs — HELD: waiting on review\n"
+                )
+            now = dt.datetime(2026, 12, 9, 9, 0, tzinfo=dt.timezone.utc)
+            res = loose_ends.scan_loose_ends(td, wd_state_dir=os.path.join(td, "no-wd"), plan_files=["handoff.md"], now=now)
+            self.assertFalse(res["clean"])
+            elapsed = [p for p in res["open_promises"] if p["status"] == "HOLD_ELAPSED"]
+            self.assertEqual([p["line"] for p in elapsed], [1, 3])
+            self.assertEqual(elapsed[0]["holder"], "alice")
+            self.assertEqual(len(res["open_promises"]), 2)
+            self.assertEqual([(h["line"], h["status"]) for h in res["active_holds"]], [(2, "HELD")])
+            self._assert_actionable(res["unresolved"])
+
+            early = dt.datetime(2026, 11, 1, tzinfo=dt.timezone.utc)
+            calm = loose_ends.scan_loose_ends(td, wd_state_dir=os.path.join(td, "no-wd"), plan_files=["handoff.md"], now=early)
+            self.assertTrue(calm["clean"], calm["unresolved"])
+            self.assertEqual(len(calm["active_holds"]), 3)
+
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = loose_ends.main([td, "--wd-state-dir", os.path.join(td, "no-wd"), "--plan", "handoff.md",
+                                      "--now", "2026-12-09T09:00:00Z", "--json"])
+            self.assertEqual(rc, 0)
+            data = json.loads(buf.getvalue())
+            self.assertEqual(sorted(p["status"] for p in data["open_promises"]), ["HOLD_ELAPSED", "HOLD_ELAPSED"])
+
+    def test_loose_ends_strict_receipt_and_hold_edge_cases(self) -> None:
+        import datetime as dt
+
+        with tempfile.TemporaryDirectory() as td:
+            wd = os.path.join(td, "wd")
+            os.makedirs(os.path.join(wd, "active"))
+            proc = subprocess.Popen([sys.executable, "-c", "pass"])
+            proc.wait()
+            dead_pid = proc.pid
+
+            def write_lock(run_id: str) -> None:
+                with open(os.path.join(wd, "active", f"{run_id}.json"), "w", encoding="utf-8") as fh:
+                    json.dump({"run_id": run_id, "pid": dead_pid, "role": "engineer"}, fh)
+
+            def write_raw_receipt(run_id: str, payload: str) -> None:
+                os.makedirs(os.path.join(wd, "runs", run_id), exist_ok=True)
+                with open(os.path.join(wd, "runs", run_id, "receipt.json"), "w", encoding="utf-8") as fh:
+                    fh.write(payload)
+
+            write_lock("wrong-id")
+            write_raw_receipt("wrong-id", json.dumps({"run_id": "other-run", "status": "ok"}))
+            write_lock("typo-status")
+            write_raw_receipt("typo-status", json.dumps({"run_id": "typo-status", "status": "runing"}))
+            write_lock("numeric-status")
+            write_raw_receipt("numeric-status", json.dumps({"run_id": "numeric-status", "status": 1}))
+            write_lock("array-json")
+            write_raw_receipt("array-json", "[1]")
+
+            res = loose_ends.scan_loose_ends(os.path.join(td, "no-repo"), wd_state_dir=wd)
+            self.assertEqual(
+                sorted(r["run_id"] for r in res["dead_workers"]),
+                ["array-json", "numeric-status", "typo-status", "wrong-id"],
+            )
+            self.assertEqual(res["finished_workers"], [])
+
+            plan = os.path.join(td, "plan.md")
+            with open(plan, "w", encoding="utf-8") as fh:
+                fh.write(
+                    "- [x] Shipped (was HELD until 2020-01-01)\n"
+                    "- [ ] Done — LANDED: abc (was HELD until 2020-01-01)\n"
+                    "- [ ] Bad date — HELD until 2030-01-01Tbad\n"
+                )
+            now = dt.datetime(2026, 12, 9, 9, 0, tzinfo=dt.timezone.utc)
+            pres = loose_ends.scan_loose_ends(td, wd_state_dir=os.path.join(td, "no-wd"), plan_files=["plan.md"], now=now)
+            self.assertEqual(len(pres["open_promises"]), 1)
+            self.assertEqual(pres["open_promises"][0]["status"], "UNKNOWN")
+            self.assertIn("malformed hold deadline", pres["open_promises"][0]["text"])
+            self.assertEqual(pres["active_holds"], [])
+
+    def test_experiment_check_validates_closed_verdicts_and_rule_out_n(self) -> None:
+        v = experiment_check.validate_experiment
+        exposure = {"items": ["doc-1", "doc-2"], "usd": 0.4, "calls": 10}
+        base = {"isolates": "single", "exposure": exposure, "reopen_if": "new model release changes failure rate"}
+
+        # Honest clean/underpowered n=1 stop_spend: no invented confound or ceiling, licenses nothing.
+        for sub in ({}, {"sub_reason": "unresolved"}, {"sub_reason": "clean-sentinel"}, {"sub_reason": ""}):
+            stop = {**base, "verdict": "stop_spend", "n": 1, **sub}
+            self.assertEqual(v(stop), [], sub)
+            self.assertEqual(experiment_check.licenses(stop), "none")
+        self.assertTrue(any("Fix:" in e for e in v({**base, "verdict": "stop_spend", "sub_reason": "meh"})))
+
+        # vehicle-ceiling needs model + repro.
+        vc = {**base, "verdict": "stop_spend", "sub_reason": "vehicle-ceiling"}
+        errs_vc = v(vc)
+        self.assertTrue(any("'model'" in e for e in errs_vc))
+        self.assertTrue(any("'repro'" in e for e in errs_vc))
+        self.assertEqual(v({**vc, "model": "haiku-5.5", "repro": "evals/run.sh case-7"}), [])
+
+        # Spend-only exposure never counts, on any verdict.
+        complete_cd = {
+            **base, "verdict": "change_default", "n": 2, "units": ["task-a", "task-b"],
+            "evidence": {"holdout": "evals/holdout-2026-12.jsonl", "gauge": "gpt-x judge sha abc n=40",
+                         "harm_gates": "receipts/harm-gates.json"},
         }
-        errs = experiment_check.validate_experiment(bad)
+        complete_ro = {
+            **base, "verdict": "rule_out", "n": 2, "units": ["unit-1", "unit-2"],
+            "repeatability": "sd=0.02 over 3 reruns (receipts/aa.json)", "effect_bound": "+5pp (owner bar 2026-12-01)",
+            "precision": "95% CI +/-1.5pp (receipts/ci.json)", "delivery_valid": "receipts/delivery-audit.md",
+        }
+        stop = {**base, "verdict": "stop_spend"}
+        explo = {**base, "verdict": "exploratory"}
+        for rec in (stop, complete_cd, complete_ro, explo):
+            for spend in ({"usd": 1.2, "calls": 10, "tokens": 5000, "time_s": 40}, [{"usd": 1.2}], {}, None):
+                errs = v({**rec, "exposure": spend})
+                self.assertTrue(any("exposure" in e and "Fix:" in e for e in errs), (rec["verdict"], spend))
+        self.assertEqual(v({**stop, "exposure": ["doc-1"]}), [])
+        self.assertEqual(v({**stop, "exposure": {"ledger_ref": "ledgers/exposure.jsonl", "usd": 2}}), [])
+
+        # change_default needs holdout, gauge, passed harm gates, and n >= 2.
+        self.assertEqual(v(complete_cd), [])
+        self.assertEqual(experiment_check.licenses(complete_cd), "promotion")
+        for key in ("holdout", "gauge", "harm_gates"):
+            ev = {k: x for k, x in complete_cd["evidence"].items() if k != key}
+            errs = v({**complete_cd, "evidence": ev})
+            self.assertTrue(any(f"'{key}'" in e and "Fix:" in e for e in errs), key)
+        for failed in ("failed", False, {"passed": False, "receipt": "x"}):
+            errs = v({**complete_cd, "evidence": {**complete_cd["evidence"], "harm_gates": failed}})
+            self.assertTrue(any("'harm_gates'" in e for e in errs), failed)
+        errs = v({**complete_cd, "n": 1, "units": ["task-a"]})
+        self.assertTrue(any("n >= 2" in e for e in errs))
+
+        # rule_out with n=2 still needs repeatability, effect_bound, precision, clean delivery.
+        self.assertEqual(v(complete_ro), [])
+        self.assertEqual(experiment_check.licenses(complete_ro), "exclusion")
+        self.assertEqual(v({**complete_ro, "delivery_valid": True}), [])
+        for key in ("repeatability", "effect_bound", "precision", "delivery_valid"):
+            errs = v({k: x for k, x in complete_ro.items() if k != key})
+            self.assertTrue(any(f"'{key}'" in e and "Fix:" in e for e in errs), key)
+        for dirty in (False, "confounded"):
+            self.assertTrue(any("'delivery_valid'" in e for e in v({**complete_ro, "delivery_valid": dirty})))
+
+        bad = {"verdict": "rule_out", "n": 1, "isolates": "mixed", "exposure": {}, "reopen_if": ""}
+        errs = v(bad)
         self.assertGreaterEqual(len(errs), 4)
         self.assertTrue(all("Fix:" in e for e in errs))
 
-        bad_vc = {
-            "verdict": "stop_spend",
-            "sub_reason": "vehicle-ceiling",
-            "isolates": "single",
-            "exposure": {"calls": 4},
-            "reopen_if": "model upgrades",
-        }
-        errs_vc = experiment_check.validate_experiment(bad_vc)
-        self.assertTrue(any("model" in e for e in errs_vc))
-        self.assertTrue(any("repro" in e for e in errs_vc))
+        # Historical exploratory records stay exploratory and are never upgraded.
+        self.assertEqual(v({"verdict": "exploratory", "isolates": "package", "exposure": ["doc-9"]}), [])
+        self.assertEqual(v({"status": "exploratory", "isolates": "package", "exposure": ["doc-9"]}), [])
+        self.assertEqual(experiment_check.licenses(explo), "none")
+        upgraded = {**complete_cd, "status": "exploratory"}
+        self.assertTrue(any("exploratory" in e and "Fix:" in e for e in v(upgraded)))
+
+        # Regression checks: list-wrapped failed evidence, invalid units, spend inside items, non-string types
+        self.assertTrue(any("'harm_gates'" in e for e in v({**complete_cd, "evidence": {**complete_cd["evidence"], "harm_gates": [{"passed": False}]}})))
+        self.assertTrue(any("'holdout'" in e for e in v({**complete_cd, "evidence": {**complete_cd["evidence"], "holdout": [{}]}})))
+        self.assertTrue(any("'delivery_valid'" in e for e in v({**complete_ro, "delivery_valid": [{"status": "confounded"}]})))
+        self.assertTrue(any("units" in e for e in v({**complete_cd, "units": [None, ""]})))
+        self.assertTrue(any("exposure" in e for e in v({**stop, "exposure": {"items": [{"usd": 1.2}]}})))
+        self.assertTrue(any("'model'" in e for e in v({**vc, "model": True, "repro": 1})))
+        self.assertTrue(all("Fix:" in e for e in v({"verdict": ["change_default"], "isolates": ["single"], "exposure": ["doc-1"], "reopen_if": "later"})))
 
     def test_verify_report_catches_misquoted_numbers_and_passes_truth(self) -> None:
         with tempfile.TemporaryDirectory() as td:

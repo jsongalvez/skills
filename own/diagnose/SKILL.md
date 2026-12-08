@@ -16,7 +16,7 @@ Skip if failure is directly observed or space is tiny (2–3 checks).
 Done when: driver is isolated above noise (or bounded diffuse) with suspects logged.
 
 ## 2. Live Environment Lookups
-- Run live lookups (`python3 tools/deps/deps.py snapshot`, local CLIs, `--help`, docs/source) instead of memory; test optional imports.
+- Run live lookups (`python3 tools/deps/deps.py snapshot`, local CLIs, `--help`, docs/source) instead of memory; test optional imports. Claim absence only when the layer probed ok (`EMPTY` or `ORPHANED` for a previously seen item); `UNKNOWN` (probe failed/timed out) and `UNOBSERVED` (layer or tool outside requested scope) keep last-known evidence and prove nothing absent.
 - **Depleted provider/key/quota:** run live usage calls across open-plan providers and update affected plans/briefs.
 - **Before claiming paid-only or owner-only:** try free local routes/CLIs and authorized third-party free APIs first; ask only if all free routes are recorded unavailable (`principles` Owner authority).
 - **Native switches first:** check owning layer's docs/flags before building.

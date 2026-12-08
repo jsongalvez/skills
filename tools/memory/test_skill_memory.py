@@ -1,8 +1,11 @@
 """Tests for tools/memory/skill_memory.py: JSONL-native ingestion, RETEST CEILING alerts, no answer leaks."""
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -114,6 +117,224 @@ class SkillMemoryTests(unittest.TestCase):
             (root / "evals" / "GAUGE").write_text("provider/model-v1\n", encoding="utf-8")
             data_same = sm.derive_skill_memory(root, retros_dir=retros, policy_log=plog, production_models=[])
             self.assertEqual(data_same["retest_ceiling_alerts"], [])
+
+
+def _corpus_fixture(root: Path, skills=("distill", "verify", "execute-safely")) -> Path:
+    """Repo with installed skills well under every size cap, plus an empty retro dir."""
+    (root / "evals" / "cases").mkdir(parents=True)
+    (root / "evals" / "results").mkdir(parents=True)
+    (root / "evals" / "GAUGE").write_text("provider/model-v1\n", encoding="utf-8")
+    for sk in skills:
+        (root / "own" / sk).mkdir(parents=True)
+        (root / "own" / sk / "SKILL.md").write_text(f"---\nname: {sk}\n---\n# {sk}\nShort body.\n", encoding="utf-8")
+    retros = root / "retros"
+    retros.mkdir()
+    return retros
+
+
+def _write_jsonl(path: Path, rows: list[dict]) -> None:
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+
+def _cli(*args: str) -> tuple[int, str, str]:
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        rc = sm.main(list(args))
+    return rc, out.getvalue(), err.getvalue()
+
+
+CROSS_SKILL_MISSES = [
+    {"kind": "failure_class", "id": "FC-closeout-scatter", "date": "2026-12-05", "skills": ["distill", "verify"],
+     "severity": "S1", "summary": "closeout duty split across hosts", "status": "open"},
+    {"kind": "obligation_scatter", "id": "OS-handoff", "date": "2026-12-06", "skill": "execute-safely",
+     "summary": "handoff obligation restated in two hosts"},
+]
+
+
+class CorpusReviewTests(unittest.TestCase):
+    def test_repeated_cross_skill_failures_fire_one_review_while_caps_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            retros = _corpus_fixture(root)
+            _write_jsonl(retros / "2026-12-06.jsonl", CROSS_SKILL_MISSES)
+            rc, out, _ = _cli("--root", str(root), "--retros", str(retros), "--json")
+            self.assertEqual(rc, 0)
+            cr = json.loads(out)["corpus_review"]
+            self.assertTrue(cr["review_due"])
+            self.assertEqual(cr["triggering_skills"], ["distill", "execute-safely", "verify"])
+            self.assertEqual(cr["triggering_classes"], ["FC-closeout-scatter", "OS-handoff"])
+            self.assertEqual(cr["reviewed_through"], "")
+            rc, text, _ = _cli("--root", str(root), "--retros", str(retros))
+            self.assertEqual(text.count("CORPUS REVIEW DUE"), 1)
+
+    def test_word_only_churn_does_not_fire(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            retros = _corpus_fixture(root)
+            git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                   "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"]
+            subprocess.run(git + ["init", "-q"], check=True)
+            for i, sk in enumerate(("distill", "verify", "execute-safely", "distill", "verify")):
+                with open(root / "own" / sk / "SKILL.md", "a", encoding="utf-8") as fh:
+                    fh.write(f"Reworded line {i}.\n")
+                subprocess.run(git + ["add", "-A"], check=True)
+                subprocess.run(git + ["commit", "-q", "-m", f"docs({sk}): reword {i}"], check=True)
+            data = sm.derive_skill_memory(root, retros_dir=retros, policy_log=None, production_models=[])
+            cr = data["corpus_review"]
+            self.assertGreaterEqual(cr["skill_wording_commits_since_review"], 5)
+            self.assertFalse(cr["review_due"])
+            self.assertNotIn("CORPUS REVIEW DUE", sm.render_text(data))
+
+    def test_single_isolated_miss_does_not_fire(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            retros = _corpus_fixture(root)
+            _write_jsonl(retros / "2026-12-06.jsonl", [CROSS_SKILL_MISSES[1]])
+            data = sm.derive_skill_memory(root, retros_dir=retros, policy_log=None, production_models=[])
+            self.assertFalse(data["corpus_review"]["review_due"])
+            self.assertEqual(len(data["corpus_review"]["pending_records"]), 1)
+            self.assertNotIn("CORPUS REVIEW DUE", sm.render_text(data))
+
+    def test_cross_skill_eval_root_cause_counts_only_installed_skills(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            retros = _corpus_fixture(root)
+            _write_jsonl(root / "evals" / "results" / "2026-12-07T000000Z-run.jsonl", [
+                {"case": "a", "skill": "distill", "verdict": "FAIL", "root_cause": "rc-shared"},
+                {"case": "b", "skill": "verify", "verdict": "FAIL", "root_cause": "rc-shared"},
+                {"case": "c", "skill": "retired-x", "verdict": "FAIL", "root_cause": "rc-old"},
+                {"case": "d", "skill": "retired-y", "verdict": "FAIL", "root_cause": "rc-old"},
+            ])
+            cr = sm.derive_skill_memory(root, retros_dir=retros, policy_log=None, production_models=[])["corpus_review"]
+            self.assertEqual([r["id"] for r in cr["pending_records"]], ["rc-shared"])
+            self.assertFalse(cr["review_due"])
+            _write_jsonl(retros / "2026-12-06.jsonl", [CROSS_SKILL_MISSES[1]])
+            cr = sm.derive_skill_memory(root, retros_dir=retros, policy_log=None, production_models=[])["corpus_review"]
+            self.assertTrue(cr["review_due"])
+
+    def test_record_review_is_gated_on_clean_replay(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            retros = _corpus_fixture(root)
+            _write_jsonl(retros / "2026-12-06.jsonl", CROSS_SKILL_MISSES)
+            base = ("--root", str(root), "--retros", str(retros))
+            rec = base + ("--record-review", "--review-rev", "abc1234", "--review-scope", "distill,verify,execute-safely",
+                          "--reviewed-at", "2026-12-07T12:00:00Z")
+
+            def due() -> bool:
+                return json.loads(_cli(*base, "--json")[1])["corpus_review"]["review_due"]
+
+            failed = root / "replay-fail.jsonl"
+            _write_jsonl(failed, [{"case": "x", "verdict": "PASS"}, {"case": "y", "verdict": "FAIL"}])
+            errored = root / "replay-error.jsonl"
+            _write_jsonl(errored, [{"case": "x", "verdict": "PASS"}, {"case": "z", "verdict": "ERROR"}])
+            empty = root / "replay-empty.jsonl"
+            _write_jsonl(empty, [{"note": "no completed rows"}])
+            for bad in (failed, errored, empty):
+                rc, _, err = _cli(*rec, "--replay-jsonl", str(bad))
+                self.assertNotEqual(rc, 0)
+                self.assertIn("Fix:", err)
+                self.assertIn("unresolved", err)
+                self.assertFalse((retros / sm.CORPUS_LEDGER_NAME).exists())
+                self.assertTrue(due())
+            rc, _, err = _cli(*rec, "--replay-jsonl", str(root / "missing.jsonl"))
+            self.assertNotEqual(rc, 0)
+            self.assertTrue(due())
+
+            passed = root / "replay-pass.jsonl"
+            _write_jsonl(passed, [{"case": "x", "verdict": "PASS"}, {"case": "y", "verdict": "PASS"}])
+            rc, _, err = _cli(*rec, "--replay-jsonl", str(passed))
+            self.assertEqual(rc, 0, err)
+            rows = [json.loads(l) for l in (retros / sm.CORPUS_LEDGER_NAME).read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["kind"], "corpus_review")
+            self.assertEqual(rows[0]["reviewed_through"], "abc1234")
+            self.assertEqual(rows[0]["scope"], "distill,verify,execute-safely")
+            self.assertEqual(rows[0]["replay_evidence"][0]["rows"], 2)
+            self.assertEqual(rows[0]["resolved_classes"], ["FC-closeout-scatter", "OS-handoff"])
+            self.assertFalse(due())
+            cr = json.loads(_cli(*base, "--json")[1])["corpus_review"]
+            self.assertEqual(cr["reviewed_through"], "abc1234")
+
+            # One new post-review miss stays below the bar; a second cross-skill miss reopens the review.
+            _write_jsonl(retros / "2026-12-08.jsonl", [
+                {"kind": "strike", "id": "ST-new", "date": "2026-12-08", "skill": "verify"},
+            ])
+            self.assertFalse(due())
+            _write_jsonl(retros / "2026-12-09.jsonl", [
+                {"kind": "failure_class", "id": "FC-closeout-scatter", "date": "2026-12-09", "skill": "distill"},
+            ])
+            cr = json.loads(_cli(*base, "--json")[1])["corpus_review"]
+            self.assertTrue(cr["review_due"])
+            self.assertEqual(cr["triggering_classes"], ["FC-closeout-scatter", "ST-new"])
+
+    def test_partial_replay_same_day_misses_superseded_evals_and_strict_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            retros = _corpus_fixture(root)
+            _write_jsonl(retros / "2026-12-06.jsonl", CROSS_SKILL_MISSES + [
+                {"kind": "strike", "date": "2026-12-06", "skill": "verify", "summary": "un-id strike 1"},
+                {"kind": "strike", "date": "2026-12-06", "skill": "distill", "summary": "un-id strike 2"},
+                {"kind": "strike", "date": "2026-12-06", "summary": "no skill attribution"},
+            ])
+            cr0 = sm.derive_skill_memory(root, retros_dir=retros, policy_log=None, production_models=[])["corpus_review"]
+            # Unattributed strike ignored; two distinct id-less strikes both kept
+            self.assertEqual(len(cr0["pending_records"]), 4)
+
+            # Partial replay covering only 'execute-safely' clears only OS-handoff, NOT distill/verify records
+            base = ("--root", str(root), "--retros", str(retros))
+            partial = root / "partial.jsonl"
+            _write_jsonl(partial, [{"case": "e1", "skill": "execute-safely", "verdict": "PASS"}])
+            rc, _, err = _cli(*base, "--record-review", "--review-rev", "rev1",
+                              "--review-scope", "execute-safely", "--reviewed-at", "2026-12-06T12:00:01Z",
+                              "--replay-jsonl", str(partial))
+            self.assertEqual(rc, 0, err)
+            cr1 = json.loads(_cli(*base, "--json")[1])["corpus_review"]
+            self.assertTrue(cr1["review_due"])
+            self.assertNotIn("OS-handoff", cr1["triggering_classes"])
+            self.assertIn("FC-closeout-scatter", cr1["triggering_classes"])
+
+            # Strict replay gate rejects lowercase 'pass' and malformed verdict-less rows
+            lower = root / "lower.jsonl"
+            _write_jsonl(lower, [{"case": "x", "verdict": "pass"}])
+            malformed = root / "malformed.jsonl"
+            _write_jsonl(malformed, [{"case": "x", "verdict": "PASS"}, {"case": "bad"}])
+            for bad in (lower, malformed):
+                rc, _, _ = _cli(*base, "--record-review", "--review-rev", "rev2",
+                                "--review-scope", "all", "--replay-jsonl", str(bad))
+                self.assertNotEqual(rc, 0)
+
+            # Full replay resolves remaining items, then same-day post-review date-only miss still surfaces
+            full = root / "full.jsonl"
+            _write_jsonl(full, [
+                {"case": "c1", "skill": "distill", "verdict": "PASS"},
+                {"case": "c2", "skill": "verify", "verdict": "PASS"},
+            ])
+            rc, _, err = _cli(*base, "--record-review", "--review-rev", "rev2",
+                              "--review-scope", "all", "--reviewed-at", "2026-12-06T12:00:01Z",
+                              "--replay-jsonl", str(full))
+            self.assertEqual(rc, 0, err)
+            self.assertFalse(json.loads(_cli(*base, "--json")[1])["corpus_review"]["review_due"])
+
+            # Date-only miss logged AFTER review on the same day + eval failure 7s later at 12:00:08Z
+            _write_jsonl(retros / "2026-12-06-late.jsonl", [
+                {"kind": "strike", "id": "ST-late", "date": "2026-12-06", "skill": "execute-safely"},
+            ])
+            _write_jsonl(root / "evals" / "results" / "2026-12-06T120008Z-late.jsonl", [
+                {"case": "a", "skill": "distill", "verdict": "FAIL", "root_cause": "rc-late"},
+                {"case": "b", "skill": "verify", "verdict": "FAIL", "root_cause": "rc-late"},
+            ])
+            cr2 = json.loads(_cli(*base, "--json")[1])["corpus_review"]
+            self.assertTrue(cr2["review_due"])
+            self.assertEqual(cr2["triggering_classes"], ["ST-late", "rc-late"])
+
+            # Superseding eval FAIL with later PASS clears that eval root cause
+            _write_jsonl(root / "evals" / "results" / "2026-12-06T120500Z-fixed.jsonl", [
+                {"case": "a", "skill": "distill", "verdict": "PASS", "root_cause": "rc-late"},
+                {"case": "b", "skill": "verify", "verdict": "PASS", "root_cause": "rc-late"},
+            ])
+            cr3 = json.loads(_cli(*base, "--json")[1])["corpus_review"]
+            self.assertFalse(cr3["review_due"])
 
 
 if __name__ == "__main__":

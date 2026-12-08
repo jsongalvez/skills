@@ -97,58 +97,248 @@ def select(tools: list[Tool], names: list[str]) -> list[Tool]:
     return [by_name[n] for n in names]
 
 
+TOOLS_LAYER = "tools.tsv"
+RESERVED_LAYERS = frozenset({TOOLS_LAYER, "tool"})
+PROBE_TIMEOUT = 10.0
+
+
+def _now() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
 def probe_capabilities(
     tools: list[Tool],
     extra_layers: dict[str, list[str]] | None = None,
     finder=None,
+    tool_scope: list[str] | None = None,
+    timeout: float = PROBE_TIMEOUT,
 ) -> dict[str, Any]:
-    """Capture live capability map across declared tools.tsv entries and optional extra layer probes."""
+    """Capture live capabilities plus per-layer probe status.
+
+    snapshot["layers"][name] records status ("ok" | "failed" | "timed_out"), the probe, observed_at,
+    count (on "ok"; 0 means a successful empty probe), and error/returncode on failure. A failed or
+    timed-out probe contributes no capabilities but is never reported as an empty "ok" layer.
+    tool_scope names the tools.tsv subset requested; None means the whole manifest.
+    """
     resolve_fn = finder or find_bin
     caps: dict[str, dict[str, Any]] = {}
-    for t in tools:
-        path = resolve_fn(t.check)
-        if path:
-            caps[f"tool:{t.name}"] = {
-                "layer": "tools.tsv",
-                "name": t.name,
-                "level": t.level,
-                "path": path,
-            }
+    layers: dict[str, dict[str, Any]] = {}
+
+    for layer_name in extra_layers or {}:
+        if layer_name in RESERVED_LAYERS:
+            raise ValueError(f"reserved layer name: {layer_name!r}")
+
+    observed_at = _now()
+    scope = sorted(tool_scope) if tool_scope else None
+    tool_probe = f"{TOOLS_LAYER}[{','.join(scope)}]" if scope else TOOLS_LAYER
+    tool_caps: dict[str, dict[str, Any]] = {}
+    try:
+        for t in tools:
+            path = resolve_fn(t.check)
+            if path:
+                tool_caps[f"tool:{t.name}"] = {
+                    "layer": TOOLS_LAYER,
+                    "name": t.name,
+                    "level": t.level,
+                    "path": path,
+                    "observation": "current",
+                }
+    except OSError as exc:
+        layers[TOOLS_LAYER] = {
+            "status": "failed",
+            "requested": True,
+            "probe": tool_probe,
+            "scope": scope,
+            "observed_at": observed_at,
+            "returncode": None,
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+    else:
+        caps.update(tool_caps)
+        layers[TOOLS_LAYER] = {
+            "status": "ok",
+            "requested": True,
+            "probe": tool_probe,
+            "scope": scope,
+            "observed_at": observed_at,
+            "count": len(tool_caps),
+        }
+
     for layer_name, cmd in (extra_layers or {}).items():
+        meta: dict[str, Any] = {"requested": True, "probe": list(cmd), "observed_at": _now()}
         try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
-            if proc.returncode == 0:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            meta.update(status="timed_out", returncode=None, error=f"probe exceeded {timeout:g}s timeout")
+        except (OSError, subprocess.SubprocessError) as exc:
+            meta.update(status="failed", returncode=None, error=f"{type(exc).__name__}: {exc}")
+        else:
+            if proc.returncode != 0:
+                err = (proc.stderr or proc.stdout or "").strip().splitlines()
+                meta.update(
+                    status="failed",
+                    returncode=proc.returncode,
+                    error=err[-1][:200] if err else f"exit {proc.returncode}",
+                )
+            else:
+                count = 0
                 for line in proc.stdout.splitlines():
                     item = line.strip()
                     if item:
-                        caps[f"{layer_name}:{item}"] = {
-                            "layer": layer_name,
-                            "name": item,
-                        }
-        except (OSError, subprocess.SubprocessError):
-            continue
-    return {
-        "captured_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "capabilities": caps,
-    }
+                        key = f"{layer_name}:{item}"
+                        if key not in caps:
+                            count += 1
+                        caps[key] = {"layer": layer_name, "name": item, "observation": "current"}
+                meta.update(status="ok", count=count)
+        layers[layer_name] = meta
+
+    return {"captured_at": observed_at, "layers": layers, "capabilities": caps}
+
+
+def _prior_caps(prev: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
+    """Every capability the previous snapshot held: current ones and retained last-known ones."""
+    prev = prev or {}
+    merged: dict[str, dict[str, Any]] = {}
+    for key, entry in (prev.get("last_known_capabilities") or {}).items():
+        merged[key] = entry
+    for key, entry in (prev.get("capabilities") or {}).items():
+        merged[key] = dict(entry, last_observed_at=entry.get("last_observed_at") or prev.get("captured_at"))
+    return merged
+
+
+def _layer_of(key: str, entry: dict[str, Any]) -> str:
+    return entry.get("layer") or key.split(":", 1)[0]
+
+
+def _in_scope(entry: dict[str, Any], meta: dict[str, Any]) -> bool:
+    scope = meta.get("scope")
+    return not scope or entry.get("name") in scope
+
+
+def _curr_layers(curr: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    layers = curr.get("layers")
+    if layers is not None:
+        return layers
+    # Snapshot built before per-layer status existed: every layer holding a capability was probed ok.
+    found: dict[str, dict[str, Any]] = {}
+    for key, entry in (curr.get("capabilities") or {}).items():
+        found.setdefault(_layer_of(key, entry), {"status": "ok", "requested": True})
+    return found
+
+
+def _classify(prev: dict[str, Any] | None, curr: dict[str, Any]) -> tuple[set[str], dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    """Split prior capabilities into (comparable keys, unknown last-known, unobserved last-known)."""
+    layers = _curr_layers(curr)
+    comparable: set[str] = set()
+    unknown: dict[str, dict[str, Any]] = {}
+    unobserved: dict[str, dict[str, Any]] = {}
+    for key, entry in _prior_caps(prev).items():
+        meta = layers.get(_layer_of(key, entry))
+        if meta is None or not _in_scope(entry, meta):
+            unobserved[key] = entry
+        elif meta.get("status") == "ok":
+            comparable.add(key)
+        else:
+            unknown[key] = entry
+    return comparable, unknown, unobserved
+
+
+def _by_layer(caps: dict[str, dict[str, Any]]) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    for key, entry in caps.items():
+        out.setdefault(_layer_of(key, entry), []).append(key)
+    return {layer: sorted(keys) for layer, keys in sorted(out.items())}
 
 
 def diff_snapshots(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[str, Any]:
-    prev_caps = (prev or {}).get("capabilities") or {}
+    """Diff within successfully probed scope only.
+
+    orphaned lists removals observed by an "ok" probe of the same layer/scope. Prior capabilities of a
+    failed/timed-out layer land in "unknown"; those of a layer (or tools.tsv scope) not requested in
+    this refresh land in "unobserved". Neither is ever reported as orphaned.
+    """
     curr_caps = curr.get("capabilities") or {}
-    prev_keys = set(prev_caps)
+    comparable, unknown, unobserved = _classify(prev, curr)
     curr_keys = set(curr_caps)
-    added = sorted(curr_keys - prev_keys)
-    orphaned = sorted(prev_keys - curr_keys)
-    unchanged = sorted(curr_keys & prev_keys)
+    layers = _curr_layers(curr)
+
+    layer_report: dict[str, dict[str, Any]] = {}
+    for name, meta in sorted(layers.items()):
+        row = {"outcome": "observed" if meta.get("status") == "ok" else "unknown", "status": meta.get("status")}
+        if meta.get("status") == "ok":
+            row["count"] = meta.get("count", sum(1 for k, e in curr_caps.items() if _layer_of(k, e) == name))
+        else:
+            row["returncode"] = meta.get("returncode")
+            row["error"] = meta.get("error")
+        layer_report[name] = row
+    for name, keys in _by_layer(unknown).items():
+        layer_report[name]["last_known"] = keys
+    for name, keys in _by_layer(unobserved).items():
+        row = layer_report.setdefault(name, {"outcome": "unobserved", "status": None})
+        row["unobserved_last_known"] = keys
+
     return {
         "captured_at": curr.get("captured_at"),
         "previous_at": (prev or {}).get("captured_at"),
         "total": len(curr_keys),
-        "new": added,
-        "orphaned": orphaned,
-        "unchanged_count": len(unchanged),
+        "new": sorted(curr_keys - comparable),
+        "orphaned": sorted(comparable - curr_keys),
+        "unchanged_count": len(curr_keys & comparable),
+        "unknown": _by_layer(unknown),
+        "unobserved": _by_layer(unobserved),
+        "layers": layer_report,
     }
+
+
+def merge_snapshots(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[str, Any]:
+    """Snapshot to persist: current observations plus prior evidence for unknown/unobserved scope.
+
+    Retained entries move to last_known_capabilities with observation "last_known" and the reason
+    ("unknown" | "unobserved"); they never mix with current capabilities.
+    """
+    _, unknown, unobserved = _classify(prev, curr)
+    last_known: dict[str, dict[str, Any]] = {}
+    for reason, caps in (("unknown", unknown), ("unobserved", unobserved)):
+        for key, entry in caps.items():
+            last_known[key] = dict(entry, observation="last_known", reason=reason)
+    merged = dict(curr)
+    merged["capabilities"] = {k: dict(v, observation="current") for k, v in (curr.get("capabilities") or {}).items()}
+    merged["last_known_capabilities"] = dict(sorted(last_known.items()))
+    return merged
+
+
+def _print_human(snap_path: Path, delta: dict[str, Any]) -> None:
+    n_unknown = sum(len(v) for v in delta["unknown"].values())
+    n_unobserved = sum(len(v) for v in delta["unobserved"].values())
+    unknown_layers = [n for n, r in delta["layers"].items() if r["outcome"] == "unknown"]
+    head = (
+        f"snapshot ({snap_path}): total={delta['total']} new={len(delta['new'])} "
+        f"orphaned={len(delta['orphaned'])} unchanged={delta['unchanged_count']}"
+    )
+    if unknown_layers or n_unobserved:
+        head += f" unknown_layers={len(unknown_layers)} last_known={n_unknown + n_unobserved}"
+    print(head)
+    for item in delta["new"]:
+        print(f"  + NEW      {item}")
+    for item in delta["orphaned"]:
+        print(f"  - ORPHANED {item}")
+    for name, row in sorted(delta["layers"].items()):
+        if row["outcome"] == "observed" and row.get("count") == 0:
+            print(f"  = EMPTY      layer {name} (probed ok, count=0)")
+    for name in unknown_layers:
+        row = delta["layers"][name]
+        kept = row.get("last_known", [])
+        rc = row.get("returncode")
+        why = row["status"] + (f" rc={rc}" if rc is not None else "")
+        print(f"  ? UNKNOWN    layer {name} ({why}: {row.get('error')}) last-known={len(kept)}")
+        for item in kept:
+            print(f"      LAST-KNOWN {item}")
+    for name, kept in delta["unobserved"].items():
+        row = delta["layers"].get(name) or {}
+        why = "outside requested scope" if row.get("outcome") == "observed" else "not requested this refresh"
+        print(f"  . UNOBSERVED layer {name} ({why}) last-known={len(kept)}")
+        for item in kept:
+            print(f"      LAST-KNOWN {item}")
 
 
 def cmd_snapshot(
@@ -157,44 +347,46 @@ def cmd_snapshot(
     write: bool,
     as_json: bool,
     layer_specs: list[str] | None = None,
+    tool_scope: list[str] | None = None,
+    timeout: float = PROBE_TIMEOUT,
 ) -> int:
+    """Exit 1 when any requested layer probe failed or timed out (its capabilities are unknown)."""
     extra_layers: dict[str, list[str]] = {}
     for spec in layer_specs or []:
         if "=" not in spec:
             print(f"deps snapshot: --layer expects NAME=CMD, got {spec!r}", file=sys.stderr)
             return 2
         lname, lcmd = spec.split("=", 1)
-        extra_layers[lname.strip()] = shlex.split(lcmd.strip())
+        lname = lname.strip()
+        if not lname or lname in RESERVED_LAYERS:
+            print(f"deps snapshot: --layer name {lname!r} is reserved or empty", file=sys.stderr)
+            return 2
+        extra_layers[lname] = shlex.split(lcmd.strip())
 
     snap_path = Path(os.path.expanduser(snapshot_file))
     prev: dict[str, Any] | None = None
     if snap_path.is_file():
         try:
             prev = json.loads(snap_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            prev = None
+        except (OSError, ValueError) as exc:
+            print(f"deps snapshot: cannot read prior snapshot {snap_path}: {exc}", file=sys.stderr)
+            return 2
 
-    curr = probe_capabilities(tools, extra_layers=extra_layers)
+    curr = probe_capabilities(tools, extra_layers=extra_layers, tool_scope=tool_scope, timeout=timeout)
     delta = diff_snapshots(prev, curr)
+    stored = merge_snapshots(prev, curr)
 
     if write:
         snap_path.parent.mkdir(parents=True, exist_ok=True)
         tmp = snap_path.with_name(f"{snap_path.name}.{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(curr, indent=2) + "\n", encoding="utf-8")
+        tmp.write_text(json.dumps(stored, indent=2) + "\n", encoding="utf-8")
         os.replace(tmp, snap_path)
 
     if as_json:
-        print(json.dumps({"snapshot_path": str(snap_path), "written": write, "diff": delta, "snapshot": curr}, indent=2))
+        print(json.dumps({"snapshot_path": str(snap_path), "written": write, "diff": delta, "snapshot": stored}, indent=2))
     else:
-        print(
-            f"snapshot ({snap_path}): total={delta['total']} new={len(delta['new'])} "
-            f"orphaned={len(delta['orphaned'])} unchanged={delta['unchanged_count']}"
-        )
-        for item in delta["new"]:
-            print(f"  + NEW      {item}")
-        for item in delta["orphaned"]:
-            print(f"  - ORPHANED {item}")
-    return 0
+        _print_human(snap_path, delta)
+    return 1 if any(r["outcome"] == "unknown" for r in delta["layers"].values()) else 0
 
 
 def cmd_check(tools: list[Tool], strict: bool) -> int:
@@ -274,6 +466,7 @@ def main(argv: list[str]) -> int:
     p_snap.add_argument("--write", action="store_true", help="persist updated snapshot to --file")
     p_snap.add_argument("--layer", action="append", default=[], help="extra layer probe NAME=CMD (repeatable)")
     p_snap.add_argument("--json", action="store_true", dest="as_json", help="emit JSON output")
+    p_snap.add_argument("--timeout", type=float, default=PROBE_TIMEOUT, help="per-layer probe timeout in seconds")
     p_snap.add_argument("tools", nargs="*", help="optional subset of tool names")
 
     args = ap.parse_args(argv)
@@ -283,7 +476,7 @@ def main(argv: list[str]) -> int:
         return cmd_check(picked, args.strict)
     if args.action == "install":
         return cmd_install(picked, args.dry_run)
-    return cmd_snapshot(picked, args.file, args.write, args.as_json, args.layer)
+    return cmd_snapshot(picked, args.file, args.write, args.as_json, args.layer, args.tools or None, args.timeout)
 
 
 if __name__ == "__main__":

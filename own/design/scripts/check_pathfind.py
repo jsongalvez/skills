@@ -9,16 +9,23 @@ Usage:
     python3 check_pathfind.py FILE --min-rows 5 --min-families 3
     python3 check_pathfind.py --past "the goal in words"   # earlier runs and plans to read first
 
-Headings: ## Frame (or ## Goal / ## Problem), ## Shapes, ## Fields, ## Options, ## Overturn
-(a heading passes when it contains a matching keyword).
+Headings: ## Frame (or ## Goal / ## Problem), ## Shapes, ## Fields, ## First Principle, ## Options, ## Overturn,
+## Handoff (or a sibling design.md) (a heading passes when it contains a matching keyword).
 
 --phase N (default 4, whole run; --step N accepted as alias) requires the sections phases 1..N write:
   Phase 1: Frame (or Goal / Problem) + 'Past runs searched:' line
   Phase 2: Shapes + Fields table (columns, min-rows, min-families, best-fit URL, venue monoculture, Coverage boundary)
+           + First Principle with watcher, falsifier and goal test results
   Phase 3: Options (bar written above first option + 'status quo' option)
   Phase 4: Overturn (also required in any mode when design.md exists beside the run file)
+           + executable handoff (## Handoff / ## Build Handoff / ## Design, or a non-empty sibling design.md):
+             Decision, Constraints with evidence or 'untested'/'unknown', First build slice + live acceptance check
+             (template: ../references/handoff.md)
 
 --exit checks the 'Past runs searched:' line and validates any sections already present.
+--fast-track (or a 'Fast-track: <tests/checks that settle it>' line) is the short path for restores and
+cheap reversible fixes: like --exit, plus the Fast-track line must name the settling tests.
+An empty sibling design.md always fails.
 Exit 1 when a check fails; exit 2 on usage error or unreadable/empty file.
 Python 3.8+, stdlib only.
 """
@@ -32,6 +39,7 @@ REQUIRED = (
     ("frame", ("frame", "goal", "problem"), 1),
     ("shapes", ("shape", "reading"), 2),
     ("fields", ("field", "analog"), 2),
+    ("first principle", ("principle",), 2),
     ("options", ("option", "direction"), 3),
     ("overturn", ("overturn",), 4),
 )
@@ -49,6 +57,24 @@ RAW_URL_RE = re.compile(r"https?://[^\s)\]>]+")
 REDIRECT_HOSTS = {"vertexaisearch.cloud.google.com", "www.google.com", "google.com"}
 ACADEMIC_MONOCULTURE_HOSTS = {"aclanthology.org", "arxiv.org"}
 DEFAULT_MAX_HOST_SHARE = 0.65
+
+HEAD_RE = re.compile(r"^(#{1,6})\s+(.*\S)\s*$")
+LABEL_LINE = re.compile(r"^(?P<indent>\s*)(?:[>|]\s*)*(?:[-*+]\s+|\d+[.)]\s+)?(?P<label>[^:\n]{1,80}?)\s*:\s*(?P<val>.*)$")
+PLACEHOLDER = re.compile(r"^(?:(?:tbd|todo|pending|n/a|\?+|\.\.\.)(?:\W.*)?|-+|none|unknown|<[^>]*>)$", re.I | re.S)
+FIRST_PRINCIPLE_TESTS = ("watcher", "falsifier", "goal")
+FAST_TRACK = re.compile(r"^[\s#>*_`|-]*fast[- ]track\b[^:\n]*:\s*(.*)$", re.I)
+FAST_TRACK_EVIDENCE = re.compile(
+    r"`[^`]+`|\b(?:test|tests|unittest|pytest|check|checks|verify|spec|script)\b|\.(?:py|ts|js|sh|tla|go|rs)\b",
+    re.I,
+)
+CONSTRAINT_EVIDENCE = re.compile(
+    r"https?://|\breceipt\b|\bmeasured\b|\bobserved\b|\btested\b|\buntested\b|"
+    r"\bunknown\b|\bran\b|\.(?:md|jsonl?|py|log|txt|csv|tsv)\b",
+    re.I,
+)
+CONSTRAINT_EVIDENCE_PENDING = re.compile(r"\bevidence\s+(?:pending|tbd|todo|none|missing)\b", re.I)
+LIVE_CHECK_SYSTEM = re.compile(r"https?://|\blive\b|\brunning\b|\bprod(uction)?\b|\bdeployed\b|\bstaging\b|\be2e\b", re.I)
+UNIT_ONLY_CMD = re.compile(r"^(?:python3?\s+-m\s+unittest|pytest|jest|vitest|go\s+test|cargo\s+test)\b", re.I)
 
 
 def extract_hosts(cell):
@@ -141,24 +167,156 @@ def check_options(body):
     return problems
 
 
-def check(text, min_rows, min_families, phase=4, exit_=False, design_exists=False, max_host_share=DEFAULT_MAX_HOST_SHARE, step=None):
+def _clean(value):
+    return re.sub(r"[*_`]", "", value or "").strip()
+
+
+def filled(value):
+    """True when a recorded value is more than a placeholder (TBD, n/a, ?, ...)."""
+    text = _clean(value).rstrip(".")
+    return bool(text) and not PLACEHOLDER.match(text)
+
+
+def _label_matches(raw_label, patterns):
+    norm = re.sub(r"\s+", " ", _clean(raw_label).lower()).strip(" :-")
+    for pat in patterns:
+        if isinstance(pat, re.Pattern):
+            if pat.fullmatch(norm):
+                return True
+        elif norm == pat:
+            return True
+    return False
+
+
+def labeled(lines, patterns):
+    """Text recorded under the first heading or 'Label: value' line matching patterns; None when absent."""
+    for i, ln in enumerate(lines):
+        h = HEAD_RE.match(ln)
+        if h:
+            if _label_matches(h.group(2), patterns):
+                level, body = len(h.group(1)), []
+                for nxt in lines[i + 1:]:
+                    m = HEAD_RE.match(nxt)
+                    if m and len(m.group(1)) <= level:
+                        break
+                    body.append(nxt)
+                return "\n".join(x for x in body if x.strip())
+            continue
+        m = LABEL_LINE.match(ln)
+        if m and _label_matches(m.group("label"), patterns):
+            indent, body = len(m.group("indent").expandtabs()), [m.group("val")]
+            for nxt in lines[i + 1:]:
+                if not nxt.strip():
+                    continue
+                if HEAD_RE.match(nxt) or len(nxt.expandtabs()) - len(nxt.expandtabs().lstrip()) <= indent:
+                    break
+                body.append(nxt)
+            return "\n".join(body).strip()
+    return None
+
+
+def check_first_principle(body):
+    """Problems with a First Principle section: a concrete result for the watcher, falsifier and goal tests."""
+    problems = []
+    for test in FIRST_PRINCIPLE_TESTS:
+        pats = (test, f"{test} test", f"{test} result", f"{test} check")
+        if not filled(labeled(body, pats)):
+            problems.append(f"the first principle section records no {test} test result "
+                            f"(write '{test.capitalize()}: <what the test showed>')")
+    return problems
+
+
+def _is_live_acceptance(text):
+    if LIVE_CHECK_SYSTEM.search(text):
+        return True
+    cmds = re.findall(r"`([^`]+)`", text)
+    if not cmds:
+        return False
+    return any(not UNIT_ONLY_CMD.match(c.strip()) for c in cmds)
+
+
+def check_handoff(text, where):
+    """Problems with an executable build handoff: decision, evidenced constraints, first slice + live check."""
+    lines = text.splitlines()
+    problems = []
+    if not filled(labeled(lines, ("decision", "chosen", "chosen option", "chosen direction"))):
+        problems.append(f"the handoff ({where}) records no 'Decision: <chosen option>'")
+    constraints = labeled(lines, ("constraints", "constraint", "critical constraints", "accepted constraints"))
+    if not filled(constraints):
+        problems.append(f"the handoff ({where}) records no 'Constraints:' (critical constraints)")
+    elif CONSTRAINT_EVIDENCE_PENDING.search(constraints) or not CONSTRAINT_EVIDENCE.search(constraints):
+        problems.append(f"the handoff ({where}) constraints carry no evidence; cite a source/receipt "
+                        "or mark them 'untested'/'unknown'")
+    slice_ = labeled(lines, ("first build slice", "first slice", "build slice 1", "slice 1"))
+    if not filled(slice_):
+        problems.append(f"the handoff ({where}) records no 'First build slice:'")
+    accept = labeled(lines, ("acceptance check", "live acceptance check", "acceptance"))
+    if accept is None and slice_:
+        m = re.search(r"(?:live\s+)?acceptance(?:\s+check)?\s*:\s*(.+)", slice_, re.I)
+        accept = m.group(1) if m else None
+    if not filled(accept):
+        problems.append(f"the handoff ({where}) first build slice has no 'Acceptance check:'")
+    elif not _is_live_acceptance(accept):
+        problems.append(f"the handoff ({where}) acceptance check is not live: name a live `command` or behaviour "
+                        "checked on the running system (not a bare unit-test runner alone)")
+    return problems
+
+
+def find_handoff(heads):
+    for i, level, title in heads:
+        if "handoff" in title or (level >= 2 and title.strip(" :") == "design"):
+            return i, level
+    return None, None
+
+
+def check(text, min_rows, min_families, phase=4, exit_=False, design_exists=False, max_host_share=DEFAULT_MAX_HOST_SHARE,
+          step=None, design_text=None, fast_track=False):
     if step is not None:
         phase = step
     lines = text.splitlines()
     heads = headings(lines)
     problems = []
+    design_exists = design_exists or design_text is not None
+
+    marker = next((m.group(1) for m in map(FAST_TRACK.match, lines) if m), None)
+    valid_fast_track = filled(marker) and bool(FAST_TRACK_EVIDENCE.search(marker or ""))
+    if fast_track and not valid_fast_track:
+        problems.append("fast-track needs a 'Fast-track: <tests/checks that settle it>' line naming a concrete test or check")
+    elif marker is not None and not valid_fast_track:
+        problems.append("fast-track line names no settling test/check (write 'Fast-track: <tests/checks that settle it>')")
+    fast_track = fast_track or valid_fast_track
+    short = exit_ or fast_track
 
     for label, keywords, writer in REQUIRED:
-        exclude = ("first principle",) if label != "first principle" else ()
+        exclude = ("first principle", "handoff") if label != "first principle" else ()
         start, level = find_section(heads, keywords, exclude)
-        required = (not exit_ and writer <= phase) or (label == "overturn" and design_exists)
+        required = (not short and writer <= phase) or (label == "overturn" and design_exists)
         if start is None:
             if required:
-                problems.append(f"no heading names the {label} section (e.g. '## {label.capitalize()}')")
+                problems.append(f"no heading names the {label} section (e.g. '## {label.title()}')")
         elif not section_lines(lines, start, level, heads):
             problems.append(f"the {label} section is empty")
         elif label == "options":
             problems += check_options(section_lines(lines, start, level, heads))
+        elif label == "first principle":
+            problems += check_first_principle(section_lines(lines, start, level, heads))
+
+    start, level = find_handoff(heads)
+    if design_text is not None and not design_text.strip():
+        problems.append("design.md beside the run file is empty; write the handoff (references/handoff.md) "
+                        "or delete the empty file")
+    elif start is not None and design_text is not None:
+        inline_probs = check_handoff("\n".join(section_lines(lines, start, level, heads)), "## Handoff")
+        design_probs = check_handoff(design_text, "design.md")
+        if inline_probs and design_probs:
+            problems += design_probs
+    elif start is not None:
+        problems += check_handoff("\n".join(section_lines(lines, start, level, heads)), "## Handoff")
+    elif design_text is not None:
+        problems += check_handoff(design_text, "design.md")
+    elif not short and phase >= 4:
+        problems.append("no executable handoff: add '## Handoff' (Decision, Constraints with evidence or "
+                        "untested/unknown, First build slice + Acceptance check) or a sibling design.md")
 
     if not any(PAST_RUNS.match(ln) for ln in lines):
         problems.append("no 'Past runs searched: <runs and plans found on this goal, what they settled>' line; "
@@ -166,7 +324,7 @@ def check(text, min_rows, min_families, phase=4, exit_=False, design_exists=Fals
 
     rows = []
     start, level = find_section(heads, ("field", "analog"), ("first principle",))
-    if start is not None and (exit_ or phase < 2) and not any(
+    if start is not None and (short or phase < 2) and not any(
             ln.strip().startswith("|") for ln in section_lines(lines, start, level, heads)):
         start = None  # a Fields heading with no table yet is not checked before phase 2
     if start is not None:
@@ -259,6 +417,8 @@ def main():
                     help="require only the sections phases 1..N write (default 4, the whole run)")
     ap.add_argument("--exit", action="store_true", dest="exit_",
                     help="a routed or early exit: check Past runs searched and any present sections")
+    ap.add_argument("--fast-track", action="store_true", dest="fast_track",
+                    help="a restore or cheap reversible fix settled by the tests on its 'Fast-track:' line")
     args = ap.parse_args()
 
     root = os.environ.get("DESIGN_ROOT") or os.environ.get("PATHFIND_ROOT") or os.getcwd()
@@ -282,8 +442,13 @@ def main():
               file=sys.stderr)
         sys.exit(2)
 
-    design_exists = os.path.exists(os.path.join(os.path.dirname(os.path.abspath(path)), "design.md"))
-    problems, rows = check(text, args.min_rows, args.min_families, args.phase, args.exit_, design_exists, args.max_host_share)
+    design_path = os.path.join(os.path.dirname(os.path.abspath(path)), "design.md")
+    design_text = None
+    if os.path.exists(design_path):
+        with open(design_path, encoding="utf-8", errors="replace") as fh:
+            design_text = fh.read()
+    problems, rows = check(text, args.min_rows, args.min_families, args.phase, args.exit_,
+                           max_host_share=args.max_host_share, design_text=design_text, fast_track=args.fast_track)
     if problems:
         print(f"FAIL: {path}")
         for p in problems:

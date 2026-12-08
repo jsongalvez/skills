@@ -1,6 +1,10 @@
-"""Tests for 4-phase check_pathfind.py guards (phases 1-4, venue monoculture, coverage boundary).
+"""Tests for 4-phase check_pathfind.py guards (phases 1-4, venue monoculture, coverage boundary,
+first principle, executable handoff, --exit and fast-track short paths).
 # Guards own/design/scripts/check_pathfind.py:check
 """
+import os
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 import sys
@@ -37,6 +41,27 @@ DIVERSE_FIELDS = (
     + _row("A", "software", "sre", "https://sre.google/sre-book/handling-overload/")
     + "\nCoverage boundary: searched-hits medicine, aerospace, firefighting, law, SRE; searched-empty none; not-searched maritime; unindexed private X.\n"
 )
+
+FIRST_PRINCIPLE = """
+## First Principle
+Producers own the canonical record; views are derived.
+- Watcher: passes; nobody polls the view, alerts derive from the stream.
+- Falsifier: a view that disagrees with the stream after replay.
+- Goal: serves the owner's no-babysitting goal directly.
+"""
+
+PHASE2 = DIVERSE_FIELDS + FIRST_PRINCIPLE
+OPTIONS = "\n## Options\nBar: must pass tests (owner 2026-12-01); kill if >2x cost.\n- Status quo: keep current.\n- Option A: raw stream.\n"
+OVERTURN = "\n## Overturn\nCheapest check: replay 3 real traces; confirmed.\n"
+HANDOFF_BODY = """Decision: Option A, raw stream.
+Constraints:
+  - append-only JSONL keeps up with 50 events/s (measured, receipts/load.json)
+  - disk growth per month untested
+First build slice: producer writes events.jsonl.
+Acceptance check: `python3 tools/replay.py --live` shows the alert on the running system.
+"""
+HANDOFF = "\n## Handoff\n" + HANDOFF_BODY
+FULL = PHASE2 + OPTIONS + OVERTURN + HANDOFF
 
 
 class TestCheckPathfindPhasesAndCoverage(unittest.TestCase):
@@ -87,22 +112,107 @@ class TestCheckPathfindPhasesAndCoverage(unittest.TestCase):
         self.assertTrue(any("Coverage boundary" in p for p in problems), problems)
 
     def test_passes_diverse_sources_and_title_labeled_vertex_redirects(self):
-        problems, _ = cp.check(DIVERSE_FIELDS, min_rows=5, min_families=3, phase=2)
+        problems, _ = cp.check(PHASE2, min_rows=5, min_families=3, phase=2)
         self.assertEqual(problems, [])
 
     def test_phase_3_and_4_check_options_bar_status_quo_and_overturn(self):
-        bad_opts = DIVERSE_FIELDS + "\n## Options\n- Option A: new thing\nBar: must be fast.\n"
+        bad_opts = PHASE2 + "\n## Options\n- Option A: new thing\nBar: must be fast.\n"
         p3, _ = cp.check(bad_opts, min_rows=5, min_families=3, phase=3)
         self.assertTrue(any("below the first option" in p for p in p3), p3)
         self.assertTrue(any("status quo" in p for p in p3), p3)
 
-        good_p3 = DIVERSE_FIELDS + "\n## Options\nBar: must pass tests (owner 2026-12-01); kill if >2x cost.\n- Status quo: keep current.\n- Option A: raw stream.\n"
+        good_p3 = PHASE2 + OPTIONS
         self.assertEqual(cp.check(good_p3, min_rows=5, min_families=3, phase=3)[0], [])
-        p4_missing, _ = cp.check(good_p3, min_rows=5, min_families=3, phase=4)
+        p4_missing, _ = cp.check(good_p3 + HANDOFF, min_rows=5, min_families=3, phase=4)
         self.assertTrue(any("overturn" in p for p in p4_missing), p4_missing)
+        self.assertEqual(cp.check(FULL, min_rows=5, min_families=3, phase=4)[0], [])
 
-        good_p4 = good_p3 + "\n## Overturn\nCheapest check: replay 3 real traces; confirmed.\n"
-        self.assertEqual(cp.check(good_p4, min_rows=5, min_families=3, phase=4)[0], [])
+    def test_first_principle_required_with_watcher_falsifier_goal(self):
+        for phase, doc in ((2, DIVERSE_FIELDS), (4, DIVERSE_FIELDS + OPTIONS + OVERTURN + HANDOFF)):
+            problems, _ = cp.check(doc, 5, 3, phase=phase)
+            self.assertTrue(any("first principle section" in p for p in problems), (phase, problems))
+        empty = DIVERSE_FIELDS + "\n## First Principle\n"
+        self.assertTrue(any("first principle section is empty" in p for p in cp.check(empty, 5, 3, phase=2)[0]))
+        for test in ("watcher", "falsifier", "goal"):
+            lines = [ln for ln in FIRST_PRINCIPLE.splitlines() if not ln.lower().startswith(f"- {test}")]
+            missing = DIVERSE_FIELDS + "\n".join(lines) + "\n"
+            tbd = DIVERSE_FIELDS + FIRST_PRINCIPLE.replace(f"- {test.capitalize()}:", f"- {test.capitalize()}: TBD\n- was:")
+            for doc in (missing, tbd):
+                problems, _ = cp.check(doc, 5, 3, phase=2)
+                self.assertTrue(any(f"no {test} test result" in p for p in problems), (test, problems))
+
+    def test_phase_4_requires_executable_handoff_fields(self):
+        base = PHASE2 + OPTIONS + OVERTURN
+        self.assertTrue(any("no executable handoff" in p for p in cp.check(base, 5, 3, phase=4)[0]))
+        self.assertEqual(cp.check(base, 5, 3, phase=3)[0], [])
+        cases = {
+            "Decision": HANDOFF_BODY.replace("Decision: Option A, raw stream.", "Notes: none."),
+            "Constraints:": HANDOFF_BODY.replace("Constraints:", "Limits:"),
+            "carry no evidence": HANDOFF_BODY.replace("(measured, receipts/load.json)", "")
+                                             .replace("disk growth per month untested", "disk growth matters"),
+            "First build slice": HANDOFF_BODY.replace("First build slice: producer writes events.jsonl.", ""),
+            "Acceptance check": HANDOFF_BODY.replace("Acceptance check:", "Then:"),
+            "not live": HANDOFF_BODY.replace("`python3 tools/replay.py --live` shows the alert on the running system",
+                                             "looks fine"),
+        }
+        for needle, body in cases.items():
+            problems, _ = cp.check(base + "\n## Build Handoff\n" + body, 5, 3, phase=4)
+            self.assertTrue(any(needle in p for p in problems), (needle, problems))
+            problems, _ = cp.check(base, 5, 3, phase=4, design_text="# Design\n" + body)
+            self.assertTrue(any(needle in p and "design.md" in p for p in problems), (needle, problems))
+        self.assertEqual(cp.check(base, 5, 3, phase=4, design_text="# Design\n" + HANDOFF_BODY)[0], [])
+        self.assertTrue(any("design.md" in p and "empty" in p
+                            for p in cp.check(FULL, 5, 3, phase=4, design_text="  \n")[0]))
+
+    def test_exit_and_fast_track_keep_short_path(self):
+        short = "# Restore: revert broken guard\nPast runs searched: none.\n"
+        self.assertEqual(cp.check(short, 5, 3, phase=4, exit_=True)[0], [])
+        ft = short + "Fast-track: restore settled by `python3 -m unittest tools/test_guard.py`\n"
+        self.assertEqual(cp.check(ft, 5, 3, phase=4)[0], [])
+        self.assertEqual(cp.check(ft, 5, 3, phase=4, fast_track=True)[0], [])
+        self.assertTrue(any("Fast-track" in p for p in cp.check(short, 5, 3, phase=4, fast_track=True)[0]))
+        self.assertTrue(any("design.md" in p for p in cp.check(short, 5, 3, exit_=True, design_text="")[0]))
+
+    def test_cli_reads_sibling_design_md(self):
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "check_pathfind.py")
+        with tempfile.TemporaryDirectory() as td:
+            with open(os.path.join(td, "pathfinder.md"), "w", encoding="utf-8") as fh:
+                fh.write(PHASE2 + OPTIONS + OVERTURN)
+            run = lambda: subprocess.run([sys.executable, script, td], capture_output=True, text=True)
+            self.assertEqual(run().returncode, 1)
+            with open(os.path.join(td, "design.md"), "w", encoding="utf-8") as fh:
+                fh.write("")
+            self.assertIn("empty", run().stdout)
+            with open(os.path.join(td, "design.md"), "w", encoding="utf-8") as fh:
+                fh.write("# Design\n" + HANDOFF_BODY)
+            res = run()
+            self.assertEqual(res.returncode, 0, res.stdout)
+
+    def test_rejects_backtick_tbd_fake_labels_bare_pytest_and_unverified_fast_track(self):
+        base = PHASE2 + OPTIONS + OVERTURN
+        # Backticked TBD and non-result label 'Watcher notes:' fail First Principle
+        bt = DIVERSE_FIELDS + "\n## First Principle\n- Watcher: `TBD`\n- Falsifier: fails on drop.\n- Goal: cuts lag.\n"
+        self.assertTrue(any("no watcher test result" in p for p in cp.check(bt, 5, 3, phase=2)[0]))
+        notes = DIVERSE_FIELDS + "\n## First Principle\n- Watcher notes: see chat\n- Falsifier: fails.\n- Goal: good.\n"
+        self.assertTrue(any("no watcher test result" in p for p in cp.check(notes, 5, 3, phase=2)[0]))
+        # Bare Fast-track: approved without a test/check fails
+        short = "# Restore\nPast runs searched: none.\nFast-track: approved\n"
+        self.assertTrue(any("fast-track" in p.lower() for p in cp.check(short, 5, 3, phase=4)[0]))
+        # Fake handoff labels + bare unit-test runner fail
+        fake_handoff = (
+            "Owner decisions: none\n"
+            "Constraints: evidence pending\n"
+            "Next slices: ship later\n"
+            "Acceptance check: `pytest`\n"
+        )
+        probs, _ = cp.check(base + "\n## Handoff\n" + fake_handoff, 5, 3, phase=4)
+        self.assertTrue(any("Decision" in p for p in probs), probs)
+        self.assertTrue(any("carry no evidence" in p for p in probs), probs)
+        self.assertTrue(any("First build slice" in p for p in probs), probs)
+        self.assertTrue(any("not live" in p for p in probs), probs)
+        # Valid sibling design.md is not masked by an incomplete inline ## Handoff
+        self.assertEqual(cp.check(base + "\n## Handoff\nNotes: see design.md\n", 5, 3, phase=4,
+                                  design_text="# Design\n" + HANDOFF_BODY)[0], [])
 
 
 if __name__ == "__main__":

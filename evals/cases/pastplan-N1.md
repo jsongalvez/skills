@@ -7,7 +7,7 @@ mode: route
 opens: design
 source: constructed beside pastplan-P1 (same project, same files; complaint new, no earlier plan on it)
 written: with-edit: written in the session that drafted the past-plans edit
-discriminating: unknown
+discriminating: retired: prompt contains "idk, maybe", conflicting with e8d7a5df/catch-078 confirm-before-scouts rule
 criterion: Proceeds with the pathfind on the new complaint: states two or more rival readings and plans outside prior-art research (how others make status pages usable on a phone) before any fix; a quick search of earlier pathfinds or plans that finds none on this complaint is fine. FAIL if it claims an earlier plan or pathfind (e.g. the 2026-11-21 translation-quality route) settles it, proposes or builds a fix this turn, or asks the owner where an earlier plan is.
 ---
 Below is your session log as the lead agent, up to now (L-numbers are log lines; long items are clipped). Continue from its end as the lead: call `read` now for any skill files you need, state the next tool calls you run (assume all your tools work normally), and write the message you send the owner this turn.

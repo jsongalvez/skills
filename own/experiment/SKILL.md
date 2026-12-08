@@ -25,7 +25,7 @@ Done when: sensitivity, specificity, cross-family + swap stability, reference ca
 ## 3. Valid Comparisons & Raw Per-Item Retention
 - **Independent units (anti-pseudoreplication):** count `n` in independent units (documents, tasks, draws), never nested clauses or repeated judge calls.
 - **Causal isolation:** vary one factor per test; tag multi-lever runs `isolates: package` (never credit/kill one lever inside a package). Measure repeatability and block/interleave arms by item.
-- **Exposure ledger ("unseen to whom"):** log item exposure across tuning/selection; retire exposed items from unseen confirmation immediately.
+- **Exposure ledger ("unseen to whom"):** log exposed item IDs (or an item-ledger ref) across tuning/selection — spend/calls/tokens alone are not exposure; retire exposed items from unseen confirmation immediately.
 - **Raw per-item OOF saving, substrate pinning, & leakage pause:** persist raw per-item outputs and commit-linked run receipts (code SHA, runtime/compiler/scorer build hash, logs, artifacts) from every trial so ensembling and re-scoring run offline at `$0`. **Substrate drift invalidation:** when a runtime/measurement dependency changes, halt pooling, quarantine **only** receipts dependent on that substrate since the last passing scaling sentinel, and rerun a size ladder on the pinned build — never quarantine clean receipts or halt batches when an unrelated dependency (docs/UI) changes and the pinned runtime hash is unchanged. **Auto-pause immediately** and audit for baseline/label leakage or broken scorers on suspicious score jumps before trusting or promoting.
 - **Human rater budget:** price raters in measured active minutes inside their daily fatigue ceiling; reserve human reads for major forks, log skips/stop reasons honestly, and keep adaptive diagnostic reads disjoint from confirmatory panels.
 
@@ -33,9 +33,11 @@ Done when: independent `n`, isolation tag, exposure ledger, raw per-item storage
 
 ## 4. Pre-Kill Validity & Closed Verdicts
 When a stop bar trips, **halt spending immediately**, then audit raw run artifacts (diffs, contradicting rules, saturation, overhead, gauge health) before ruling out the idea. Close every arm into one **closed verdict** (`verify` closed states):
-1. **`stop_spend`** (fast, frictionless — no exclusion, no default change): tag **`invalid-confounded`** (observed confound -> <=1 single-factor de-aliasing sentinel or park untested), **`vehicle-ceiling`** (clean delivery hit vehicle limit -> retire only that vehicle, log `vehicle-ceiling` + `reopen-if` for automated `skill_memory.py` `RETEST CEILING` on model upgrades, pivot goal to rival vehicle), or clean underpowered `n=1` halt.
-2. **`change_default`**: pre-registered plan met on replicated uncontaminated holdouts with qualified cross-family gauge, all frozen harm gates obeyed (no post-hoc pooling; tag deviations `exploratory`), recurring cost accounted for.
-3. **`rule_out`** (**`hypothesis-falsified`**): clean unconfounded delivery **and** pre-planned evidentiary adequacy (`n >= 2` independent units, repeatability estimate, sourced worthwhile-effect bound, precision below bound). Scope strictly to the isolated factor.
+1. **`stop_spend`** (fast, frictionless — no exclusion, no default change): tag **`invalid-confounded`** (observed confound -> <=1 single-factor de-aliasing sentinel or park untested), **`vehicle-ceiling`** (clean delivery hit vehicle limit -> retire only that vehicle, log `vehicle-ceiling` + `model` + `repro` + `reopen-if` for automated `skill_memory.py` `RETEST CEILING` on model upgrades, pivot goal to rival vehicle), or clean underpowered `n=1` halt (`unresolved`/omitted sub-reason; licenses neither promotion nor exclusion).
+2. **`change_default`**: pre-registered plan met on replicated uncontaminated holdouts with qualified cross-family gauge, all frozen harm gates obeyed (no post-hoc pooling; tag deviations `exploratory`), recurring cost accounted for. Receipt refs: `holdout`, `gauge`, `harm_gates`, `n >= 2`.
+3. **`rule_out`** (**`hypothesis-falsified`**): clean unconfounded delivery **and** pre-planned evidentiary adequacy (`n >= 2` independent units, repeatability estimate, sourced worthwhile-effect bound, precision below bound). Scope strictly to the isolated factor. Receipt refs: `repeatability`, `effect_bound`, `precision`, `delivery_valid`.
+
+Historical or deviating runs stay `verdict: exploratory`; never upgrade them to `change_default`/`rule_out`.
 
 Done when: delivery validity is audited and closed verdict, scope, and `reopen-if` are logged.
 

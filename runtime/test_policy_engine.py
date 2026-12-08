@@ -357,6 +357,171 @@ class PolicyEngineTest(unittest.TestCase):
         res_clean = pe.on_stop("agy", "st-1", str(repo), clean_reply, cfg)
         self.assertFalse(res_clean["continue"], res_clean["reasons"])
 
+    # ------------------------------------------------------------ Issue #20: shared closeout collector
+
+    def _le_reasons(self, res: dict) -> str:
+        return " ".join(f["message"] for f in res.get("findings", []) if f["sensor"] == "loose-ends")
+
+    def test_stop_and_cli_share_collector_plan_promise_with_unrelated_stash(self) -> None:
+        repo = self.tmp / "stash-repo"
+        repo.mkdir()
+        _init_git(repo)
+        main_branch = subprocess.run(["git", "symbolic-ref", "--short", "HEAD"], cwd=repo,
+                                     capture_output=True, text=True, check=True).stdout.strip()
+        subprocess.run(["git", "checkout", "-q", "-b", "side"], cwd=repo, check=True)
+        (repo / "README.md").write_text("# side experiment\n", encoding="utf-8")
+        subprocess.run(["git", "stash", "push", "-q", "-m", "side experiment"], cwd=repo, check=True)
+        subprocess.run(["git", "checkout", "-q", main_branch], cwd=repo, check=True)
+        (repo / "plan.md").write_text("# Plan\n- [x] done\n- [ ] Verify the client used the parser\n", encoding="utf-8")
+        subprocess.run(["git", "add", "plan.md"], cwd=repo, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "plan"], cwd=repo, check=True)
+        cfg = pe.load_config()
+
+        # Without a session plan the unrelated stash alone never blocks
+        clean = pe.on_stop("claude", "le-0", str(repo), "", cfg)
+        self.assertFalse(clean["continue"], clean["reasons"])
+
+        # Session writes the plan -> Stop picks it up from session state
+        pe.on_post_tool("claude", "le-1", "Write", {"file_path": "plan.md"}, {"is_error": False}, cfg)
+        self.assertEqual(pe.load_state("le-1")["plan_files"], ["plan.md"])
+        res = pe.on_stop("claude", "le-1", str(repo), "", cfg)
+        self.assertTrue(res["continue"])
+        msg = self._le_reasons(res)
+        self.assertIn("Verify the client used the parser", msg)
+        self.assertNotIn("stash", msg)
+
+        mod = pe._loose_ends_module()
+        data = mod.scan_loose_ends(str(repo), plan_files=["plan.md"], session_paths=["plan.md"])
+        self.assertEqual(len(data["unrelated_stashes"]), 1)
+        self.assertEqual(data["stashes"], [])
+        self.assertEqual(pe.check_loose_ends(str(repo), plan_files=["plan.md"], session_paths=["plan.md"]),
+                         mod.format_findings(data, limit=8))
+        cli = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "maintain" / "loose_ends.py"), str(repo), "--plan", "plan.md", "--json"],
+            capture_output=True, text=True, timeout=30, env=dict(os.environ),
+        )
+        cli_data = json.loads(cli.stdout)
+        self.assertFalse(cli_data["clean"])
+        self.assertEqual([p["text"] for p in cli_data["open_promises"]], ["Verify the client used the parser"])
+        for line in mod.format_findings(cli_data):
+            self.assertIn(line, msg)
+
+    def test_stop_unavailable_plan_from_config_is_never_clean(self) -> None:
+        repo = self.tmp / "plan-missing"
+        repo.mkdir()
+        _init_git(repo)
+        self._write_cfg(mode="enforce", plan_files=["missing-plan.md"])
+        cfg = pe.load_config()
+        res = pe.on_stop("agy", "le-2", str(repo), "", cfg)
+        self.assertTrue(res["continue"])
+        self.assertIn("[UNKNOWN] plan_promise: missing-plan.md", self._le_reasons(res))
+
+    def test_stop_dead_worker_without_receipt_blocks_finished_worker_clears(self) -> None:
+        repo = self.tmp / "wd-repo"
+        repo.mkdir()
+        _init_git(repo)
+        wd = self.tmp / "wd-state"
+        (wd / "active").mkdir(parents=True)
+        proc = subprocess.Popen([sys.executable, "-c", "pass"])
+        proc.wait()
+        lock = wd / "active" / "run-a.json"
+        lock.write_text(json.dumps({"run_id": "run-a", "pid": proc.pid, "role": "engineer"}), encoding="utf-8")
+        cfg = pe.load_config()
+        res = pe.on_stop("pi", "le-3", str(repo), "", cfg)
+        self.assertTrue(res["continue"])
+        msg = self._le_reasons(res)
+        self.assertIn("[DIED] worker: worker run-a", msg)
+        self.assertIn("holder: session agent", msg)
+
+        (wd / "runs" / "run-a").mkdir(parents=True)
+        (wd / "runs" / "run-a" / "receipt.json").write_text(json.dumps({"run_id": "run-a", "status": "passed"}),
+                                                           encoding="utf-8")
+        done = pe.on_stop("pi", "le-3", str(repo), "", cfg)
+        self.assertFalse(done["continue"], done["reasons"])
+
+    def test_stop_elapsed_hold_blocks_unelapsed_hold_does_not(self) -> None:
+        repo = self.tmp / "hold-repo"
+        repo.mkdir()
+        _init_git(repo)
+        (repo / "handoff.md").write_text("- [ ] Paid rerun — HELD until 2999-01-01\n", encoding="utf-8")
+        subprocess.run(["git", "add", "."], cwd=repo, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "handoff"], cwd=repo, check=True)
+        self._write_cfg(mode="enforce", plan_files=["handoff.md"])
+        cfg = pe.load_config()
+        self.assertFalse(pe.on_stop("agy", "le-4", str(repo), "", cfg)["continue"])
+        (repo / "handoff.md").write_text("- [ ] Paid rerun — HELD (until 2000-01-01T00:00:00Z)\n", encoding="utf-8")
+        subprocess.run(["git", "commit", "-qam", "elapsed"], cwd=repo, check=True)
+        res = pe.on_stop("agy", "le-4", str(repo), "", cfg)
+        self.assertTrue(res["continue"])
+        self.assertIn("[HOLD_ELAPSED] plan_promise: handoff.md:1", self._le_reasons(res))
+
+    # ------------------------------------------------------------ Issue #21: per-deliverable view binding
+
+    def test_deliverable_ux_binds_each_deliverable_to_its_own_view(self) -> None:
+        cfg = dict(pe.load_config())
+        cfg["front_door_urls"] = ["https://viewer.example.org/"]
+        # Raw report path + unrelated homepage / source link still flags
+        hit = pe.check_deliverable_ux(
+            "Report written to reports/eval-summary.md. Project home: https://viewer.example.org/ "
+            "and source https://github.com/acme/tool/blob/main/src/app.py", [], cfg)
+        self.assertIsNotNone(hit)
+        self.assertEqual(hit["evidence"], ["reports/eval-summary.md"])
+        self.assertIn("https://viewer.example.org/", hit["fix"])
+        # Two promised, one bound -> only the unbound one is listed
+        two = pe.check_deliverable_ux(
+            "Done: [summary deck](https://viewer.example.org/runs/summary) and the appendix.",
+            ["out/summary.html", "out/appendix.html"], cfg)
+        self.assertEqual(two["evidence"], ["out/appendix.html"])
+        self.assertIn("out/appendix.html", two["fix"])
+        self.assertNotIn("summary.html", two["fix"])
+        # Both bound (slug + file://) -> clear
+        self.assertIsNone(pe.check_deliverable_ux(
+            "Open https://viewer.example.org/runs/summary and file:///srv/out/appendix.html",
+            ["out/summary.html", "out/appendix.html"], cfg))
+        # Explicit artifact-to-view mapping clears an otherwise unnamed route
+        mapped = dict(cfg, artifact_view_map={"out/appendix.html": "https://viewer.example.org/v/42"})
+        self.assertIsNone(pe.check_deliverable_ux("Appendix: https://viewer.example.org/v/42", ["out/appendix.html"], mapped))
+        self.assertIsNotNone(pe.check_deliverable_ux("Appendix: https://viewer.example.org/v/43", ["out/appendix.html"], mapped))
+        routed = dict(cfg, front_door_routes={"*.pdf": "https://viewer.example.org/pdf/"})
+        self.assertIsNone(pe.check_deliverable_ux("See https://viewer.example.org/pdf/7", ["paper.pdf"], routed))
+        # Bare front-door homepage binds nothing
+        self.assertIsNotNone(pe.check_deliverable_ux("See https://viewer.example.org/", ["paper.pdf"], cfg))
+        # Agreed CLI-only handoff and source-only edits (including /mnt/ and /data/ code) stay clear
+        self.assertIsNone(pe.check_deliverable_ux(
+            "CLI-only as agreed: report at reports/eval-summary.md", ["reports/eval-summary.md"], cfg))
+        self.assertIsNone(pe.check_deliverable_ux(
+            "Updated src/app.py, /mnt/work/src/app.py, and /data/lib/util.ts; tests pass.", [], cfg))
+        # Distinct deliverables sharing a basename do not collapse into one
+        dup = pe.check_deliverable_ux(
+            "See file:///srv/a/report.html", ["a/report.html", "b/report.html"], cfg)
+        self.assertIsNotNone(dup)
+        self.assertEqual(dup["evidence"], ["b/report.html"])
+        # URL inside fenced code block, bare homepage with matching label, or /v/420 for /v/42 do not bind
+        self.assertIsNotNone(pe.check_deliverable_ux(
+            "Report at reports/q4.html\n```\nhttps://viewer.example.org/q4\n```", ["reports/q4.html"], cfg))
+        self.assertIsNotNone(pe.check_deliverable_ux(
+            "See [Open report](https://viewer.example.org/)", ["out/report.html"], cfg))
+        self.assertIsNotNone(pe.check_deliverable_ux(
+            "Appendix: https://viewer.example.org/v/420", ["out/appendix.html"], mapped))
+
+    def test_deliverable_ux_observe_and_enforce_share_finding(self) -> None:
+        reply = "Report ready at reports/q4-report.md; homepage https://viewer.example.org/"
+        out = {}
+        for mode in ("observe", "enforce"):
+            self._write_cfg(mode=mode, front_door_urls=["https://viewer.example.org/"],
+                            hooks={"stop_loose_ends": "off", "stop_plain_guard": "off"})
+            cfg = pe.load_config()
+            out[mode] = pe.on_stop("claude", f"ux-{mode}", None, reply, cfg)
+        obs = [f["message"] for f in out["observe"]["findings"] if f["sensor"] == "deliverable-ux"]
+        enf = [f["message"] for f in out["enforce"]["findings"] if f["sensor"] == "deliverable-ux"]
+        self.assertEqual(len(obs), 1)
+        self.assertEqual(obs, enf)
+        self.assertFalse(out["observe"]["continue"])
+        self.assertTrue(out["enforce"]["continue"])
+        rows = [json.loads(ln) for ln in self.log_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        decisions = [r["decision"] for r in rows if r.get("sensor") == "deliverable-ux"]
+        self.assertEqual(decisions, ["would_continue", "continue"])
+
     def test_observe_mode_never_blocks_and_logs_would_block(self) -> None:
         self._write_cfg(mode="observe")
         out = pe.run_adapter("claude-pre-tool", {
