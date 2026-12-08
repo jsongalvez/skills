@@ -1,4 +1,5 @@
 """Tests for evals/run.py: guards split cached/uncached token accounting and 1-case sentinel halt."""
+import io
 import json
 import os
 import subprocess
@@ -293,6 +294,131 @@ class Phase1ValidityTests(unittest.TestCase):
             self.assertTrue(r["with_hooks"])
             self.assertIn("<available_skills>", mpi.call_args_list[0].args[1])
             self.assertIn("Safe step guide", mpi.call_args_list[0].args[1])
+
+
+class ZeroSkillTests(unittest.TestCase):
+    """--zero-skill: goal-only baseline, no router/index/tools, pure grader verdict, ignored by check.py coverage."""
+    U = {"input": 100, "output": 20, "cache_read": 0, "cache_write": 0, "uncached_input": 100, "total": 120, "turns": 1}
+
+    def world(self, tmp, opens="safe-step", kind="positive"):
+        os.makedirs(f"{tmp}/own/principles")
+        os.makedirs(f"{tmp}/own/safe-step")
+        open(f"{tmp}/own/principles/SKILL.md", "w").write("---\nname: principles\ndescription: router\n---\nROUTER-BODY\n")
+        open(f"{tmp}/own/safe-step/SKILL.md", "w").write("---\nname: safe-step\ndescription: Safe step guide\n---\nSKILL-BODY\n")
+        cpath = f"{tmp}/c1.md"
+        open(cpath, "w").write(f"---\nid: c1\nskill: safe-step\nkind: {kind}\nmode: inline\nopens: {opens}\n"
+                               "criterion: ok\n---\nPrompt\n")
+        return cpath
+
+    def args(self, tmp, zero=True):
+        return mock.Mock(skills=tmp, model="anthropic/claude-haiku-5-5:low", judge="openai-codex/gpt-6.2-sol:low",
+                         with_hooks=False, order_swap=False, max_opens=None, zero_skill=zero)
+
+    def test_zero_skill_system_prompt_has_no_router_index_or_skill_and_no_tools(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cpath = self.world(tmp)
+            with mock.patch.object(eval_run, "pi", side_effect=[("answer", [], self.U, 0), ("PASS | ok", [], self.U, 0)]) as mpi:
+                r = eval_run.run(cpath, self.args(tmp))
+            agent_call = mpi.call_args_list[0]
+            system, tools = agent_call.args[1], agent_call.args[3]
+            self.assertFalse(tools)
+            self.assertEqual(system, eval_run.ZERO_SKILL_SYSTEM)
+            for leak in ("<available_skills>", "ROUTER-BODY", "SKILL-BODY", "Safe step guide", "own/", tmp):
+                self.assertNotIn(leak, system)
+            self.assertLessEqual(len(system.split()), 100)
+            self.assertEqual(r["verdict"], "PASS")
+            self.assertIs(r["zero_skill"], True)
+            self.assertEqual((r["opened"], r["opens_ok"], r["over_opened"], r["max_opens"], r["open_count"]),
+                             ([], True, False, 0, 0))
+            self.assertEqual((r["skill_sha"], r["router_sha"]), ("zero-skill", "zero-skill"))
+
+    def test_zero_skill_verdict_is_pure_grader_outcome(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # opens: none + no reads would matter on the skills arm; here only the grader decides.
+            cpath = self.world(tmp, opens="safe-step")
+            for judge_text, rc, want in (("PASS | ok", 0, "PASS"), ("FAIL | missed", 0, "FAIL"), ("garbage", 0, "ERROR")):
+                with mock.patch.object(eval_run, "pi", side_effect=[("answer", [], self.U, rc), (judge_text, [], self.U, 0)]):
+                    self.assertEqual(eval_run.run(cpath, self.args(tmp))["verdict"], want)
+            with mock.patch.object(eval_run, "pi", side_effect=[("", [], self.U, 0), ("PASS | ok", [], self.U, 0)]):
+                self.assertEqual(eval_run.run(cpath, self.args(tmp))["verdict"], "ERROR")
+            with mock.patch.object(eval_run, "pi", side_effect=[("answer", [], self.U, 1), ("PASS | ok", [], self.U, 0)]):
+                self.assertEqual(eval_run.run(cpath, self.args(tmp))["verdict"], "ERROR")
+
+    def test_normal_run_records_zero_skill_false(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cpath = self.world(tmp)
+            with mock.patch.object(eval_run, "pi", side_effect=[
+                    ("answer", [f"{tmp}/own/safe-step/SKILL.md"], self.U, 0), ("PASS | ok", [], self.U, 0)]) as mpi:
+                r = eval_run.run(cpath, self.args(tmp, zero=False))
+            self.assertIs(r["zero_skill"], False)
+            self.assertEqual(r["outcome_verdict"], "PASS")
+            self.assertTrue(mpi.call_args_list[0].args[3])
+            self.assertIn("<available_skills>", mpi.call_args_list[0].args[1])
+
+    def test_normal_run_separates_outcome_verdict_from_routing_miss(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cpath = self.world(tmp, opens="safe-step")
+            with mock.patch.object(eval_run, "pi", side_effect=[("answer", [], self.U, 0), ("PASS | ok", [], self.U, 0)]):
+                r = eval_run.run(cpath, self.args(tmp, zero=False))
+            self.assertEqual(r["outcome_verdict"], "PASS")
+            self.assertIs(r["opens_ok"], False)
+            self.assertEqual(r["verdict"], "FAIL")
+
+    def test_main_zero_skill_suffixes_file_tags_rows_and_skips_preflight(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(f"{tmp}/cases")
+            os.makedirs(f"{tmp}/results")
+            self.world(tmp)
+            open(f"{tmp}/cases/c1.md", "w").write(open(f"{tmp}/c1.md").read())
+            with mock.patch.object(eval_run, "HERE", tmp), \
+                    mock.patch.object(eval_run, "preflight", side_effect=AssertionError("preflight ran")), \
+                    mock.patch.object(eval_run, "pi", side_effect=[("answer", [], self.U, 0), ("FAIL | no", [], self.U, 0)]):
+                eval_run.main(["c1", "--zero-skill", "--skills", tmp, "--model", "anthropic/claude-haiku-5-5:low",
+                               "--judge", "openai-codex/gpt-6.2-sol:low"])
+            top_files = [f for f in os.listdir(f"{tmp}/results") if f.endswith(".jsonl")]
+            self.assertEqual(top_files, [], f"zero-skill leaked into top results dir: {top_files}")
+            zfiles = os.listdir(f"{tmp}/results/zero-skill")
+            self.assertEqual(len(zfiles), 1)
+            self.assertTrue(zfiles[0].endswith("-zero-skill.jsonl"), zfiles[0])
+            rows = [json.loads(l) for l in open(f"{tmp}/results/zero-skill/{zfiles[0]}") if l.strip()]
+            self.assertEqual([(r["case"], r["verdict"], r["outcome_verdict"], r["zero_skill"]) for r in rows],
+                             [("c1", "FAIL", "FAIL", True)])
+
+    def test_zero_skill_rejects_tool_only_flags(self):
+        with self.assertRaises(SystemExit):
+            eval_run.main(["c1", "--zero-skill", "--with-hooks"])
+
+    def test_prev_verdicts_are_per_arm(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(f"{tmp}/results/zero-skill")
+            with open(f"{tmp}/results/a.jsonl", "w") as fh:
+                fh.write(json.dumps({"case": "c1", "verdict": "PASS", "zero_skill": False}) + "\n")
+            with open(f"{tmp}/results/zero-skill/a-zero-skill.jsonl", "w") as fh:
+                fh.write(json.dumps({"case": "c1", "verdict": "FAIL", "zero_skill": True}) + "\n")
+            self.assertEqual(eval_run.latest_completed_verdicts(tmp), {"c1": "PASS"})
+            self.assertEqual(eval_run.latest_completed_verdicts(tmp, zero_skill=True), {"c1": "FAIL"})
+
+    def test_check_ignores_zero_skill_rows_for_coverage_and_regressions(self):
+        import check
+        active, kinds = {"c1": "verify"}, {"c1": "negative"}
+        zero = dict(case="c1", skill="verify", verdict="PASS", skill_sha="zero-skill", router_sha="zero-skill", zero_skill=True)
+        # Only a zero-skill row: no coverage for the staged text, and the state is UNRUN, not STALE.
+        err = io.StringIO()
+        self.assertEqual(check.gate([("own/verify/SKILL.md", "aaa")], [zero], active, set(), err=err, router_sha="rrr"), 1)
+        self.assertIn("no result for this text", err.getvalue())
+        self.assertEqual(check.case_states(active, [zero], {"verify": "aaa"}, "rrr"), {"c1": "UNRUN"})
+        # A zero-skill PASS before a with-skills FAIL is not a PASS -> FAIL regression of the negative guard.
+        fail = dict(case="c1", skill="verify", verdict="FAIL", skill_sha="aaa", router_sha="rrr", zero_skill=False)
+        err = io.StringIO()
+        code = check.gate([("own/verify/SKILL.md", "aaa")], [zero, fail], active, set(), err=err, router_sha="rrr", kinds=kinds)
+        self.assertEqual(code, 0)
+        self.assertNotIn("regressed", err.getvalue())
+        # load_rows drops zero-skill rows from disk too.
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(f"{tmp}/results")
+            with open(f"{tmp}/results/x-zero-skill.jsonl", "w") as fh:
+                fh.write(json.dumps(zero) + "\n" + json.dumps(fail) + "\n")
+            self.assertEqual([r["verdict"] for r in check.load_rows(tmp)], ["FAIL"])
 
 
 if __name__ == "__main__":

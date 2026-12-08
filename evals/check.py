@@ -24,9 +24,15 @@ def completed(row):
     return row.get("verdict") in COMPLETED
 
 
+def skill_rows(rows):
+    """Rows that tested skill text. `zero_skill: True` rows (run.py --zero-skill baseline) ran with no skill or
+    router text, so they never count toward (skill_sha, router_sha) coverage, staleness, or regressions."""
+    return [r for r in rows if not r.get("zero_skill")]
+
+
 def load_rows(here=None):
     here = here or HERE
-    return [json.loads(l) for f in sorted(glob.glob(f"{here}/results/*.jsonl")) for l in open(f) if l.strip()]
+    return skill_rows(json.loads(l) for f in sorted(glob.glob(f"{here}/results/*.jsonl")) for l in open(f) if l.strip())
 
 
 def load_cases(here=None):
@@ -146,6 +152,7 @@ def gate(staged, rows, active, retired, err=sys.stderr, router_sha=None, kinds=N
     """staged: [(path, sha12 of staged text)]. Returns the exit code (1 = some text lacks a completed result,
     or, when kinds is given, a negative guard regressed PASS -> FAIL). router_sha: sha12 of the router text the
     rows must also match for non-principles skills (None = any). kinds: {case_id: kind}."""
+    rows = skill_rows(rows)
     skills = set(active.values())
     missing = 0
     for path, h in staged:
@@ -204,7 +211,7 @@ def gate(staged, rows, active, retired, err=sys.stderr, router_sha=None, kinds=N
 
 def case_states(active, rows, skill_shas, router_sha):
     """-> {case_id: state}. rows in run order (latest last); skill_shas: {skill: sha12 of current text}."""
-    out = {}
+    out, rows = {}, skill_rows(rows)
     for cid, sk in active.items():
         mine = [r for r in rows if r.get("case") == cid]
         exact = [r for r in mine if r.get("skill_sha") == skill_shas.get(sk) and r.get("router_sha") == router_sha]

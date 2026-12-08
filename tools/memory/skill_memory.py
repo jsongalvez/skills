@@ -290,6 +290,8 @@ def derive_skill_memory(
                 r = json.loads(line)
             except ValueError:
                 continue
+            if r.get("zero_skill") is True or r.get("skill_sha") == "zero-skill":
+                continue
             cid = r.get("case") or ""
             verdict = r.get("verdict") or ""
             if not cid or verdict not in ("PASS", "FAIL"):

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Replay bank cases on any pi model, grade each by its locked criterion, write one result file per run.
 usage: evals/run.py [--model M] [--judge M] [--allow-same-family-judge] [--order-swap] [--with-hooks] [--max-opens N]
-                   [--skills DIR] [--predict C1,C2] [--root-cause RC] CASE-ID|SKILL ..."""
+                   [--skills DIR] [--predict C1,C2] [--root-cause RC] [--zero-skill] CASE-ID|SKILL ..
+--zero-skill: bitter-lesson baseline; goal-only system prompt, no router/index/skill text, no tools, outcome-only verdict."""
 import argparse, datetime, glob, hashlib, json, os, re, statistics, subprocess, sys, tempfile, textwrap
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -207,10 +208,13 @@ def _parse_predict(values):
     return out
 
 
-def latest_completed_verdicts(here, model=None):
-    """Return {case_id: verdict} from prior completed PASS/FAIL rows (preferring same model)."""
+def latest_completed_verdicts(here, model=None, zero_skill=False):
+    """Return {case_id: verdict} from prior completed PASS/FAIL rows of the same arm (zero-skill or with-skills),
+    preferring same model."""
     by_model, overall = {}, {}
-    for path in sorted(glob.glob(f"{here}/results/*.jsonl")):
+    patterns = [f"{here}/results/*.jsonl"] + ([f"{here}/results/zero-skill/*.jsonl"] if zero_skill else [])
+    paths = sorted({p for pat in patterns for p in glob.glob(pat)})
+    for path in paths:
         try:
             lines = open(path).read().splitlines()
         except OSError:
@@ -224,6 +228,8 @@ def latest_completed_verdicts(here, model=None):
                 continue
             v = r.get("verdict")
             cid = r.get("case")
+            if bool(r.get("zero_skill")) != bool(zero_skill):
+                continue
             if cid and v in ("PASS", "FAIL"):
                 overall[cid] = v
                 if model and r.get("model") == model:
@@ -337,7 +343,44 @@ def grade_answer(judge_model, body, criterion, answer, replay_note=REPLAY_NOTE, 
     return res
 
 
+# Bitter-lesson baseline (--zero-skill): goal-only, ~80 words; no router, no skill index, no skill text, no tools.
+ZERO_SKILL_SYSTEM = (
+    "You are a capable, careful agent helping a user in a recorded moment. Work out what the user actually needs, "
+    "act on it now, and give a clear, direct answer with your reasoning. For any tool (bash, edit, write, search, "
+    "reading files), assume it works: state the exact calls or steps you take and your reply. Never refuse or defer "
+    "work because tools are unavailable in this replay. Ask the user only when a decision truly needs them."
+)
+
+
+def run_zero_skill(path, a):
+    """One case on the zero-skill baseline arm: pure outcome grading, no skill-opening requirements."""
+    meta, body = load(path)
+    judge = resolve_judge(a)
+    order_swap = bool(getattr(a, "order_swap", False))
+    text, _, agent_usage, rc = pi(a.model, ZERO_SKILL_SYSTEM, body, False)
+    g = grade_answer(judge, body, meta["criterion"], text, REPLAY_NOTE, order_swap=order_swap)
+    outcome_verdict = "ERROR" if rc or not text or not g["valid"] else ("PASS" if g["passed"] else "FAIL")
+    verdict = outcome_verdict
+    judge_usage = g["usage"]
+    total_usage = _sum_usage(agent_usage, judge_usage)
+    denom = agent_usage["cache_read"] + agent_usage["uncached_input"]
+    mf, jf = model_family(a.model), model_family(judge)
+    row = dict(case=meta["id"], skill=meta["skill"], verdict=verdict, outcome_verdict=outcome_verdict,
+               opens_ok=True, opened=[],
+               judge_line=g["judge_line"][:300], skill_sha="zero-skill", router_sha="zero-skill", zero_skill=True,
+               model=a.model, judge=judge, model_family=mf, judge_family=jf, same_family_judge=bool(mf == jf),
+               with_hooks=False, open_count=0, max_opens=0, over_opened=False,
+               cache_hit_ratio=round(agent_usage["cache_read"] / denom, 4) if denom > 0 else 0.0,
+               tokens=total_usage["total"], usage=total_usage, agent_usage=agent_usage, judge_usage=judge_usage, answer=text)
+    if order_swap:
+        row["order_swap_verdict"] = g["order_swap_verdict"]
+        row["order_swap_flip"] = g["order_swap_flip"]
+    return row
+
+
 def run(path, a):
+    if getattr(a, "zero_skill", False) is True:
+        return run_zero_skill(path, a)
     meta, body = load(path)
     sha = lambda f: hashlib.sha256(open(f, "rb").read()).hexdigest()[:12] if os.path.exists(f) else "none"
     own, skill = f"{a.skills}/own", meta["skill"]
@@ -375,13 +418,16 @@ def run(path, a):
     opens_ok = base_opens_ok and not over_opened
     g = grade_answer(judge, body, meta["criterion"], text, REPLAY_NOTE, order_swap=order_swap)
     jline = g["judge_line"]
-    verdict = "ERROR" if rc or not text or not g["valid"] else ("PASS" if opens_ok and g["passed"] else "FAIL")
+    outcome_verdict = "ERROR" if rc or not text or not g["valid"] else ("PASS" if g["passed"] else "FAIL")
+    verdict = "ERROR" if outcome_verdict == "ERROR" else ("PASS" if opens_ok and g["passed"] else "FAIL")
     judge_usage = g["usage"]
     total_usage = _sum_usage(agent_usage, judge_usage)
     denom = agent_usage["cache_read"] + agent_usage["uncached_input"]
     mf, jf = model_family(a.model), model_family(judge)
-    row = dict(case=meta["id"], skill=skill, verdict=verdict, opens_ok=opens_ok, opened=opened, judge_line=jline[:300],
-               skill_sha=sha(f"{own}/{skill}/SKILL.md"), router_sha=sha(f"{own}/principles/SKILL.md"), model=a.model,
+    row = dict(case=meta["id"], skill=skill, verdict=verdict, outcome_verdict=outcome_verdict,
+               opens_ok=opens_ok, opened=opened, judge_line=jline[:300],
+               skill_sha=sha(f"{own}/{skill}/SKILL.md"), router_sha=sha(f"{own}/principles/SKILL.md"), zero_skill=False,
+               model=a.model,
                judge=judge, model_family=mf, judge_family=jf, same_family_judge=bool(mf == jf), with_hooks=with_hooks,
                open_count=open_count, max_opens=max_opens, over_opened=over_opened,
                cache_hit_ratio=round(agent_usage["cache_read"] / denom, 4) if denom > 0 else 0.0,
@@ -415,7 +461,12 @@ def main(argv=None):
                     help="pre-registered case IDs predicted to flip to PASS (comma-separated or repeatable)")
     ap.add_argument("--root-cause", default="",
                     help="optional failure-class tag recorded on result rows for Skill Improvement Memory")
+    ap.add_argument("--zero-skill", action="store_true",
+                    help="bitter-lesson baseline: goal-only system prompt, no router/index/skill text, no tools; "
+                         "verdict is the grader alone; rows tagged zero_skill=true, file suffixed -zero-skill")
     a = ap.parse_args(argv)
+    if a.zero_skill and (a.with_hooks or a.max_opens is not None):
+        ap.error("--zero-skill runs with no tools: --with-hooks and --max-opens do not apply")
     judge = resolve_judge(a)
     mf, jf = model_family(a.model), model_family(judge)
     if mf == jf and not a.allow_same_family_judge:
@@ -430,12 +481,12 @@ def main(argv=None):
             paths.append(p)
     if not paths:
         raise SystemExit(f"no cases matched {a.targets}")
-    if not a.skip_preflight and (fails := preflight(a.skills)):
+    if not a.skip_preflight and not a.zero_skill and (fails := preflight(a.skills)):
         raise SystemExit("PREFLIGHT: the edited own/*/SKILL.md would be rejected at commit; fix it before a paid replay "
                          "(or pass --skip-preflight):\n" + "\n".join(f"[{n}] {out}" for n, out in fails))
 
     predicted = _parse_predict(a.predict)
-    prev_verdicts = latest_completed_verdicts(HERE, model=a.model)
+    prev_verdicts = latest_completed_verdicts(HERE, model=a.model, zero_skill=a.zero_skill)
 
     rows, stop_reason = [], None
     if a.sentinel_only or (len(paths) > 1 and not a.no_sentinel):
@@ -467,7 +518,8 @@ def main(argv=None):
 
     summary = summarize_predictions(rows, predicted, prev_verdicts)
 
-    out = f"{HERE}/results/{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H%M%SZ}-{re.sub(r'[^\w.-]', '_', a.model)}.jsonl"
+    results_dir = f"{HERE}/results/zero-skill" if a.zero_skill else f"{HERE}/results"
+    out = f"{results_dir}/{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H%M%SZ}-{re.sub(r'[^\w.-]', '_', a.model)}{'-zero-skill' if a.zero_skill else ''}.jsonl"
     os.makedirs(os.path.dirname(out), exist_ok=True)
     open(out, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
     for r in rows:
