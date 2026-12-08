@@ -89,8 +89,8 @@ All metrics below are derived automatically from `evals/cases/`, `evals/GAUGE`, 
 | **Recorded cases** | 217 active (159 positive, 58 negative) + 3 retired covering 13/13 `own/` skills | [evals/README.md](evals/README.md) |
 | **Exact-text commit coverage** | 13/13 `own/` skills have completed (PASS/FAIL) eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |
 | **Default gauge** | anthropic/claude-sonnet-5-5:low | [evals/calibration.md](evals/calibration.md) |
-| **Latest verdicts (all models)** | 151/207 PASS (110/154 positive, 41/53 negative) | `evals/results/` |
-| **Latest verdicts (default gauge)** | 19/40 PASS (remaining 167 recorded on other models) | `evals/results/` |
+| **Latest verdicts (all models)** | 147/217 PASS (106/159 positive, 41/58 negative) | `evals/results/` |
+| **Latest verdicts (default gauge)** | 18/54 PASS (remaining 163 recorded on other models) | `evals/results/` |
 <!-- derive:evals:end -->
 
 ### Recorded baseline-vs-candidate deltas
