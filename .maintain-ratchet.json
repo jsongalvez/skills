@@ -3,9 +3,9 @@
     "principles_words": {
       "kind": "file_words",
       "path": "own/principles/SKILL.md",
-      "max": 200,
-      "target": 200,
-      "note": "keep always-on principles spine <=200 words"
+      "max": 245,
+      "target": 245,
+      "note": "keep always-on principles spine lean (raised from 200 -> 245 for #27 plain-report handoff & clean 1-line-fix scope)"
     },
     "principles_bullets": {
       "kind": "file_bullets",
@@ -32,9 +32,9 @@
     "max_skill_words": {
       "kind": "max_file_words",
       "glob": "own/*/SKILL.md",
-      "max": 900,
+      "max": 920,
       "target": 750,
-      "note": "per-skill ceiling replacing global sum cap; growth gated by eval lift"
+      "note": "per-skill ceiling replacing global sum cap; growth gated by eval lift (900 -> 920 for #27 verify caller-reach proof)"
     },
     "tools_excuse_text": {
       "kind": "regex_count",

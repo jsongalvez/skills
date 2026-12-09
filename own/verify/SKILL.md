@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Use for golden-path verification/locking for autonomous agents (tiered billing/auth/CRUD checks, CI/guard/anti-skip/--no-verify rules, lean AGENTS.md), proving invariants, closed states, single-source collapse, minimum-work scoping, or non-grep blast-radius audits — handles these end-to-end alone. Enforces law-before-proof, 3-tier verification + trace conformance, non-vacuous controls, and run-proven audits.
+description: Use for golden-path verification/locking for autonomous agents (tiered billing/auth/CRUD checks, CI/guard/anti-skip/--no-verify rules, lean AGENTS.md), proving invariants, closed states, single-source caller-reach audits (proving what each entrypoint loads from its real working directory), minimum-work scoping, or non-grep blast-radius audits — handles these end-to-end alone. Enforces law-before-proof, 3-tier verification + trace conformance, non-vacuous controls, and run-proven audits.
 ---
 
 # Verify
@@ -8,10 +8,10 @@ description: Use for golden-path verification/locking for autonomous agents (tie
 **Skip when:** isolated copy/styling edits with zero cross-boundary callers or empirical judge calibration.
 
 ## 1. Single Source & Minimum-Work Scope
-- **Single source:** before locking or editing any critical/shared flow, rule, schema, or path, read the relevant source files, docs, and unit tests in full alongside grepping copies and callers across every touched flow. Collapse every duplicate path onto one canonical owner and **delete replaced code, dead copies, and sole-support fixtures in the same change**. Keep `AGENTS.md` lean and pointer-only.
+- **Single source & caller reach ([single-source-reach.md](references/single-source-reach.md)):** before locking or editing any critical/shared flow, rule, config, schema, or path, read the source, docs, and tests in full alongside searching copies/callers. **Never trust grep, file counts, systemd `WorkingDirectory` inspection alone, `python3 -c "import ..."` probes, `/tmp` copies alone, or invented flags (`--dry-run`):** for multi-caller paths, run **every** production entrypoint command itself in its own **real production CWD** (e.g. `cd <real-cwd> && strace -e openat <real-cmd>`, isolating live writes/DB creds) plus runtime value/version proof. Dismiss shadow/archived/CWD-only copies as homes; point all callers to **one** shared root-anchored loader (never duplicate path formulas — fix `PYTHONPATH`/package install while keeping each caller's CWD), delete fallback search paths, dead copies, and sole-support fixtures now, and inspect all writers + old records for schema drift. **After repointing, re-run every production entrypoint command itself in its own real CWD** (if verified canonical reach already holds, edit directly without refactoring). Keep `AGENTS.md` lean and pointer-only.
 - **Deletion test & selective recheck:** bind contract and smallest proof before viewing fixes. Admit an edit, guard, test, or finding only if deleting it leaves the contract or guarantee broken/unproven on real inputs; drop speculative extras without tickets. After repair, recheck only affected claims.
 
-Done when: shared paths have one owner with dead copies deleted, and kept items pass deletion.
+Done when: shared paths have one owner with real-CWD caller reach proven before/after and dead copies deleted, and kept items pass deletion.
 
 ## 2. Explicit 1-to-1 Closed States
 - Replace loose flags, nulls, and sentinels with **one closed, mutually exclusive representation** (tagged union/enum with per-state payload) parsed once at the boundary.

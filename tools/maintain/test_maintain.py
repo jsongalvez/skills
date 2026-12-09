@@ -672,6 +672,72 @@ class CompareAndCLIsTests(unittest.TestCase):
             self.assertEqual(len(errs), 4, errs)
             self.assertTrue(all("Fix:" in e for e in errs))
 
+            kv_good = "Summary: 3/4 PASS (PASS=3, FAIL=1, total=4)."
+            self.assertEqual(verify_report.verify_report_text(kv_good, c_stats, b_stats), [])
+
+            kv_bad = "Summary: PASS=2, FAIL=1, total=5."
+            kv_errs = verify_report.verify_report_text(kv_bad, c_stats, b_stats)
+            self.assertTrue(any("internal count mismatch" in e for e in kv_errs), kv_errs)
+            self.assertTrue(any("scope count mismatch" in e for e in kv_errs), kv_errs)
+
+            # Self-check regressions: impossible ratio, case-insensitive, fractional/grouped, duplicate, pending+remaining.
+            self_bad = "Handoff: PASS=19, FAIL=3, total=24."
+            self_errs = verify_report.verify_report_text(self_bad, None)
+            self.assertEqual(len(self_errs), 1, self_errs)
+            self.assertIn("internal count mismatch", self_errs[0])
+
+            self_good = "Handoff: PASS=19, SKIPPED=2, FAIL=3, total=24."
+            self.assertEqual(verify_report.verify_report_text(self_good, None), [])
+
+            self.assertTrue(any("numerator exceeds denominator" in e for e in verify_report.verify_report_text("5/4 PASS", None)))
+            self.assertTrue(any("internal count mismatch" in e for e in verify_report.verify_report_text("pass=1, fail=2, total=4", None)))
+            self.assertTrue(any("invalid count syntax" in e for e in verify_report.verify_report_text("PASS=1.5, FAIL=1, total=2", None)))
+            self.assertEqual(verify_report.verify_report_text("PASS=1,000, FAIL=200, total=1,200", None), [])
+            self.assertTrue(any("conflicting duplicate field" in e for e in verify_report.verify_report_text("PASS=3, PASS=4, FAIL=1, total=4", None)))
+            self.assertTrue(any("ambiguous PENDING" in e for e in verify_report.verify_report_text("PASS=2, FAIL=1, PENDING=1, REMAINING=2, total=5", None)))
+
+            # Cross-scope splicing & completed-vs-all-rows error tracking.
+            splice_cand = os.path.join(td, "splice_cand.jsonl")
+            splice_base = os.path.join(td, "splice_base.jsonl")
+            with open(splice_cand, "w", encoding="utf-8") as fh:
+                for sk, v in (("a", "PASS"), ("a", "PASS"), ("a", "PASS"), ("a", "PASS"), ("a", "FAIL"), ("b", "FAIL")):
+                    fh.write(json.dumps({"case": "c", "skill": sk, "verdict": v}) + "\n")
+            with open(splice_base, "w", encoding="utf-8") as fh:
+                for v in ("PASS", "PASS", "PASS", "FAIL"):
+                    fh.write(json.dumps({"case": "c", "skill": "a", "verdict": v}) + "\n")
+            sc_stats = verify_report.summarize_jsonl([splice_cand])
+            sb_stats = verify_report.summarize_jsonl([splice_base])
+            splice_errs = verify_report.verify_report_text("PASS=3, FAIL=2, total=5", sc_stats, sb_stats)
+            self.assertTrue(any("scope count mismatch" in e for e in splice_errs), splice_errs)
+
+            err_cand = os.path.join(td, "err_cand.jsonl")
+            with open(err_cand, "w", encoding="utf-8") as fh:
+                for v in ("PASS", "PASS", "PASS", "FAIL", "ERROR", "ERROR"):
+                    fh.write(json.dumps({"case": "c", "skill": "s", "verdict": v}) + "\n")
+            e_stats = verify_report.summarize_jsonl([err_cand])
+            self.assertEqual(verify_report.verify_report_text("3/4 PASS (PASS=3, FAIL=1, ERROR=2, total=6)", e_stats), [])
+            relabel_errs = verify_report.verify_report_text("PASS=3, FAIL=1, SKIPPED=2, total=6", e_stats)
+            self.assertTrue(any("scope count mismatch" in e for e in relabel_errs), relabel_errs)
+
+            # CLI exit-code & mutual-exclusion tests.
+            rep = os.path.join(td, "rep.md")
+            with open(rep, "w", encoding="utf-8") as fh:
+                fh.write("Handoff: PASS=19, SKIPPED=2, FAIL=3, total=24.\n")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(verify_report.main([rep, "--self-check"]), 0)
+            with open(rep, "w", encoding="utf-8") as fh:
+                fh.write("Handoff: PASS=19, FAIL=3, total=24.\n")
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(verify_report.main([rep, "--self-check"]), 1)
+            with self.assertRaises(SystemExit) as cm1:
+                with contextlib.redirect_stderr(io.StringIO()):
+                    verify_report.main([rep, "--self-check", "--baseline-jsonl", base])
+            self.assertEqual(cm1.exception.code, 2)
+            with self.assertRaises(SystemExit) as cm2:
+                with contextlib.redirect_stderr(io.StringIO()):
+                    verify_report.main([rep, "--baseline-jsonl", base])
+            self.assertEqual(cm2.exception.code, 2)
+
     def test_verify_registry_maps_owner_files_and_runs_e2e_cmd(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             manifest_path = os.path.join(td, ".maintain-verify.json")

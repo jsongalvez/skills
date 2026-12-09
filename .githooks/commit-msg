@@ -13,8 +13,15 @@ removed_from() {
 }
 
 status=0
-cap=900
-principles_cap=200
+read -r cap principles_cap < <(python3 -c '
+import json, subprocess, sys
+try:
+    raw = subprocess.check_output(["git", "show", ":.maintain-ratchet.json"], text=True)
+    m = json.loads(raw).get("metrics", {})
+    print(int(m.get("max_skill_words", {}).get("max", 900)), int(m.get("principles_words", {}).get("max", 200)))
+except Exception:
+    print("900 200")
+')
 for f in $(git diff --cached --name-only --diff-filter=AM -- 'own/*/SKILL.md'); do
   n="$(git show ":$f" | wc -w)"
   eff_cap="$cap"
