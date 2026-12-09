@@ -61,6 +61,19 @@ printf '{"mode": "enforce", "custom_flag": true}\n' > "$A/.config/skills/policy.
 run "$A" --hooks pi > "$T/a3.log" 2>&1 || bad "third run exited $?"
 grep -q '"custom_flag": true' "$A/.config/skills/policy.json" && ok "existing policy.json preserved" || bad "existing policy.json clobbered"
 
+# --- B2: context sync rebases both local references/ and sibling ../<skill>/references/ links
+CTX="$A/AGENTS.md"
+run "$A" --context "$CTX" > "$T/ctx.log" 2>&1 || bad "context sync exited $?"
+python3 - "$CTX" "$ROOT" <<'PY' && ok "context links rebased to existing absolute paths" || bad "context link rebase broken"
+import os, re, sys
+txt = open(sys.argv[1]).read()
+root = sys.argv[2]
+assert "](../" not in txt and "](references/" not in txt, "unrebased relative link left in context"
+links = re.findall(r"\]\((/[^)\s]+)\)", txt)
+assert any(p.endswith("/own/experiment/references/gauge.md") for p in links), f"missing gauge link: {links}"
+assert all(os.path.exists(p) for p in links), f"broken rebased link: {[p for p in links if not os.path.exists(p)]}"
+PY
+
 # --- C: a locally edited copy of one of our skills is a collision, left alone (exit 3)
 B="$T/b"; mkdir -p "$B/.claude/skills"
 cp -r "$ROOT/own/design" "$B/.claude/skills/design"; echo "my local edit" >> "$B/.claude/skills/design/SKILL.md"

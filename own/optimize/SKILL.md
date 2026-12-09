@@ -32,6 +32,6 @@ Done when: each change names phase, mechanism, gap reduction, and break boundary
 - Isolate host contention (`execute-safely`); diff commit, config, schema, and warm/cold state to prove one change.
 - Run interleaved trials (**control -> candidate -> control**, `skills-maintain compare`) against an **A/A noise floor**.
 - **Twyman's Law & physical plausibility:** treat big speedups as probable defects until full work, zero hidden errors/skips, valid outputs, and guardrails are verified. Never treat matching query plans as proof of noise when untouched routes regress — check shared-host CPU/I/O contention and bound plausible gains against Step 2's physical ceiling before reporting a verdict.
-- Keep only changes clearing noise with green guardrails; else revert. Report baseline vs final vs ceiling, trade-offs, and locked bounds (`principles`).
+- Keep only changes clearing noise with green guardrails; else revert. **Stop & route pivot:** when consecutive levers land inside measured A/A noise or remaining headroom to the physical ceiling cannot repay added complexity, stop tuning this component immediately, report the measured ceiling, and pivot to route choice (ranking rival routes by goal value per scarce resource) instead of tuning indefinitely. Report baseline vs final vs ceiling, trade-offs, and locked bounds (`principles`).
 
 Done when: every trial has an isolated, interleaved, guardrail-checked ledger row clearing noise.

@@ -13,6 +13,7 @@ Metric kinds:
   - glob_words:        total word count across files matching `glob` (optional `exclude`)
   - max_file_words:    longest file matching `glob` in words (optional `exclude`)
   - frontmatter_words: total words in frontmatter `key` (default `description`) across `glob`
+  - rendered_routing_chars: exact rendered always-on routing chars (router body + `<available_skills>` index)
   - max_file_lines:    longest file matching `glob` (optional `exclude`)
   - regex_count:       total regex matches of `pattern` across files matching `glob`
   - import_cycles:     dependency-graph cycles (`count_by`: "sccs" | "edges" | "nodes")
@@ -205,6 +206,22 @@ def measure(reader: TreeReader, spec: dict) -> tuple[int | float, str]:
         files = matching_files(reader, spec["glob"], spec.get("exclude", []))
         total = sum(len(extract_frontmatter_field(reader.read(f), key=key).split()) for f in files)
         return total, f"{len(files)} files ({key})"
+    if kind == "rendered_routing_chars":
+        router_path = spec.get("router_path", "own/principles/SKILL.md")
+        router_text = reader.read(router_path)
+        router_body = re.sub(r"\A---\n.*?\n---\n?", "", router_text, flags=re.S).strip()
+        files = sorted(matching_files(reader, spec["glob"], spec.get("exclude", [])))
+        idx_lines = ["<available_skills>"]
+        for f in files:
+            if f == router_path:
+                continue
+            txt = reader.read(f)
+            sk_name = extract_frontmatter_field(txt, key="name") or os.path.basename(os.path.dirname(f))
+            desc = extract_frontmatter_field(txt, key="description")
+            idx_lines.append(f"- {sk_name} ({f}): {desc}")
+        idx_lines.append("</available_skills>")
+        rendered = router_body + "\n" + "\n".join(idx_lines)
+        return len(rendered), f"{router_path} + {len(idx_lines) - 2} indexed skills"
     if kind == "max_file_lines":
         files = matching_files(reader, spec["glob"], spec.get("exclude", []))
         worst_n, worst_f = 0, "-"

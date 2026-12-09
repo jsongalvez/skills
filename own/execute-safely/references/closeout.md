@@ -9,6 +9,7 @@ skills-maintain loose-ends --plan <plan-or-handoff.md> [--session-path <file>] [
 - A missing or unreadable plan shows as `UNKNOWN`. Its promises are unverified, so closeout is **not** clean until the real plan is read.
 - Stashes on another branch, untouched by session paths and not flagged, are listed as `unrelated_stashes` for information only. Stashes on the current branch, flagged with `--stash`, or touching a session path stay open.
 - Worker lock files: a live PID is `RUNNING`. A dead PID with a terminal receipt (`runs/<id>/receipt.json` or `history.jsonl`) is finished and clears. A dead PID with no terminal receipt is `DIED` and stays open.
+- **Source-specific manual checks (scoped, never global):** when a source actually inside the session's scope is invisible to `loose-ends` / the Stop hook (e.g., remote CI runs via `gh run list`, extra worktrees, external queue receipts, or session promises outside the plan file), run only the targeted lookup for those session-scoped sources. Never run a global sweep across unrelated repos. If a scoped source is unavailable or unreadable, mark it **`UNKNOWN` (unverified)** with why — never report it clean.
 
 ## 2. Resolve each item to exactly one state
 
@@ -37,6 +38,6 @@ Every unresolved item names exactly **one holder** (`holder: <name>` on the plan
 - Deleting another session's scratch or stash: name its owner instead.
 
 ## 6. Report cleanly (`plain-report`)
-Before sending the closeout or handoff update, apply [plain-report.md](../../principles/references/plain-report.md): reconcile any conflicting counts so totals add up explicitly, close every blocked item with all three parts (what remains, why, and the exact unblock condition — decision, input, dependency, or date), retain concrete references the recipient needs to verify or act (commits, files, next action) while dropping incidental `instrument` narration (tool/skill/worker/retry logs, internal tracking IDs, and "what I left out" meta-notes), and keep clean passes brief with zero invented blockers.
+If build decisions diverged from an approved design, reconcile promised vs executed checks via [handoff.md](../../design/references/handoff.md) first. Before sending the closeout or handoff update, apply [plain-report.md](../../principles/references/plain-report.md): reconcile any conflicting counts so totals add up explicitly, close every blocked item with all three parts (what remains, why, and the exact unblock condition — decision, input, dependency, or date), retain concrete references the recipient needs to verify or act (commits, files, next action) while dropping incidental `instrument` narration (tool/skill/worker/retry logs, internal tracking IDs, and "what I left out" meta-notes), and keep clean passes brief with zero invented blockers.
 
 Done when: every item is `LANDED`/`USED`/`DROPPED`, holds are dated (elapsed ones acted on), counts reconcile, and each remaining `OPEN`/`DIED` item has one holder, one next action, and its unblock condition in the report.

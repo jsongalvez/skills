@@ -240,6 +240,40 @@ class RatchetTests(unittest.TestCase):
             git(td, "add", "own/a/SKILL.md")
             self.assertEqual(ratchet.main(["--root", td]), 1)
 
+    def test_rendered_routing_chars_catches_single_long_token(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            init_repo(td)
+            os.makedirs(os.path.join(td, "own", "principles"))
+            os.makedirs(os.path.join(td, "own", "a"))
+            with open(os.path.join(td, "own", "principles", "SKILL.md"), "w", encoding="utf-8") as fh:
+                fh.write("---\nname: principles\ndescription: router\n---\n# Router\nShort.\n")
+            with open(os.path.join(td, "own", "a", "SKILL.md"), "w", encoding="utf-8") as fh:
+                fh.write("---\nname: a\ndescription: short\n---\nBody.\n")
+            cfg = os.path.join(td, ".maintain-ratchet.json")
+            with open(cfg, "w", encoding="utf-8") as fh:
+                json.dump(
+                    {
+                        "metrics": {
+                            "routing_chars": {
+                                "kind": "rendered_routing_chars",
+                                "router_path": "own/principles/SKILL.md",
+                                "glob": "own/*/SKILL.md",
+                                "max": 200,
+                                "target": 150,
+                            }
+                        }
+                    },
+                    fh,
+                )
+            git(td, "add", ".")
+            git(td, "commit", "-q", "-m", "init")
+            self.assertEqual(ratchet.main(["--root", td]), 0)
+            # A 1-word 500-char description breaches rendered_routing_chars even though word count stays 1
+            with open(os.path.join(td, "own", "a", "SKILL.md"), "w", encoding="utf-8") as fh:
+                fh.write(f"---\nname: a\ndescription: {'x' * 500}\n---\nBody.\n")
+            git(td, "add", "own/a/SKILL.md")
+            self.assertEqual(ratchet.main(["--root", td]), 1)
+
 
 class CompareAndCLIsTests(unittest.TestCase):
     def test_compare_head_aa_and_cleans_tmp_on_success_and_crash(self) -> None:

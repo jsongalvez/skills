@@ -1,24 +1,22 @@
 ---
 name: verify
-description: Use for golden-path verification/locking for autonomous agents (tiered billing/auth/CRUD checks, CI/guard/anti-skip/--no-verify rules, lean AGENTS.md), proving invariants, closed states, single-source caller-reach audits (proving what each entrypoint loads from its real working directory), minimum-work scoping, or non-grep blast-radius audits — handles these end-to-end alone. Enforces law-before-proof, 3-tier verification + trace conformance, non-vacuous controls, and run-proven audits.
+description: Use for golden-path verification/locking for autonomous agents (tiered billing/auth/CRUD checks, CI/guard/anti-skip/--no-verify rules, lean AGENTS.md), proving invariants, single-source caller-reach audits (proving what each entrypoint loads from its real working directory), or non-grep blast-radius audits — handles these end-to-end alone. Enforces law-before-proof, 3-tier verification + trace conformance, non-vacuous controls, and run-proven audits.
 ---
 
 # Verify
 
-**Skip when:** isolated copy/styling edits with zero cross-boundary callers or empirical judge calibration.
+**Skip when:** isolated copy/styling or trivial local edits with zero cross-boundary callers (handle directly via `minimum-work`), or empirical judge calibration (use the gauge reference).
 
-## 1. Single Source & Minimum-Work Scope
+## 1. Single Source & Scope Pointer
 - **Single source & caller reach ([single-source-reach.md](references/single-source-reach.md)):** before locking or editing any critical/shared flow, rule, config, schema, or path, read the source, docs, and tests in full alongside searching copies/callers. **Never trust grep, file counts, systemd `WorkingDirectory` inspection alone, `python3 -c "import ..."` probes, `/tmp` copies alone, or invented flags (`--dry-run`):** for multi-caller paths, run **every** production entrypoint command itself in its own **real production CWD** (e.g. `cd <real-cwd> && strace -e openat <real-cmd>`, isolating live writes/DB creds) plus runtime value/version proof. Dismiss shadow/archived/CWD-only copies as homes; point all callers to **one** shared root-anchored loader (never duplicate path formulas — fix `PYTHONPATH`/package install while keeping each caller's CWD), delete fallback search paths, dead copies, and sole-support fixtures now, and inspect all writers + old records for schema drift. **After repointing, re-run every production entrypoint command itself in its own real CWD** (if verified canonical reach already holds, edit directly without refactoring). Keep `AGENTS.md` lean and pointer-only.
-- **Deletion test & selective recheck:** bind contract and smallest proof before viewing fixes. Admit an edit, guard, test, or finding only if deleting it leaves the contract or guarantee broken/unproven on real inputs; drop speculative extras without tickets. After repair, recheck only affected claims.
+- **Scope & targeted recheck:** for contract binding, deletion testing, reviewer findings, cleanup, or post-repair rechecks, open `minimum-work`.
 
-Done when: shared paths have one owner with real-CWD caller reach proven before/after and dead copies deleted, and kept items pass deletion.
+Done when: shared paths have one owner with real-CWD caller reach proven before/after and dead copies deleted, and kept items clear `minimum-work`.
 
-## 2. Explicit 1-to-1 Closed States
-- Replace loose flags, nulls, and sentinels with **one closed, mutually exclusive representation** (tagged union/enum with per-state payload) parsed once at the boundary.
-- Give `unknown`, `pending`, `stale`, `undecided`, and terminal states distinct variants so none collapses into clean, failed, or retryable; never map a proxy/stale reading to a direct-observation state.
-- Put total `(state × event) -> next` transitions in one place, with explicit no-ops on terminal states and handling of unknown variants.
+## 2. Closed States Pointer
+- Whenever flags, statuses, nulls, timers, retries, or lifecycles govern behavior (or distinct conditions collapse into one default), open `explicit-states` to inventory hidden readers/writers, merge action-equivalent modes, and enforce one total transition table.
 
-Done when: illegal states are unrepresentable and one place owns transitions.
+Done when: lifecycle/state-bearing flows clear `explicit-states`.
 
 ## 3. Law-Before-Proof, Isolated Statements, & 3-Tier Ladder
 - **Law-before-proof & reachable-state leverage:** reject open-ended helper tautology padding. Pin **2–5 high-leverage global/relational laws** (termination, state consistency, compiler ≡ interpreter, conservation) covering maximal reachable states *before* writing proofs/tests — keep the user's stated invariant verbatim as the default (escalate impossibility rather than silently weakening it).
@@ -38,9 +36,8 @@ Done when: global laws are isolated/audited, each flow uses its matched tier, an
 
 Done when: checks failed on seeded breaks, counterexamples replayed, and sync commit is current.
 
-## 5. Non-Grep Blast Radius & Run-Proven Audit
-- Treat diffs and assertions (*"Y already handles Z"*) as hypotheses; isolate the **one load-bearing safety fact**.
-- Trace non-grep boundaries: wire/HTTP/JSON/cookies, DB migrations/caches/TTL, async/middleware order, pinned 3rd-party source, 2–3-hop consumers (`file:line`).
-- **Drop unrun findings:** prove defects with executable runs; grade `claimed < cited < walked < executed code < live system`.
+## 5. Non-Grep Blast Radius & Run-Proven Audit ([stress-test.md](references/stress-test.md))
+- Skip for trivial isolated local edits (no ceremonial report). For risky cross-boundary diffs or brief assertions (*"Y already handles Z"*), open [stress-test.md](references/stress-test.md), isolate the **one load-bearing safety fact**, and trace non-grep boundaries (wire/HTTP/JSON/cookies, DB/caches/TTL, middleware/async order, pinned 3rd-party source, 2–3-hop consumers at `file:line`).
+- **Executable repro & 5-part report:** prove findings with executable real-code repros (mark sandbox-unrun repros with exact runnable command) on `claimed < cited < walked < executed code < live system`. Report: (1) behavioral delta, (2) load-bearing safety fact + tier, (3) verified findings & runs, (4) affected vs cleared paths + dismissed claims with reason, (5) cheapest pre-merge check & residual uncertainty. Leave product code untouched.
 
-Done when: load-bearing fact and findings carry runs (or explicit **unproven**) with cleared paths listed.
+Done when: findings carry executable repros (or explicit **unproven**), cleared paths and dismissed claims are separated, and cheapest pre-merge check is named.

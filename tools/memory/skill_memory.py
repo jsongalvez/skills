@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import glob
+import hashlib
 import json
 import os
 import re
@@ -543,15 +544,71 @@ def _verify_git_rev(repo_root: Path, review_rev: str) -> tuple[bool, str]:
     return True, p.stdout.strip()
 
 
-def check_replay(paths: list[Path]) -> tuple[bool, list[dict], str, set[str]]:
+def _skill_shas_at_rev(repo_root: Path, rev: str) -> tuple[bool, dict[str, str], str]:
+    """Return (ok, {skill_name: sha256[:12]}, err) for own/<skill>/SKILL.md at commit `rev` (fail-closed)."""
+    try:
+        p = subprocess.run(
+            ["git", "-C", str(repo_root), "ls-tree", "-r", "--name-only", rev, "--", "own"],
+            capture_output=True, text=True, timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, {}, f"git ls-tree own failed at {rev}: {exc}"
+    if p.returncode != 0:
+        return False, {}, f"git ls-tree own failed at {rev}: {p.stderr.strip() or p.returncode}"
+    shas: dict[str, str] = {}
+    for rel in p.stdout.splitlines():
+        m = re.fullmatch(r"own/([^/]+)/SKILL\.md", rel.strip())
+        if not m:
+            continue
+        try:
+            blob = subprocess.run(
+                ["git", "-C", str(repo_root), "show", f"{rev}:{rel}"],
+                capture_output=True, timeout=5,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            return False, {}, f"git show {rev}:{rel} failed: {exc}"
+        if blob.returncode != 0:
+            return False, {}, f"git show {rev}:{rel} failed: {blob.stderr.decode('utf-8', 'replace').strip()}"
+        shas[m.group(1)] = hashlib.sha256(blob.stdout).hexdigest()[:12]
+    return True, shas, ""
+
+
+def _case_ids_at_rev(repo_root: Path, rev: str) -> tuple[bool, set[str], str]:
+    """Return (ok, {case_id}, err) for evals/cases/*.md at commit `rev` (fail-closed)."""
+    try:
+        p = subprocess.run(
+            ["git", "-C", str(repo_root), "ls-tree", "-r", "--name-only", rev, "--", "evals/cases"],
+            capture_output=True, text=True, timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, set(), f"git ls-tree evals/cases failed at {rev}: {exc}"
+    if p.returncode != 0:
+        return False, set(), f"git ls-tree evals/cases failed at {rev}: {p.stderr.strip() or p.returncode}"
+    ids: set[str] = set()
+    for rel in p.stdout.splitlines():
+        m = re.fullmatch(r"evals/cases/([^/]+)\.md", rel.strip())
+        if m:
+            ids.add(m.group(1))
+    return True, ids, ""
+
+
+def check_replay(
+    paths: list[Path],
+    *,
+    expected_shas: dict[str, str] | None = None,
+    valid_cases: set[str] | None = None,
+) -> tuple[bool, list[dict], str, set[str]]:
     """-> (passed, evidence, problem, replayed_skills).
 
     Passed only when >= 1 completed row exists and every result row has exact verdict == 'PASS'
-    plus explicit non-empty 'case' and 'skill' attribution. Unattributed or malformed rows fail.
+    plus explicit non-empty 'case' and 'skill' attribution. When `expected_shas` is provided
+    (derived from `--review-rev`), every row must also prove its `skill_sha`, `router_sha`,
+    and case existence against the checked revision.
     """
     evidence: list[dict] = []
     problems: list[str] = []
     replayed_skills: set[str] = set()
+    expected_router_sha = (expected_shas or {}).get("principles", "")
     for path in paths:
         if not path.is_file():
             problems.append(f"{path}: replay file not found")
@@ -595,9 +652,42 @@ def check_replay(paths: list[Path]) -> tuple[bool, list[dict], str, set[str]]:
             if not case_id:
                 problems.append(f"{path}:{lineno}: missing string 'case' identifier")
                 malformed += 1
+            elif valid_cases is not None and case_id not in valid_cases:
+                problems.append(f"{path}:{lineno}: case {case_id!r} not found in evals/cases at checked rev")
+                malformed += 1
             if not sk:
                 problems.append(f"{path}:{lineno}: missing string 'skill' attribution")
                 malformed += 1
+            if expected_shas is not None and sk:
+                row_rsha = str(row.get("router_sha") or "").strip()
+                row_ssha = str(row.get("skill_sha") or "").strip()
+                if sk == "principles":
+                    if not expected_router_sha:
+                        problems.append(f"{path}:{lineno}: skill 'principles' not present at checked rev")
+                        malformed += 1
+                    elif row_rsha != expected_router_sha:
+                        problems.append(
+                            f"{path}:{lineno}: router_sha {row_rsha or '(missing)'!r} != "
+                            f"checked rev {expected_router_sha!r}"
+                        )
+                        malformed += 1
+                else:
+                    want_ssha = expected_shas.get(sk, "")
+                    if not want_ssha:
+                        problems.append(f"{path}:{lineno}: skill {sk!r} not present at checked rev")
+                        malformed += 1
+                    elif row_ssha != want_ssha:
+                        problems.append(
+                            f"{path}:{lineno}: skill_sha for {sk!r} is {row_ssha or '(missing)'!r} != "
+                            f"checked rev {want_ssha!r}"
+                        )
+                        malformed += 1
+                    if expected_router_sha and row_rsha != expected_router_sha:
+                        problems.append(
+                            f"{path}:{lineno}: router_sha {row_rsha or '(missing)'!r} != "
+                            f"checked rev {expected_router_sha!r}"
+                        )
+                        malformed += 1
             counts[vlabel] = counts.get(vlabel, 0) + 1
             if vlabel != "PASS":
                 failing.append(f"{case_id or '?' }={vlabel}")
@@ -656,11 +746,28 @@ def record_review(
     rev_ok, rev_or_err = _verify_git_rev(repo_root, review_rev)
     if not rev_ok:
         return False, rev_or_err
-    ok, evidence, problem, replayed_skills = check_replay(replay_paths)
+    shas_ok, expected_shas, shas_err = _skill_shas_at_rev(repo_root, rev_or_err)
+    if not shas_ok:
+        return False, shas_err
+    cases_ok, valid_cases, cases_err = _case_ids_at_rev(repo_root, rev_or_err)
+    if not cases_ok:
+        return False, cases_err
+    ok, evidence, problem, replayed_skills = check_replay(
+        replay_paths, expected_shas=expected_shas, valid_cases=valid_cases
+    )
     if not ok:
         return False, problem
-    installed = _installed_skills(repo_root)
+    installed = set(expected_shas)
     scope_tokens = _parse_scope_tokens(scope)
+    pending_ids = {str(r.get("id") or "") for r in pending_records if r.get("id")}
+    unknown_tokens = sorted(
+        t for t in scope_tokens if t not in {"*", "all"} and t not in installed and t not in pending_ids
+    )
+    if unknown_tokens:
+        return (
+            False,
+            f"unknown or uninstalled --review-scope token(s) at checked rev {review_rev}: {unknown_tokens}",
+        )
     rewired_hosts = sorted(t for t in scope_tokens if t in installed)
     missing_hosts = [h for h in rewired_hosts if h not in replayed_skills]
     if missing_hosts:

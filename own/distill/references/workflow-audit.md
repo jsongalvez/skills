@@ -25,7 +25,8 @@ Check two invariants on every execution path:
   - **Required output:** describe any missing primitive **only by the output it must produce** (do not rewrite the workflow unasked).
 - **Clean-workflow stop:** when every branch's declared inputs and stated end guarantees trace cleanly to a producer on its execution path, report **no gap** and stop strictly **read-only** without speculating about undeclared external details or proposing edits. Only flag an external prerequisite as unverified when the workflow itself explicitly names a broken or undefined handoff.
 
-## 5. Coverage & validation checks
+## 5. Coverage, Host-Move Checks, & Validation
 State line coverage (`mapped / total` operative lines), open assumptions, and the checks that would validate a rebuild (rebuilding the subject from primitives, running one step with a fresh executor, swapping a shared step across callers).
+- **Moving work between hosts:** whenever relocating a procedure from one host/skill/script to another, test the **old caller versus the substitute on real inputs** to prove no behavior, trigger, or edge case was dropped in transit.
 
-Done when: every branch is traced with either concrete witness paths or an explicit clean no-gap verdict, and the subject stays read-only unless edits were requested.
+Done when: every branch is traced with either concrete witness paths or an explicit clean no-gap verdict, host-move substitutions are tested on real inputs when applicable, and the subject stays read-only unless edits were requested.

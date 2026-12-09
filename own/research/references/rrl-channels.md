@@ -1,6 +1,11 @@
 # RRL Channels, Custodian Lookup & Chaining Tactics
 
-Disclosed lookup for `research` Mode A (channel specifics live here so `SKILL.md` stays short and domain-general).
+Disclosed lookup for `research` Mode A (channel specifics live here so `SKILL.md` stays short and domain-general). Also called from `design` Phase 2 when different actors report different problems or the design might solve the wrong job.
+
+## Actor & per-actor job decomposition (before searching)
+- **Record verbatim actor + complaint:** log who is complaining and their exact words before abstracting.
+- **Decompose jobs per actor (including maintainer):** write 3–8 solution-neutral verb-object-constraint jobs per actor (asker, builder, operator, and **maintainer** — maintainer jobs are missed most often).
+- **Explicit unanswered jobs:** after mapping prior art, explicitly list any actor job that no retrieved field answered so blind spots never vanish silently.
 
 ## Custodian roster by tier (Adams 3-tier / CADTH Grey Matters)
 

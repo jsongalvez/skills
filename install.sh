@@ -240,7 +240,12 @@ new = old
 for name in names:
     skill = os.path.join(own, name, "SKILL.md")
     body = re.sub(r"\A---\n.*?\n---\n", "", open(skill).read(), flags=re.S).strip()
-    body = body.replace("(references/", "(" + os.path.join(own, name, "references") + "/")
+    skill_dir = os.path.join(own, name)
+    body = re.sub(
+        r"\]\((?!https?://|mailto:|#|/)([^)\s]+)\)",
+        lambda m: "](" + os.path.normpath(os.path.join(skill_dir, m.group(1))) + ")",
+        body,
+    )
     start = f"<!-- {name}:start (copy of own/{name}/SKILL.md; edit there, rerun install.sh) -->"
     end = f"<!-- {name}:end -->"
     block = f"{start}\n{body}\n{end}"

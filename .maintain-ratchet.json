@@ -20,14 +20,15 @@
       "key": "description",
       "max": 850,
       "target": 750,
-      "note": "bound always-on skill catalog descriptions across all own/ skills"
+      "note": "bound always-on skill catalog descriptions across all own/ skills (caps always-on routing cost, not callable procedure count)"
     },
-    "total_own_skills": {
-      "kind": "dir_count",
+    "always_on_routing_chars": {
+      "kind": "rendered_routing_chars",
+      "router_path": "own/principles/SKILL.md",
       "glob": "own/*/SKILL.md",
-      "max": 14,
-      "target": 14,
-      "note": "monotonic ceiling on own/ skill count (13 core + index-only reconstruct)"
+      "max": 8300,
+      "target": 7500,
+      "note": "cap exact rendered always-on routing size (router body + <available_skills> index in chars, preventing single-token bloat)"
     },
     "max_skill_words": {
       "kind": "max_file_words",

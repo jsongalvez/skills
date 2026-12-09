@@ -33,7 +33,8 @@ Done when: every installed skill has a row and every owner correction is recorde
 - Group gaps into **failure classes** with owning layer and total cost.
 - Before drafting any skill edit, run `python3 tools/memory/skill_memory.py` to inspect past attempts, **predicted vs observed flips/regressions**, gauge model provenance, and **`RETEST CEILING`** alerts (when model upgrades reopen `vehicle-ceiling` records in `experiment`). Explicitly **flag older-model eval evidence for re-verification on the current gauge** rather than patching blindly from yesterday's report alone.
 - **`CORPUS REVIEW DUE`** (live cue from repeated cross-skill failures or scattered obligations since the last verified review, even when all size caps pass) -> run an on-demand `distill` §2 corpus review instead of per-skill wording patches. It closes only when a clean replay records `reviewed_through` via `skill_memory.py --record-review`; a failed replay leaves it open.
-- Rank **S1** (user/commit/data/money damage or Recurring), **S2** (large spend or repeated attention), **S3** (rest). Pair empirical lines with `experiment` normal-ops audits; never change model defaults from one run.
+- **Replay on change or concrete miss only (`minimum-work`):** when a skill or routing cue changes, or a concrete miss surfaces, replay **only the affected cases** — no standing replays of untouched behavior and no mandatory boilerplate report sections when clean.
+- Rank **S1** (user/commit/data/money damage or Recurring), **S2** (large spend or repeated attention), **S3** (rest). Record **one accountable row per important process finding** (`evidence | owner | next check`). Pair empirical lines with `experiment` normal-ops audits; never change model defaults from one run.
 
 Done when: every gap is classed, ranked, and checked against `skill_memory.py`, and any `CORPUS REVIEW DUE` cue is routed to `distill` or queued.
 

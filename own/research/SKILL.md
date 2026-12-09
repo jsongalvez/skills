@@ -36,7 +36,7 @@ Done when: full market is lexicographically screened, survivors carry lifecycle 
 
 ## Mode C: Evidence Audit & Cold Review
 
-Use when reviewing research briefs, claims, or summaries against a source bundle.
+Use when reviewing research briefs, claims, or summaries against a source bundle (when an automated score/judge decides an outcome, calibrate it with the gauge reference before trusting its numbers).
 
 1. **Zero-context review packet:** pass the reviewer only **draft + rubric + original source bundle** — never the author's chat history or prior persuasion.
 2. **Claim-to-source span binding:** check every number, denominator, scope qualifier, and causal verb directly against its cited source span. Never allow observational associations to upgrade into causal claims; list conflicting findings in a **contradictions ledger**; tag any claim lacking a verified span **`[EVIDENCE NEEDED]`**.

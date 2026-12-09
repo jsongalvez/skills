@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "skills",
-      "description": "Portable personal agent skills (14 skills: charter, design, diagnose, distill, execute-safely, experiment, frame, observability, optimize, principles, reconstruct, research, retrospective, verify).",
+      "description": "Portable personal agent skills (16 skills: charter, design, diagnose, distill, execute-safely, experiment, explicit-states, frame, minimum-work, observability, optimize, principles, reconstruct, research, retrospective, verify).",
       "source": "./",
       "category": "productivity"
     },

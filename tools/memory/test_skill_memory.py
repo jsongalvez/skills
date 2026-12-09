@@ -128,11 +128,29 @@ def _init_git(root: Path) -> str:
     return subprocess.run(git + ["rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
 
 
-def _corpus_fixture(root: Path, skills=("distill", "verify", "execute-safely")) -> Path:
+def _rev_shas(root: Path, rev: str) -> dict[str, str]:
+    ok, shas, err = sm._skill_shas_at_rev(root, rev)
+    assert ok, err
+    return shas
+
+
+def _pass_row(case: str, skill: str, shas: dict[str, str]) -> dict:
+    row = {"case": case, "skill": skill, "verdict": "PASS", "skill_sha": shas[skill]}
+    if "principles" in shas:
+        row["router_sha"] = shas["principles"]
+    return row
+
+
+def _corpus_fixture(root: Path, skills=("principles", "distill", "verify", "execute-safely")) -> Path:
     """Repo with installed skills well under every size cap, plus an empty retro dir."""
     (root / "evals" / "cases").mkdir(parents=True)
     (root / "evals" / "results").mkdir(parents=True)
     (root / "evals" / "GAUGE").write_text("provider/model-v1\n", encoding="utf-8")
+    for cid, sk in (("c1", "distill"), ("c2", "verify"), ("c3", "execute-safely"), ("e1", "execute-safely")):
+        (root / "evals" / "cases" / f"{cid}.md").write_text(
+            f"---\nid: {cid}\nskill: {sk}\nkind: positive\ndiscriminating: yes\n---\nPrompt\n",
+            encoding="utf-8",
+        )
     for sk in skills:
         (root / "own" / sk).mkdir(parents=True)
         (root / "own" / sk / "SKILL.md").write_text(f"---\nname: {sk}\n---\n# {sk}\nShort body.\n", encoding="utf-8")
@@ -279,12 +297,56 @@ class CorpusReviewTests(unittest.TestCase):
             self.assertTrue(due())
 
             # Nonexistent git revision is refused even with clean attributed replay rows
+            shas = _rev_shas(root, rev)
             passed = root / "replay-pass.jsonl"
             _write_jsonl(passed, [
+                _pass_row("c1", "distill", shas),
+                _pass_row("c2", "verify", shas),
+                _pass_row("c3", "execute-safely", shas),
+            ])
+            # Missing or stale skill_sha / router_sha is refused even when labels match
+            missing_sha = root / "replay-missing-sha.jsonl"
+            _write_jsonl(missing_sha, [
                 {"case": "c1", "skill": "distill", "verdict": "PASS"},
                 {"case": "c2", "skill": "verify", "verdict": "PASS"},
                 {"case": "c3", "skill": "execute-safely", "verdict": "PASS"},
             ])
+            stale_sha = root / "replay-stale-sha.jsonl"
+            _write_jsonl(stale_sha, [
+                {"case": "c1", "skill": "distill", "verdict": "PASS", "skill_sha": "000000000000", "router_sha": shas["principles"]},
+                _pass_row("c2", "verify", shas),
+                _pass_row("c3", "execute-safely", shas),
+            ])
+            stale_router = root / "replay-stale-router.jsonl"
+            _write_jsonl(stale_router, [
+                {"case": "c1", "skill": "distill", "verdict": "PASS", "skill_sha": shas["distill"], "router_sha": "ffffffffffff"},
+                _pass_row("c2", "verify", shas),
+                _pass_row("c3", "execute-safely", shas),
+            ])
+            for bad_sha in (missing_sha, stale_sha, stale_router):
+                rc_s, _, err_s = _cli(*rec, "--replay-jsonl", str(bad_sha))
+                self.assertNotEqual(rc_s, 0, bad_sha.name)
+                self.assertIn("checked rev", err_s)
+                self.assertTrue(due())
+
+            # Nonexistent case ID with matching hashes and uninstalled scope token are both refused
+            ghost_case = root / "replay-ghost-case.jsonl"
+            _write_jsonl(ghost_case, [
+                _pass_row("does-not-exist", "distill", shas),
+                _pass_row("c2", "verify", shas),
+                _pass_row("c3", "execute-safely", shas),
+            ])
+            rc_ghost, _, err_ghost = _cli(*rec, "--replay-jsonl", str(ghost_case))
+            self.assertNotEqual(rc_ghost, 0)
+            self.assertIn("not found in evals/cases", err_ghost)
+            rc_scope, _, err_scope = _cli(
+                *base, "--record-review", "--review-rev", rev,
+                "--review-scope", "distill,verify,execute-safely,explicit-states",
+                "--replay-jsonl", str(passed),
+            )
+            self.assertNotEqual(rc_scope, 0)
+            self.assertIn("unknown or uninstalled", err_scope)
+
             rc_bad_rev, _, err_rev = _cli(
                 *base, "--record-review", "--review-rev", "deadbeef9999",
                 "--review-scope", "distill,verify,execute-safely", "--replay-jsonl", str(passed),
@@ -335,9 +397,10 @@ class CorpusReviewTests(unittest.TestCase):
             self.assertEqual(len(cr0["pending_records"]), 4)
 
             # Partial replay covering only 'execute-safely' clears only OS-handoff, NOT distill/verify records
+            shas = _rev_shas(root, rev)
             base = ("--root", str(root), "--retros", str(retros))
             partial = root / "partial.jsonl"
-            _write_jsonl(partial, [{"case": "e1", "skill": "execute-safely", "verdict": "PASS"}])
+            _write_jsonl(partial, [_pass_row("e1", "execute-safely", shas)])
             rc, _, err = _cli(*base, "--record-review", "--review-rev", rev,
                               "--review-scope", "execute-safely", "--reviewed-at", "2026-12-06T12:00:01Z",
                               "--replay-jsonl", str(partial))
@@ -362,8 +425,8 @@ class CorpusReviewTests(unittest.TestCase):
             # Full replay resolves remaining items, then same-day post-review date-only miss still surfaces
             full = root / "full.jsonl"
             _write_jsonl(full, [
-                {"case": "c1", "skill": "distill", "verdict": "PASS"},
-                {"case": "c2", "skill": "verify", "verdict": "PASS"},
+                _pass_row("c1", "distill", shas),
+                _pass_row("c2", "verify", shas),
             ])
             rc, _, err = _cli(*base, "--record-review", "--review-rev", rev,
                               "--review-scope", "all", "--reviewed-at", "2026-12-06T12:00:01Z",

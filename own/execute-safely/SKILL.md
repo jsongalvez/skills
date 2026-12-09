@@ -14,24 +14,24 @@ description: Use when planning multi-step/multi-file waves, before live, shared,
 
 Done when: live headroom sits in the plan, nested calls share one cap, and waves preserve cache.
 
-## 2. Point-of-Work Isolation & Live Escape (Prove-Test-Prove)
-- Inspect exact live target identity (PID, host, branch/remote, DB, path) — never broad patterns or assumed switches. Audit risky diffs via `verify`.
-- Isolate test copies and **strip live-reaching defaults** (`auto-resume`, prod endpoints/queues, real creds) before launch; print and verify what the child runtime *actually* resolves.
-- Verify a **live escape/rollback path** stops active sessions/jobs before engaging. Gate irreversible acts (public push, spend, deletion, external sends) up front (`principles` Owner authority).
+## 2. Point-of-Work Isolation & Live Escape (Prove-Test-Prove; [safe-step.md](references/safe-step.md))
+- Inspect exact live target identity (PID, host, branch/remote, DB, path) — never broad patterns or assumed switches. Audit risky diffs via [stress-test.md](../verify/references/stress-test.md).
+- Prove isolation detectors catch a known-live target first, strip live-reaching defaults (`auto-resume`, prod endpoints/queues, real creds) from test copies, and print/verify effective child config before launch.
+- Verify a **live escape/rollback path** stops active sessions/jobs before engaging; gate irreversible acts up front (`principles` Owner authority).
 
-Done when: target identity, stripped defaults, child effective config, and live stop/rollback path are verified.
+Done when: detector, target identity, stripped defaults, effective config, and live stop/rollback path are verified.
 
-## 3. Compartmented Waves, Verified Briefs, & Stop-Scopes
-- **Read-only multi-wave split before approval:** Wave 0 read-only scouting helper(s) (>5 files or web scans) returning compact summaries out of main context; parallel workers in isolated workspaces/branches with roles and **disjoint `--own` file ownership** (never concurrent edits in one checkout); one serialized collector step for shared files/registries/IDs; and a **downstream review wave** before landing.
-- **Live-verified compact briefs:** point to files by path; verify paths, flags, and permissions live (`ls`, `--help`); resolve contradictions before spawning; name receiver and what completion unlocks.
-- **Explicit stop-scope, deadline, & monotonic narrowing:** classify children `attached` or `detached-with-deadline`. Bind detached `nohup`/`setsid` grandchildren under an explicit stop-scope (cgroup/scope or wave kill) + deadline (`timeout` ~1.5× expected) with exit-event reporting. Narrow child permissions monotonically (equal-or-lesser scope enforced outside the model) and log refusals in the run ledger. No polling or sleep loops.
+## 3. Compartmented Waves, Verified Briefs, & Stop-Scopes ([worker-coordination.md](references/worker-coordination.md))
+- **Read-only multi-wave split before approval:** Wave 0 read-only scouting (>5 files or web scans) returning compact summaries out of main context; parallel workers in isolated workspaces/branches with **disjoint `--own` ownership**; one serialized collector for shared files/registries/IDs; and a **downstream review wave**.
+- **Live-verified compact briefs:** point to files by path; verify paths, flags, and permissions live (`ls`, `--help`); resolve contradictions; name receiver and what completion unlocks.
+- **Stop-scope, deadline, timeout triage, & narrowing:** classify children `attached` or `detached-with-deadline`; bind detached `nohup`/`setsid` grandchildren under an explicit stop-scope + deadline (`timeout` ~1.5× expected) with exit-event reporting. On timeout, read durable progress and classify `slow`/`dead`/`blocked` ([worker-coordination.md](references/worker-coordination.md)) — no blind restart. Narrow child permissions monotonically (enforced outside model) and log refusals. No polling/sleep loops.
 
 Done when: wave split passes `worker-dispatch plan`, briefs are live-verified, and detached/long children carry stop-scopes and deadlines.
 
 ## 4. Observe-Only Shadow or Tiny Real-Path Sentinel
-- Before enabling blocking enforcement or launching full paid/long batches, run **observe-only** or a **tiny real-path sentinel** (1 live item/shard first) against pre-stated output, scale, and cost bounds. Scrutinize any discrepancy deeply rather than accepting exit-0, and optimize an avoidable inner-loop bottleneck before full launch if the sentinel projection shows it dominates total time or compute cost.
+- Before enabling blocking enforcement or launching full paid/long batches, run **observe-only** or a **tiny real-path sentinel** (1 live item/shard first) against pre-stated output, scale, and cost bounds ([safe-step.md](references/safe-step.md)). Scrutinize any discrepancy deeply rather than accepting exit-0, and optimize an avoidable inner-loop bottleneck before full launch if the sentinel projection shows it dominates total time or compute cost.
 - Exercise the **real user-facing surface end-to-end** (rendered pages, navigation, live actions) — never synthetic tests or bare HTTP 200 alone.
-- Scale directly once the 1-item sentinel clears bounds (do not stack extra intermediate pilot stages); on any leak/failure, trigger Step 2's escape immediately and hand the concrete failure to `diagnose`.
+- Scale directly once the 1-item sentinel clears bounds and the owner's phase gate is open ([safe-step.md](references/safe-step.md)); on any leak/failure, trigger Step 2's escape immediately and hand the concrete failure to `diagnose`. If build decisions diverge from an approved design, reconcile promised vs executed checks via [closeout.md](references/closeout.md).
 
 Done when: observe-only or sentinel cleared bounds on the live surface (with no unoptimized inner-loop bottleneck), or halted cleanly.
 

@@ -69,10 +69,10 @@ Numbers below are derived automatically from staged `own/*/SKILL.md` files on ev
 <!-- derive:tokens:start -->
 | Layer | What loads | Size (~chars / 4 est., body-only) |
 |---|---|---|
-| **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 230 body words / 245 file words (~450 tokens) (ratchet cap ≤245 file words / ≤4 bullets) |
-| **Skill index** | YAML frontmatter across 14 `own/` skills (sent in system prompt) | ~1,400 tokens (~101 tokens/skill) |
-| **On-demand skill** | Single `SKILL.md` read only when a gate fires | median ~1,100 tokens (range ~500–~1,600) |
-| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 14 bodies (~14,800 tokens) | ~1,850 tokens (~87% saved) |
+| **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 228 body words / 243 file words (~500 tokens) (ratchet cap ≤245 file words / ≤4 bullets) |
+| **Skill index** | YAML frontmatter across 16 `own/` skills (sent in system prompt) | ~1,600 tokens (~100 tokens/skill) |
+| **On-demand skill** | Single `SKILL.md` read only when a gate fires | median ~1,100 tokens (range ~600–~1,600) |
+| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 16 bodies (~18,600 tokens) | ~2,100 tokens (~89% saved) |
 <!-- derive:tokens:end -->
 
 - **Zero vendored skill bloat:** Core agent-writing rules live directly in [own/distill/SKILL.md](own/distill/SKILL.md); upstream skill repositories are tracked via [upstreams.tsv](upstreams.tsv) + [tools/vendor-watch/vendor_watch.py](tools/vendor-watch/vendor_watch.py) with zero local vendored copies.
@@ -86,11 +86,11 @@ All metrics below are derived automatically from `evals/cases/`, `evals/GAUGE`, 
 <!-- derive:evals:start -->
 | Metric | Current value | Source |
 |---|---|---|
-| **Recorded cases** | 223 active (163 positive, 60 negative) + 5 retired covering 14/14 `own/` skills | [evals/README.md](evals/README.md) |
-| **Exact-text commit coverage** | 14/14 `own/` skills have completed (PASS/FAIL) eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |
+| **Recorded cases** | 241 active (172 positive, 69 negative) + 5 retired covering 16/16 `own/` skills | [evals/README.md](evals/README.md) |
+| **Exact-text commit coverage** | 15/16 `own/` skills have completed (PASS/FAIL) eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |
 | **Default gauge** | anthropic/claude-sonnet-5-5:low | [evals/calibration.md](evals/calibration.md) |
-| **Latest verdicts (all models)** | 162/223 PASS (118/163 positive, 44/60 negative) | `evals/results/` |
-| **Latest verdicts (default gauge)** | 24/70 PASS (remaining 153 recorded on other models) | `evals/results/` |
+| **Latest verdicts (all models)** | 176/241 PASS (124/172 positive, 52/69 negative) | `evals/results/` |
+| **Latest verdicts (default gauge)** | 41/92 PASS (remaining 149 recorded on other models) | `evals/results/` |
 <!-- derive:evals:end -->
 
 ### Recorded baseline-vs-candidate deltas
@@ -133,8 +133,8 @@ If you are an AI agent inspecting or installing this repository:
 
 <!-- derive:skills:start -->
 - **Always-on router (1):** [principles](own/principles/SKILL.md)
-- **Routed via `principles` (9):** [design](own/design/SKILL.md), [diagnose](own/diagnose/SKILL.md), [execute-safely](own/execute-safely/SKILL.md), [experiment](own/experiment/SKILL.md), [frame](own/frame/SKILL.md), [observability](own/observability/SKILL.md), [optimize](own/optimize/SKILL.md), [research](own/research/SKILL.md), [verify](own/verify/SKILL.md).
-- **Discovered via skill index, not in always-on router (4):** [charter](own/charter/SKILL.md) (also linked from [frame](own/frame/SKILL.md)), [distill](own/distill/SKILL.md) (also linked from [retrospective](own/retrospective/SKILL.md)), [reconstruct](own/reconstruct/SKILL.md), [retrospective](own/retrospective/SKILL.md).
+- **Routed via `principles` (11):** [design](own/design/SKILL.md), [diagnose](own/diagnose/SKILL.md), [execute-safely](own/execute-safely/SKILL.md), [experiment](own/experiment/SKILL.md), [explicit-states](own/explicit-states/SKILL.md), [frame](own/frame/SKILL.md), [minimum-work](own/minimum-work/SKILL.md), [observability](own/observability/SKILL.md), [optimize](own/optimize/SKILL.md), [research](own/research/SKILL.md), [verify](own/verify/SKILL.md).
+- **Discovered via skill index, not in always-on router (4):** [charter](own/charter/SKILL.md) (also linked from [frame](own/frame/SKILL.md)), [distill](own/distill/SKILL.md) (also linked from [retrospective](own/retrospective/SKILL.md)), [reconstruct](own/reconstruct/SKILL.md) (also linked from [frame](own/frame/SKILL.md)), [retrospective](own/retrospective/SKILL.md).
 <!-- derive:skills:end -->
 
 - **Add a skill:** Create `own/<name>/SKILL.md` with `name:` and `description:` frontmatter, run `python3 tools/derive/derive.py all --write`, add eval cases, and rerun `./install.sh`.
