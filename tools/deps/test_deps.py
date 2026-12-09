@@ -234,6 +234,48 @@ class DepsTests(unittest.TestCase):
             )
             self.assertIn(". UNOBSERVED layer tools.tsv (outside requested scope) last-known=1", sub.stdout)
 
+    def test_successful_empty_probe_retained_across_omitted_host_only_writes(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="deps-snap-") as td:
+            snap, manifest = self._files(td)
+            # First probe custom layer successfully with zero capabilities (verified empty)
+            r1 = self._snap(snap, manifest, "custom=python3 -c 'pass'")
+            self.assertEqual(r1.returncode, 0)
+            # Second write is host-only (omits custom): must retain empty layer record & provenance in JSON and human output
+            r2 = self._snap(snap, manifest, None)
+            self.assertEqual(r2.returncode, 0)
+            out2 = json.loads(r2.stdout)
+            self.assertEqual(out2["diff"]["orphaned"], [])
+            self.assertIn("custom", out2["diff"]["unobserved"])
+            self.assertEqual(out2["diff"]["unobserved"]["custom"], [])
+            layer_diff = out2["diff"]["layers"]["custom"]
+            self.assertEqual(layer_diff["outcome"], "unobserved")
+            self.assertEqual(layer_diff["last_known_status"], "ok")
+            self.assertEqual(layer_diff["last_known_count"], 0)
+            self.assertTrue(layer_diff["last_observed_at"])
+            self.assertTrue(layer_diff["last_known_probe"])
+            stored = json.loads(snap.read_text(encoding="utf-8"))
+            self.assertIn("custom", stored["last_known_layers"])
+            self.assertEqual(stored["last_known_layers"]["custom"]["status"], "ok")
+            self.assertEqual(stored["last_known_layers"]["custom"]["count"], 0)
+            self.assertEqual(stored["last_known_layers"]["custom"]["reason"], "unobserved")
+            # A subsequent host-only write in human format STILL reports the unobserved empty layer
+            human = self._snap(snap, manifest, None, as_json=False)
+            self.assertEqual(human.returncode, 0)
+            self.assertIn(". UNOBSERVED layer custom (not requested this refresh) last-known=0 (last-known ok, count=0)", human.stdout)
+            # Persisted snapshot still carries custom after repeated omitted writes
+            stored2 = json.loads(snap.read_text(encoding="utf-8"))
+            self.assertEqual(stored2["last_known_layers"]["custom"]["count"], 0)
+            # Verified empty -> failed probe -> omitted host-only write retains last-known ok count=0!
+            r_fail = self._snap(snap, manifest, "custom=python3 -c 'import sys; sys.exit(2)'")
+            self.assertEqual(r_fail.returncode, 1)
+            r_omit_after_fail = self._snap(snap, manifest, None)
+            self.assertEqual(r_omit_after_fail.returncode, 0)
+            out_af = json.loads(r_omit_after_fail.stdout)
+            self.assertEqual(out_af["diff"]["layers"]["custom"]["last_known_status"], "ok")
+            self.assertEqual(out_af["diff"]["layers"]["custom"]["last_known_count"], 0)
+            human_af = self._snap(snap, manifest, None, as_json=False)
+            self.assertIn("(last-known ok, count=0)", human_af.stdout)
+
     def _files(self, td: str) -> tuple[Path, Path]:
         manifest = Path(td) / "tools.tsv"
         manifest.write_text("py\trequired\tpython3\ttests\turl:https://python.org\tpython\n", encoding="utf-8")

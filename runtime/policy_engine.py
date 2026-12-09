@@ -251,6 +251,7 @@ def _default_state(sid: Any) -> dict[str, Any]:
         "plan_files": [],
         "high_context_warned": False,
         "last_context_tokens": 0,
+        "cli_only_agreed": False,
     }
 
 
@@ -1649,11 +1650,51 @@ RAW_DELIVERABLE_REPLY_RE = re.compile(
     re.I,
 )
 CLICKABLE_LINK_RE = re.compile(r"https?://[^\s<>)\]]+|file://[^\s<>)\]]+", re.I)
-NO_VIEW_EXCUSE_RE = re.compile(
-    r"\b(?:cli[- ]only by request|cli[- ]only (?:as|per) (?:agreed|requested|asked)|agreed (?:to )?(?:a )?cli[- ]only"
-    r"|(?:you|user|owner) (?:asked|requested|agreed) (?:for )?(?:a )?cli[- ]only|headless[- ]only|no web view|terminal[- ]only)\b",
+NEGATED_CLI_ONLY_RE = re.compile(
+    r"\b(?:not|don'?t|do not|never|avoid|no|instead of|rather than)\s+"
+    r"(?:deliver\s+|be\s+|use\s+|give\s+me\s+|make\s+it\s+|go\s+)?(?:a\s+)?"
+    r"(?:cli[- ]only|terminal[- ]only|headless[- ]only|local file only|raw path only)\b",
     re.I,
 )
+REQUESTER_CLI_ONLY_RE = re.compile(
+    r"\b(?:cli[- ]only|terminal[- ]only|headless[- ]only|no web view|skip(?: the)? web view|"
+    r"don'?t need (?:a )?(?:web )?view|without (?:a )?(?:web )?view|local file only|raw path only)\b",
+    re.I,
+)
+REQUESTER_WEB_VIEW_RE = re.compile(
+    r"(?<!no )(?<!skip )(?<!without )(?<!skip the )\b(?:web view|openable view|browser view|clickable (?:link|url)|served view|viewer link)\b",
+    re.I,
+)
+ARTIFACT_QUERY_KEYS = frozenset({
+    "file", "path", "doc", "document", "artifact", "report", "item", "name", "view", "target",
+})
+FILE_EXT_RE = re.compile(r"\.([a-z][a-z0-9]{0,7})$", re.I)
+WILDCARD_RE = re.compile(r"[*?\[]")
+
+
+def _requester_agreed_cli_only(prompt: str | None) -> bool:
+    text = (prompt or "").strip()
+    if not text:
+        return False
+    cleaned = NEGATED_CLI_ONLY_RE.sub(" ", text)
+    if not REQUESTER_CLI_ONLY_RE.search(cleaned):
+        return False
+    no_web_stripped = re.sub(
+        r"\b(?:no|skip(?: the)?|without|don'?t need(?: a)?)\s+(?:web\s+)?view\b",
+        " ",
+        cleaned,
+        flags=re.I,
+    )
+    if REQUESTER_WEB_VIEW_RE.search(no_web_stripped):
+        return False
+    return True
+
+
+def _requester_asked_web_view(prompt: str | None) -> bool:
+    text = (prompt or "").strip()
+    if not text:
+        return False
+    return bool(REQUESTER_WEB_VIEW_RE.search(text)) and not _requester_agreed_cli_only(text)
 
 
 def _strip_non_prose(text: str) -> str:
@@ -1778,14 +1819,28 @@ def _route_matches_url(route: str, link: str) -> bool:
     return path.startswith(r_path + "/")
 
 
-def _url_binds_artifact(url: str, label: str, artifact: str, ambiguous_basenames: set[str]) -> bool:
-    """True when a link's path/slug/filename or non-homepage label names this specific artifact (local evidence only)."""
+def _ext_of(name: str) -> str:
+    m = FILE_EXT_RE.search(name)
+    return m.group(1).lower() if m else ""
+
+
+def _ext_compatible(piece_ext: str, artifact_ext: str) -> bool:
+    if not piece_ext:
+        return True
+    if piece_ext == artifact_ext:
+        return True
+    return artifact_ext == "md" and piece_ext in ("html", "htm")
+
+
+def _url_binds_artifact(url: str, artifact: str, ambiguous_basenames: set[str]) -> bool:
+    """True when a URL itself (path/query/fragment) specifically identifies this artifact (local evidence only)."""
     from urllib.parse import unquote, urlsplit
 
     norm_art = _norm_artifact(artifact)
     base, slug = _artifact_names(norm_art)
     if not slug:
         return False
+    a_ext = _ext_of(base)
     ambiguous = base in ambiguous_basenames
     has_dir = "/" in norm_art
     parent_tail = norm_art.lower()
@@ -1801,34 +1856,44 @@ def _url_binds_artifact(url: str, label: str, artifact: str, ambiguous_basenames
 
     parts = urlsplit(url)
     path_segs = [unquote(seg) for seg in parts.path.split("/") if seg]
-    query_vals = [unquote(v) for kv in (parts.query or "").split("&") for v in kv.split("=")[1:] if v]
+    query_vals = [
+        unquote(kv.split("=", 1)[1])
+        for kv in (parts.query or "").split("&")
+        if "=" in kv and kv.split("=", 1)[0].strip().lower() in ARTIFACT_QUERY_KEYS and kv.split("=", 1)[1]
+    ]
     frag = [unquote(parts.fragment)] if parts.fragment else []
     pieces = path_segs + query_vals + frag
     if not pieces:
         # Bare homepage (e.g. https://example.org/) never binds a specific artifact without explicit view_map.
         return False
 
+    # If the URL path ends in a concrete file of an incompatible type (e.g. src/q4.py for reports/q4.html), reject.
+    if path_segs:
+        tail_ext = _ext_of(os.path.basename(path_segs[-1]).lower())
+        if tail_ext and not _ext_compatible(tail_ext, a_ext):
+            return False
+
     joined_path = "/".join(seg.lower() for seg in path_segs)
     if ambiguous and has_dir:
-        joined_stem = joined_path.rsplit(".", 1)[0] if "." in joined_path else joined_path
-        if (
-            joined_path == parent_tail
-            or joined_path.endswith("/" + parent_tail)
-            or joined_stem == parent_stem
-            or joined_stem.endswith("/" + parent_stem)
+        joined_ext = _ext_of(os.path.basename(path_segs[-1]).lower()) if path_segs else ""
+        joined_stem = joined_path.rsplit(".", 1)[0] if joined_ext else joined_path
+        if joined_path == parent_tail or joined_path.endswith("/" + parent_tail):
+            return True
+        if _ext_compatible(joined_ext, a_ext) and (
+            joined_stem == parent_stem or joined_stem.endswith("/" + parent_stem)
         ):
             return True
-        return bool(label and parent_tail in label.lower())
+        return False
 
     for piece in pieces:
         p_base = os.path.basename(piece).lower()
-        p_stem = p_base.rsplit(".", 1)[0] if "." in p_base else p_base
-        if p_base == base or _view_slug(p_stem) == slug:
-            return True
-    if label:
-        if base in label.lower():
-            return True
-        if f"-{slug}-" in f"-{_view_slug(label)}-":
+        p_ext = _ext_of(p_base)
+        if not _ext_compatible(p_ext, a_ext):
+            continue
+        p_stem = p_base.rsplit(".", 1)[0] if p_ext else p_base
+        if p_base == base or (not p_ext and _view_slug(p_stem) == slug) or (
+            a_ext == "md" and p_ext in ("html", "htm") and _view_slug(p_stem) == slug
+        ):
             return True
     return False
 
@@ -1836,36 +1901,107 @@ def _url_binds_artifact(url: str, label: str, artifact: str, ambiguous_basenames
 MD_URL_LINK_RE = re.compile(r"\[([^\]]+)\]\(((?:https?|file)://[^)\s]+)\)", re.I)
 VIEW_MAP_KEYS = ("artifact_view_map", "front_door_routes")
 DELIVERABLE_EXT_RE = re.compile(r"\.(?:html|md|csv|tsv|pdf|png|svg)$", re.I)
+ROUTE_TEMPLATE_RE = re.compile(r"\{(?:name|base|stem|slug|path)\}")
 
 
-def _bound_by_view_map(artifact: str, links: list[str], cfg: dict[str, Any], ambiguous_basenames: set[str]) -> bool:
+def _expand_route_template(route: str, artifact: str) -> str:
+    norm_art = _norm_artifact(artifact)
+    base, slug = _artifact_names(norm_art)
+    stem = base.rsplit(".", 1)[0] if "." in base else base
+    return (
+        str(route)
+        .replace("{path}", norm_art)
+        .replace("{name}", base)
+        .replace("{base}", base)
+        .replace("{stem}", stem)
+        .replace("{slug}", slug)
+    )
+
+
+def _view_map_matches(
+    artifact: str, links: list[str], cfg: dict[str, Any], ambiguous_basenames: set[str]
+) -> tuple[bool, list[str]]:
+    """Return (explicit_exact_bound, candidate_urls_requiring_1to1_assignment).
+
+    An exact (non-wildcard) mapping entry binds this specific artifact directly to its mapped URL.
+    A wildcard pattern (e.g. '*.pdf') is only a viewer-family rule: it binds only when the route
+    expands a per-artifact template ({stem}/{name}/{slug}/{path}) or the URL itself identifies
+    this specific artifact, and still requires distinct 1-to-1 URL assignment per deliverable.
+    """
     base, _ = _artifact_names(artifact)
     allow_base = base not in ambiguous_basenames
+    candidates: list[str] = []
     for key in VIEW_MAP_KEYS:
         mapping = cfg.get(key) or {}
         if not isinstance(mapping, dict):
             continue
         for pattern, routes in mapping.items():
-            if not _artifact_matches_key(artifact, pattern, allow_basename=allow_base):
+            pat = str(pattern)
+            if not _artifact_matches_key(artifact, pat, allow_basename=allow_base):
                 continue
+            is_wildcard = bool(WILDCARD_RE.search(pat))
             for route in routes if isinstance(routes, list) else [routes]:
-                if any(_route_matches_url(route, link) for link in links):
-                    return True
-    return False
+                r_str = str(route or "")
+                if not is_wildcard:
+                    if any(_route_matches_url(r_str, link) for link in links):
+                        return True, []
+                elif ROUTE_TEMPLATE_RE.search(r_str):
+                    expanded = _expand_route_template(r_str, artifact)
+                    for link in links:
+                        if _route_matches_url(expanded, link) and link not in candidates:
+                            candidates.append(link)
+                else:
+                    for link in links:
+                        if (
+                            _route_matches_url(r_str, link)
+                            and _url_binds_artifact(link, artifact, ambiguous_basenames)
+                            and link not in candidates
+                        ):
+                            candidates.append(link)
+    return False, candidates
+
+
+def _max_bipartite_matched(adj: dict[int, list[str]]) -> set[int]:
+    """Return subset of deliverable indices that can each be assigned a distinct URL (1-to-1)."""
+    url_owner: dict[str, int] = {}
+
+    def _augment(node: int, seen: set[str]) -> bool:
+        for url in adj.get(node, ()):
+            if url in seen:
+                continue
+            seen.add(url)
+            prev = url_owner.get(url)
+            if prev is None or _augment(prev, seen):
+                url_owner[url] = node
+                return True
+        return False
+
+    for node in sorted(adj):
+        _augment(node, set())
+    return set(url_owner.values())
 
 
 def check_deliverable_ux(
-    reply: str, written_artifacts: list[str], cfg: dict[str, Any]
+    reply: str,
+    written_artifacts: list[str],
+    cfg: dict[str, Any],
+    *,
+    cli_only_agreed: bool = False,
+    requester_prompt: str | None = None,
 ) -> dict[str, Any] | None:
     """Seed 4 deliverable user-view sensor: every user-facing deliverable needs its own openable view.
 
-    A deliverable is bound when a file:// link points at it, a non-homepage http(s) link's path/slug/filename
-    or label names it, or `artifact_view_map` / `front_door_routes` maps it to a link present in the reply.
-    Links inside fenced code blocks, bare homepages, or unrelated URLs bind nothing. Only unbound deliverables
-    are reported. Local evidence only; nothing is fetched.
+    A deliverable is bound when a file:// link points at it, a non-homepage http(s) link's URL itself
+    identifies it with compatible type, or `artifact_view_map` / `front_door_routes` binds it specifically
+    (exact artifact key, or wildcard template/artifact-identifying URL with 1-to-1 URL assignment).
+    Links inside fenced code blocks, bare homepages, cross-extension source links, viewer-family wildcards
+    without artifact evidence, or agent-only "no web view" text bind nothing. CLI-only clears only on
+    recorded requester agreement. Local evidence only; nothing is fetched.
     """
     text = (reply or "").strip()
-    if not text or NO_VIEW_EXCUSE_RE.search(text):
+    if not text:
+        return None
+    if cli_only_agreed or cfg.get("cli_only_agreed") is True or _requester_agreed_cli_only(requester_prompt):
         return None
     front_doors = [str(u).strip() for u in (cfg.get("front_door_urls") or []) if str(u).strip()]
     unFenced = FENCE_RE.sub(" ", text)
@@ -1909,14 +2045,22 @@ def check_deliverable_ux(
         b = os.path.basename(_norm_artifact(d)).lower()
         base_counts[b] = base_counts.get(b, 0) + 1
     ambiguous_basenames = {b for b, c in base_counts.items() if c > 1}
-    link_urls = [u for u, _ in links]
-    unbound = [
-        d for d in deliverables
-        if not (
-            any(_url_binds_artifact(u, label, d, ambiguous_basenames) for u, label in links)
-            or _bound_by_view_map(d, link_urls, cfg, ambiguous_basenames)
-        )
-    ]
+    link_urls = list(dict.fromkeys(u for u, _ in links))
+
+    exact_bound: set[int] = set()
+    adj: dict[int, list[str]] = {}
+    for idx, d in enumerate(deliverables):
+        is_exact, mapped_urls = _view_map_matches(d, link_urls, cfg, ambiguous_basenames)
+        if is_exact:
+            exact_bound.add(idx)
+            continue
+        direct_urls = [u for u in link_urls if _url_binds_artifact(u, d, ambiguous_basenames)]
+        cands = list(dict.fromkeys(direct_urls + mapped_urls))
+        if cands:
+            adj[idx] = cands
+
+    matched_1to1 = _max_bipartite_matched(adj)
+    unbound = [d for idx, d in enumerate(deliverables) if idx not in exact_bound and idx not in matched_1to1]
     if not unbound:
         return None
     evidence = unbound[:5]
@@ -2263,6 +2407,10 @@ def on_prompt(harness: str, sid: Any, prompt: str | None, cfg: dict[str, Any], d
     prev["updated_at"] = now
     prev["turn_count"] = int(prev.get("turn_count", 0)) + 1
     prev["last_reason"] = reason
+    if _requester_agreed_cli_only(prompt):
+        prev["cli_only_agreed"] = True
+    elif _requester_asked_web_view(prompt):
+        prev["cli_only_agreed"] = False
     if new_state == APPROVED:
         prev["approved_at"] = prev.get("approved_at") if prev_state == APPROVED else now
     else:
@@ -2599,7 +2747,12 @@ def on_stop(
     # 3. Seed 4 deliverable user-view sensor
     ux_mode = hook_mode(cfg, "stop_deliverable_ux")
     if ux_mode != "off" and reply:
-        ux_hit = check_deliverable_ux(reply, list((st or {}).get("written_artifacts") or []), cfg)
+        ux_hit = check_deliverable_ux(
+            reply,
+            list((st or {}).get("written_artifacts") or []),
+            cfg,
+            cli_only_agreed=bool((st or {}).get("cli_only_agreed")),
+        )
         if ux_hit:
             msg = format_deny(
                 "deliverable-ux",
@@ -2845,7 +2998,13 @@ def replay_stop_jsonl(path: str, cfg: dict[str, Any] | None = None) -> dict[str,
             total += 1
             arts = list(row.get("written_artifacts") or [])
             pg = check_plain_language(reply, conf)
-            ux = check_deliverable_ux(reply, arts, conf)
+            ux = check_deliverable_ux(
+                reply,
+                arts,
+                conf,
+                cli_only_agreed=bool(row.get("cli_only_agreed")),
+                requester_prompt=row.get("prompt") or row.get("user_prompt"),
+            )
             if pg:
                 plain_hits += 1
             if ux:

@@ -526,11 +526,28 @@ def _parse_scope_tokens(scope: str) -> set[str]:
     return {t.strip() for t in re.split(r"[\s,;]+", scope or "") if t.strip()}
 
 
+def _verify_git_rev(repo_root: Path, review_rev: str) -> tuple[bool, str]:
+    """Verify review_rev resolves to a real git commit in repo_root."""
+    rev = (review_rev or "").strip()
+    if not rev or rev.startswith("-"):
+        return False, f"invalid --review-rev {review_rev!r}"
+    try:
+        p = subprocess.run(
+            ["git", "-C", str(repo_root), "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}"],
+            capture_output=True, text=True, timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, f"git rev-parse failed for {rev!r}: {exc}"
+    if p.returncode != 0 or not p.stdout.strip():
+        return False, f"--review-rev {rev!r} does not resolve to a real commit in {repo_root}"
+    return True, p.stdout.strip()
+
+
 def check_replay(paths: list[Path]) -> tuple[bool, list[dict], str, set[str]]:
     """-> (passed, evidence, problem, replayed_skills).
 
-    Passed only when >= 1 completed row exists and every result row has exact verdict == 'PASS'.
-    Non-dict rows or rows lacking 'verdict' (other than explicit kind/type == 'meta' rows) fail.
+    Passed only when >= 1 completed row exists and every result row has exact verdict == 'PASS'
+    plus explicit non-empty 'case' and 'skill' attribution. Unattributed or malformed rows fail.
     """
     evidence: list[dict] = []
     problems: list[str] = []
@@ -541,6 +558,8 @@ def check_replay(paths: list[Path]) -> tuple[bool, list[dict], str, set[str]]:
             continue
         counts: dict[str, int] = {}
         failing: list[str] = []
+        file_skills: set[str] = set()
+        file_cases: list[str] = []
         malformed = 0
         for lineno, raw in enumerate(path.read_text("utf-8", "replace").splitlines(), 1):
             if not raw.strip():
@@ -566,18 +585,39 @@ def check_replay(paths: list[Path]) -> tuple[bool, list[dict], str, set[str]]:
                 vlabel = "EMPTY"
             else:
                 vlabel = verdict
+            if row.get("zero_skill") is True:
+                problems.append(f"{path}:{lineno}: zero_skill row cannot certify a skill review")
+                malformed += 1
+            raw_case = row.get("case")
+            raw_sk = row.get("skill")
+            case_id = raw_case.strip() if isinstance(raw_case, str) else ""
+            sk = raw_sk.strip() if isinstance(raw_sk, str) else ""
+            if not case_id:
+                problems.append(f"{path}:{lineno}: missing string 'case' identifier")
+                malformed += 1
+            if not sk:
+                problems.append(f"{path}:{lineno}: missing string 'skill' attribution")
+                malformed += 1
             counts[vlabel] = counts.get(vlabel, 0) + 1
             if vlabel != "PASS":
-                failing.append(f"{row.get('case') or '?'}={vlabel}")
-            sk = str(row.get("skill") or "").strip()
+                failing.append(f"{case_id or '?' }={vlabel}")
             if sk:
                 replayed_skills.add(sk)
+                file_skills.add(sk)
+            if case_id:
+                file_cases.append(case_id)
         total = sum(counts.values())
         if not total and not malformed:
             problems.append(f"{path}: zero completed replay rows")
         if failing:
             problems.append(f"{path}: non-PASS rows {', '.join(failing[:8])}")
-        evidence.append({"path": str(path), "rows": total, "pass": counts.get("PASS", 0)})
+        evidence.append({
+            "path": str(path),
+            "rows": total,
+            "pass": counts.get("PASS", 0),
+            "skills": sorted(file_skills),
+            "cases": sorted(set(file_cases)),
+        })
     if not paths:
         problems.append("no --replay-jsonl supplied")
     return (not problems), evidence, "; ".join(problems), replayed_skills
@@ -586,7 +626,7 @@ def check_replay(paths: list[Path]) -> tuple[bool, list[dict], str, set[str]]:
 def _select_covered_records(
     pending_records: list[dict], scope: str, replayed_skills: set[str]
 ) -> tuple[list[dict], list[str]]:
-    """Return (covered_records, uncovered_reasons) bound strictly to scope and replayed skills."""
+    """Return (covered_records, covered_skills) bound strictly to scope and attributed replayed skills."""
     tokens = _parse_scope_tokens(scope)
     wildcard = bool(tokens & {"*", "all"})
     covered: list[dict] = []
@@ -595,7 +635,7 @@ def _select_covered_records(
         in_scope = wildcard or (rec["id"] in tokens) or (bool(rec_skills) and rec_skills.issubset(tokens))
         if not in_scope:
             continue
-        if replayed_skills and rec_skills and not rec_skills.issubset(replayed_skills):
+        if not rec_skills or not rec_skills.issubset(replayed_skills):
             continue
         covered.append(rec)
     covered_skills = sorted({s for r in covered for s in r.get("skills") or []})
@@ -609,31 +649,48 @@ def record_review(
     replay_paths: list[Path],
     pending_records: list[dict],
     reviewed_at: str | None = None,
+    *,
+    repo_root: Path = REPO_ROOT,
 ) -> tuple[bool, str]:
-    """Append a verified `corpus_review` record to `ledger` only on a clean replay covering scoped records."""
+    """Append a verified `corpus_review` record to `ledger` only on a real git rev and attributed clean replay."""
+    rev_ok, rev_or_err = _verify_git_rev(repo_root, review_rev)
+    if not rev_ok:
+        return False, rev_or_err
     ok, evidence, problem, replayed_skills = check_replay(replay_paths)
     if not ok:
         return False, problem
+    installed = _installed_skills(repo_root)
+    scope_tokens = _parse_scope_tokens(scope)
+    rewired_hosts = sorted(t for t in scope_tokens if t in installed)
+    missing_hosts = [h for h in rewired_hosts if h not in replayed_skills]
+    if missing_hosts:
+        return (
+            False,
+            f"rewired host(s) in --review-scope missing replay evidence: {missing_hosts} "
+            f"(replayed_skills={sorted(replayed_skills)})",
+        )
     covered, covered_skills = _select_covered_records(pending_records, scope, replayed_skills)
     if pending_records and not covered:
         return (
             False,
             f"replay/scope ({scope!r}, replayed_skills={sorted(replayed_skills)}) does not cover any pending review records",
         )
+    all_covered_skills = sorted(set(covered_skills) | set(rewired_hosts))
     rec = {
         "kind": CORPUS_REVIEW_KIND,
         "reviewed_through": review_rev,
+        "reviewed_commit": rev_or_err,
         "reviewed_at": reviewed_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "scope": scope,
         "replay_evidence": evidence,
-        "covered_skills": covered_skills,
+        "covered_skills": all_covered_skills,
         "resolved_classes": sorted({r["id"] for r in covered}),
         "resolved_records": sorted({r["record_key"] for r in covered}),
     }
     ledger.parent.mkdir(parents=True, exist_ok=True)
     with ledger.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
-    return True, f"recorded corpus_review reviewed_through={review_rev} in {ledger}"
+    return True, f"recorded corpus_review reviewed_through={review_rev} ({rev_or_err[:12]}) in {ledger}"
 
 
 def derive_skill_memory(
@@ -840,10 +897,12 @@ def _cmd_record_review(a: argparse.Namespace, retros_dir: Path | None, policy_lo
               "or set RETRO_REPORT_DIR.", file=sys.stderr)
         return 2
     ledger = retros_dir / CORPUS_LEDGER_NAME
-    data = derive_skill_memory(Path(a.root), retros_dir=retros_dir, policy_log=policy_log)
+    repo_root = Path(a.root)
+    data = derive_skill_memory(repo_root, retros_dir=retros_dir, policy_log=policy_log)
     pending = data["corpus_review"]["pending_records"]
     ok, msg = record_review(ledger, a.review_rev, a.review_scope,
-                            [Path(os.path.expanduser(p)) for p in a.replay_jsonl], pending, a.reviewed_at)
+                            [Path(os.path.expanduser(p)) for p in a.replay_jsonl], pending, a.reviewed_at,
+                            repo_root=repo_root)
     if not ok:
         print(f"record-review: REFUSED, review stays unresolved: {msg}. "
               "Fix: repair the failing cases and re-run the replay until every row is PASS.", file=sys.stderr)

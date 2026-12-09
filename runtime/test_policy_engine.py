@@ -478,24 +478,51 @@ class PolicyEngineTest(unittest.TestCase):
         self.assertIsNone(pe.check_deliverable_ux(
             "Open https://viewer.example.org/runs/summary and file:///srv/out/appendix.html",
             ["out/summary.html", "out/appendix.html"], cfg))
-        # Explicit artifact-to-view mapping clears an otherwise unnamed route
+        # Explicit exact artifact-to-view mapping clears an otherwise unnamed route
         mapped = dict(cfg, artifact_view_map={"out/appendix.html": "https://viewer.example.org/v/42"})
         self.assertIsNone(pe.check_deliverable_ux("Appendix: https://viewer.example.org/v/42", ["out/appendix.html"], mapped))
         self.assertIsNotNone(pe.check_deliverable_ux("Appendix: https://viewer.example.org/v/43", ["out/appendix.html"], mapped))
+        # Wildcard viewer-family mapping must NOT clear opaque URLs or let one URL clear two PDFs
         routed = dict(cfg, front_door_routes={"*.pdf": "https://viewer.example.org/pdf/"})
-        self.assertIsNone(pe.check_deliverable_ux("See https://viewer.example.org/pdf/7", ["paper.pdf"], routed))
+        self.assertIsNotNone(pe.check_deliverable_ux("See https://viewer.example.org/pdf/7", ["paper.pdf"], routed))
+        two_pdfs = pe.check_deliverable_ux("See https://viewer.example.org/pdf/7", ["a.pdf", "b.pdf"], routed)
+        self.assertIsNotNone(two_pdfs)
+        self.assertEqual(two_pdfs["evidence"], ["a.pdf", "b.pdf"])
+        # Wildcard template or artifact-identifying URL binds only its specific PDF (1-to-1)
+        templated = dict(cfg, front_door_routes={"*.pdf": "https://viewer.example.org/pdf/{stem}"})
+        self.assertIsNone(pe.check_deliverable_ux("See https://viewer.example.org/pdf/paper", ["paper.pdf"], templated))
+        one_of_two = pe.check_deliverable_ux("See https://viewer.example.org/pdf/a", ["a.pdf", "b.pdf"], templated)
+        self.assertIsNotNone(one_of_two)
+        self.assertEqual(one_of_two["evidence"], ["b.pdf"])
+        # Source file with matching stem (src/q4.py) must NOT clear reports/q4.html
+        self.assertIsNotNone(pe.check_deliverable_ux(
+            "Built report at reports/q4.html from [src/q4.py](https://github.com/acme/repo/blob/main/src/q4.py).",
+            ["reports/q4.html"], cfg))
+        self.assertIsNotNone(pe.check_deliverable_ux(
+            "Built report at reports/q4.html; helper at https://github.com/acme/repo/blob/main/q4/helper.py",
+            ["reports/q4.html"], cfg))
         # Bare front-door homepage binds nothing
         self.assertIsNotNone(pe.check_deliverable_ux("See https://viewer.example.org/", ["paper.pdf"], cfg))
-        # Agreed CLI-only handoff and source-only edits (including /mnt/ and /data/ code) stay clear
-        self.assertIsNone(pe.check_deliverable_ux(
+        # Agent self-excuse ("No web view has been published" / "CLI-only as agreed") does NOT clear without requester agreement
+        self.assertIsNotNone(pe.check_deliverable_ux(
+            "No web view has been published; report at reports/eval-summary.md", ["reports/eval-summary.md"], cfg))
+        self.assertIsNotNone(pe.check_deliverable_ux(
             "CLI-only as agreed: report at reports/eval-summary.md", ["reports/eval-summary.md"], cfg))
+        # Requester-agreed CLI-only clears (both direct arg and via on_prompt -> on_stop session state)
+        self.assertIsNone(pe.check_deliverable_ux(
+            "Report written to reports/eval-summary.md", ["reports/eval-summary.md"], cfg,
+            requester_prompt="Run it CLI-only, no web view needed."))
         self.assertIsNone(pe.check_deliverable_ux(
             "Updated src/app.py, /mnt/work/src/app.py, and /data/lib/util.ts; tests pass.", [], cfg))
-        # Distinct deliverables sharing a basename do not collapse into one
+        # Distinct deliverables sharing a basename or same stem do not collapse into one URL
         dup = pe.check_deliverable_ux(
             "See file:///srv/a/report.html", ["a/report.html", "b/report.html"], cfg)
         self.assertIsNotNone(dup)
         self.assertEqual(dup["evidence"], ["b/report.html"])
+        same_stem = pe.check_deliverable_ux(
+            "See https://viewer.example.org/runs/q4", ["reports/q4.html", "reports/q4.pdf"], cfg)
+        self.assertIsNotNone(same_stem)
+        self.assertEqual(len(same_stem["evidence"]), 1)
         # URL inside fenced code block, bare homepage with matching label, or /v/420 for /v/42 do not bind
         self.assertIsNotNone(pe.check_deliverable_ux(
             "Report at reports/q4.html\n```\nhttps://viewer.example.org/q4\n```", ["reports/q4.html"], cfg))
@@ -503,6 +530,20 @@ class PolicyEngineTest(unittest.TestCase):
             "See [Open report](https://viewer.example.org/)", ["out/report.html"], cfg))
         self.assertIsNotNone(pe.check_deliverable_ux(
             "Appendix: https://viewer.example.org/v/420", ["out/appendix.html"], mapped))
+        # Session flow: requester asks CLI-only -> Stop clears; requester later asks for web view -> Stop flags again
+        self._write_cfg(mode="enforce", hooks={"stop_loose_ends": "off", "stop_plain_guard": "off"})
+        ecfg = pe.load_config()
+        pe.on_prompt("claude", "cli-agree", "Generate reports/q4.html, terminal-only is fine.", ecfg)
+        self.assertFalse(pe.on_stop("claude", "cli-agree", None, "Saved reports/q4.html", ecfg)["continue"])
+        pe.on_prompt("claude", "cli-agree", "Actually give me a clickable link to the web view.", ecfg)
+        self.assertTrue(pe.on_stop("claude", "cli-agree", None, "No web view has been published; reports/q4.html", ecfg)["continue"])
+        # Negated CLI-only ("Do not deliver CLI-only; give me a web view") must NOT be read as CLI-only consent
+        self.assertIsNotNone(pe.check_deliverable_ux(
+            "Saved reports/q4.html.", ["reports/q4.html"], cfg,
+            requester_prompt="Do not deliver CLI-only; give me a web view."))
+        # Tracking query param (?utm_campaign=paper) on opaque wildcard URL must NOT bind paper.pdf
+        self.assertIsNotNone(pe.check_deliverable_ux(
+            "See https://viewer.example.org/pdf/7?utm_campaign=paper", ["paper.pdf"], routed))
 
     def test_deliverable_ux_observe_and_enforce_share_finding(self) -> None:
         reply = "Report ready at reports/q4-report.md; homepage https://viewer.example.org/"

@@ -393,7 +393,7 @@ class CompareAndCLIsTests(unittest.TestCase):
                     json.dump({"run_id": run_id, "pid": pid, "role": "engineer"}, fh)
 
             def receipt(run_id: str, status: str) -> None:
-                os.makedirs(os.path.join(wd, "runs", run_id))
+                os.makedirs(os.path.join(wd, "runs", run_id), exist_ok=True)
                 with open(os.path.join(wd, "runs", run_id, "receipt.json"), "w", encoding="utf-8") as fh:
                     json.dump({"run_id": run_id, "status": status}, fh)
 
@@ -413,7 +413,11 @@ class CompareAndCLIsTests(unittest.TestCase):
             self.assertFalse(res["clean"])
             self.assertEqual([r["run_id"] for r in res["active_runs"]], ["live-run"])
             self.assertEqual(res["active_runs"][0]["status"], "RUNNING")
-            self.assertEqual(sorted(r["run_id"] for r in res["finished_workers"]), ["done-history", "done-receipt"])
+            self.assertEqual([r["run_id"] for r in res["finished_workers"]], ["done-receipt"])
+            self.assertEqual(res["finished_workers"][0]["outcome"], "success")
+            self.assertEqual([r["run_id"] for r in res["failed_workers"]], ["done-history"])
+            self.assertEqual(res["failed_workers"][0]["status"], "FAILED")
+            self.assertEqual(res["failed_workers"][0]["outcome"], "failed")
             dead = {r["run_id"]: r for r in res["dead_workers"]}
             self.assertEqual(sorted(dead), ["detached-died", "no-receipt"])
             row = dead["no-receipt"]
@@ -424,12 +428,47 @@ class CompareAndCLIsTests(unittest.TestCase):
             self.assertIn("do not restart", row["next_action"])
             self._assert_actionable(res["unresolved"])
 
+            # Removing active lock MUST NOT make a dead running_detached receipt disappear!
             os.remove(os.path.join(wd, "active", "live-run.json"))
             os.remove(os.path.join(wd, "active", "no-receipt.json"))
             os.remove(os.path.join(wd, "active", "detached-died.json"))
+            still_open = loose_ends.scan_loose_ends(os.path.join(td, "not-a-repo"), wd_state_dir=wd)
+            self.assertFalse(still_open["clean"])
+            self.assertEqual([r["run_id"] for r in still_open["dead_workers"]], ["detached-died"])
+            self._assert_actionable(still_open["unresolved"])
+
+            # Once detached-died records a genuine terminal outcome, closeout clears cleanly.
+            receipt("detached-died", "stopped")
             finished_only = loose_ends.scan_loose_ends(os.path.join(td, "not-a-repo"), wd_state_dir=wd)
             self.assertTrue(finished_only["clean"], finished_only["unresolved"])
-            self.assertEqual(len(finished_only["finished_workers"]), 2)
+            self.assertEqual(len(finished_only["finished_workers"]), 1)
+            self.assertEqual(sorted(r["run_id"] for r in finished_only["failed_workers"]), ["detached-died", "done-history"])
+
+            # Real terminal failure statuses emitted by worker-dispatch are known failures, never DIED or FINISHED
+            # (both with a stale lock and receipt-only).
+            for st in ("timeout", "ownership_violation", "accept_cmd_failed"):
+                rid = f"term-{st}"
+                lock(rid, dead_pid)
+                receipt(rid, st)
+            receipt("receipt-only-timeout", "timeout")
+            term = loose_ends.scan_loose_ends(os.path.join(td, "not-a-repo"), wd_state_dir=wd)
+            self.assertTrue(term["clean"], term["unresolved"])
+            self.assertEqual(term["dead_workers"], [])
+            self.assertEqual([r["run_id"] for r in term["finished_workers"]], ["done-receipt"])
+            failed_by_id = {r["run_id"]: r for r in term["failed_workers"]}
+            for st in ("timeout", "ownership_violation", "accept_cmd_failed"):
+                rec = failed_by_id[f"term-{st}"]
+                self.assertEqual(rec["status"], "FAILED")
+                self.assertEqual(rec["outcome"], "failed")
+                self.assertEqual(rec["receipt"]["status"], st)
+            self.assertEqual(failed_by_id["receipt-only-timeout"]["status"], "FAILED")
+
+            # History-only unfinished running_detached run (no lock, no per-run receipt) still stays unresolved!
+            with open(os.path.join(wd, "history.jsonl"), "a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"run_id": "hist-only-detached", "pid": dead_pid, "status": "running_detached"}) + "\n")
+            hist_scan = loose_ends.scan_loose_ends(os.path.join(td, "not-a-repo"), wd_state_dir=wd)
+            self.assertFalse(hist_scan["clean"])
+            self.assertEqual([r["run_id"] for r in hist_scan["dead_workers"]], ["hist-only-detached"])
 
     def test_loose_ends_elapsed_vs_unelapsed_holds(self) -> None:
         import datetime as dt
@@ -566,15 +605,30 @@ class CompareAndCLIsTests(unittest.TestCase):
         errs = v({**complete_cd, "n": 1, "units": ["task-a"]})
         self.assertTrue(any("n >= 2" in e for e in errs))
 
-        # rule_out with n=2 still needs repeatability, effect_bound, precision, clean delivery.
+        # rule_out with n=2 still needs identifiable repeatability, effect_bound, precision, clean delivery audit ref.
         self.assertEqual(v(complete_ro), [])
         self.assertEqual(experiment_check.licenses(complete_ro), "exclusion")
-        self.assertEqual(v({**complete_ro, "delivery_valid": True}), [])
+        self.assertEqual(v({**complete_ro, "delivery_valid": {"passed": True, "receipt": "receipts/delivery-audit.md"}}), [])
+        self.assertTrue(any("'delivery_valid'" in e for e in v({**complete_ro, "delivery_valid": True})))
         for key in ("repeatability", "effect_bound", "precision", "delivery_valid"):
             errs = v({k: x for k, x in complete_ro.items() if k != key})
             self.assertTrue(any(f"'{key}'" in e and "Fix:" in e for e in errs), key)
         for dirty in (False, "confounded"):
             self.assertTrue(any("'delivery_valid'" in e for e in v({**complete_ro, "delivery_valid": dirty})))
+
+        # Bare attestations ({"passed": true}, {"status": "ok"}, "passed") never license promotion or exclusion.
+        bare_cd = {**complete_cd, "evidence": {"holdout": {"passed": True}, "gauge": {"passed": True}, "harm_gates": {"passed": True}}}
+        self.assertEqual(len(v(bare_cd)), 3)
+        bare_ro = {**complete_ro, "repeatability": {"passed": True}, "effect_bound": {"passed": True},
+                   "precision": {"passed": True}, "delivery_valid": {"passed": True}}
+        self.assertEqual(len(v(bare_ro)), 4)
+        self.assertTrue(any("'harm_gates'" in e for e in v({**complete_cd, "evidence": {**complete_cd["evidence"], "harm_gates": "passed"}})))
+        self.assertTrue(any("'harm_gates'" in e for e in v({**complete_cd, "evidence": {**complete_cd["evidence"], "harm_gates": {"passed": True, "note": "passed all checks"}}})))
+        # Monetary-only or unattributed exposure entries (e.g. amount+currency) are rejected; explicit item IDs pass.
+        for money in ([{"amount": 0.25, "currency": "USD"}], {"items": [{"amount": 0.25, "currency": "USD"}]}, ["$0.25"]):
+            errs = v({**complete_cd, "exposure": money})
+            self.assertTrue(any("exposure" in e and "Fix:" in e for e in errs), money)
+        self.assertEqual(v({**complete_cd, "exposure": [{"id": "doc-1", "amount": 0.25, "currency": "USD"}]}), [])
 
         bad = {"verdict": "rule_out", "n": 1, "isolates": "mixed", "exposure": {}, "reopen_if": ""}
         errs = v(bad)

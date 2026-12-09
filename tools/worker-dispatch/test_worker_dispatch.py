@@ -584,6 +584,33 @@ time.sleep(60)
         time.sleep(0.2)
         self.assertFalse(wd.pid_alive(grandchild_pid), "setsid grandchild survived worker-dispatch stop")
 
+    def test_status_inspection_does_not_erase_unfinished_dead_worker_evidence(self) -> None:
+        proc = subprocess.Popen([sys.executable, "-c", "pass"])
+        proc.wait()
+        dead_pid = proc.pid
+        adir = self.state / "active"
+        adir.mkdir(parents=True, exist_ok=True)
+        rdir = self.state / "runs" / "dead-detached"
+        rdir.mkdir(parents=True, exist_ok=True)
+        lock_file = adir / "dead-detached.json"
+        lock_file.write_text(json.dumps({"run_id": "dead-detached", "pid": dead_pid, "role": "grunt"}), encoding="utf-8")
+        (rdir / "receipt.json").write_text(
+            json.dumps({"run_id": "dead-detached", "pid": dead_pid, "role": "grunt", "status": "running_detached"}),
+            encoding="utf-8",
+        )
+        res = self._run_cli("status", "--json")
+        self.assertEqual(res.returncode, wd.EXIT_OK, res.stderr)
+        self.assertTrue(lock_file.exists(), "worker-dispatch status must not delete stale active locks")
+
+        # Even if active lock is pruned later via clean/preflight, durable receipt keeps unfinished work visible.
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "maintain"))
+        import loose_ends as le  # noqa: E402
+        self.assertEqual(self._run_cli("clean", "--json").returncode, wd.EXIT_OK)
+        self.assertFalse(lock_file.exists())
+        scan = le.scan_loose_ends(None, wd_state_dir=str(self.state))
+        self.assertFalse(scan["clean"])
+        self.assertEqual([r["run_id"] for r in scan["dead_workers"]], ["dead-detached"])
+
     def test_control_json_pause_resume_and_stop(self) -> None:
         self.assertEqual(self._run_cli("control", "--pause", "--note", "wait for check", "--json").returncode, 0)
         blocked = self._run_cli(

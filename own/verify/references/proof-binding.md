@@ -39,7 +39,7 @@ Publish the claim with:
 - **Assumptions:** fairness, clock, network, DB isolation level, single-writer, and similar.
 - **Finite bounds:** e.g. `Workers=3, Jobs=2, MaxRetries=2`, and why a bug is expected to show at those sizes.
 - **Uncovered scope:** unbound elements, narrowed actions, code paths outside the model.
-- **Exact command:** e.g. `tlc -config Lease.cfg Lease.tla`, plus the seeded-break run that made it fail (`verify` §4).
-- **Sync commit:** the revision the table was checked against. Later commits touching bound files void the claim until they are re-classified (`verify` §4 Living sync).
+- **Exact command:** the concrete verifier invocation (e.g. `tlc -config Lease.cfg Lease.tla`, never a `<command>` placeholder), plus the broken-model run that made the verifier report the predicted invariant failure (`verify` §4).
+- **Sync commit:** the exact commit of the checked checkout (`git rev-parse HEAD`, recorded for the current binding and re-run after any code or model edit — never a stale pre-edit hash or unresolved `<sha>` placeholder). Later commits touching bound files void the claim until they are re-classified (`verify` §4 Living sync).
 
-Done when: every modeled element and writer has a row, each atomic action is shown atomic or the claim is narrowed, and the claim record names assumptions, bounds, uncovered scope, command, and sync commit.
+Done when: every modeled element and writer has a row, each atomic action is shown atomic or the claim is narrowed, and the claim record names assumptions, bounds, uncovered scope, exact command, and resolved sync commit.

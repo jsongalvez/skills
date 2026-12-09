@@ -226,6 +226,25 @@ def _curr_layers(curr: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return found
 
 
+def _prior_layers(prev: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
+    """Every layer previously observed: prefer last-known 'ok' observation over transient probe failures."""
+    prev = prev or {}
+    merged: dict[str, dict[str, Any]] = {}
+    for name, meta in (prev.get("last_known_layers") or {}).items():
+        if isinstance(meta, dict):
+            merged[name] = dict(meta)
+    for name, meta in _curr_layers(prev).items():
+        if isinstance(meta, dict):
+            row = dict(meta)
+            row.setdefault("observed_at", prev.get("captured_at"))
+            existing = merged.get(name)
+            if row.get("status") != "ok" and existing and existing.get("status") == "ok":
+                # Keep the last verified 'ok' observation (including count=0) across failed -> omitted hops.
+                continue
+            merged[name] = row
+    return merged
+
+
 def _classify(prev: dict[str, Any] | None, curr: dict[str, Any]) -> tuple[set[str], dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
     """Split prior capabilities into (comparable keys, unknown last-known, unobserved last-known)."""
     layers = _curr_layers(curr)
@@ -255,12 +274,16 @@ def diff_snapshots(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[st
 
     orphaned lists removals observed by an "ok" probe of the same layer/scope. Prior capabilities of a
     failed/timed-out layer land in "unknown"; those of a layer (or tools.tsv scope) not requested in
-    this refresh land in "unobserved". Neither is ever reported as orphaned.
+    this refresh land in "unobserved". Layer-level observations (including verified empty count=0 layers)
+    are retained as unobserved when omitted. Neither unknown nor unobserved is ever reported as orphaned.
     """
     curr_caps = curr.get("capabilities") or {}
     comparable, unknown, unobserved = _classify(prev, curr)
     curr_keys = set(curr_caps)
     layers = _curr_layers(curr)
+    prior_layers = _prior_layers(prev)
+    unknown_by_layer = _by_layer(unknown)
+    unobserved_by_layer = _by_layer(unobserved)
 
     layer_report: dict[str, dict[str, Any]] = {}
     for name, meta in sorted(layers.items()):
@@ -270,10 +293,33 @@ def diff_snapshots(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[st
         else:
             row["returncode"] = meta.get("returncode")
             row["error"] = meta.get("error")
+            prev_meta = prior_layers.get(name)
+            if prev_meta:
+                row["last_known_status"] = prev_meta.get("status")
+                if prev_meta.get("count") is not None:
+                    row["last_known_count"] = prev_meta.get("count")
+                if prev_meta.get("observed_at"):
+                    row["last_observed_at"] = prev_meta.get("observed_at")
         layer_report[name] = row
-    for name, keys in _by_layer(unknown).items():
+    for name, keys in unknown_by_layer.items():
         layer_report[name]["last_known"] = keys
-    for name, keys in _by_layer(unobserved).items():
+    for name, prev_meta in sorted(prior_layers.items()):
+        if name in layers:
+            continue
+        kept = unobserved_by_layer.setdefault(name, [])
+        row: dict[str, Any] = {
+            "outcome": "unobserved",
+            "status": None,
+            "last_known_status": prev_meta.get("status"),
+            "last_observed_at": prev_meta.get("observed_at"),
+            "unobserved_last_known": kept,
+        }
+        if prev_meta.get("count") is not None:
+            row["last_known_count"] = prev_meta.get("count")
+        if prev_meta.get("probe") is not None:
+            row["last_known_probe"] = prev_meta.get("probe")
+        layer_report[name] = row
+    for name, keys in unobserved_by_layer.items():
         row = layer_report.setdefault(name, {"outcome": "unobserved", "status": None})
         row["unobserved_last_known"] = keys
 
@@ -284,26 +330,36 @@ def diff_snapshots(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[st
         "new": sorted(curr_keys - comparable),
         "orphaned": sorted(comparable - curr_keys),
         "unchanged_count": len(curr_keys & comparable),
-        "unknown": _by_layer(unknown),
-        "unobserved": _by_layer(unobserved),
-        "layers": layer_report,
+        "unknown": unknown_by_layer,
+        "unobserved": dict(sorted(unobserved_by_layer.items())),
+        "layers": dict(sorted(layer_report.items())),
     }
 
 
 def merge_snapshots(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[str, Any]:
     """Snapshot to persist: current observations plus prior evidence for unknown/unobserved scope.
 
-    Retained entries move to last_known_capabilities with observation "last_known" and the reason
-    ("unknown" | "unobserved"); they never mix with current capabilities.
+    Retained capabilities move to last_known_capabilities and retained layer records (including
+    previously verified empty count=0 layers) move to last_known_layers with observation "last_known"
+    and reason ("unknown" | "unobserved"); they never mix with current observations.
     """
     _, unknown, unobserved = _classify(prev, curr)
     last_known: dict[str, dict[str, Any]] = {}
     for reason, caps in (("unknown", unknown), ("unobserved", unobserved)):
         for key, entry in caps.items():
             last_known[key] = dict(entry, observation="last_known", reason=reason)
+    curr_layers = _curr_layers(curr)
+    last_known_layers: dict[str, dict[str, Any]] = {}
+    for name, prev_meta in sorted(_prior_layers(prev).items()):
+        cur_meta = curr_layers.get(name)
+        if cur_meta is None:
+            last_known_layers[name] = dict(prev_meta, observation="last_known", reason="unobserved")
+        elif cur_meta.get("status") != "ok":
+            last_known_layers[name] = dict(prev_meta, observation="last_known", reason="unknown")
     merged = dict(curr)
     merged["capabilities"] = {k: dict(v, observation="current") for k, v in (curr.get("capabilities") or {}).items()}
     merged["last_known_capabilities"] = dict(sorted(last_known.items()))
+    merged["last_known_layers"] = last_known_layers
     return merged
 
 
@@ -311,12 +367,15 @@ def _print_human(snap_path: Path, delta: dict[str, Any]) -> None:
     n_unknown = sum(len(v) for v in delta["unknown"].values())
     n_unobserved = sum(len(v) for v in delta["unobserved"].values())
     unknown_layers = [n for n, r in delta["layers"].items() if r["outcome"] == "unknown"]
+    unobserved_layers = [n for n, r in delta["layers"].items() if r["outcome"] == "unobserved"]
     head = (
         f"snapshot ({snap_path}): total={delta['total']} new={len(delta['new'])} "
         f"orphaned={len(delta['orphaned'])} unchanged={delta['unchanged_count']}"
     )
-    if unknown_layers or n_unobserved:
+    if unknown_layers or unobserved_layers or n_unobserved:
         head += f" unknown_layers={len(unknown_layers)} last_known={n_unknown + n_unobserved}"
+        if unobserved_layers:
+            head += f" unobserved_layers={len(unobserved_layers)}"
     print(head)
     for item in delta["new"]:
         print(f"  + NEW      {item}")
@@ -333,10 +392,15 @@ def _print_human(snap_path: Path, delta: dict[str, Any]) -> None:
         print(f"  ? UNKNOWN    layer {name} ({why}: {row.get('error')}) last-known={len(kept)}")
         for item in kept:
             print(f"      LAST-KNOWN {item}")
-    for name, kept in delta["unobserved"].items():
+    for name, kept in sorted(delta["unobserved"].items()):
         row = delta["layers"].get(name) or {}
         why = "outside requested scope" if row.get("outcome") == "observed" else "not requested this refresh"
-        print(f"  . UNOBSERVED layer {name} ({why}) last-known={len(kept)}")
+        suffix = ""
+        if not kept and row.get("last_known_status"):
+            cnt = row.get("last_known_count")
+            cnt_txt = f", count={cnt}" if cnt is not None else ""
+            suffix = f" (last-known {row['last_known_status']}{cnt_txt})"
+        print(f"  . UNOBSERVED layer {name} ({why}) last-known={len(kept)}{suffix}")
         for item in kept:
             print(f"      LAST-KNOWN {item}")
 

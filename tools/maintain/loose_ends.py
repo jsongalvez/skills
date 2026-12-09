@@ -34,11 +34,14 @@ CLOSED_NON_HOLD_RE = re.compile(
 HOLD_RE = re.compile(r"\b(?:HELD|HOLD)\b[\s:—–\-]*\(?\s*until\s+(\S+)")
 HOLDER_RE = re.compile(r"\b(?:holder|owner)\s*[:=]\s*([\w.@/-]+)", re.I)
 STASH_BRANCH_RE = re.compile(r"^(?:WIP on|On)\s+(.+?):\s")
-TERMINAL_STATUSES = frozenset({
-    "ok", "passed", "failed", "accept_failed", "out_of_scope", "timed_out",
-    "rate_limited_429", "quota_budget_exhausted", "stopped", "stopped_by_control",
-    "paused_by_control", "cancelled", "applied", "done", "completed", "error",
+TERMINAL_SUCCESS_STATUSES = frozenset({"ok", "passed", "applied", "done", "completed"})
+TERMINAL_FAILURE_STATUSES = frozenset({
+    "timeout", "timed_out", "ownership_violation", "out_of_scope",
+    "accept_cmd_failed", "accept_failed", "failed", "error",
+    "rate_limited_429", "quota_budget_exhausted", "stopped",
+    "stopped_by_control", "paused_by_control", "cancelled",
 })
+TERMINAL_STATUSES = TERMINAL_SUCCESS_STATUSES | TERMINAL_FAILURE_STATUSES
 SESSION_HOLDER = "session agent"
 
 
@@ -220,6 +223,11 @@ def classify_stashes(
     return relevant, unrelated
 
 
+def _terminal_evidence(source: str, status: str) -> dict[str, Any]:
+    outcome = "success" if status in TERMINAL_SUCCESS_STATUSES else "failed"
+    return {"source": source, "status": status, "outcome": outcome}
+
+
 def _terminal_receipt(wd_root: Path, run_id: str) -> dict[str, Any] | None:
     """Return terminal-outcome evidence for run_id from receipt.json or history.jsonl, else None."""
     rpath = wd_root / "runs" / run_id / "receipt.json"
@@ -231,7 +239,7 @@ def _terminal_receipt(wd_root: Path, run_id: str) -> dict[str, Any] | None:
         if isinstance(rec, dict) and rec.get("run_id") == run_id and isinstance(rec.get("status"), str):
             status = rec["status"].strip().lower()
             if status in TERMINAL_STATUSES:
-                return {"source": str(rpath), "status": status}
+                return _terminal_evidence(str(rpath), status)
     hpath = wd_root / "history.jsonl"
     last: str | None = None
     if hpath.is_file():
@@ -249,55 +257,138 @@ def _terminal_receipt(wd_root: Path, run_id: str) -> dict[str, Any] | None:
         except OSError:
             last = None
     if last is not None and last in TERMINAL_STATUSES:
-        return {"source": str(hpath), "status": last}
+        return _terminal_evidence(str(hpath), last)
     return None
 
 
-def scan_workers(wd_root: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
-    """Return (active_runs, dead_workers, finished_workers) from worker-dispatch lock files."""
+def scan_workers(
+    wd_root: Path,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Return (active_runs, dead_workers, finished_workers, failed_workers) from locks and durable receipts."""
     active: list[dict[str, Any]] = []
     dead: list[dict[str, Any]] = []
     finished: list[dict[str, Any]] = []
-    adir = wd_root / "active"
-    if not adir.is_dir():
-        return active, dead, finished
-    for p in sorted(adir.glob("*.json")):
-        try:
-            row = json.loads(p.read_text(encoding="utf-8"))
-            pid = int(row.get("pid") or -1)
-        except (OSError, ValueError, TypeError, AttributeError):
-            continue
-        run_id = str(row.get("run_id") or p.stem)
-        receipt_path = str(wd_root / "runs" / run_id / "receipt.json")
-        base = {"run_id": run_id, "pid": pid, "role": row.get("role", ""), "lock_file": str(p)}
+    failed: list[dict[str, Any]] = []
+    seen_runs: set[str] = set()
+
+    def _classify_run(
+        run_id: str,
+        pid: int,
+        role: str,
+        lock_file: str | None,
+        receipt_path: str,
+        evidence: dict[str, Any] | None,
+    ) -> None:
+        base: dict[str, Any] = {"run_id": run_id, "pid": pid, "role": role}
+        if lock_file is not None:
+            base["lock_file"] = lock_file
         if _pid_alive(pid):
+            prov: dict[str, Any] = {"pid": pid, "receipt": receipt_path}
+            if lock_file is not None:
+                prov["lock_file"] = lock_file
             active.append({
                 "kind": "worker",
                 **base,
                 "status": "RUNNING",
-                "provenance": {"lock_file": str(p), "pid": pid},
+                "provenance": prov,
                 "holder": f"worker-dispatch run {run_id}",
                 "next_action": f"let it reach its exit event; read {receipt_path} then (no restart)",
             })
-            continue
-        evidence = _terminal_receipt(wd_root, run_id)
+            return
         if evidence:
-            finished.append({"kind": "worker", **base, "status": "FINISHED", "receipt": evidence})
-            continue
+            if evidence["outcome"] == "success":
+                finished.append({"kind": "worker", **base, "status": "FINISHED", "outcome": "success", "receipt": evidence})
+            else:
+                failed.append({"kind": "worker", **base, "status": "FAILED", "outcome": "failed", "receipt": evidence})
+            return
+        prov = {"pid": pid, "expected_receipt": receipt_path, "history": str(wd_root / "history.jsonl")}
+        if lock_file is not None:
+            prov["lock_file"] = lock_file
+            cleanup = f"then remove {lock_file}; "
+        else:
+            cleanup = f"then record a terminal status in {receipt_path} or history.jsonl; "
         dead.append({
             "kind": "worker",
             **base,
             "status": "DIED",
             "expected_receipt": receipt_path,
-            "provenance": {"lock_file": str(p), "pid": pid, "expected_receipt": receipt_path,
-                           "history": str(wd_root / "history.jsonl")},
+            "provenance": prov,
             "holder": SESSION_HOLDER,
             "next_action": (
                 f"inspect the run's clone/log for {run_id}, record its outcome (LANDED or DROPPED) in the plan, "
-                f"then remove {p}; do not restart it blindly"
+                f"{cleanup}do not restart it blindly"
             ),
         })
-    return active, dead, finished
+
+    adir = wd_root / "active"
+    if adir.is_dir():
+        for p in sorted(adir.glob("*.json")):
+            try:
+                row = json.loads(p.read_text(encoding="utf-8"))
+                pid = int(row.get("pid") or -1)
+            except (OSError, ValueError, TypeError, AttributeError):
+                continue
+            run_id = str(row.get("run_id") or p.stem)
+            seen_runs.add(run_id)
+            receipt_path = str(wd_root / "runs" / run_id / "receipt.json")
+            _classify_run(run_id, pid, str(row.get("role") or ""), str(p), receipt_path, _terminal_receipt(wd_root, run_id))
+
+    rdir = wd_root / "runs"
+    if rdir.is_dir():
+        for rpath in sorted(rdir.glob("*/receipt.json")):
+            run_id = rpath.parent.name
+            if run_id in seen_runs:
+                continue
+            try:
+                rec = json.loads(rpath.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                rec = None
+            if isinstance(rec, dict) and isinstance(rec.get("run_id"), str) and rec["run_id"].strip():
+                run_id = rec["run_id"].strip()
+                if run_id in seen_runs:
+                    continue
+            seen_runs.add(run_id)
+            pid = -1
+            role = ""
+            if isinstance(rec, dict):
+                try:
+                    pid = int(rec.get("pid") or -1)
+                except (ValueError, TypeError):
+                    pid = -1
+                role = str(rec.get("role") or "")
+            evidence = _terminal_receipt(wd_root, run_id)
+            _classify_run(run_id, pid, role, None, str(rpath), evidence)
+
+    hpath = wd_root / "history.jsonl"
+    if hpath.is_file():
+        latest_hist: dict[str, dict[str, Any]] = {}
+        try:
+            with hpath.open(encoding="utf-8", errors="replace") as fh:
+                for raw in fh:
+                    try:
+                        row = json.loads(raw)
+                    except ValueError:
+                        continue
+                    if isinstance(row, dict) and isinstance(row.get("run_id"), str) and row["run_id"].strip():
+                        latest_hist[row["run_id"].strip()] = row
+        except OSError:
+            latest_hist = {}
+        for run_id, row in sorted(latest_hist.items()):
+            if run_id in seen_runs:
+                continue
+            raw_status = row.get("status")
+            status = raw_status.strip().lower() if isinstance(raw_status, str) else ""
+            if status in TERMINAL_STATUSES:
+                continue
+            seen_runs.add(run_id)
+            try:
+                pid = int(row.get("pid") or -1)
+            except (ValueError, TypeError):
+                pid = -1
+            receipt_path = str(wd_root / "runs" / run_id / "receipt.json")
+            _classify_run(run_id, pid, str(row.get("role") or ""), None, receipt_path, _terminal_receipt(wd_root, run_id))
+
+    return active, dead, finished, failed
 
 
 def scan_loose_ends(
@@ -346,7 +437,7 @@ def scan_loose_ends(
     wd_root = Path(
         os.path.expanduser(wd_state_dir or os.environ.get("WD_STATE_DIR") or "~/.local/state/worker-dispatch")
     )
-    active_runs, dead_workers, finished_workers = scan_workers(wd_root)
+    active_runs, dead_workers, finished_workers, failed_workers = scan_workers(wd_root)
 
     scratch_leftovers: list[str] = []
     for pref in scratch_prefixes or []:
@@ -408,6 +499,7 @@ def scan_loose_ends(
         "active_runs": active_runs,
         "dead_workers": dead_workers,
         "finished_workers": finished_workers,
+        "failed_workers": failed_workers,
         "scratch_leftovers": scratch_leftovers,
         "open_promises": open_promises,
         "active_holds": active_holds,
@@ -463,6 +555,7 @@ def format_table(data: dict[str, Any]) -> str:
         ("active_runs", str(len(data["active_runs"]))),
         ("dead_workers", str(len(data.get("dead_workers", [])))),
         ("finished_workers", f"{len(data.get('finished_workers', []))} (info)"),
+        ("failed_workers", f"{len(data.get('failed_workers', []))} (info)"),
         ("scratch_leftovers", str(len(data["scratch_leftovers"]))),
         ("open_promises", str(len(data.get("open_promises", [])))),
         ("active_holds", f"{len(data.get('active_holds', []))} (info)"),

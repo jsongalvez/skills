@@ -20,15 +20,39 @@ import json
 import sys
 from typing import Any
 
+import re
+
 VERDICTS = frozenset({"stop_spend", "change_default", "rule_out"})
 EXPLORATORY = "exploratory"
 STOP_SUB_REASONS = frozenset({"invalid-confounded", "vehicle-ceiling", "unresolved", "clean-sentinel"})
 ISOLATES = frozenset({"single", "package"})
 EXPOSURE_ITEM_KEYS = ("items", "exposed_items", "item_ids", "units")
 EXPOSURE_LEDGER_KEYS = ("ledger_ref", "item_ledger")
-SPEND_KEYS = frozenset({"usd", "spend", "cost", "calls", "tokens", "time_s"})
+ITEM_ID_KEYS = (
+    "item_id", "id", "unit_id", "unit", "doc_id", "document_id",
+    "case_id", "case", "sample_id", "task_id", "path", "name",
+)
+SPEND_KEYS = frozenset({"usd", "spend", "cost", "calls", "tokens", "time_s", "amount", "currency", "price", "budget"})
+ATTESTATION_KEYS = frozenset({
+    "passed", "ok", "valid", "clean", "status", "result", "verdict",
+    "note", "notes", "comment", "comments", "message", "summary", "reason", "description",
+})
+BARE_ATTESTATIONS = frozenset({
+    "true", "yes", "ok", "pass", "passed", "clean", "valid", "done", "good",
+    "verified", "confirmed", "lgtm", "all good", "no issues", "passed all checks",
+    "all checks passed", "all gates passed", "gates passed", "looks good",
+})
+BARE_ATTESTATION_PHRASE_RE = re.compile(
+    r"^(?:all\s+)?(?:checks?|gates?|tests?|verifications?|audits?|delivery)\s+(?:passed|ok|clean|valid|good|verified)$"
+    r"|^(?:passed|verified|confirmed|cleared)\s+(?:all\s+)?(?:checks?|gates?|tests?|audits?)$",
+    re.I,
+)
 PLACEHOLDERS = frozenset({"", "-", "?", "n/a", "na", "none", "tbd", "todo", "unknown"})
 FAILED_MARKS = frozenset({"false", "fail", "failed", "confounded", "invalid", "no"})
+MONETARY_STR_RE = re.compile(
+    r"^(?:[$€£¥₱]\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*(?:usd|eur|gbp|php|cents?|tokens?|calls?|ms|s|sec))$",
+    re.I,
+)
 
 CHANGE_DEFAULT_REFS = (
     ("holdout", "replicated uncontaminated holdout evaluation reference (receipt path or item IDs)"),
@@ -54,19 +78,30 @@ def _is_valid_unit(value: Any) -> bool:
     if isinstance(value, bool) or value is None:
         return False
     if isinstance(value, str):
-        return value.strip().lower() not in PLACEHOLDERS
+        text = value.strip().lower()
+        return text not in PLACEHOLDERS and text not in BARE_ATTESTATIONS and not MONETARY_STR_RE.match(text)
     return isinstance(value, (int, float))
 
 
+def _is_identifiable_str(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    text = value.strip().lower()
+    if text in PLACEHOLDERS or text in FAILED_MARKS or text in BARE_ATTESTATIONS:
+        return False
+    if BARE_ATTESTATION_PHRASE_RE.match(text):
+        return False
+    if MONETARY_STR_RE.match(text):
+        return False
+    return True
+
+
 def _is_ref(value: Any) -> bool:
-    """A non-empty receipt reference: text, a non-empty list of valid refs, or a non-empty non-failed object."""
-    if isinstance(value, bool) or value is None:
+    """An identifiable evidence reference: never a bare boolean, bare number, placeholder, or status-only dict."""
+    if isinstance(value, (bool, int, float)) or value is None:
         return False
     if isinstance(value, str):
-        text = value.strip().lower()
-        return text not in PLACEHOLDERS and text not in FAILED_MARKS
-    if isinstance(value, (int, float)):
-        return True
+        return _is_identifiable_str(value)
     if isinstance(value, list):
         return bool(value) and all(_is_ref(v) for v in value)
     if isinstance(value, dict):
@@ -80,10 +115,11 @@ def _is_ref(value: Any) -> bool:
             return False
         if raw_status is False:
             return False
+        # Require at least one substantive non-attestation identifying field (never bare {"passed": true}).
         return any(
-            (isinstance(v, bool) and v is True and k in ("passed", "ok", "valid", "clean"))
-            or (not isinstance(v, bool) and _is_ref(v))
+            k.strip().lower() not in ATTESTATION_KEYS and _is_ref(v)
             for k, v in value.items()
+            if isinstance(k, str)
         )
     return False
 
@@ -117,13 +153,12 @@ def _check_refs(verdict: str, data: dict, refs: tuple[tuple[str, str], ...]) -> 
     errors: list[str] = []
     for key, what in refs:
         value = _evidence(data, key)
-        if value is True and key == "delivery_valid":
-            continue
         if not _is_ref(value):
             got = "missing" if value is None else f"got {value!r}"
             errors.append(
-                f"verdict '{verdict}' needs '{key}' ({got}). "
-                f"Fix: set evidence.{key} to a non-empty {what}; if it failed or is absent, close as 'stop_spend'."
+                f"verdict '{verdict}' needs an identifiable '{key}' reference ({got}). "
+                f"Fix: set evidence.{key} to an identifiable {what} (not a bare boolean or status-only object); "
+                "if it failed or is absent, close as 'stop_spend'."
             )
     return errors
 
@@ -132,29 +167,38 @@ def _is_spend_only(obj: Any) -> bool:
     return isinstance(obj, dict) and bool(obj) and set(obj) <= SPEND_KEYS
 
 
+def _is_exposed_item(item: Any) -> bool:
+    """True only when item carries an explicit non-monetary item identity (allowlist, not a spend denylist)."""
+    if isinstance(item, str):
+        return _is_identifiable_str(item)
+    if isinstance(item, dict):
+        return any(_is_identifiable_str(item.get(k)) for k in ITEM_ID_KEYS)
+    return False
+
+
 def _valid_exposure_list(items: list[Any]) -> tuple[bool, bool]:
-    """-> (valid, spend_only). Every item must be a valid ref and not spend-only metadata."""
+    """-> (valid, spend_only). Every entry must carry an explicit item identity."""
     if not items:
         return False, False
-    if all(_is_spend_only(x) for x in items):
+    if all(_is_spend_only(x) or (isinstance(x, str) and MONETARY_STR_RE.match(x.strip())) for x in items):
         return False, True
-    non_spend = [x for x in items if not _is_spend_only(x)]
-    return bool(non_spend) and all(_is_ref(x) for x in non_spend), False
+    return all(_is_exposed_item(x) for x in items), False
 
 
 def _exposure_errors(exposure: Any) -> list[str]:
     fix = (
-        "Fix: record item-level exposure as a non-empty list of exposed item IDs, an object with a non-empty "
+        "Fix: record item-level exposure as a non-empty list of explicit item IDs (strings or objects with "
+        "id/item_id/unit_id/doc_id/case_id/path), an object with a non-empty "
         f"{'/'.join(EXPOSURE_ITEM_KEYS)} list, or a non-empty {'/'.join(EXPOSURE_LEDGER_KEYS)} reference; "
-        "keep usd/calls/tokens/time_s beside it or under 'cost'."
+        "keep monetary/spend metadata beside it or under 'cost'."
     )
     if isinstance(exposure, list):
         ok, spend_only = _valid_exposure_list(exposure)
         if ok:
             return []
         if spend_only:
-            return ["'exposure' holds only spend/cost metadata, not exposed items. " + fix]
-        return ["missing or empty 'exposure' item list. " + fix]
+            return ["'exposure' holds only spend/monetary metadata, not explicit exposed item IDs. " + fix]
+        return ["'exposure' entries lack explicit item identities. " + fix]
     if isinstance(exposure, dict):
         spend_only_item_list = False
         for k in EXPOSURE_ITEM_KEYS:
@@ -167,8 +211,8 @@ def _exposure_errors(exposure: Any) -> list[str]:
         if any(isinstance(exposure.get(k), str) and _is_ref(exposure[k]) for k in EXPOSURE_LEDGER_KEYS):
             return []
         if spend_only_item_list or _is_spend_only(exposure):
-            return ["'exposure' holds only spend/cost metadata, which is not item-level exposure. " + fix]
-        return ["'exposure' has no exposed items or item-ledger reference. " + fix]
+            return ["'exposure' holds only spend/monetary metadata, which is not item-level exposure. " + fix]
+        return ["'exposure' has no explicit exposed items or item-ledger reference. " + fix]
     return ["missing 'exposure' item ledger. " + fix]
 
 

@@ -640,7 +640,7 @@ def active_dir() -> Path:
     return state_dir() / "active"
 
 
-def load_active_locks() -> list[dict[str, Any]]:
+def load_active_locks(*, prune: bool = True) -> list[dict[str, Any]]:
     adir = active_dir()
     if not adir.is_dir():
         return []
@@ -649,13 +649,29 @@ def load_active_locks() -> list[dict[str, Any]]:
         try:
             row = json.loads(p.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            p.unlink(missing_ok=True)
+            if prune:
+                p.unlink(missing_ok=True)
             continue
         pid = int(row.get("pid") or -1)
-        tagged_alive = bool(find_tagged_pids(run_id=row.get("run_id"), wave_id=row.get("wave_id")))
+        run_id = str(row.get("run_id") or p.stem)
+        tagged_alive = bool(find_tagged_pids(run_id=run_id, wave_id=row.get("wave_id")))
         if pid_alive(pid) or tagged_alive:
             live.append(row)
-        else:
+        elif prune:
+            # Preserve durable unfinished-run evidence before removing a stale lock.
+            rpath = state_dir() / "runs" / run_id / "receipt.json"
+            if not rpath.is_file():
+                try:
+                    rpath.parent.mkdir(parents=True, exist_ok=True)
+                    _atomic_write_json(rpath, {
+                        "run_id": run_id,
+                        "pid": pid,
+                        "role": row.get("role", ""),
+                        "status": "orphaned_dead",
+                        "pruned_lock_at": now_iso(),
+                    })
+                except OSError:
+                    pass
             p.unlink(missing_ok=True)
     return live
 
@@ -2040,7 +2056,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     out = {
         "state_dir": str(state_dir()),
         "scratch_root": str(scratch_root()),
-        "active_runs": load_active_locks(),
+        "active_runs": load_active_locks(prune=False),
         "control": read_control(),
         "meter": meter_status(),
         "roles": sorted(get_roles()),

@@ -214,6 +214,60 @@ class TestCheckPathfindPhasesAndCoverage(unittest.TestCase):
         self.assertEqual(cp.check(base + "\n## Handoff\nNotes: see design.md\n", 5, 3, phase=4,
                                   design_text="# Design\n" + HANDOFF_BODY)[0], [])
 
+    def test_rejects_missing_principle_mixed_constraints_and_echo_done_acceptance(self):
+        base = PHASE2 + OPTIONS + OVERTURN
+        # 1. Labels-only First Principle (missing the actual principle statement) fails
+        labels_only = (
+            DIVERSE_FIELDS
+            + "\n## First Principle\n"
+            + "- Watcher: passes; alerts derive from stream.\n"
+            + "- Falsifier: view disagrees after replay.\n"
+            + "- Goal: serves owner goal.\n"
+            + OPTIONS + OVERTURN + HANDOFF
+        )
+        p1, _ = cp.check(labels_only, 5, 3, phase=4)
+        self.assertTrue(any("no substantive principle" in p for p in p1), p1)
+        # Explicit 'Principle: TBD' fails; concrete 'Principle:' passes
+        tbd_label = labels_only.replace("## First Principle\n", "## First Principle\nPrinciple: TBD\n")
+        self.assertTrue(any("no substantive principle" in p for p in cp.check(tbd_label, 5, 3, phase=4)[0]))
+        with_label = labels_only.replace("## First Principle\n", "## First Principle\nPrinciple: Producers own state; views derive.\n")
+        self.assertEqual(cp.check(with_label, 5, 3, phase=4)[0], [])
+
+        # 2. Mixed constraints (separate bullet OR semicolon-joined in one bullet) fail
+        mixed_constraints = HANDOFF_BODY.replace(
+            "disk growth per month untested",
+            "memory stays under 1 GB",
+        )
+        p2, _ = cp.check(base + "\n## Handoff\n" + mixed_constraints, 5, 3, phase=4)
+        self.assertTrue(any("carry no evidence" in p and "memory stays under 1 GB" in p for p in p2), p2)
+        semi_constraints = HANDOFF_BODY.replace(
+            "  - append-only JSONL keeps up with 50 events/s (measured, receipts/load.json)\n  - disk growth per month untested",
+            "  - p95 measured at 80 ms; memory under 1 GB",
+        )
+        p2b, _ = cp.check(base + "\n## Handoff\n" + semi_constraints, 5, 3, phase=4)
+        self.assertTrue(any("carry no evidence" in p and "memory under 1 GB" in p for p in p2b), p2b)
+
+        # 3. Trivial no-op acceptance (`echo done`, `command echo done`) or command without observable outcome fails
+        for bad_accept in (
+            "`echo done`",
+            "`echo done` prints done on the running system",
+            "`command echo done` prints done",
+            "`/bin/echo done` prints done",
+            "`python3 tools/replay.py --live`",
+            "`pytest && echo done` passes on staging",
+        ):
+            bad_h = HANDOFF_BODY.replace(
+                "`python3 tools/replay.py --live` shows the alert on the running system.",
+                bad_accept,
+            )
+            p3, _ = cp.check(base + "\n## Handoff\n" + bad_h, 5, 3, phase=4)
+            self.assertTrue(any("not live" in p for p in p3), (bad_accept, p3))
+
+        # Full design, early exit, and verified fast-track controls remain distinct and green
+        self.assertEqual(cp.check(FULL, 5, 3, phase=4)[0], [])
+        self.assertEqual(cp.check("# Exit\nPast runs searched: none.\n", 5, 3, phase=4, exit_=True)[0], [])
+        self.assertEqual(cp.check("# Restore\nPast runs searched: none.\nFast-track: `python3 -m unittest tests.py`\n", 5, 3, phase=4, fast_track=True)[0], [])
+
 
 if __name__ == "__main__":
     unittest.main()

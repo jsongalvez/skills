@@ -72,7 +72,7 @@ Numbers below are derived automatically from staged `own/*/SKILL.md` files on ev
 | **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 185 body words / 200 file words (~400 tokens) (ratchet cap ≤200 file words / ≤4 bullets) |
 | **Skill index** | YAML frontmatter across 14 `own/` skills (sent in system prompt) | ~1,350 tokens (~97 tokens/skill) |
 | **On-demand skill** | Single `SKILL.md` read only when a gate fires | median ~1,000 tokens (range ~500–~1,500) |
-| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 14 bodies (~14,100 tokens) | ~1,750 tokens (~88% saved) |
+| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 14 bodies (~14,300 tokens) | ~1,750 tokens (~88% saved) |
 <!-- derive:tokens:end -->
 
 - **Zero vendored skill bloat:** Core agent-writing rules live directly in [own/distill/SKILL.md](own/distill/SKILL.md); upstream skill repositories are tracked via [upstreams.tsv](upstreams.tsv) + [tools/vendor-watch/vendor_watch.py](tools/vendor-watch/vendor_watch.py) with zero local vendored copies.
@@ -89,7 +89,7 @@ All metrics below are derived automatically from `evals/cases/`, `evals/GAUGE`, 
 | **Recorded cases** | 217 active (160 positive, 57 negative) + 5 retired covering 14/14 `own/` skills | [evals/README.md](evals/README.md) |
 | **Exact-text commit coverage** | 14/14 `own/` skills have completed (PASS/FAIL) eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |
 | **Default gauge** | anthropic/claude-sonnet-5-5:low | [evals/calibration.md](evals/calibration.md) |
-| **Latest verdicts (all models)** | 153/217 PASS (112/160 positive, 41/57 negative) | `evals/results/` |
+| **Latest verdicts (all models)** | 156/217 PASS (115/160 positive, 41/57 negative) | `evals/results/` |
 | **Latest verdicts (default gauge)** | 23/65 PASS (remaining 152 recorded on other models) | `evals/results/` |
 <!-- derive:evals:end -->
 

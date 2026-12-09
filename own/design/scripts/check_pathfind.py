@@ -75,6 +75,17 @@ CONSTRAINT_EVIDENCE = re.compile(
 CONSTRAINT_EVIDENCE_PENDING = re.compile(r"\bevidence\s+(?:pending|tbd|todo|none|missing)\b", re.I)
 LIVE_CHECK_SYSTEM = re.compile(r"https?://|\blive\b|\brunning\b|\bprod(uction)?\b|\bdeployed\b|\bstaging\b|\be2e\b", re.I)
 UNIT_ONLY_CMD = re.compile(r"^(?:python3?\s+-m\s+unittest|pytest|jest|vitest|go\s+test|cargo\s+test)\b", re.I)
+TRIVIAL_NOOP_CMD = re.compile(r"^(?:/(?:usr/)?bin/)?(?:echo|printf|true|:|sleep|pwd|whoami|date|uname)\b", re.I)
+ENV_PREFIX_RE = re.compile(
+    r"^(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+|(?:command|builtin|env|exec|nohup|time|sudo)\s+|timeout\s+\S+\s+)+"
+)
+ACCEPTANCE_OUTCOME = re.compile(
+    r"(?:->|<=|>=|==|!=|\b(?:shows?|returns?|outputs?|prints?|renders?|writes?|creates?|emits?|exits?|exit\s+\d|"
+    r"status|200|201|204|404|500|http|fails?|passes?|matches?|alerts?|errors?|logs?|rows?|files?|artifacts?|"
+    r"counts?|latenc(?:y|ies)|appears?|visible|opens?|serves?|responds?|verif(?:y|ies|ied)|confirms?|asserts?|checks?)\b)",
+    re.I,
+)
+BULLET_LINE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+(.+)$")
 
 
 def extract_hosts(cell):
@@ -215,9 +226,59 @@ def labeled(lines, patterns):
     return None
 
 
+def _non_test_principle_text(body):
+    """Return joined prose in First Principle outside Watcher/Falsifier/Goal labeled blocks."""
+    test_pats = tuple(
+        p for t in FIRST_PRINCIPLE_TESTS for p in (t, f"{t} test", f"{t} result", f"{t} check")
+    )
+    kept = []
+    i = 0
+    while i < len(body):
+        ln = body[i]
+        h = HEAD_RE.match(ln)
+        if h:
+            if _label_matches(h.group(2), test_pats):
+                level = len(h.group(1))
+                i += 1
+                while i < len(body):
+                    nxt_h = HEAD_RE.match(body[i])
+                    if nxt_h and len(nxt_h.group(1)) <= level:
+                        break
+                    i += 1
+                continue
+            i += 1
+            continue
+        m = LABEL_LINE.match(ln)
+        if m and _label_matches(m.group("label"), test_pats):
+            indent = len(m.group("indent").expandtabs())
+            i += 1
+            while i < len(body):
+                nxt = body[i]
+                if not nxt.strip():
+                    i += 1
+                    continue
+                if HEAD_RE.match(nxt) or len(nxt.expandtabs()) - len(nxt.expandtabs().lstrip()) <= indent:
+                    break
+                i += 1
+            continue
+        kept.append(ln.strip())
+        i += 1
+    return "\n".join(x for x in kept if x)
+
+
 def check_first_principle(body):
-    """Problems with a First Principle section: a concrete result for the watcher, falsifier and goal tests."""
+    """Problems with a First Principle section: a substantive principle plus watcher, falsifier and goal results."""
     problems = []
+    explicit = labeled(body, ("principle", "first principle", "statement", "claim", "core principle"))
+    if explicit is not None:
+        has_principle = filled(explicit)
+    else:
+        has_principle = filled(_non_test_principle_text(body))
+    if not has_principle:
+        problems.append(
+            "the first principle section states no substantive principle "
+            "(write the principle itself or 'Principle: <statement>', not only watcher/falsifier/goal labels)"
+        )
     for test in FIRST_PRINCIPLE_TESTS:
         pats = (test, f"{test} test", f"{test} result", f"{test} check")
         if not filled(labeled(body, pats)):
@@ -226,13 +287,56 @@ def check_first_principle(body):
     return problems
 
 
-def _is_live_acceptance(text):
-    if LIVE_CHECK_SYSTEM.search(text):
+def _split_constraint_items(constraints):
+    """Split a Constraints block into individual constraint entries so every critical constraint is checked."""
+    lines = [ln for ln in (constraints or "").splitlines() if ln.strip()]
+    has_bullets = any(BULLET_LINE.match(ln) for ln in lines)
+    raw_items = []
+    if has_bullets:
+        cur = []
+        for ln in lines:
+            m = BULLET_LINE.match(ln)
+            if m:
+                if cur:
+                    raw_items.append(" ".join(cur).strip())
+                cur = [m.group(1).strip()]
+            elif cur:
+                cur.append(ln.strip())
+            elif not ln.strip().endswith(":"):
+                raw_items.append(ln.strip())
+        if cur:
+            raw_items.append(" ".join(cur).strip())
+    else:
+        raw_items = [ln.strip() for ln in lines]
+    items = []
+    for entry in raw_items:
+        parts = [p.strip() for p in re.split(r";\s+", entry) if p.strip()]
+        items.extend(parts or [entry])
+    return [x for x in items if x]
+
+
+def _is_real_path_cmd(cmd):
+    """True when a shell snippet runs at least one real-path command (not unit-only or trivial echo/true)."""
+    subcmds = re.split(r"\s*(?:&&|\|\||;|\|)\s*", cmd.strip())
+    for raw in subcmds:
+        s = ENV_PREFIX_RE.sub("", raw.strip())
+        if not s:
+            continue
+        if UNIT_ONLY_CMD.match(s) or TRIVIAL_NOOP_CMD.match(s):
+            continue
         return True
+    return False
+
+
+def _is_live_acceptance(text):
     cmds = re.findall(r"`([^`]+)`", text)
-    if not cmds:
-        return False
-    return any(not UNIT_ONLY_CMD.match(c.strip()) for c in cmds)
+    prose = re.sub(r"`[^`]+`", " ", text).strip()
+    if cmds:
+        if not any(_is_real_path_cmd(c) for c in cmds):
+            return False
+        # Must name an observable outcome in prose alongside the real-path command.
+        return bool(ACCEPTANCE_OUTCOME.search(prose)) and len(re.findall(r"[A-Za-z0-9]+", prose)) >= 2
+    return bool(LIVE_CHECK_SYSTEM.search(text) and ACCEPTANCE_OUTCOME.search(text))
 
 
 def check_handoff(text, where):
@@ -244,9 +348,13 @@ def check_handoff(text, where):
     constraints = labeled(lines, ("constraints", "constraint", "critical constraints", "accepted constraints"))
     if not filled(constraints):
         problems.append(f"the handoff ({where}) records no 'Constraints:' (critical constraints)")
-    elif CONSTRAINT_EVIDENCE_PENDING.search(constraints) or not CONSTRAINT_EVIDENCE.search(constraints):
-        problems.append(f"the handoff ({where}) constraints carry no evidence; cite a source/receipt "
-                        "or mark them 'untested'/'unknown'")
+    else:
+        for item in _split_constraint_items(constraints):
+            if CONSTRAINT_EVIDENCE_PENDING.search(item) or not CONSTRAINT_EVIDENCE.search(item):
+                problems.append(
+                    f"the handoff ({where}) constraints carry no evidence for {item!r}; "
+                    "cite a source/receipt or mark it 'untested'/'unknown'"
+                )
     slice_ = labeled(lines, ("first build slice", "first slice", "build slice 1", "slice 1"))
     if not filled(slice_):
         problems.append(f"the handoff ({where}) records no 'First build slice:'")
@@ -257,8 +365,10 @@ def check_handoff(text, where):
     if not filled(accept):
         problems.append(f"the handoff ({where}) first build slice has no 'Acceptance check:'")
     elif not _is_live_acceptance(accept):
-        problems.append(f"the handoff ({where}) acceptance check is not live: name a live `command` or behaviour "
-                        "checked on the running system (not a bare unit-test runner alone)")
+        problems.append(
+            f"the handoff ({where}) acceptance check is not live: name a real-path `command` or live behaviour "
+            "and its observable outcome on the running system (not a bare unit-test runner or `echo`)"
+        )
     return problems
 
 

@@ -119,6 +119,15 @@ class SkillMemoryTests(unittest.TestCase):
             self.assertEqual(data_same["retest_ceiling_alerts"], [])
 
 
+def _init_git(root: Path) -> str:
+    git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+           "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"]
+    subprocess.run(git + ["init", "-q"], check=True)
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-q", "-m", "init"], check=True)
+    return subprocess.run(git + ["rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+
+
 def _corpus_fixture(root: Path, skills=("distill", "verify", "execute-safely")) -> Path:
     """Repo with installed skills well under every size cap, plus an empty retro dir."""
     (root / "evals" / "cases").mkdir(parents=True)
@@ -216,23 +225,51 @@ class CorpusReviewTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             retros = _corpus_fixture(root)
+            rev = _init_git(root)
             _write_jsonl(retros / "2026-12-06.jsonl", CROSS_SKILL_MISSES)
             base = ("--root", str(root), "--retros", str(retros))
-            rec = base + ("--record-review", "--review-rev", "abc1234", "--review-scope", "distill,verify,execute-safely",
+            rec = base + ("--record-review", "--review-rev", rev, "--review-scope", "distill,verify,execute-safely",
                           "--reviewed-at", "2026-12-07T12:00:00Z")
 
             def due() -> bool:
                 return json.loads(_cli(*base, "--json")[1])["corpus_review"]["review_due"]
 
             failed = root / "replay-fail.jsonl"
-            _write_jsonl(failed, [{"case": "x", "verdict": "PASS"}, {"case": "y", "verdict": "FAIL"}])
+            _write_jsonl(failed, [
+                {"case": "x", "skill": "distill", "verdict": "PASS"},
+                {"case": "y", "skill": "verify", "verdict": "FAIL"},
+            ])
             errored = root / "replay-error.jsonl"
-            _write_jsonl(errored, [{"case": "x", "verdict": "PASS"}, {"case": "z", "verdict": "ERROR"}])
+            _write_jsonl(errored, [
+                {"case": "x", "skill": "distill", "verdict": "PASS"},
+                {"case": "z", "skill": "verify", "verdict": "ERROR"},
+            ])
             empty = root / "replay-empty.jsonl"
             _write_jsonl(empty, [{"note": "no completed rows"}])
-            for bad in (failed, errored, empty):
+            unattributed = root / "replay-unattributed.jsonl"
+            _write_jsonl(unattributed, [{"case": "unrelated", "verdict": "PASS"}])
+            unrelated = root / "replay-unrelated.jsonl"
+            _write_jsonl(unrelated, [{"case": "unrelated", "skill": "design", "verdict": "PASS"}])
+            missing_host = root / "replay-missing-host.jsonl"
+            _write_jsonl(missing_host, [
+                {"case": "x", "skill": "distill", "verdict": "PASS"},
+                {"case": "y", "skill": "verify", "verdict": "PASS"},
+            ])
+            zero_skill_pass = root / "replay-zero-skill.jsonl"
+            _write_jsonl(zero_skill_pass, [
+                {"case": "x", "skill": "distill", "verdict": "PASS", "zero_skill": True},
+                {"case": "y", "skill": "verify", "verdict": "PASS", "zero_skill": True},
+                {"case": "z", "skill": "execute-safely", "verdict": "PASS", "zero_skill": True},
+            ])
+            non_str_case = root / "replay-nonstr-case.jsonl"
+            _write_jsonl(non_str_case, [
+                {"case": {"junk": 1}, "skill": "distill", "verdict": "PASS"},
+                {"case": "y", "skill": "verify", "verdict": "PASS"},
+                {"case": "z", "skill": "execute-safely", "verdict": "PASS"},
+            ])
+            for bad in (failed, errored, empty, unattributed, unrelated, missing_host, zero_skill_pass, non_str_case):
                 rc, _, err = _cli(*rec, "--replay-jsonl", str(bad))
-                self.assertNotEqual(rc, 0)
+                self.assertNotEqual(rc, 0, bad.name)
                 self.assertIn("Fix:", err)
                 self.assertIn("unresolved", err)
                 self.assertFalse((retros / sm.CORPUS_LEDGER_NAME).exists())
@@ -241,20 +278,35 @@ class CorpusReviewTests(unittest.TestCase):
             self.assertNotEqual(rc, 0)
             self.assertTrue(due())
 
+            # Nonexistent git revision is refused even with clean attributed replay rows
             passed = root / "replay-pass.jsonl"
-            _write_jsonl(passed, [{"case": "x", "verdict": "PASS"}, {"case": "y", "verdict": "PASS"}])
+            _write_jsonl(passed, [
+                {"case": "c1", "skill": "distill", "verdict": "PASS"},
+                {"case": "c2", "skill": "verify", "verdict": "PASS"},
+                {"case": "c3", "skill": "execute-safely", "verdict": "PASS"},
+            ])
+            rc_bad_rev, _, err_rev = _cli(
+                *base, "--record-review", "--review-rev", "deadbeef9999",
+                "--review-scope", "distill,verify,execute-safely", "--replay-jsonl", str(passed),
+            )
+            self.assertNotEqual(rc_bad_rev, 0)
+            self.assertIn("real commit", err_rev)
+            self.assertTrue(due())
+
             rc, _, err = _cli(*rec, "--replay-jsonl", str(passed))
             self.assertEqual(rc, 0, err)
             rows = [json.loads(l) for l in (retros / sm.CORPUS_LEDGER_NAME).read_text(encoding="utf-8").splitlines()]
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0]["kind"], "corpus_review")
-            self.assertEqual(rows[0]["reviewed_through"], "abc1234")
+            self.assertEqual(rows[0]["reviewed_through"], rev)
+            self.assertTrue(rows[0]["reviewed_commit"].startswith(rev))
             self.assertEqual(rows[0]["scope"], "distill,verify,execute-safely")
-            self.assertEqual(rows[0]["replay_evidence"][0]["rows"], 2)
+            self.assertEqual(rows[0]["replay_evidence"][0]["rows"], 3)
+            self.assertEqual(rows[0]["replay_evidence"][0]["skills"], ["distill", "execute-safely", "verify"])
             self.assertEqual(rows[0]["resolved_classes"], ["FC-closeout-scatter", "OS-handoff"])
             self.assertFalse(due())
             cr = json.loads(_cli(*base, "--json")[1])["corpus_review"]
-            self.assertEqual(cr["reviewed_through"], "abc1234")
+            self.assertEqual(cr["reviewed_through"], rev)
 
             # One new post-review miss stays below the bar; a second cross-skill miss reopens the review.
             _write_jsonl(retros / "2026-12-08.jsonl", [
@@ -272,6 +324,7 @@ class CorpusReviewTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             retros = _corpus_fixture(root)
+            rev = _init_git(root)
             _write_jsonl(retros / "2026-12-06.jsonl", CROSS_SKILL_MISSES + [
                 {"kind": "strike", "date": "2026-12-06", "skill": "verify", "summary": "un-id strike 1"},
                 {"kind": "strike", "date": "2026-12-06", "skill": "distill", "summary": "un-id strike 2"},
@@ -285,7 +338,7 @@ class CorpusReviewTests(unittest.TestCase):
             base = ("--root", str(root), "--retros", str(retros))
             partial = root / "partial.jsonl"
             _write_jsonl(partial, [{"case": "e1", "skill": "execute-safely", "verdict": "PASS"}])
-            rc, _, err = _cli(*base, "--record-review", "--review-rev", "rev1",
+            rc, _, err = _cli(*base, "--record-review", "--review-rev", rev,
                               "--review-scope", "execute-safely", "--reviewed-at", "2026-12-06T12:00:01Z",
                               "--replay-jsonl", str(partial))
             self.assertEqual(rc, 0, err)
@@ -294,15 +347,17 @@ class CorpusReviewTests(unittest.TestCase):
             self.assertNotIn("OS-handoff", cr1["triggering_classes"])
             self.assertIn("FC-closeout-scatter", cr1["triggering_classes"])
 
-            # Strict replay gate rejects lowercase 'pass' and malformed verdict-less rows
+            # Strict replay gate rejects lowercase 'pass', unattributed PASS, and malformed verdict-less rows
             lower = root / "lower.jsonl"
-            _write_jsonl(lower, [{"case": "x", "verdict": "pass"}])
+            _write_jsonl(lower, [{"case": "x", "skill": "distill", "verdict": "pass"}])
             malformed = root / "malformed.jsonl"
-            _write_jsonl(malformed, [{"case": "x", "verdict": "PASS"}, {"case": "bad"}])
-            for bad in (lower, malformed):
-                rc, _, _ = _cli(*base, "--record-review", "--review-rev", "rev2",
+            _write_jsonl(malformed, [{"case": "x", "skill": "distill", "verdict": "PASS"}, {"case": "bad"}])
+            no_skill = root / "no-skill.jsonl"
+            _write_jsonl(no_skill, [{"case": "x", "verdict": "PASS"}])
+            for bad in (lower, malformed, no_skill):
+                rc, _, _ = _cli(*base, "--record-review", "--review-rev", rev,
                                 "--review-scope", "all", "--replay-jsonl", str(bad))
-                self.assertNotEqual(rc, 0)
+                self.assertNotEqual(rc, 0, bad.name)
 
             # Full replay resolves remaining items, then same-day post-review date-only miss still surfaces
             full = root / "full.jsonl"
@@ -310,7 +365,7 @@ class CorpusReviewTests(unittest.TestCase):
                 {"case": "c1", "skill": "distill", "verdict": "PASS"},
                 {"case": "c2", "skill": "verify", "verdict": "PASS"},
             ])
-            rc, _, err = _cli(*base, "--record-review", "--review-rev", "rev2",
+            rc, _, err = _cli(*base, "--record-review", "--review-rev", rev,
                               "--review-scope", "all", "--reviewed-at", "2026-12-06T12:00:01Z",
                               "--replay-jsonl", str(full))
             self.assertEqual(rc, 0, err)
