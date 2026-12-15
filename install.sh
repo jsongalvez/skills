@@ -55,22 +55,36 @@ list() {
   local d
   for d in "$ROOT"/own/*/; do [ -f "$d/SKILL.md" ] && printf '%s\n' "${d%/}"; done
 }
-skillname() { sed -n '/^---$/,/^---$/{s/^name: *//p}' "$1/SKILL.md" | head -1 | tr -d "\"'" ; }
+skillname() { sed -n '/^---$/,/^---$/{s/^name: *//p;}' "$1/SKILL.md" | head -1 | tr -d "\"'" ; }
+normpath() { python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$1"; }
 
-declare -A seen
+seen_names=()
+seen_dirs=()
+seen_dir() {
+  local i
+  for ((i = 0; i < ${#seen_names[@]}; i++)); do
+    if [ "${seen_names[$i]}" = "$1" ]; then
+      printf '%s\n' "${seen_dirs[$i]}"
+      return 0
+    fi
+  done
+  return 1
+}
 while IFS= read -r dir; do
   n="$(skillname "$dir")"
   [ -n "$n" ] || { echo "no name: in $dir/SKILL.md" >&2; exit 1; }
-  if [ -n "${seen[$n]:-}" ]; then echo "two skills named $n: ${seen[$n]} and $dir" >&2; exit 1; fi
-  seen[$n]="$dir"
+  if prev="$(seen_dir "$n")"; then echo "two skills named $n: $prev and $dir" >&2; exit 1; fi
+  seen_names+=("$n")
+  seen_dirs+=("$dir")
 done < <(list)
 
 collisions=0
 link_into() {
-  local target_dir="$1" linked=0 kept=0 adopted=0 removed=0 local_col=0
+  local target_dir="$1" linked=0 kept=0 adopted=0 removed=0 local_col=0 i
   mkdir -p "$target_dir"
-  for n in "${!seen[@]}"; do
-    local dir="${seen[$n]}" t="$target_dir/$n"
+  for ((i = 0; i < ${#seen_names[@]}; i++)); do
+    local n="${seen_names[$i]}" dir="${seen_dirs[$i]}"
+    local t="$target_dir/$n"
     if [ ! -e "$t" ] && [ ! -L "$t" ]; then
       ln -s "$dir" "$t"; linked=$((linked+1))
     elif [ -L "$t" ] && [ "$(readlink "$t")" = "$dir" ]; then
@@ -84,15 +98,15 @@ link_into() {
   for t in "$target_dir"/*; do
     [ -L "$t" ] || continue
     case "$(readlink "$t")" in "$ROOT"/*) ;; *) continue ;; esac
-    [ -e "$t" ] && [ -n "${seen[$(basename "$t")]:-}" ] && continue
+    [ -e "$t" ] && seen_dir "$(basename "$t")" >/dev/null && continue
     rm "$t"; removed=$((removed+1)); echo "removed $(basename "$t") (no longer in the repo)"
   done
   collisions=$((collisions + local_col))
-  echo "skills: ${#seen[@]} in repo; $linked linked, $adopted adopted, $kept unchanged, $removed removed, $local_col collisions -> $target_dir"
+  echo "skills: ${#seen_names[@]} in repo; $linked linked, $adopted adopted, $kept unchanged, $removed removed, $local_col collisions -> $target_dir"
 }
 
 link_into "$DEST"
-if [ "$AGENTS_DEST" != "none" ] && [ "$(realpath -m "$AGENTS_DEST")" != "$(realpath -m "$DEST")" ]; then
+if [ "$AGENTS_DEST" != "none" ] && [ "$(normpath "$AGENTS_DEST")" != "$(normpath "$DEST")" ]; then
   link_into "$AGENTS_DEST"
 fi
 
@@ -227,8 +241,8 @@ fi
 
 CONTEXT_SKILLS="${SKILLS_CONTEXT:-principles}"
 mkdir -p "$(dirname "$CTX_LIST")"; touch "$CTX_LIST"
-for f in "${new_ctx[@]}"; do
-  f="$(realpath -m "$f")"; grep -qxF "$f" "$CTX_LIST" || echo "$f" >> "$CTX_LIST"
+for f in ${new_ctx[@]+"${new_ctx[@]}"}; do
+  f="$(normpath "$f")"; grep -qxF "$f" "$CTX_LIST" || echo "$f" >> "$CTX_LIST"
 done
 while IFS= read -r f; do
   [ -n "$f" ] || continue

@@ -10,7 +10,31 @@ T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 fail=0
 bad() { echo "FAIL $*"; fail=1; }
 ok() { echo "ok   $*"; }
-snap() { (cd "$1" && find . -printf '%p %y %l\n' | sort && find . -type f -print0 | sort -z | xargs -0 -r sha256sum); }
+snap() {
+  python3 - "$1" <<'PY'
+import hashlib, os, stat, sys
+base = sys.argv[1]
+entries, files = [], []
+for cur, dirs, fnames in os.walk(base, followlinks=False):
+    dirs.sort(); fnames.sort()
+    rel = os.path.relpath(cur, base)
+    entries.append(("." if rel == "." else "./" + rel, "d", ""))
+    for name in sorted(dirs + fnames):
+        p = os.path.join(cur, name)
+        st = os.lstat(p)
+        rp = "./" + os.path.relpath(p, base)
+        if stat.S_ISLNK(st.st_mode):
+            entries.append((rp, "l", os.readlink(p)))
+        elif stat.S_ISREG(st.st_mode):
+            entries.append((rp, "f", ""))
+            files.append((rp, p))
+for rp, kind, target in sorted(set(entries)):
+    print(f"{rp} {kind} {target}")
+for rp, p in sorted(files):
+    h = hashlib.sha256(open(p, "rb").read()).hexdigest()
+    print(f"{h}  {rp}")
+PY
+}
 run() { env -i PATH="$PATH" HOME="$1" bash "$ROOT/install.sh" --relink-only "${@:2}"; }
 
 # --- A: clean HOME with a user's own things beside ours
