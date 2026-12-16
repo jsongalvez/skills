@@ -12,6 +12,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "worker_dispatch.py"
@@ -96,6 +97,32 @@ class WorkerDispatchTest(unittest.TestCase):
             self.assertEqual(grant.returncode, 0, grant.stdout)
             (self.tmp / bid).touch()
         return self._run_cli(*args, "--budget-id", bid, env=env)
+
+    def test_paid_permit_requires_known_quota_time(self):
+        init = ("meter", "init", "--budget-id", "timed", "--max-calls", "2", "--service", "claude", "--json")
+        self.assertEqual(self._run_cli(*init).returncode, 0)
+        preflight = ("preflight", "--role", "engineer", "--min-data-gb", "0", "--min-root-gb", "0", "--json")
+        consume = ("meter", "consume", "--budget-id", "timed", "--json")
+        for stamp in (None, 5, "not-a-date", "2099-01-01T00:00:00Z", "2020-01-01"):
+            row = {"kind": "reading", "service": "claude", "ts": stamp, "windows": {"five_hour": {"percent": 5}}}
+            self.quota.write_text(json.dumps(row))
+            pf = self._run_cli(*preflight, "--allow-stale-quota")
+            self.assertEqual(pf.returncode, wd.EXIT_ADMISSION)
+            self.assertIn("missing or invalid quota timestamp", pf.stdout)
+            draw = self._run_cli(*consume)
+            self.assertEqual(draw.returncode, wd.EXIT_ADMISSION)
+            record = json.loads(draw.stdout)
+            self.assertEqual((record["rule_id"], record["evidence_tier"]), ("dispatch-permit", "static"))
+        _write_quota(self.quota, age_s=wd.MAX_QUOTA_AGE_S + 60)
+        self.assertEqual(self._run_cli(*preflight).returncode, wd.EXIT_ADMISSION)
+        self.assertEqual(self._run_cli(*preflight, "--allow-stale-quota").returncode, 0)
+        self.assertEqual(self._run_cli(*consume).returncode, wd.EXIT_ADMISSION)
+        with patch.dict(os.environ, self.env, clear=True):
+            self.assertEqual(wd.meter_status("timed")["budget"]["used_calls"], 0)
+            self.assertTrue(wd.meter_consume("timed", service="claude", allow_stale_quota=True)[0])
+        _write_quota(self.quota)
+        self.assertEqual(self._run_cli(*consume).returncode, 0)
+        self.assertFalse(any(self.scratch.glob("wd-*")))
 
     def test_permit_before_dispatch(self):
         marker = self.tmp / "launch"

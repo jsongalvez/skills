@@ -51,6 +51,7 @@ DEFAULT_CONFIG_PATH = Path.home() / ".config" / "worker-dispatch" / "config.json
 DEFAULT_STATE_DIR = Path.home() / ".local" / "state" / "worker-dispatch"
 DEFAULT_SCRATCH_ROOT = Path(tempfile.gettempdir()) / "worker-dispatch-scratch"
 DEFAULT_QUOTA_FILE = DEFAULT_STATE_DIR / "quota-readings.jsonl"
+MAX_QUOTA_AGE_S = 2700
 DEFAULT_GUARD_EXT = Path(__file__).resolve().parents[1] / "guard" / "guard.ts"
 DEFAULT_WEB_EXT = Path.home() / ".pi" / "agent" / "npm" / "node_modules" / "pi-web-access" / "index.ts"
 DEFAULT_CACHE_TTL_WARN_S = 300
@@ -409,6 +410,8 @@ def meter_consume(
     service: str | None = None,
     caller_run_id: str | None = None,
     dispatch_cap: int | None = None,
+    dispatch_max_5h_pct: float | None = None,
+    allow_stale_quota: bool = False,
 ) -> tuple[bool, dict[str, Any]]:
     """Atomically draw calls from the shared wave ledger; return (allowed, info)."""
     def _op(data: dict[str, Any]):
@@ -435,23 +438,31 @@ def meter_consume(
                 raise PermitError("run cap must be within the granted budget")
             cap = dispatch_cap
         if svc and not svc.endswith("-free"):
+            if dispatch_max_5h_pct is not None:
+                if not 0 < dispatch_max_5h_pct <= 100:
+                    raise PermitError("invalid run percentage cap")
+                max_pct = min(max_pct, dispatch_max_5h_pct)
             snap = service_quota_snapshot(svc)
-            if not snap or type(snap.get("five_hour_pct")) not in (int, float) or not 0 <= snap["five_hour_pct"] <= 100:
-                raise PermitError("missing metered quota reading")
-            if snap:
-                pct5 = snap.get("five_hour_pct")
-                if snap.get("limit_reached") or (isinstance(pct5, (int, float)) and pct5 >= max_pct):
-                    return (
-                        False,
-                        {
-                            "budget_id": bid,
-                            "active": True,
-                            "exhausted": True,
-                            "reason": f"5h quota for '{svc}' ({pct5}%) >= cap {max_pct}%",
-                            "used_calls": rec["used_calls"],
-                            "max_calls": rec["max_calls"],
-                        },
-                    ), False
+            if not snap or not valid_quota_percent(snap.get("five_hour_pct")):
+                raise PermitError("missing or invalid metered quota reading")
+            age = quota_age_seconds(snap.get("ts"))
+            if age is None:
+                raise PermitError("missing or invalid metered quota timestamp")
+            if age > MAX_QUOTA_AGE_S and not allow_stale_quota:
+                raise PermitError("stale metered quota reading")
+            pct5 = snap["five_hour_pct"]
+            if snap.get("limit_reached") or pct5 >= max_pct:
+                return (
+                    False,
+                    {
+                        "budget_id": bid,
+                        "active": True,
+                        "exhausted": True,
+                        "reason": f"5h quota for '{svc}' ({pct5}%) >= cap {max_pct}%",
+                        "used_calls": used,
+                        "max_calls": cap,
+                    },
+                ), False
         if used + calls > cap:
             return (
                 False,
@@ -551,7 +562,7 @@ def read_latest_quotas(qpath: Path | None = None) -> dict[str, dict[str, Any]]:
                     row = json.loads(line)
                 except ValueError:
                     continue
-                if row.get("kind") != "reading" or not isinstance(row.get("windows"), dict):
+                if not isinstance(row, dict) or row.get("kind") != "reading" or not isinstance(row.get("windows"), dict):
                     continue
                 svc = row.get("service")
                 if not isinstance(svc, str):
@@ -563,13 +574,21 @@ def read_latest_quotas(qpath: Path | None = None) -> dict[str, dict[str, Any]]:
     return latest
 
 
-def parse_iso_ts(ts: str | None) -> float | None:
-    if not ts:
+def quota_age_seconds(ts: object) -> float | None:
+    if not isinstance(ts, str) or not ts:
         return None
     try:
-        return datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
-    except ValueError:
+        reading = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        if reading.utcoffset() is None:
+            return None
+        age = time.time() - reading.timestamp()
+        return age if age >= 0 else None
+    except (ValueError, OverflowError, OSError):
         return None
+
+
+def valid_quota_percent(value: object) -> bool:
+    return type(value) in (int, float) and 0 <= value <= 100
 
 
 def service_quota_snapshot(service: str, qpath: Path | None = None) -> dict[str, Any] | None:
@@ -579,9 +598,8 @@ def service_quota_snapshot(service: str, qpath: Path | None = None) -> dict[str,
     if not latest:
         return None
     windows = latest.get("windows") or {}
-    w5 = windows.get("five_hour") or {}
-    ww = windows.get("weekly") or {}
-    wm = windows.get("monthly") or {}
+    w5, ww, wm = [windows[k] if isinstance(windows.get(k), dict) else {}
+                  for k in ("five_hour", "weekly", "monthly")]
     return {
         "service": service,
         "ts": latest.get("ts"),
@@ -864,7 +882,7 @@ def preflight_check(
     min_data_gb: float = 10.0,
     min_ram_gb: float = 1.5,
     max_5h_pct: float = 80.0,
-    max_quota_age_s: int = 2700,
+    max_quota_age_s: int = MAX_QUOTA_AGE_S,
     allow_stale_quota: bool = False,
 ) -> dict[str, Any]:
     errors: list[str] = []
@@ -915,9 +933,11 @@ def preflight_check(
             if not quota_snap:
                 errors.append(f"no live quota reading for service '{role.service}' in {quota_file()}")
             else:
-                ts_epoch = parse_iso_ts(quota_snap.get("ts"))
-                if ts_epoch is not None and (time.time() - ts_epoch) > max_quota_age_s:
-                    msg = f"quota reading for '{role.service}' is stale ({int(time.time() - ts_epoch)}s old)"
+                age = quota_age_seconds(quota_snap.get("ts"))
+                if age is None:
+                    errors.append(f"missing or invalid quota timestamp for '{role.service}'")
+                elif age > max_quota_age_s:
+                    msg = f"quota reading for '{role.service}' is stale ({int(age)}s old)"
                     if allow_stale_quota:
                         warnings.append(msg)
                     else:
@@ -925,7 +945,9 @@ def preflight_check(
                 pct5 = quota_snap.get("five_hour_pct")
                 if quota_snap.get("limit_reached"):
                     errors.append(f"service '{role.service}' reports limit_reached=true")
-                elif isinstance(pct5, (int, float)) and pct5 >= max_5h_pct:
+                elif not valid_quota_percent(pct5):
+                    errors.append(f"missing or invalid 5h quota percentage for '{role.service}'")
+                elif pct5 >= max_5h_pct:
                     errors.append(f"service '{role.service}' 5h quota {pct5}% >= cap {max_5h_pct}%")
 
         if repo_root and owned_paths:
@@ -1302,7 +1324,7 @@ def validate_plan(
     min_data_gb: float = 10.0,
     min_ram_gb: float = 1.5,
     max_5h_pct: float = 80.0,
-    max_quota_age_s: int = 2700,
+    max_quota_age_s: int = MAX_QUOTA_AGE_S,
     allow_stale_quota: bool = False,
     batch_order: str = "given",
 ) -> tuple[dict[str, Any], int]:
@@ -1509,23 +1531,27 @@ def validate_plan(
                 services_out[svc] = {"error": "missing"}
                 continue
             pct5 = snap.get("five_hour_pct")
-            headroom = round(max_5h_pct - float(pct5), 2) if isinstance(pct5, (int, float)) else None
+            headroom = round(max_5h_pct - pct5, 2) if valid_quota_percent(pct5) else None
             services_out[svc] = {
                 "five_hour_pct": pct5,
                 "weekly_pct": snap.get("weekly_pct"),
                 "headroom_below_cap_pct": headroom,
                 "ts": snap.get("ts"),
             }
-            ts_epoch = parse_iso_ts(snap.get("ts"))
-            if ts_epoch is not None and (time.time() - ts_epoch) > max_quota_age_s:
-                msg = f"quota reading for '{svc}' is stale ({int(time.time() - ts_epoch)}s old)"
+            age = quota_age_seconds(snap.get("ts"))
+            if age is None:
+                admission_errors.append(f"missing or invalid quota timestamp for '{svc}'")
+            elif age > max_quota_age_s:
+                msg = f"quota reading for '{svc}' is stale ({int(age)}s old)"
                 if allow_stale_quota:
                     warnings.append(msg)
                 else:
                     admission_errors.append(msg)
             if snap.get("limit_reached"):
                 admission_errors.append(f"service '{svc}' reports limit_reached=true")
-            elif isinstance(pct5, (int, float)) and pct5 >= max_5h_pct:
+            elif not valid_quota_percent(pct5):
+                admission_errors.append(f"missing or invalid 5h quota percentage for '{svc}'")
+            elif pct5 >= max_5h_pct:
                 admission_errors.append(f"service '{svc}' 5h quota {pct5}% >= cap {max_5h_pct}%")
             elif headroom is not None and headroom <= 30.0:
                 warnings.append(f"service '{svc}' has tight 5h headroom ({headroom}% below {max_5h_pct}% cap)")
@@ -1713,7 +1739,9 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     # A launch spends a call even if the child subsequently fails.
     allowed_meter, meter_info = meter_consume(budget_id=budget_id, calls=1, service=role.service,
-                                              caller_run_id=run_id, dispatch_cap=args.max_calls)
+                                              caller_run_id=run_id, dispatch_cap=args.max_calls,
+                                              dispatch_max_5h_pct=args.max_5h_pct,
+                                              allow_stale_quota=args.allow_stale_quota)
     if not allowed_meter:
         rec = {
             "rule_id": "dispatch-permit", "evidence_tier": "static", "action": "block",
