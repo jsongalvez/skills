@@ -34,3 +34,16 @@ class Exposure(unittest.TestCase):
         self.assertEqual((report["order_flips"], report["first_try_pass"]), (1, 0))
         self.assertEqual(ca.admission(rows, **TREES)["ties"], 0)
         self.assertEqual(ca.compare(attempts[:1], attempts[1:])["overall"]["n"], 0)
+
+    def test_explicit_legacy_order_flip_does_not_earn_pair_credit(self):
+        zero = dict(case="c1", verdict="PASS", outcome_verdict="PASS", zero_skill=True)
+        stable = dict(case="c1", verdict="PASS", outcome_verdict="PASS")
+        for flag in ({"order_swap_flip": True}, {"order_flip": True}, {"outcome_verdict": "order_flip"}):
+            broken = dict(stable, **flag, tokens=3)
+            for rows in ([broken], [stable, broken], [broken, stable]):
+                report = ca.compare([zero], rows)
+                self.assertEqual(report["overall"]["errored_cases"], ["c1"])
+                self.assertEqual((report["overall"]["n"], report["overall"]["both_pass"]), (0, 0))
+                telemetry = report["itt"]["with_skills"]["telemetry"]
+                self.assertIn("order_flip", [trial["verdict"] for trial in telemetry])
+                self.assertEqual(report["itt"]["with_skills"]["tokens"]["known"], 3)

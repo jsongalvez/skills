@@ -6,7 +6,8 @@ usage: evals/compare_ablation.py ZERO_SKILL.jsonl WITH_SKILLS.jsonl [--json]
 Both arms are scored symmetrically on outcome quality (`outcome_verdict`, i.e., pure rubric grade without
 penalizing skill-opening rules), while routing compliance (`opens_ok`) and strict with-skills pass rate are
 reported separately so routing misses are never miscounted as "skills hurt outcome".
-ID-bearing reports use first attempts. Only in unkeyed historical diagnostics, completed PASS/FAIL rows are not overwritten by later ERROR rows.
+ID-bearing reports use first attempts. Unkeyed historical diagnostics retain completed PASS/FAIL over
+later ERROR rows, except that explicit order-flip telemetry prevents a completed comparison.
 Shared cases where either arm lacks a completed PASS/FAIL are counted as `errored`; unmatched cases are
 listed separately under `only_zero_skill` and `only_with_skills`.
 """
@@ -30,6 +31,8 @@ def load_jsonl(path):
 
 def outcome_verdict(row):
     """Pure rubric verdict across both arms (symmetric: excludes skill-opening gates)."""
+    if explicit_order_flip(row):
+        return "order_flip"
     ov = row.get("outcome_verdict")
     if ov in ("PASS", "FAIL", "ERROR"):
         return ov
@@ -54,8 +57,12 @@ def _legacy_by_case(rows):
         if cid in out:
             if cid not in dups:
                 dups.append(cid)
-            # Do not let a later ERROR erase an earlier completed PASS/FAIL result.
-            if outcome_verdict(out[cid]) in DONE and outcome_verdict(r) not in DONE:
+            # Without attempt IDs an explicit flip is unresolved, regardless of row order.
+            if explicit_order_flip(out[cid]):
+                continue
+            # Other later errors do not erase an earlier completed result.
+            if (not explicit_order_flip(r) and outcome_verdict(out[cid]) in DONE
+                    and outcome_verdict(r) not in DONE):
                 continue
         out[cid] = r
     return out, sorted(dups)
@@ -121,10 +128,13 @@ def exposure(row):
     return state if state in EXPOSURES else "denied" if state == "blocked" else "unknown"
 
 
+def explicit_order_flip(row):
+    return (row.get("order_swap_flip") or row.get("order_flip") or
+            "order_flip" in (row.get("verdict"), row.get("outcome_verdict")))
+
+
 def score(row, *, rubric=False):
-    if (row.get("order_swap_flip") or row.get("order_flip") or
-            str(row.get("judge_line", "")).startswith("[ORDER-SWAP FLIP:") or
-            "order_flip" in (row.get("verdict"), row.get("outcome_verdict"))):
+    if explicit_order_flip(row) or str(row.get("judge_line", "")).startswith("[ORDER-SWAP FLIP:"):
         return "order_flip"
     if row.get("status") == "error" or row.get("verdict") not in DONE:
         return "ERROR"
