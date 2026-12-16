@@ -71,3 +71,16 @@ class Attempts(unittest.TestCase):
         self.assertEqual((result["old_rank"], result["new_rank"]), ([["a", "b"]], [["b"], ["a"]]))
         self.assertEqual(result["grades"][0]["new"], "order_flip")
         self.assertEqual(result["transitions"]["a"]["ERROR"], 1)
+
+    def test_bridge_reports_rubric_change_hidden_by_unchanged_route_failure(self):
+        before = row("a", 1, "FAIL", answer="frozen", outcome_verdict="PASS", opens_ok=False)
+        control = row("b", 1, "FAIL", answer="control", outcome_verdict="FAIL")
+        result = ca.gauge_bridge([before, control], [dict(before, outcome_verdict="FAIL"), control])
+        self.assertEqual(result["grades"][0]["old"], "PASS")
+        self.assertEqual(result["transitions"]["a"]["PASS->FAIL"], 1)
+        self.assertEqual((result["old_rank"], result["new_rank"]), ([["a"], ["b"]], [["a", "b"]]))
+        self.assertEqual(result["margins"], [dict(arms=["a", "b"], old=1.0, new=0.0, delta=-1.0)])
+        self.assertEqual(ca.attempt_report([before])["first_try_pass"], 0)
+        for invalid in (dict(before, status="error"), dict(before, verdict="ERROR")):
+            invalid_report = ca.gauge_bridge([invalid, control], [before, control])
+            self.assertEqual(invalid_report["grades"][0]["old"], "ERROR")

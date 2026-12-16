@@ -121,14 +121,14 @@ def exposure(row):
     return state if state in EXPOSURES else "denied" if state == "blocked" else "unknown"
 
 
-def score(row):
+def score(row, *, rubric=False):
     if (row.get("order_swap_flip") or row.get("order_flip") or
             str(row.get("judge_line", "")).startswith("[ORDER-SWAP FLIP:") or
             "order_flip" in (row.get("verdict"), row.get("outcome_verdict"))):
         return "order_flip"
     if row.get("status") == "error" or row.get("verdict") not in DONE:
         return "ERROR"
-    return row["verdict"]
+    return outcome_verdict(row) if rubric else row["verdict"]
 
 
 def attempt_report(rows, *, assigned=None):
@@ -190,7 +190,7 @@ def gauge_bridge(old, new):
         answer = before.get("answer")
         if key[3:] != (1, 1) or not isinstance(answer, str) or answer != after.get("answer"):
             raise ValueError("expected identical frozen first outputs")
-        a, b = score(before), score(after)
+        a, b = score(before, rubric=True), score(after, rubric=True)
         transitions[arm][a + "->" + b if a in DONE and b in DONE else "ERROR"] += 1
         for totals, grade in zip(counts, (a, b)):
             totals[arm] += grade == "PASS"
