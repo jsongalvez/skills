@@ -16,4 +16,8 @@ Open directly from `principles`, `verify`, `research`, or `experiment` whenever 
 - Keep canonical per-class stress suites separate from **disjoint unseen promotion slices**.
 - Record exact instrument provenance beside every score: model/judge version, rubric/case hash, sample size, spend, and sourced pass mark (`frame` limit authority). Flag stale-gauge comparisons whenever the judge or model changes.
 
+## 4. Bridge grader changes
+
+Preserve original grades and pin both graders. Score the **same frozen outputs from every affected arm** with both, retaining both presentation orders and failed or absent rows. Report paired grade transitions, missing evidence by arm, order flips as instability, and changes to rank and winning margin. If the old grader or outputs cannot be recovered, mark the comparison unbridged. Changed criteria define new cases, not retroactive confirmation.
+
 Done when: sensitivity, clean-control specificity, reference agreement + FN/FP + abstain band, reproducibility, provenance, and unseen-slice separation are logged.

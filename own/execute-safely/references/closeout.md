@@ -38,6 +38,9 @@ Every unresolved item names exactly **one holder** (`holder: <name>` on the plan
 - Deleting another session's scratch or stash: name its owner instead.
 
 ## 6. Report cleanly (`plain-report`)
+
+For review, lead with the riskiest behavior change, its location and decisive check. Separate generated or mechanical churn from behavioral edits in focused commits or clearly marked hunks. Regenerate and compare mechanical output; disclose any semantic delta explicitly before calling a change mechanical.
+
 If build decisions diverged from an approved design, reconcile promised vs executed checks via [handoff.md](../../design/references/handoff.md) first. Before sending the closeout or handoff update, apply [plain-report.md](../../principles/references/plain-report.md): reconcile any conflicting counts so totals add up explicitly, close every blocked item with all three parts (what remains, why, and the exact unblock condition — decision, input, dependency, or date), retain concrete references the recipient needs to verify or act (commits, files, next action) while dropping incidental `instrument` narration (tool/skill/worker/retry logs, internal tracking IDs, and "what I left out" meta-notes), and keep clean passes brief with zero invented blockers.
 
 Done when: every item is `LANDED`/`USED`/`DROPPED`, holds are dated (elapsed ones acted on), counts reconcile, and each remaining `OPEN`/`DIED` item has one holder, one next action, and its unblock condition in the report.

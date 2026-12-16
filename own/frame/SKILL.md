@@ -1,6 +1,6 @@
 ---
 name: frame
-description: Use before substantive, multi-step, ambiguous, design-bearing, method-framed ("plugin for X?"), or subjective ("feels good", "reader enjoyment") asks, or when reframing shallow prompts or auditing a goal. Audits commander's intent, triages constraints, disambiguates problem classes, operationalizes craft, partitions empirical vs preference choices, attaches a worker split, and stops for go-ahead.
+description: Frame substantive, multi-step, ambiguous or subjective requests, method-first proposals and goal audits before acting. Clarify intent, constraints, craft and worker scope; pause for go.
 ---
 
 # Frame
@@ -38,6 +38,7 @@ Done when: verified framing + four lenses or anchored response-shaped craft mech
 ## 4. Partition Choices, Bind Worker Split, & Stop for Go
 - Split decisions into **experiment-settleable means** (prototype/measure and recommend on evidence) vs **irreducible preference/authority calls** (`principles` Owner authority).
 - **Physical wave split before approval** (open `execute-safely` / [worker-coordination.md](../execute-safely/references/worker-coordination.md) on multi-step/multi-file plans; mark 1–2 file tasks `solo`): include Wave 0 read-only scouting helper(s) returning compact summaries out of main context, parallel worker roles with disjoint `--own` ownership, serialized shared-file writes, a **downstream review wave**, and live `worker-dispatch plan` / `preflight` host+quota admission (report live numbers or flag as an unverified pre-approval blocker — never defer to "after go").
+- **Before dispatch** give each worker a task card: objective, exact allowed paths, invariants to preserve, permitted verification tier, where to stop and the cheapest falsifier. Resolve missing authority before launch.
 - Deliver in matching mode ([reframe-and-recover.md](references/reframe-and-recover.md): rewrite-only stops without building; repair of shallow work redoes from raw evidence unless scope/cost/owner choices widen; default intake stays read-only and awaits go).
 
 Done when: means vs preferences are split, multi-wave worker split + preflight admission (or `solo`) are attached, and execution awaits go.

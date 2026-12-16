@@ -7,6 +7,12 @@ Disclosed lookup for `research` Mode A (channel specifics live here so `SKILL.md
 - **Decompose jobs per actor (including maintainer):** write 3–8 solution-neutral verb-object-constraint jobs per actor (asker, builder, operator, and **maintainer** — maintainer jobs are missed most often).
 - **Explicit unanswered jobs:** after mapping prior art, explicitly list any actor job that no retrieved field answered so blind spots never vanish silently.
 
+## Two logs per field, joined by source ID
+
+- **Discovery:** job, direct or orthogonal track, field, channel, exact query and scope, coverage status, lead IDs. Search practitioner terms for the actual job first: operator workflow, implementation, domain benchmark, failure report. A repository or paper found is not a verified result.
+- **Verification:** for each lead record exact original paper/edition or repository/commit, section/table or code lines, claim supported, limits and depth. Recompute numerator and denominator against the original population. Check qualifiers, exclusions, baseline and units. Aggregators, stars and README speed claims identify leads, not measured outcomes.
+- Before ranking, check applicable license terms at the pinned version for code, models and data separately; cite the witness or mark unknown. Record maturity from evidence such as maintained releases, reproducible tests or deployment reports. A demo alone proves no production use.
+
 ## Custodian roster by tier (Adams 3-tier / CADTH Grey Matters)
 
 - **Tier 1 (high outlet control):** Peer-reviewed venues across *sibling* disciplines (e.g., ACL/EMNLP + AIIDE/CHI/PLDI/POPL/COLING/formal-logic journals), standards bodies (ISO, IEEE, NIST, RFCs, USPTO/EPO classifications, FDA/EMA guidelines), and foundational pre-LLM textbooks/monographs (1980s–2010s).

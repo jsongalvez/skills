@@ -1,11 +1,15 @@
 ---
 name: diagnose
-description: Use when a failure's root cause or structural class is unknown/unfixed, on missing-capability or owner-only claims, or choosing enforcement layers; skip when the cause is already a known 1-line typo/config fix. Calibrates probes, runs live lookups, names the failure class, removes silent fallbacks, and enforces derive > block > warn > text.
+description: Diagnose unknown causes, systemic failures, DB/state pollution, missing capabilities, owner-only claims and enforcement gaps. Skip known one-line fixes.
 ---
 
 # Diagnose
 
 Eliminate the **failure class** at its owning layer on the **first concrete failure** with a plausible systemic mechanism (auto-cued on 2nd repeat; keep the 1-line known-fix exemption).
+
+**Before patching:** isolate cause from residue. For stateful failures, reproduce against a disposable DB and fresh state, compare with an isolated copy of the failing state where authorized, and check for leaked rows, shared caches or leftover workers. Minimize the example to the first real event where expected and observed state diverge. If unexplained, keep investigating or report blocked.
+
+For CI, read the actual failing job log and extract the first actionable error before pushing a fix. For captured traces, map to source with the captured build's symbols; a matching name without that binding is a hypothesis. Measure live behavior separately.
 
 ## 1. Locate Elusive Causes (Containment × Detection)
 Skip if failure is directly observed or space is tiny (2–3 checks).
@@ -35,11 +39,11 @@ Done when: mechanism, damage vs cost, class, owning layer, and outside move are 
 ## 4. Strongest Layer (`derive > block > warn > text`)
 Pick the highest machine-sensed layer via [enforcement-layer.md](references/enforcement-layer.md) (when a consequential failure is invisible to machinery, create the smallest reliable machine-readable signal before settling for prose, or reuse an existing adequate signal):
 1. **Derive** — enforce by construction (`explicit-states` / `verify` single-source).
-2. **Block** — sensed hook, guard, type, or constraint (ratchet legacy code via `skills-maintain install-hooks`).
-3. **Warn** — sensed status flag.
+2. **Block** — require reliable evidence at the owner before effects commit.
+3. **Warn** — heuristics can flag suspicion, not prove a violation.
 4. **Text** — short judgment prose only (instructions to an actor who failed are patches).
 
-- **A silent fallback that hides a missing dependency or error is a defect:** delete it, require the dependency loudly now, and strip excuse text (`fallback`, `temporary`, `hack`, `workaround`).
+- **A silent fallback that hides a missing dependency or error is a defect:** fail visibly. Never mask faults with mocks, swallowed exceptions or silent retries. Unknown spend or status stays unknown, not zero or green. Remove the concealment and its excuse text.
 - **Differential gating:** isolate, meter, or gate the offending sub-case — never shrink a global cap breaking healthy callers.
 - **Cost & contrast guard:** state fix cost; prove bad-event detection without blocking an adjacent valid event (Bypass A/B); scope permanent tests via `minimum-work` (resource/integrity risk).
 

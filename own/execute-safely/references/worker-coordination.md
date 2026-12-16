@@ -19,4 +19,6 @@ Every child job that outlives one turn runs under an explicit deadline (`timeout
 ## 3. Durable Handoff (I-PASS)
 On any pause, quota stop, or transfer, write a checkpoint on disk carrying **State** (completed vs remaining paths/commits), **Action list**, **Traps & if/then contingencies**, and a **Receiver startup check** command.
 
-Done when: waves have live admission + disjoint ownership, every timed-out worker is classified `slow`/`dead`/`blocked` from durable progress with zero blind restarts, and interruptions leave an I-PASS checkpoint.
+Publish atomically. From a fresh receiver context, reopen the checkpoint using the normal locator, not an author's private path or chat. Resolve every needed artifact at its stated revision. Run the startup check read-only and compare the first action to live state and current authority. Repair stale directions or mark blocked before transfer.
+
+Done when: waves have live admission + disjoint ownership, every timed-out worker is classified `slow`/`dead`/`blocked` from durable progress with zero blind restarts, and interruptions leave an I-PASS checkpoint verified from a cold start.

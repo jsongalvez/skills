@@ -16,8 +16,8 @@ A guarantee is only as strong as the machine's ability to **sense** the error in
 ## 3. Pick the Highest Observable Layer
 Take the highest rung whose sensor actually sees the error:
 1. **Derive** — compute or enforce by construction so the manual step disappears (generated views, single-source loaders, closed types).
-2. **Block** — machine-sensed pre-commit hook, CI check, schema constraint, or tool guard (use `skills-maintain install-hooks` to ratchet legacy repos without blocking existing debt).
-3. **Warn** — machine-sensed status flag or non-blocking check.
+2. **Block** at the owner of the effect, before commit. Check the actual database target at connection time or require an atomic reservation at dispatch. A hook can reject its own input, not guarantee what another caller writes. Use `skills-maintain install-hooks` for staged ratchets on legacy repos.
+3. **Warn** on partial signals. A mock-shaped string warrants inspection, not a failing verdict. State which paths the sensor cannot observe.
 4. **Text** — short judgment prose only when no machine signal can distinguish right from wrong.
 
 ## 4. Prove Detection & Non-Interference

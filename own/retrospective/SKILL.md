@@ -1,6 +1,6 @@
 ---
 name: retrospective
-description: Use when daily review fires, when `SessionStart` flags an untriaged `latest.md` report (no `Lead triage`), or when substantial work ended. Reviews session logs and JSONL telemetry, weighs spend vs goal value, audits skills health and `skill_memory.py` (`RETEST CEILING`, `CORPUS REVIEW DUE` cues), ranks failure classes, and triages queued reports.
+description: Review session logs and spend after substantial work, daily runs or an untriaged latest.md at SessionStart. Triage missed skills, RETEST CEILING and CORPUS REVIEW DUE.
 metadata:
   discovery: index-only
 ---
@@ -23,7 +23,7 @@ Done when: top spenders and failed/stopped processes have spend, value, and gap 
 
 ## 3. Audit Skills Health & Corpus Fitness
 - Per installed skill: **`used`** (moment came, opened first, `Done when` met), **`ignored`** (opened, step skipped), **`missed`** (moment came, unopened), or **`idle`** (no moment), citing `path:line`.
-- Uncovered owner corrections: first sighting = **strike 1** (record only); repeat = **strike 2** -> route fix via `diagnose`.
+- Treat corrections as signals, not scores. Log first sighting (strike 1); on repeat (strike 2) route via `diagnose`. For corrections and verified negative runs record a hypothesis, cited observation, concrete regression check, clean neighbor and reopening condition. Distinguish reconstructed examples from actual requests. No automatic prose edits.
 - Check corpus ratchets via `skills-maintain ratchet --compact`.
 - Size caps passing does not mean the corpus is healthy: log each cross-skill miss or scattered obligation as a structured JSONL record (`kind: failure_class|strike|obligation_scatter`, `skills: [...]`) so `skill_memory.py` can count it.
 
@@ -31,9 +31,9 @@ Done when: every installed skill has a row and every owner correction is recorde
 
 ## 4. Classify, Check Memory, & Rank
 - Group gaps into **failure classes** with owning layer and total cost.
-- Before drafting any skill edit, run `python3 tools/memory/skill_memory.py` to inspect past attempts, **predicted vs observed flips/regressions**, gauge model provenance, and **`RETEST CEILING`** alerts (when model upgrades reopen `vehicle-ceiling` records in `experiment`). Explicitly **flag older-model eval evidence for re-verification on the current gauge** rather than patching blindly from yesterday's report alone.
-- **`CORPUS REVIEW DUE`** (live cue from repeated cross-skill failures or scattered obligations since the last verified review, even when all size caps pass) -> run an on-demand `distill` §2 corpus review instead of per-skill wording patches. It closes only when a clean replay records `reviewed_through` via `skill_memory.py --record-review`; a failed replay leaves it open.
-- **Replay on change or concrete miss only (`minimum-work`):** when a skill or routing cue changes, or a concrete miss surfaces, replay **only the affected cases** — no standing replays of untouched behavior and no mandatory boilerplate report sections when clean.
+- Consult prior attempts, observed regressions and measurement provenance in the hypothesis ledger and available `skill_memory.py` records. Mark older-model results for re-verification. On model changes pair `RETEST CEILING` from `experiment` with the [fossil audit](../distill/references/landing-check.md).
+- **`CORPUS REVIEW DUE`**, recurring routing misses across skills or fragmented obligations -> `distill` §2, not piecemeal patches. Close only the findings whose checks now resolve.
+- Recheck only affected claims on changes or concrete misses (`minimum-work`); omit empty report sections.
 - Rank **S1** (user/commit/data/money damage or Recurring), **S2** (large spend or repeated attention), **S3** (rest). Record **one accountable row per important process finding** (`evidence | owner | next check`). Pair empirical lines with `experiment` normal-ops audits; never change model defaults from one run.
 
 Done when: every gap is classed, ranked, and checked against `skill_memory.py`, and any `CORPUS REVIEW DUE` cue is routed to `distill` or queued.

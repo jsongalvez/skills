@@ -5,7 +5,7 @@ Open on demand from `execute-safely` §2/§4 before live, shared, irreversible, 
 ## 1. Prove the Detector Before Trusting Clean Isolation
 - **Known-live positive control first:** before trusting an isolation or safety detector's "clean" reading, prove the detector actually catches a **known-live target** (exact PID, live endpoint, real prod DB/credential marker).
 - **Exact target identity & stripped defaults:** inspect exact target identity (PID, host, branch/remote, path, DB). In any test/staging copy, actively strip or disable live-reaching defaults (`auto-resume`, prod endpoints/queues, real credentials).
-- **Verify child effective config:** print and verify what the child process/runtime *actually* resolves (effective env, endpoints, credentials), not merely what a flag name claims.
+- **Verify child effective config:** inspect resolved identities, endpoints and credential scope without logging secrets. Verify the database connection resolves to disposable storage before test writes.
 
 ## 2. Verify Live Escape / Rollback on Active State
 - Name and test the exact live revert/stop step before engaging — verify whether active sessions, running jobs, or cached workers actually stop/unload when flipped.
@@ -16,4 +16,8 @@ Open on demand from `execute-safely` §2/§4 before live, shared, irreversible, 
 - State explicit expected output bounds, scale/cost projections, and hard stop limits *before* launch; scrutinize any discrepancy rather than accepting exit-0, and optimize any dominant inner-loop bottleneck before full launch.
 - **Safety ≠ scale permission:** a passing sentinel proves execution safety, **not** R&D maturity or permission to launch bulk production — check [reframe-and-recover.md](../../frame/references/reframe-and-recover.md) §3 before scaling.
 
-Done when: detector caught a known-live control, staging isolation + live escape are verified, and the tiny sentinel cleared pre-stated bounds (or halted cleanly via escape).
+## 4. Advance only verified dependencies
+
+For each authorized stack step pin both base and head. Compare both remote revisions immediately before acting; stop on drift. Check the closed review gate in [zero-trust-audit.md](../../verify/references/zero-trust-audit.md) for sensitive invariant changes. Read back the remote result and actual destination revision, including the merged change if required. A successful submission, queued operation or unknown outcome is not landed. Reconcile before retrying or advancing a dependent change.
+
+Done when: the detector caught a known-live marker, isolation and escape are verified, the sentinel cleared bounds or halted cleanly, and each dependent step has a confirmed predecessor.

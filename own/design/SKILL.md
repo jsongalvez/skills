@@ -1,6 +1,6 @@
 ---
 name: design
-description: Use for plain-words complaints/wishes, fixes forming before prior art, multi-option architecture from scratch, or unaddressed risks. Runs a 4-phase pathfind (frame + past plans, rival shapes + move-37 + prior art, pre-set bar + options, overturn + approval) checked by `scripts/check_pathfind.py`.
+description: Design from plain-language complaints, speculative fixes, architecture alternatives or unresolved risks. Check past plans, competing problem shapes, prior art and what would overturn the choice.
 ---
 
 # Design
@@ -21,7 +21,7 @@ Done when: `check_pathfind.py <workdir> --phase 1` passes with zero speculative 
 1. **Rival domain-free shapes:** 2–3 shapes without product nouns (who suffers, what fails, when); shapes implying one artefact are one shape.
 2. **High-prior ban (`move-37`):** ban the obvious incremental patch first so >=1 shape attacks the root. When state crosses lossy presentation relays (Markdown tables -> regex scraper -> HTML -> alerts), include **boundary-collapse / raw-stream ownership**: producers append canonical structured events (JSONL) directly and consumers derive views/alerts from that stream.
 3. **Confirm shape before scouts:** when the user expresses doubt (*"idk"*, *"maybe"*) or the problem space is unconfirmed, state rival readings and **wait for user confirmation or a blind helper verdict** (verbatim complaint + shapes only) **before spawning any scout, research, or experiment** — never spawn a scout on an unconfirmed reading this turn. Split confirmed shape into sub-problems.
-4. **Orthogonal prior art (`research`):** run `research` Mode A (and [rrl-channels.md](../research/references/rrl-channels.md) for per-actor/maintainer job decomposition) per sub-problem into `## Fields` (`shape | family | field | concept | mechanism | condition | breaks here | source | verdict`, keep dead rows) + `Coverage boundary:`. For auditing an existing workflow/pipeline, see [handoff.md](references/handoff.md) pointers.
+4. **Direct and orthogonal prior art (`research`):** run `research` Mode A (and [rrl-channels.md](../research/references/rrl-channels.md) for per-actor/maintainer job decomposition) per sub-problem into `## Fields` (`shape | family | field | concept | mechanism | condition | breaks here | source | verdict`, keep dead rows) + `Coverage boundary:`. For auditing an existing workflow/pipeline, see [handoff.md](references/handoff.md) pointers.
 5. **First principle (`## First Principle`):** spell kept mechanisms as steps, ask "why?" to one first principle, record results as `Watcher:` (removes watching?), `Falsifier:`, and `Goal:` lines.
 
 Done when: `check_pathfind.py <workdir> --phase 2` passes and first principle clears all three tests.
@@ -30,7 +30,7 @@ Done when: `check_pathfind.py <workdir> --phase 2` passes and first principle cl
 
 1. **Bar first:** in `## Options`, put criteria, sourced pass marks, mandatory gates, **kill signs**, good-enough rule, and spend cap *above* option 1.
 2. **2–5 mechanism-distinct options + `status quo`:** differ in mechanism, not parameters; rank rival routes and select machine-sensed guards via [handoff.md](references/handoff.md) pointers. Prefer **derived ledgers/views from raw records** over hand-edited docs; for runtime event logs, replay, and decision-first status views, open `observability`. For lifecycle/stateful designs, open `explicit-states`.
-3. **Scout & prune:** cite prior art by URL (or query/scope); check single-source reach ([single-source-reach.md](../verify/references/single-source-reach.md)) and scope tightly (`verify`). If all die, loop to Phase 2.
+3. **Scout & prune:** cite prior art by URL (or query/scope); check single-source reach ([single-source-reach.md](../verify/references/single-source-reach.md)) and scope tightly (`verify`). Bound feasibility before freezing: multiply demand by cost per unit, compare against capacity and vary the weakest assumption. Admit a permanent dependency only for a demonstrated gap; name rollback and a measured trigger for re-entry after removal. If all die, loop to Phase 2.
 
 Done when: `check_pathfind.py <workdir> --phase 3` passes and every option is go/dead.
 
@@ -38,7 +38,7 @@ Done when: `check_pathfind.py <workdir> --phase 3` passes and every option is go
 
 1. **Fast-track restores:** restores and cheap reversible fixes settled by listed tests ship immediately; record `Fast-track: <tests>` and check with `--fast-track` (short path, like `--exit`).
 2. **Overturn (`## Overturn`):** price and run the cheapest real check that could flip the pick; stop once none can. Quantify live breakage (human min/item, observe-only false-fire rate).
-3. **Executable handoff:** inline `## Handoff` or sibling `design.md` (template: `references/handoff.md`) with `Decision:`, `Constraints:` (evidence or `untested`/`unknown`), `First build slice:`, and a live `Acceptance check:`.
+3. **Executable handoff:** inline `## Handoff` or sibling `design.md` (template: `references/handoff.md`) with `Decision:`, `Constraints:` (evidence or `untested`/`unknown`), `First build slice:`, and a live `Acceptance check:`. Split the issue into small, independently checkable slices with one accountable owner per boundary. Specify contributor inputs, artifact format and acceptance independently of how any harness loads prompts.
 4. **Stop rule:** per `principles` Owner authority, approve with a note if decisions are yours; else send open owner decisions with one pick and continue independent work.
 
 Done when: `check_pathfind.py <workdir> --phase 4` passes and design is approved or handed off.

@@ -1,6 +1,6 @@
 ---
 name: research
-description: Use for cross-field prior art/RRL on technical problems, missed analogies/fields, cold claim-to-source evidence auditing, or selecting off-the-shelf options (purchases, tools, vendors, cloud services, providers) outside your domain. Searches four orthogonal axes with citation chaining, audits drafts against raw source bundles, and enforces zero provisional ranking with lifecycle TCO.
+description: Investigate prior art, practitioner pipelines, RRL and overlooked fields; audit claims against primary sources in cold review or select off-the-shelf tools, vendors, services and purchases.
 ---
 
 # Research
@@ -12,20 +12,20 @@ description: Use for cross-field prior art/RRL on technical problems, missed ana
 ## Mode A: Cross-Field Prior Art & RRL
 
 1. **Actors & jobs:** list asker, builder, and maintainer; turn complaints into 3–8 verb-object-constraint jobs without product nouns.
-2. **First guess, then four orthogonal axes:** record unaided guesses, then search outside across:
+2. **Dual discovery:** log first guesses. For each job search direct practitioners (deployed pipelines, tools, issue histories and domain benchmarks) **and** four outside axes. Use [rrl-channels.md](references/rrl-channels.md) to log each field's searches separately from verified witnesses.
    - **Unrelated practitioner families** (medicine, aviation, manufacturing, law, logistics, libraries; >=3 fields/job, >=1 absent from first guess).
    - **Sibling task domains** solving the same job under another name.
    - **Contrasting paradigms & older eras** (classical, formal, symbolic, foundational).
-   - **Practitioner & grey-literature custodians** (standards, repos, issues, docs, postmortems — [references/rrl-channels.md](references/rrl-channels.md)).
+   - **Practitioner & grey-literature custodians** (standards, repos, issues, docs, postmortems).
    Never declare "no prior art" from zero hits in one academic index.
-3. **Primary sources & bidirectional chaining:** record each field's term, concrete mechanism steps (stages, decider, trigger, recheck, failure mode), and transfer limit. Chain **backward** (foundations) and **forward** (critiques/code) from every seed/clue until a round adds no mechanism or cap hits; drop unconfirmed citations/sub-locations.
+3. **Primary sources & bidirectional chaining:** record each field's term, concrete mechanism steps (stages, decider, trigger, recheck, failure mode), and transfer limit. Chain **backward** (foundations) and **forward** (critiques/code) from every seed/clue until a round adds no mechanism or cap hits. Check every citation, numerator, denominator and qualifier against the original span before relying on it; drop unconfirmed locations.
 4. **Gap probe & Coverage boundary:** run one Devil's Advocacy probe on the strongest unsearched channel if budget allows. Emit `job | actor | field | family | concept | mechanism | limit | source`, dropped fields, first-guess vs added, and **`Coverage boundary:`** (`searched-hits`, `searched-empty` + query/scope, `not-searched` + cap, `unindexed` + inaccessible channel). Mode A ranks nothing.
 
-Done when: >=3 cross-family primary mechanisms/job, chaining ran in cap, and `Coverage boundary:` is populated.
+Done when: both tracks, >=3 cross-family primary mechanisms/job, chaining and field coverage are documented, or gaps are explicit.
 
 ## Mode B: Off-the-Shelf Option Selection
 
-**Hard gate — zero provisional ranking:** Issue **no** ranking, winner, or provisional order (*"A > B > C"*) from pasted shortlists or brochures until Steps 1–4 finish.
+**Hard gate — zero provisional ranking:** finish Steps 1–4 before ranking. Bind each decisive claim to its original witness per [rrl-channels.md](references/rrl-channels.md), including version, location, verified licensing and maturity where applicable. Unresolved requirements block ranking.
 
 1. **Envelope & baseline:** pin hard budget ceiling, compatibility/physical limits, usage profile, and **`status quo`** baseline.
 2. **Practitioner criteria first:** query repair techs, independent labs, teardown/reliability surveys, ops postmortems, and local parts forums *before* scoring specs. Extract failure modes, usable manual capacity, local parts/service, support, and recurring/exit costs; discount affiliate lists.

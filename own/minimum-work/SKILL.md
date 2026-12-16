@@ -1,6 +1,6 @@
 ---
 name: minimum-work
-description: Use when scoping or reviewing implementation, guards, tests, refactors, cleanup, reviewer findings, or targeted rechecks after a repair where overwork, speculative extras, invented limits, or full re-runs threaten clarity or quota. Admits only work whose deletion leaves the contract unmet or unproven, cleans up by deleting, and rechecks only affected claims.
+description: Scope implementations, guards, tests, refactors, cleanup, reviewer findings and targeted rechecks; challenge speculative extras, arbitrary limits and wasteful reruns.
 ---
 
 # Minimum Work
@@ -20,7 +20,7 @@ halt ; report
 
 ## 1. Bind Contract & Preserved Guarantees First
 - Derive the requested outcome, preserved guarantees, and smallest acceptance proof directly from the request **before** weighing any proposed fix or refactor.
-- Omit mechanisms not required by the contract. Check every cap, threshold, or pass mark against limit authority (cite owner quote, contract, policy, or local measurement — otherwise omit).
+- Enforce repo file and LOC caps; cite owner, contract, policy or measurement for each other threshold. Omit unsupported limits and mechanisms.
 
 Done when: requested outcome, preserved guarantees, and smallest proof are written independently of any proposed mechanism.
 
@@ -40,7 +40,8 @@ Done when: no run-only adjustment leaks into delivered behavior or weakens accep
 
 ## 4. Clean Up by Deleting
 - When existing code, guards, or tests fail the deletion test, delete them along with fixtures and assertions that existed solely to support them.
-- Deleting obsolete support creates **zero obligation** to add replacement abstractions or inverted assertions.
+- **Simplify shared flows:** trace a real input through ad hoc conditionals, wrappers and split writes. Remove pass-throughs adding no contract, unify duplicate decisions, and put coupled updates behind one atomic boundary. Reject speculative tests, shims and dependencies added for appearances.
+- For pruned paths name a testable re-entry condition, not replacement scaffolding or inverted assertions.
 
 Done when: obsolete code and its sole-support fixtures are removed and the contract still proves out.
 

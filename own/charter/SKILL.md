@@ -1,6 +1,6 @@
 ---
 name: charter
-description: Use when creating, sharpening, or refreshing a project's standing vision, charter, or accept/resist policy (VISION.md, STRATEGY.md, or AGENTS.md Goal/Avoid), or auditing whether it adjudicates real changes. Mines revealed values from history, stress-tests fault lines with balanced hypotheticals, and updates one self-sufficient surface in timestamped deltas.
+description: Create, refresh or stress-test standing vision, charter, accept/resist rules and AGENTS.md goals against project history.
 metadata:
   discovery: index-only
 ---
@@ -27,9 +27,9 @@ Done when: every principle cites history (or empty-history elicitation cases are
 
 ## 3. Draft Self-Sufficient Policy
 Write compact present-tense prose readable in one sitting:
-- **Identity:** purpose, audience, core ownership.
+- **Identity and delegation:** state objective, audience, accountable owner and bounds of initiative. Separate what a delegate may investigate from explicit permission to change policy, spend or ship. Trace settled rules to their source; never legislate twice.
 - **Phase & scale gate:** enduring *Ultimate end* vs *Active phase* (phase metric) and default-closed *Bulk / scale-up gate* requiring author phase-flip.
-- **Boundary principles & non-goals:** testable commitments separating ends from means, plus concrete refusals ("not a ...").
+- **Minimal universal laws:** name a distinct failure class, the strongest boundary able to prevent it and a balanced borderline witness (§4). State concrete non-goals. If removing a law loses no unique decision on those witnesses, cut the redundant draft clause.
 - **Accept / resist tests:** positive and negative criteria letting a cold reviewer adjudicate changes without prior Q&A.
 
 Done when: every line traces to evidence/baseline and a cold reader can adjudicate changes.
