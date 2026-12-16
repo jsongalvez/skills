@@ -84,13 +84,7 @@ Numbers below are derived automatically from staged `own/*/SKILL.md` files on ev
 All metrics below are derived automatically from `evals/cases/`, `evals/GAUGE`, and `evals/results/` on every commit:
 
 <!-- derive:evals:start -->
-| Metric | Current value | Source |
-|---|---|---|
-| **Recorded cases** | 77 active (66 positive, 11 negative) covering 11/16 `own/` skills | [evals/README.md](evals/README.md) |
-| **Exact-text commit coverage** | 1/16 `own/` skills have completed (PASS/FAIL) eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |
-| **Default gauge** | anthropic/claude-sonnet-5-5:low | [evals/calibration.md](evals/calibration.md) |
-| **Latest verdicts (all models)** | 58/77 PASS (50/66 positive, 8/11 negative) | `evals/results/` |
-| **Latest verdicts (default gauge)** | 5/14 PASS (remaining 63 recorded on other models) | `evals/results/` |
+_Eval harness removed; deterministic hook/runtime tests live in [tests/test_hooks.py](tests/test_hooks.py)._
 <!-- derive:evals:end -->
 
 ### Recorded baseline-vs-candidate deltas

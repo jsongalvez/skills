@@ -25,8 +25,8 @@ import re
 import subprocess
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "evals"))
-from check import completed  # noqa: E402  one home for "this row is a result" (ERROR is not)
+def completed(row: dict) -> bool:
+    return row.get("verdict") in ("PASS", "FAIL")
 
 ROOT = subprocess.run(
     ["git", "rev-parse", "--show-toplevel"],
@@ -176,6 +176,8 @@ def render_tokens_block(src: TreeSource) -> str:
 
 
 def render_evals_block(src: TreeSource) -> str:
+    if not any(p.startswith("evals/") for p in src.files()):
+        return "_Eval harness removed; deterministic hook/runtime tests live in [tests/test_hooks.py](tests/test_hooks.py)._"
     own = own_skills_from(src)
     cases: dict[str, dict[str, str]] = {}
     for p in src.files():
