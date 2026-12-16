@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Replay bank cases on any pi model, grade each by its locked criterion, write one result file per run.
-usage: evals/run.py [--model M] [--judge M] [--allow-same-family-judge] [--order-swap] [--with-hooks] [--max-opens N]
-                   [--skills DIR] [--predict C1,C2] [--root-cause RC] [--zero-skill] CASE-ID|SKILL ..
---zero-skill: bitter-lesson baseline; goal-only system prompt, no router/index/skill text, no tools, outcome-only verdict."""
+"""Offline-only replay validation. No provider client or paid fallback exists here."""
 import argparse, datetime, glob, hashlib, json, os, re, statistics, subprocess, sys, tempfile, textwrap
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -142,26 +139,20 @@ def effective_max_opens(meta, cli_max_opens):
 
 def resolve_judge(a):
     return getattr(a, "judge", None) or DEFAULT_JUDGE or a.model
-PI = ["pi", "-p", "--mode", "json", "--no-session", "--no-extensions", "--no-skills", "--no-context-files",
-      "--no-prompt-templates", "--no-themes", "--no-mcp"]
+BLOCKED = "Live evals disabled (zero subscription quota). Use --import-native with a trusted receipt digest."
+
 
 def load(path):
     head, body = open(path).read().split("\n---\n", 1)
     return dict(l.split(": ", 1) if ": " in l else (l.rstrip(":"), "") for l in head.splitlines()[1:]), body
 
 def pi(model, system, prompt, tools, skills_dir=None, hooks=(), extra_env=None):
-    cmd = PI + ["--model", model, "--system-prompt", system]
-    env = os.environ.copy()
-    env.update(extra_env or {})
-    if tools:
-        cmd += ["-e", f"{HERE}/sandbox.ts"]
-        for h in hooks:
-            cmd += ["-e", h]
-        cmd += ["--tools", "read"]
-        env["EVAL_SKILLS_DIR"] = os.path.abspath(skills_dir)
-    else:
-        cmd += ["--no-tools"]
-    p = subprocess.run(cmd, input=prompt, cwd="/tmp", env=env, capture_output=True, text=True, timeout=900)
+    # No transport: legacy scoring fixtures may replace this boundary, not a CLI flag.
+    raise SystemExit(BLOCKED)
+
+
+def parse_pi(p):
+    """Decode a historical trace. Requests alone are not evidence for admission."""
     text, reads = "", []
     usage = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "turns": 0}
     for ev in (json.loads(l) for l in p.stdout.splitlines() if l.startswith("{")):
@@ -265,28 +256,27 @@ def summarize_predictions(rows, predicted_flips, prev_verdicts):
 
 
 # The pre-commit checks that can reject an own/*/SKILL.md edit on its own text (.githooks/pre-commit).
-PREFLIGHT = (("ratchet", "tools/maintain/ratchet.py", ["--staged"]), ("refcheck", "tools/refcheck/refcheck.py", []),
+PREFLIGHT = (("ratchet", "tools/maintain/ratchet.py", ["--staged"]), ("refcheck", os.path.join(HERE, "preflight_refs.py"), []),
              ("owners", "tools/owners/owners.py", []))
 
 
-def preflight(root):
-    """Run PREFLIGHT on the own/*/SKILL.md files modified under root, staged into a scratch index built from
-    HEAD (the real index is untouched). Returns [(check, output)] for each check that would block the
-    commit; [] when root is not a git checkout or no SKILL.md differs from HEAD (nothing to check)."""
+def preflight(root, snapshot=None, *, staged=False):
+    """Stage the complete own/ snapshot even at clean HEAD; never mutate the real index."""
     git = lambda *args, **kw: subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, **kw)
     if git("rev-parse", "--verify", "-q", "HEAD").returncode:
-        return []
-    changed = [l[3:] for l in git("status", "--porcelain", "--untracked-files=all", "--", "own/*/SKILL.md").stdout.splitlines()
-               if re.fullmatch(r"own/[^/]+/SKILL\.md", l[3:])]
-    if not changed:
-        return []
+        return [("git", "expected a checkout with HEAD")]
     fails = []
     with tempfile.TemporaryDirectory() as tmp:
         env = dict(os.environ, GIT_INDEX_FILE=os.path.join(tmp, "index"))
-        git("read-tree", "HEAD", env=env, check=True)
-        git("add", "-A", "--", *changed, env=env, check=True)
+        source = git("write-tree", check=True).stdout.strip() if staged else "HEAD"
+        git("read-tree", source, env=env, check=True)
+        if not staged:
+            git("add", "-A", "--", "own", env=env, check=True)
+        if snapshot is not None:
+            snapshot.update(tree_files(root, git("write-tree", env=env, check=True).stdout.strip()))
         for name, script, args in PREFLIGHT:
-            if not os.path.exists(os.path.join(root, script)):
+            if not os.path.isfile(os.path.join(root, script)):
+                fails.append((name, f"missing preflight: {script}"))
                 continue
             p = subprocess.run([sys.executable, script, *args], cwd=root, env=env, capture_output=True, text=True)
             if p.returncode:
@@ -438,7 +428,8 @@ def run(path, a):
     return row
 
 
-def main(argv=None):
+def legacy_replay(argv=None):
+    """Historical fixture runner; no transport, never entered by the public CLI."""
     ap = argparse.ArgumentParser()
     ap.add_argument("targets", nargs="+"); ap.add_argument("--model", default=GAUGE)
     ap.add_argument("--judge", help="grader model (default: evals/JUDGE, else --model)")
@@ -545,5 +536,112 @@ def main(argv=None):
         raise SystemExit(f"HALTED before fan-out: {stop_reason}")
 
 
+
+def tree_files(root, tree, folder="own"):
+    """Read the exact staged Git blobs, not a second traversal of the working directory."""
+    git = lambda *args, **kw: subprocess.check_output(["git", "-C", root, *args], **kw)
+    entries = git("ls-tree", "-rz", tree, "--", folder).split(b"\0")
+    blobs = {}
+    for entry in filter(None, entries):
+        header, path = entry.split(b"\t", 1)
+        mode, _, oid = header.split()
+        if mode not in (b"100644", b"100755"):
+            raise ValueError(f"expected regular file: {path!r}")
+        blobs[path.decode()] = oid
+    data = git("cat-file", "--batch", input=b"".join(oid + b"\n" for oid in blobs.values()))
+    files = {}
+    offset = 0
+    for path, oid in blobs.items():
+        header = data.index(b"\n", offset)
+        got, kind, size = data[offset:header].split()
+        if got != oid or kind != b"blob":
+            raise ValueError(f"missing {path}")
+        offset = header + 1 + int(size)
+        files[path] = data[header + 1:offset]
+        offset += 1
+    return files
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def fingerprint(files):
+    return sha(json.dumps({p: sha(b) for p, b in files.items()}, sort_keys=True).encode())
+
+
+def bank():
+    """Assignments come from the entire active bank, never the intersection of observed rows."""
+    active, seen = {}, set()
+    for path, raw in tree_files(os.path.dirname(HERE), "HEAD", "evals/cases").items():
+        if not re.fullmatch(r"evals/cases/[^/]+\.md", path):
+            continue
+        header, sep, _ = raw.decode().replace("\r\n", "\n").partition("\n---\n")
+        meta = unique_keys(line.partition(": ")[::2] for line in header.splitlines()[1:] if ": " in line)
+        cid = meta.get("id")
+        if not sep or not cid or cid != cid.strip() or cid in seen or not meta.get("criterion", "").strip():
+            raise ValueError(f"invalid/duplicate case: {path}")
+        seen.add(cid)
+        if not meta.get("discriminating", "").startswith("retired"):
+            active[cid] = (meta, sha(raw))
+    if not active:
+        raise ValueError("empty case bank")
+    return active
+
+
+def unique_keys(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f"duplicate key: {key}")
+        obj[key] = value
+    return obj
+
+
+def native_cli(argv, flag, *, staged=False):
+    """The pin comes from the independent funding witness, NOT from the supplied receipt."""
+    import check
+    import compare_ablation
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument(flag, dest="receipt", required=True)
+    ap.add_argument("--trusted-sha256", required=True, help="external approved native export digest")
+    pair = ap.add_mutually_exclusive_group(required=True)
+    pair.add_argument("--base", help="full baseline commit SHA")
+    pair.add_argument("--clause", action="store_true", help="compare exact deletion to intact candidate")
+    a = ap.parse_args(argv)
+    root = os.path.dirname(HERE)
+    try:
+        with open(a.receipt, "rb") as f:
+            raw = f.read()
+        if sha(raw) != a.trusted_sha256:
+            raise ValueError("trusted digest mismatch")
+        bundle = json.loads(raw, object_pairs_hook=unique_keys)
+        candidate = {}
+        failures = preflight(root, candidate, staged=staged)
+        if failures:
+            raise ValueError(f"preflight: {failures}")
+        if a.clause:
+            control = compare_ablation.remove_clause(candidate, bundle["clause"])
+        else:
+            if not re.fullmatch(r"[a-f0-9]{40}", a.base) or bundle["clause"] is not None:
+                raise ValueError("expected exact baseline commit and no clause")
+            control = tree_files(root, a.base + "^{commit}")
+        rows = check.validate_native(bundle, bank(), {"candidate": candidate, "control": control})
+        report = compare_ablation.admission(rows, bundle["clause"], candidate=candidate, control=control)
+        if staged:
+            del report["pairs"]
+        print(json.dumps(report, sort_keys=True))
+        return 0 if report["status"] == "pass" else 1
+    except (KeyError, ValueError, OSError, TypeError, subprocess.CalledProcessError) as exc:
+        ap.error(f"native receipt rejected: {exc}")
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if "--import-native" in argv or argv[:1] in (["--help"], ["-h"]):
+        return native_cli(argv, "--import-native")
+    raise SystemExit(BLOCKED)
+
+
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

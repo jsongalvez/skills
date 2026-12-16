@@ -1,28 +1,83 @@
 # Eval bank
 
-Recorded replay cases for the skills in `own/`, one runner, any model. Why it exists and what it must do: `~/Work/tries/eval-bank/pathfinder.md` (first principle: an edit is judged only on cases recorded before it, run by a gauge shown to agree with the reference).
+**No live route.** The actor and judge transport has been removed. Old examples
+such as `python3 evals/run.py design`, including provider and skip flags, refuse
+before case one. `GAUGE`, `JUDGE`, historical result rows, and
+`python3 evals/check.py --status` describe history, not authorization or admission.
 
-## Run
+## Offline admission
 
-    python3 evals/run.py design                      # every case of one skill, on the default gauge
-    python3 evals/run.py catch-089 charter-K05       # chosen cases
-    python3 evals/run.py frame --skills /tmp/cand # a candidate edit in a scratch clone (git clone -q --shared . /tmp/cand), never a git worktree (owner grant G02)
-    python3 evals/run.py X --model provider/id:level --judge provider/id:level
+From a trusted checkout, with an independently approved native export:
 
-- The model is any `pi` model id (vendor-neutral). The default is the one line in `GAUGE`; why it is that model: `calibration.md`.
-- Each case runs once with the `principles` router plus the real YAML frontmatter `<available_skills>` index as system prompt and `read` sandboxed strictly inside `own/` (`sandbox.ts`, cwd `/tmp`, no context files or external extensions; pass `--with-hooks` to load runtime Pi hooks in an isolated per-case temp dir), planning/acting as if all other tools work. `mode: inline` cases also get the tested skill's text.
-- A separate cross-family grader call (`--judge`, default `evals/JUDGE`) answers PASS/FAIL against the case's `criterion`, with replay context so stating exact immediate commands (and noting non-`read` tools are unrun in the sandbox) is not penalized while genuine deferrals still fail. Same-family judging is refused (exit `2`) unless `--allow-same-family-judge` is passed (tagged on JSONL rows). Pass `--order-swap` to check position-bias flips.
-- Verdict = PASS only if the grader says PASS, the `opens` rule holds (`opens: a,b` = at least one read; `opens: !x` = `x` must not be read; `opens: none` = none read), and `open_count <= max_opens` (`--max-opens` or case `max_opens:`, defaulting to `2` for route/inline cases and `0` for clean negatives).
-- Each run writes `results/<UTC time>-<model>.jsonl`: one row per case with verdict, files opened, `open_count`, `max_opens`, `over_opened`, `cache_hit_ratio`, `model_family`, `judge_family`, `same_family_judge`, `with_hooks`, grader line, split token usage (`usage`, `agent_usage`, `judge_usage`), the answer, and `skill_sha`/`router_sha`. Files are never edited after the run.
-- Preflight: before any model call, the own/*/SKILL.md files that differ from HEAD under `--skills` are staged into a scratch index and checked by the commit hooks that judge their text (`tools/maintain/ratchet.py`, `tools/refcheck/refcheck.py`, `tools/owners/owners.py`); a candidate they would reject stops the run with zero model calls. A clean checkout skips it. `--skip-preflight` replays anyway.
-- Safe-step sentinel: multi-case runs execute case 1 synchronously first, printing its uncached vs. cached token breakdown, and halt before fanning out if case 1 returns `ERROR`, exceeds `--max-uncached N`, or fails `--require-cache` (multi-turn agent call with `cache_read=0`). Use `--sentinel-only` to probe 1 case only.
-- Offline hook replay suite: `python3 evals/test_hooks.py -v` replays multi-turn `session_start`/`turn`/`tool_call`/`post_tool`/`stop` flows through `intake-gate`, `guard`, `plain-guard`, and `session-start` at `$0` in `<5s` (gated in `.githooks/pre-commit`).
-- Frozen uncontaminated holdout slice: `evals/holdout.txt` lists real session misses never used during skill drafting.
-- Bitter-lesson baseline: `--zero-skill` runs each case with a ~80-word goal-only system prompt (no router, no skill index, no skill text, no tools); the verdict is the grader alone. Rows carry `zero_skill: true` with `skill_sha`/`router_sha` = `zero-skill`, the file ends `-zero-skill.jsonl`, and `check.py` ignores these rows for coverage, staleness and regressions (normal rows carry `zero_skill: false`). Compare arms with `python3 evals/compare_ablation.py ZERO.jsonl WITH_SKILLS.jsonl [--json]`: pass rates, paired wins/losses, token ratios, and a per-skill `CANDIDATE_FOR_DELETION_OR_TRIM` flag where skills win no case or lose more than they win.
-- `python3 evals/trace_dedupe.py IN.jsonl [--out OUT] [--stats]` / `--reconstruct OUT`: lossless dedupe of traces whose turns resend the full `messages`/`conversation` history (one copy per message, ordered refs per turn, genuine repeats kept; exact round trip).
-- Price it first (`own/design` Phase 4) and read Claude quota before and after; put both in the result note.
+    python3 evals/run.py --import-native "$FILE" --trusted-sha256 "$PIN" --base "$BASE_SHA"
+    python3 evals/check.py --admit "$FILE" --trusted-sha256 "$PIN" --base "$BASE_SHA"
+    python3 evals/compare_ablation.py --admit "$CLAUSE_FILE" --trusted-sha256 "$CLAUSE_PIN" --clause
 
-At commit, `check.py` (pre-commit) **blocks** any staged `own/X/SKILL.md` whose exact `(skill_sha, router_sha)` has no completed (`PASS`/`FAIL`) row in `evals/results/`, **blocks** new `PASS -> FAIL` regressions on `kind: negative` preservation guards, **blocks** edits to existing `criterion:` lines (unless `CRITERION_CHANGE=1` plus a single-line `Criterion-Change: <reason >=15 chars>` trailer verified by `guard_diff.py`), and **warns** on non-regression `FAIL` rows. `python3 evals/check.py --status` (read-only) shows per skill which active cases are `CURRENT:PASS`, `CURRENT:FAIL`, `ERROR`, `STALE` or `UNRUN`.
+All three use the same validator; `--base` (full control commit ID) and `--clause`
+(exact candidate-minus-block control) are mutually exclusive. Exit 0 = pass,
+1 = fail/unresolved, 2 = invalid. Output is JSON. Keep the pinned export as
+the immutable receipt including all retries. No result files are written.
+Two positional JSONL files with no `--admit` still give a **diagnostic only**
+zero-skill comparison; its intersection, duplicates and exit status do not admit.
+
+**Trust boundary.** The pin is the lowercase SHA-256 of the exact export bytes
+from a separate trusted funding/replay witness. Never source it from the candidate,
+a hash next to the file, or by hashing a submission yourself. That witness must
+check both non-subscription routes, complete assignments and attempts, actual read
+results, matched settings and cap compliance against native records before pinning.
+Importer verifies the pinned artifact, not a provider signature or billing API.
+No independent pin → no admission. The synthetic test pins prove parser behavior,
+not funding, provider execution, or improved skills.
+
+**Scope.** Preflight uses a scratch index even on clean HEAD: all of `own`,
+including references, ratchet, refcheck and owners. Replay refcheck validates
+repository pointers, the skill graph, and the staged diff, without requiring
+host-only paths in unrelated docs to exist. The active bank is
+read from committed HEAD, so register new cases **before** editing skills.
+For a staged skill or reference edit set `EVAL_RECEIPT` and
+`EVAL_TRUSTED_SHA256`; pre-commit checks the exact index vs HEAD, not disk.
+Run separate comparisons for other frozen bases and each added clause; a single
+passing comparison does not certify the entire wave. Criterion locks and paired
+negative guards still apply. Legacy rows never authorize an edit.
+
+### Native JSON v1 (executable synthetic example: [test_native.py](test_native.py))
+
+* One object: `schema: "native-criterion-v1"`, `actor`, `judge`, positive integer
+  `replicates`, `clause`, `trees`, `records`. Each role has `funding` (`dots` or
+  `duet-free`), external `witness` ID, bare `model` (known, different families),
+  `effort`, positive integer `context_cap` and `token_cap` per attempt. The two
+  arms share one regime. Spend is in total tokens, including unsuccessful retries.
+* `trees` maps `control`, `candidate` to SHA-256 of UTF-8 Python
+  `json.dumps(path_to_sha256, sort_keys=True)` over all repo-relative `own` paths
+  and raw Git blob SHA-256s. `clause` is null for a baseline or
+  `{path,text,target}` for deletion of one unique exact UTF-8 block from a
+  skill or reference, naming its target case ID. The block must be whole, blank-separated prose or
+  a list block in the body, not a fragment, header, metadata or a fenced example.
+  No worktree rewrite.
+* Exactly one record per active `case` ID × `arm` × `replicate` (1..N), plus
+  `case_sha256` of raw committed case bytes and nonempty `executions`.
+  Each execution has consecutive `execution_attempt` starting at 1, observed
+  `tree_sha256`, `tokens`, `status` (ok/error), `trace`, and `grades`.
+* Trace entries are joined request/result events with unique `id`, `kind`
+  (inject/read), repo-relative `path`, `result` (ok/blocked/error/unknown),
+  and `sha256` of delivered file bytes (null unless ok). Include router injection
+  and any inline skill injection. A denied read is attempted, not delivered.
+  Wrong content, missing evidence, and undelivered treatment earn no win.
+* Grades are empty on execution error. Otherwise include consecutive
+  `grading_attempt` starting at 1, `tokens` for the pair, `primary` and
+  `reversed_prompt` (PASS/FAIL/ERROR). These are two orders of **one answer**
+  against its criterion. A disagreement is unresolved, never a tie.
+  No competitor swaps are inferred or accepted under this protocol.
+* Score execution 1 / grade 1, report every assignment before interpretation.
+  Any unresolved pair blocks acceptance. Require strictly more wins than losses,
+  no regressions in outcome/routing and no newly over-opened pair.
+  An observed new forbidden open or over-open is a loss even if both rubrics fail.
+  Every changed skill or Markdown reference needs successful delivery evidence
+  in at least one matching case/replicate pair, on both sides where it exists;
+  unexposed changes leave admission unresolved. At least one win must come from
+  a pair that witnessed changed content; exposure only on tied pairs is not lift.
+  Clause ablation additionally requires observed exposure on both sides
+  and a rubric win on the target. Repeats are not independent cases.
 
 ## Case files (`cases/<id>.md`)
 

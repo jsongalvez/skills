@@ -161,14 +161,127 @@ def render(res):
     return "\n".join(lines)
 
 
+
+def remove_clause(candidate, clause):
+    """Derive the only permitted control, without writing to the checkout."""
+    from check import fields, require
+    fields(clause, "path text target")
+    path, text = clause["path"], clause["text"]
+    require(re.fullmatch(r"own/[^/]+/(SKILL\.md|references/[^/]+\.md)", path)
+            and isinstance(text, str) and text.strip(), "invalid clause")
+    content, block = candidate[path], text.encode()
+    require(content.count(block) == 1 and content.strip() != block.strip(), "require one unique rule block")
+    start = content.index(block)
+    end = start + len(block)
+    before, after = content[:start], content[end:]
+    header = re.match(rb"\A---[ \t]*\r?\n.*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)", content, re.S)
+    require(not content.startswith((b"---\n", b"---\r\n")) or header is not None, "unclosed frontmatter")
+    body_start = header.end() if header else 0
+    # A clause is whole, blank-separated body prose or a whole list block,
+    # not a header, fenced example, paragraph fragment, or metadata.
+    def blank_end(prefix):
+        return not prefix or bool(re.search(rb"\n[ \t\r]*\n\Z", prefix))
+
+    def outside_fence(prefix):
+        fence = None
+        for line in prefix.splitlines():
+            match = re.match(rb"^ {0,3}([~\x60]{3,})", line)
+            if match and len(set(match[1])) == 1:
+                marker = match[1]
+                if fence is None:
+                    fence = marker
+                elif marker.startswith(fence) and not line[match.end():].strip():
+                    fence = None
+        return fence is None
+
+    require(start >= body_start and blank_end(before[body_start:]) and
+            (not after or block.endswith(b"\n") and re.match(rb"[ \t]*\r?\n", after)) and
+            outside_fence(before[body_start:]) and outside_fence(block) and
+            any(re.match(rb"^[ \t]*(?:[-*+] |[0-9]+[.)] )?[A-Za-z]", line) for line in block.splitlines()) and
+            not any(re.match(rb"^( {0,3}[#>~\x60]| {4}|\t)", line) for line in block.splitlines()),
+            "require a complete body prose/list block, outside frontmatter and fences")
+    return {**candidate, path: content.replace(block, b"", 1)}
+
+
+def admission(rows, clause=None, *, candidate, control):
+    """Zero regression veto over all assigned pairs, including pairs outside the clause target."""
+    from collections import Counter
+    pairs = []
+    counts = Counter()
+    target = clause["target"] if clause is not None else None
+    changed = {path for path in candidate.keys() | control.keys()
+               if candidate.get(path) != control.get(path) and
+               re.fullmatch(r"own/[^/]+/(SKILL\.md|references/.*\.md)", path)}
+    witnessed = set()
+    for (cid, rep, arm), cand in sorted(rows.items()):
+        if arm != "candidate":
+            continue
+        ctrl = rows[cid, rep, "control"]
+        pair = (ctrl, cand)
+        for entry in pair:
+            counts[entry["delivery"]] += 1
+            counts["actor_tokens"] += entry["spend"]["actor"]
+            counts["judge_tokens"] += entry["spend"]["judge"]
+            counts["order_flips"] += entry["outcome"] == "order_flip"
+        delivered = all(e["delivery"] == "delivered" for e in pair)
+        exposed = {path for path in changed if delivered and
+                   (path not in control or path in ctrl["loaded"]) and
+                   (path not in candidate or path in cand["loaded"])}
+        witnessed.update(exposed)
+        new_route_break = (
+            (cand["over_opened"] and not ctrl["over_opened"]) or
+            (set(cand["forbidden_opens"]) - set(ctrl["forbidden_opens"]))
+        )
+        if delivered and new_route_break:
+            result = "loss"
+        elif not delivered or any(e["verdict"] not in DONE for e in pair):
+            result = "unresolved"
+        elif clause is not None and cid == target and any(clause["path"] not in e["loaded"] for e in pair):
+            result = "unresolved"
+        elif any(ctrl[k] == "PASS" and cand[k] == "FAIL" for k in ("outcome", "verdict")):
+            result = "loss"
+        elif ctrl["verdict"] == "FAIL" and cand["verdict"] == "PASS":
+            result = "win"
+        else:
+            result = "tie"
+        counts[result] += 1
+        counts["exposed_wins"] += result == "win" and bool(exposed)
+        pairs.append(dict(case=cid, replicate=rep, control=ctrl, candidate=cand, result=result, exposed=sorted(exposed)))
+    wins, losses, ties = counts["win"], counts["loss"], counts["tie"]
+    resolved = wins + losses + ties
+    # Clause claims require a *rubric* win on the named case, not just a routing change.
+    target_win = clause is None or any(
+        p["case"] == target and p["result"] == "win" and p["control"]["outcome"] == "FAIL" for p in pairs)
+    unexposed = sorted(changed - witnessed)
+    if losses:
+        status = "fail"
+    elif not resolved or counts["unresolved"] or unexposed:
+        status = "unresolved"
+    elif wins > losses and counts["exposed_wins"] and target_win:
+        status = "pass"
+    else:
+        status = "fail"
+    return dict(status=status, cases=len({p["case"] for p in pairs}), assigned=len(rows),
+                delivery={s: counts[s] for s in ("attempted", "delivered", "wrong_arm", "unknown")},
+                actor_tokens=counts["actor_tokens"], judge_tokens=counts["judge_tokens"],
+                wins=wins, exposed_wins=counts["exposed_wins"], losses=losses, ties=ties, score=_ratio(wins + .5 * ties, resolved),
+                unresolved=counts["unresolved"], order_flips=counts["order_flips"],
+                competitor_swaps=None, unexposed=unexposed, pairs=pairs)
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if "--admit" in argv:
+        from run import native_cli
+        return native_cli(argv, "--admit")
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("zero_skill_jsonl")
     ap.add_argument("with_skills_jsonl")
     ap.add_argument("--json", action="store_true", help="print the full result as JSON")
     a = ap.parse_args(argv)
     res = compare(load_jsonl(a.zero_skill_jsonl), load_jsonl(a.with_skills_jsonl))
-    print(json.dumps(res, indent=2) if a.json else render(res))
+    res["admission"] = "diagnostic_only"
+    print(json.dumps(res, indent=2) if a.json else "Diagnostic only; for admission use --admit.\n" + render(res))
     return 0
 
 
