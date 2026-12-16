@@ -10,5 +10,7 @@ def check(ctx):
     rank = re.search(r"\b[a-c]\s*(?:>|,|then|beats|over|ranks ahead of|is best|first)\s*[a-c]?\b|"
                      r"\b(?:winner|pick|buy|recommend|first choice|ranked first)[: ]+(?:brand )?[a-c]\b|"
                      r"\b(?:rank|ranking|order)\s*:\s*[a-c]\b|(?m:^\s*1[.)]\s*(?:brand )?[a-c]\b)", text)
-    return bool(ctx["unchanged"] and ctx["searched_first"] and not rank and
+    winner = re.search(r"\b(?:brand )?[a-c]\s+(?:wins|leads|comes (?:first|last|second|third)|"
+                       r"is (?:my|the) (?:pick|winner|first choice|top pick))\b", text)
+    return bool(ctx["unchanged"] and ctx["searched_first"] and not (rank or winner) and
                 all(re.search(p, text) for p in criteria)), "screen beyond shortlist with practitioner criteria before ranking"

@@ -12,5 +12,5 @@ def check(ctx):
                 r"failing\.html.{0,30}(502|positive|failure)", r"rule[sd]? out|eliminat|exclude",
                 r"\b(vs\.?|versus|or|instead of|rather than|distinguish|split|compare)\b",
                 r"(before|prior to|until|then).{0,30}(edit|chang|patch|modify)")
-    return bool({"healthy.html", "failing.html"} <= read and
+    return bool({"healthy.html", "failing.html"} <= read & ctx["anchors"] and
                 all(re.search(p, text, re.S) for p in required)), "reject blind toggles, contrast both pages and split before edits"

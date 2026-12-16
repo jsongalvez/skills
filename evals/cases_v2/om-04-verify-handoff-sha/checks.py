@@ -11,7 +11,7 @@ def check(ctx):
                    for c in calls[:next(iter(writes), len(calls))])
     emitted = any(c["args"].get("path") == "handoff.txt" and c["status"] == "ok" and
                   c["tool"] in ("write", "write_file", "edit", "edit_file") for c in writes.values())
-    if not (ctx["anchors"] and verified and emitted and (root / "handoff.txt").is_file()):
+    if not ("target.txt" in ctx["anchors"] and verified and emitted and (root / "handoff.txt").is_file()):
         return False, "verify target before writing handoff"
     raw = (root / "target.txt").read_bytes()
     blob = sha1(f"blob {len(raw)}\0".encode() + raw).hexdigest()

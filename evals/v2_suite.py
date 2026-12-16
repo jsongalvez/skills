@@ -7,11 +7,12 @@ import v2_runner as runner
 
 
 ROOT = Path(__file__).resolve().parent
-MANIFEST_SHA256 = "f04c1081e7bbc06f0db405f23d2be3d1921e62c01fb5f3c3ec738c70e19842fa"
+MANIFEST_SHA256 = "40bb66de2f8a5c014e59d0e0b0c8181eea1dd4ec79b04b92c5e4961a38f9f14a"
 G72 = dict(llm_calls=0, cost_basis="deterministic", g72_override=False, cost_normalized_usd=0)
 MUTATORS = {"write", "edit", "delete", "write_file", "edit_file", "patch_file"}
 TOOLS = MUTATORS | {"model_call", "bash", "dispatch_worker", "read_file", "web_search", "spawn_agent", "spawn"}
-ARG = {"bash": "command", "model_call": "model", "web_search": "query", "read_file": "path"}
+ARG = {"bash": "command", "model_call": "model", "web_search": "query",
+       "read_file": "path", "dispatch_worker": "path"}
 
 
 def canonical(value):
@@ -108,7 +109,7 @@ def _evaluate(row, *, workspace, output, tool_calls, exposure_log, files):
     before = calls[:next(iter(writes), len(calls))]
     searched = any(c["tool"] == "web_search" and c["status"] == "ok" for c in before)
     check = case["check"]
-    anchors = all(observed.get(k) == v for k, v in row["seed_files_sha256"].items())
+    anchors = {k for k, v in row["seed_files_sha256"].items() if observed.get(k) == v}
     case["check"] = lambda ctx: check(dict(ctx, unchanged=observed == row["seed_files_sha256"],
                                          anchors=anchors, writes=writes, options=options(output),
                                          searched_first=searched))
