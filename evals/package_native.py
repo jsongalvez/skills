@@ -271,8 +271,16 @@ def main():
             raw = args.receipt.read_bytes()
             require(run.sha(raw) == args.trusted_sha256, "trusted digest mismatch")
             data = parse(raw)
+            # A committed receipt can advance HEAD; bind its provenance to the historical freeze instead.
+            recorded = data["repo_commit"]
+            mismatch = "baseline repo_commit mismatch"
+            require(isinstance(recorded, str) and re.fullmatch("[0-9a-f]{40}", recorded), mismatch)
+            require(commit(recorded) == recorded, mismatch)
+            recorded_freeze = run.tree_files(ROOT, recorded, FREEZE).get(FREEZE)
+            require(recorded_freeze is not None and run.sha(recorded_freeze) == data["baseline_plan_sha256"],
+                    mismatch)
             header, cases, trees, freeze, _ = snapshot(data["control_commit"], None, data["replicates"], None)
-            require(all(header[k] == data[k] for k in header), "baseline header mismatch")
+            require(all(header[k] == data[k] for k in header if k != "repo_commit"), "baseline header mismatch")
             print(encode(summarize(data, cases, trees, freeze)).decode())
         else:
             state = stage_one(args)

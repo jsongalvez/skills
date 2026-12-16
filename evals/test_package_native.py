@@ -187,9 +187,36 @@ class Packager(unittest.TestCase):
             self.assertNotIn(banned, raw)
         return json.loads(raw)
 
-    def verify(self, error=None, pin=None):
-        return self.cli("verify-baseline", "--receipt", "receipt", "--trusted-sha256",
-                        pin or digest(self.path("receipt").read_bytes()), error=error)
+    def verify(self, error=None, pin=None, *, receipt="receipt"):
+        return self.cli("verify-baseline", "--receipt", receipt, "--trusted-sha256",
+                        pin or digest(self.path(receipt).read_bytes()), error=error)
+
+    def test_baseline_receipt_after_commit_and_provenance_tamper(self):
+        self.plan()
+        self.blind()
+        data = self.merge()
+        self.assertEqual(data["repo_commit"], self.git("rev-parse", "HEAD"))
+        name = "evals/baseline-7517cca-receipt.json"
+        receipt = self.path(name)
+        original = self.path("receipt").read_bytes()
+        pin = digest(original)
+        receipt.write_bytes(original)
+        self.git("add", name)
+        self.git("commit", "-qm", "Record baseline")
+        self.assertNotEqual(data["repo_commit"], self.git("rev-parse", "HEAD"))
+        summary = json.loads(self.verify(pin=pin, receipt=name))
+        self.assertEqual(summary["overall"]["assigned"], len(self.ids))
+        for recorded in (self.base, "HEAD", data["repo_commit"][:12]):
+            with self.subTest(recorded=recorded):
+                receipt.write_text(json.dumps(dict(data, repo_commit=recorded)))
+                self.verify("baseline repo_commit mismatch", receipt=name)
+
+        receipt.write_bytes(original)
+        freeze = self.path("evals/baseline-7517cca.json")
+        freeze.write_bytes(freeze.read_bytes() + b"\n")
+        self.git("add", str(freeze))
+        self.git("commit", "-qm", "Alter current freeze bytes")
+        self.verify("baseline header mismatch", pin=pin, receipt=name)
 
     def test_full_baseline_pin_summary_attempts_and_tamper(self):
         self.plan()
