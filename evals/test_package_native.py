@@ -46,7 +46,7 @@ class Offline(unittest.TestCase):
                 if isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) and (
                         node.func.value.id in {"run", "os", "subprocess"}):
                     self.assertIn(name, ("run.bank", "run.sha", "run.tree_files", "run.fingerprint",
-                                         "run.model_family", "os.umask", "subprocess.check_output"))
+                                         "run.model_family", "run.unique_keys", "os.umask", "subprocess.check_output"))
                 if name == "subprocess.check_output":
                     self.assertEqual(ast.unparse(node.args[0]),
                                      "['git', '-C', ROOT, 'rev-parse', '--verify', '--end-of-options', ref + '^{commit}']"
@@ -208,6 +208,37 @@ class Packager(unittest.TestCase):
         path.write_text(json.dumps(plan))
         self.git("commit", "-qam", "Reference a missing pair")
         self.plan(error="missing baseline case")
+
+    def test_historical_receipt_survives_pruning_but_cannot_be_rebound(self):
+        # Substitute only the trust anchor in this isolated fixture checkout.
+        check_path = self.path("evals/check.py")
+        source = check_path.read_text()
+        pinned = "e6e7c64a110f191c1da7af3c509a378e9cd121896ca74074923928a389d655b2"
+        self.assertEqual(source.count(pinned), 1)
+        fixture_pin = digest(self.path(package_native.FREEZE).read_bytes())
+        check_path.write_text(source.replace(pinned, fixture_pin))
+
+        self.plan()
+        self.blind()
+        full = self.merge()
+        recorded = full["repo_commit"]
+        self.path("evals/cases/legacy0.md").unlink()
+        self.git("commit", "-qam", "Prune active bank")
+        summary = json.loads(self.verify())
+        self.assertEqual(summary["overall"]["assigned"], len(self.ids))
+
+        # Keep an internally consistent roster but falsely assign it to the historic freeze.
+        pruned = [r for r in full["records"] if r["case"] != "legacy0"]
+        active_digest = digest(package_native.encode({r["case"]: r["case_sha256"] for r in pruned}))
+        receipt = self.path("receipt")
+        receipt.write_bytes(package_native.encode(dict(full, records=pruned, active_cases_sha256=active_digest)))
+        self.verify("baseline header mismatch")
+        receipt.write_bytes(package_native.encode(dict(full, repo_commit=self.git("rev-parse", "HEAD"))))
+        self.verify("baseline drift")
+        self.assertNotEqual(recorded, self.git("rev-parse", "HEAD"))
+        self.cli("plan", "--manifest", "new-manifest", "--out", "new-tasks", "--control", self.base,
+                 error="baseline drift")
+        self.assertFalse(self.path("new-tasks").exists())
 
     def test_baseline_receipt_after_commit_and_provenance_tamper(self):
         self.plan()

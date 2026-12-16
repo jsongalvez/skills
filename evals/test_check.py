@@ -22,12 +22,9 @@ class BaselineTests(unittest.TestCase):
     def test_only_pinned_plan_is_historical(self):
         raw = (Path(check.HERE) / "baseline-7517cca.json").read_bytes()
         path = "evals/baseline-7517cca.json"
-        plan = json.loads(raw)
-        active, digest = {"catch-037"}, "pruned-bank"
-        check.validate_baseline_cases(path, raw, plan, active, digest)
-        for name, content in ((path, raw + b"\n"), ("evals/baseline-v2.json", raw)):
-            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "baseline drift"):
-                check.validate_baseline_cases(name, content, plan, active, digest)
+        self.assertTrue(check.historical_baseline(path, raw))
+        self.assertFalse(check.historical_baseline(path, raw + b"\n"))
+        self.assertFalse(check.historical_baseline("evals/baseline-v2.json", raw))
 
 
 class FundingTests(unittest.TestCase):

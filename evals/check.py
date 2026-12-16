@@ -258,11 +258,13 @@ def baseline_waves(plan):
             for stem in stems for suffix in plan["pair_suffixes"]}
 
 
-def validate_baseline_cases(path, raw, plan, cases, digest):
-    """Only the byte-pinned historical plan predates the active bank reset."""
-    if (path == "evals/baseline-7517cca.json" and hashlib.sha256(raw).hexdigest() ==
-            "e6e7c64a110f191c1da7af3c509a378e9cd121896ca74074923928a389d655b2"):
-        return
+def historical_baseline(path, raw):
+    """Only this exact archive can be verified independently of the current bank."""
+    return (path == "evals/baseline-7517cca.json" and hashlib.sha256(raw).hexdigest() ==
+            "e6e7c64a110f191c1da7af3c509a378e9cd121896ca74074923928a389d655b2")
+
+
+def validate_baseline_cases(plan, cases, digest):
     require(plan["active_cases_sha256"] == digest, "baseline drift")
     for cid in baseline_waves(plan):
         require(cid in cases, "missing baseline case: " + cid)

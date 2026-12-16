@@ -40,8 +40,27 @@ def commit(ref):
                                     ref + "^{commit}"], text=True).strip()
 
 
-def snapshot(control, candidate, reps, subset):
-    head, cases = commit("HEAD"), run.bank()
+def historical_cases(recorded):
+    # Never execute historical code or checkout its files. Verify the parsed bank
+    # against the immutable plan digest before any of these cases can count.
+    active, seen = {}, set()
+    for path, raw in run.tree_files(ROOT, recorded, "evals/cases").items():
+        if not re.fullmatch(r"evals/cases/[^/]+\.md", path):
+            continue
+        header, sep, _ = raw.decode().replace("\r\n", "\n").partition("\n---\n")
+        meta = run.unique_keys(line.partition(": ")[::2] for line in header.splitlines()[1:] if ": " in line)
+        cid = meta.get("id")
+        require(sep and cid and cid == cid.strip() and cid not in seen and
+                meta.get("criterion", "").strip(), f"invalid/duplicate archived case: {path}")
+        seen.add(cid)
+        if not meta.get("discriminating", "").startswith("retired"):
+            active[cid] = (meta, run.sha(raw))
+    return active
+
+
+def snapshot(control, candidate, reps, subset, *, recorded=None):
+    head = recorded or commit("HEAD")
+    cases = historical_cases(recorded) if recorded else run.bank()
     digest = run.sha(encode({cid: sha for cid, (_, sha) in cases.items()}))
     raw = run.tree_files(ROOT, head, FREEZE)[FREEZE]
     freeze, control = parse(raw), commit(control)
@@ -53,7 +72,7 @@ def snapshot(control, candidate, reps, subset):
             tree = candidate = commit(candidate)
         trees["candidate"] = run.tree_files(ROOT, tree)
     else:
-        check.validate_baseline_cases(FREEZE, raw, freeze, cases, digest)
+        check.validate_baseline_cases(freeze, cases, digest)
         require(control == freeze["control_commit"]
                 and run.fingerprint(trees["control"]) == freeze["control_own_sha256"], "baseline drift")
     stamps = {arm: run.fingerprint(files) for arm, files in trees.items()}
@@ -62,7 +81,8 @@ def snapshot(control, candidate, reps, subset):
         require(isinstance(subset, list) and subset and len(set(subset)) == len(subset)
                 and set(subset) <= cases.keys(), "invalid case selection")
         cases = {cid: cases[cid] for cid in sorted(subset)}
-    require(head == commit("HEAD"), "HEAD moved")
+    if recorded is None:
+        require(head == commit("HEAD"), "HEAD moved")
     header = dict(repo_commit=head, control_commit=control, active_cases_sha256=digest,
                   baseline_plan_sha256=run.sha(raw), replicates=natural(reps), trees=stamps)
     return header, cases, trees, freeze, candidate
@@ -271,7 +291,7 @@ def main():
             raw = args.receipt.read_bytes()
             require(run.sha(raw) == args.trusted_sha256, "trusted digest mismatch")
             data = parse(raw)
-            # A committed receipt can advance HEAD; bind its provenance to the historical freeze instead.
+            # A committed receipt can advance HEAD; validate its exact recorded plan first.
             recorded = data["repo_commit"]
             mismatch = "baseline repo_commit mismatch"
             require(isinstance(recorded, str) and re.fullmatch("[0-9a-f]{40}", recorded), mismatch)
@@ -279,8 +299,11 @@ def main():
             recorded_freeze = run.tree_files(ROOT, recorded, FREEZE).get(FREEZE)
             require(recorded_freeze is not None and run.sha(recorded_freeze) == data["baseline_plan_sha256"],
                     mismatch)
-            header, cases, trees, freeze, _ = snapshot(data["control_commit"], None, data["replicates"], None)
-            require(all(header[k] == data[k] for k in header if k != "repo_commit"), "baseline header mismatch")
+            archived = check.historical_baseline(FREEZE, recorded_freeze)
+            header, cases, trees, freeze, _ = snapshot(
+                data["control_commit"], None, data["replicates"], None, recorded=recorded if archived else None)
+            require(all(header[k] == data[k] for k in header if archived or k != "repo_commit"),
+                    "baseline header mismatch")
             print(encode(summarize(data, cases, trees, freeze)).decode())
         else:
             state = stage_one(args)
