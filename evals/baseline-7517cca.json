@@ -8,8 +8,8 @@
   "control_own_sha256": "13a677881ea95db21ef8385bb42baeec48be14de0fb347fef102000e647f4dbc",
   "runner_commit": "2d5f6703166bfa457739b815d94e93c1dcf4d577",
   "plan_git_blob": "8d0f6bf44ea3cbd2212701be1cea2b3548e5ebe4",
-  "cases_git_tree": "a8afcb5061ae3f95f8f48ddcd09bc6b5cceb8f6d",
-  "active_cases_sha256": "ddb5da1dc796de7a8734628052979c6a5670386fac7c68a6609ab979e7ce6543",
+  "cases_git_tree": "b45d9fe4bcbe7dca16c2f989f469c9a5e0949f90",
+  "active_cases_sha256": "043bb4bb70aae2d059321fd5aee92d05fee5ad516e41a5235cc73ccc93ab3ba6",
   "digest_recipe": "evals/run.py fingerprint over control own/; active_cases_sha256 is SHA-256 of UTF-8 json.dumps({id: digest for id, (_, digest) in run.bank().items()}, sort_keys=True) at the frozen case tree.",
   "bank": {
     "active": 315,
