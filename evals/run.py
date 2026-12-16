@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Replay bank cases on any pi model, grade each by its locked criterion, write one result file per run.
-usage: evals/run.py [--model M] [--judge M] [--allow-same-family-judge] [--order-swap] [--with-hooks] [--max-opens N]
-                   [--skills DIR] [--predict C1,C2] [--root-cause RC] [--zero-skill] CASE-ID|SKILL ..
---zero-skill: bitter-lesson baseline; goal-only system prompt, no router/index/skill text, no tools, outcome-only verdict."""
+"""Offline-only replay validation. No provider client or paid fallback exists here."""
 import argparse, datetime, glob, hashlib, json, os, re, statistics, subprocess, sys, tempfile, textwrap
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -142,26 +139,20 @@ def effective_max_opens(meta, cli_max_opens):
 
 def resolve_judge(a):
     return getattr(a, "judge", None) or DEFAULT_JUDGE or a.model
-PI = ["pi", "-p", "--mode", "json", "--no-session", "--no-extensions", "--no-skills", "--no-context-files",
-      "--no-prompt-templates", "--no-themes", "--no-mcp"]
+BLOCKED = "Live evals disabled (zero subscription quota). Use --import-native with a trusted receipt digest."
+
 
 def load(path):
     head, body = open(path).read().split("\n---\n", 1)
     return dict(l.split(": ", 1) if ": " in l else (l.rstrip(":"), "") for l in head.splitlines()[1:]), body
 
 def pi(model, system, prompt, tools, skills_dir=None, hooks=(), extra_env=None):
-    cmd = PI + ["--model", model, "--system-prompt", system]
-    env = os.environ.copy()
-    env.update(extra_env or {})
-    if tools:
-        cmd += ["-e", f"{HERE}/sandbox.ts"]
-        for h in hooks:
-            cmd += ["-e", h]
-        cmd += ["--tools", "read"]
-        env["EVAL_SKILLS_DIR"] = os.path.abspath(skills_dir)
-    else:
-        cmd += ["--no-tools"]
-    p = subprocess.run(cmd, input=prompt, cwd="/tmp", env=env, capture_output=True, text=True, timeout=900)
+    # No transport: legacy scoring fixtures may replace this boundary, not a CLI flag.
+    raise SystemExit(BLOCKED)
+
+
+def parse_pi(p):
+    """Decode a historical trace. Requests alone are not evidence for admission."""
     text, reads = "", []
     usage = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "turns": 0}
     for ev in (json.loads(l) for l in p.stdout.splitlines() if l.startswith("{")):
@@ -433,7 +424,8 @@ def run(path, a):
     return row
 
 
-def main(argv=None):
+def legacy_replay(argv=None):
+    """Historical fixture runner; no transport, never entered by the public CLI."""
     ap = argparse.ArgumentParser()
     ap.add_argument("targets", nargs="+"); ap.add_argument("--model", default=GAUGE)
     ap.add_argument("--judge", help="grader model (default: evals/JUDGE, else --model)")
@@ -540,5 +532,9 @@ def main(argv=None):
         raise SystemExit(f"HALTED before fan-out: {stop_reason}")
 
 
+def main(argv=None):
+    raise SystemExit(BLOCKED)
+
+
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -33,6 +33,16 @@ def _assistant_event(text="", tool_path=None, inp=0, out=0, cr=0, cw=0):
 
 
 class EvalRunTests(unittest.TestCase):
+    def test_no_live_route_even_on_explicit_provider_or_skip(self):
+        with mock.patch.object(eval_run.subprocess, "run", side_effect=AssertionError("dispatch")), \
+                mock.patch.object(eval_run, "run", side_effect=AssertionError("case one")):
+            for args in (["verify"], ["verify", "--skip-preflight"], ["verify", "--zero-skill"],
+                         ["verify", "--judge", "openai-codex/gpt", "--model", "anthropic/claude"]):
+                with self.assertRaisesRegex(SystemExit, "Live evals disabled"):
+                    eval_run.main(args)
+            with self.assertRaisesRegex(SystemExit, "Live evals disabled"):
+                eval_run.pi("anthropic/claude", "", "", False)
+
     def test_pi_splits_cached_and_uncached_tokens(self):
         fake = mock.Mock(
             returncode=0,
@@ -41,8 +51,7 @@ class EvalRunTests(unittest.TestCase):
                 _assistant_event(text="Running sentinel first.", inp=50, out=120, cr=8000, cw=0),
             ]),
         )
-        with mock.patch.object(eval_run.subprocess, "run", return_value=fake):
-            text, reads, usage, rc = eval_run.pi("test/model", "sys", "prompt", True, "/repo")
+        text, reads, usage, rc = eval_run.parse_pi(fake)
         self.assertEqual(rc, 0)
         self.assertEqual(text, "Running sentinel first.")
         self.assertEqual(reads, ["/repo/own/safe-step/SKILL.md"])
@@ -89,7 +98,7 @@ class EvalRunTests(unittest.TestCase):
             with mock.patch.object(eval_run, "HERE", tmp), mock.patch.object(eval_run, "run", side_effect=fake_run), \
                     mock.patch.object(eval_run, "preflight", return_value=[]):
                 with self.assertRaises(SystemExit) as cm:
-                    eval_run.main(["safe-step", "--max-uncached", "10000"])
+                    eval_run.legacy_replay(["safe-step", "--max-uncached", "10000"])
             self.assertIn("HALTED before fan-out", str(cm.exception))
             self.assertEqual(seen_cases, ["t01"])
 
@@ -119,7 +128,7 @@ class EvalRunTests(unittest.TestCase):
             with mock.patch.object(eval_run, "HERE", tmp), \
                     mock.patch.object(eval_run, "preflight", return_value=[]), \
                     mock.patch.object(eval_run, "run", side_effect=fake_run):
-                eval_run.main(["retrospective", "--model", "test/model", "--no-sentinel",
+                eval_run.legacy_replay(["retrospective", "--model", "test/model", "--no-sentinel",
                                "--predict", "c1,c2", "--root-cause", "missing-causal-memory"])
 
             files = sorted(os.listdir(f"{tmp}/results"))
@@ -160,7 +169,7 @@ class PreflightTests(unittest.TestCase):
                 mock.patch.object(eval_run, "pi", side_effect=AssertionError("model called")) as pi, \
                 mock.patch.object(eval_run, "run", side_effect=SystemExit("replay reached")) as run:
             with self.assertRaises(SystemExit) as cm:
-                eval_run.main(["t01", "--skills", self.root, *extra])
+                eval_run.legacy_replay(["t01", "--skills", self.root, *extra])
         return str(cm.exception), pi.call_count, run.call_count
 
     def test_clean_checkout_proceeds(self):
@@ -214,7 +223,7 @@ class Phase1ValidityTests(unittest.TestCase):
 
     def test_same_family_judge_blocks_with_exit_2_unless_overridden(self):
         with self.assertRaises(SystemExit) as cm:
-            eval_run.main(["t01", "--model", "anthropic/claude-haiku-5-5:low", "--judge", "opencode-go/claude-opus-5-5:medium"])
+            eval_run.legacy_replay(["t01", "--model", "anthropic/claude-haiku-5-5:low", "--judge", "opencode-go/claude-opus-5-5:medium"])
         self.assertEqual(cm.exception.code, 2)
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -232,7 +241,7 @@ class Phase1ValidityTests(unittest.TestCase):
             with mock.patch.object(eval_run, "HERE", tmp), \
                     mock.patch.object(eval_run, "preflight", return_value=[]), \
                     mock.patch.object(eval_run, "run", return_value=fake_row):
-                eval_run.main(["t01", "--model", "anthropic/claude-haiku-5-5:low",
+                eval_run.legacy_replay(["t01", "--model", "anthropic/claude-haiku-5-5:low",
                                "--judge", "anthropic/claude-opus-5-5:medium", "--allow-same-family-judge"])
 
     def test_empty_judge_file_raises_value_error_while_missing_returns_none(self):
@@ -386,7 +395,7 @@ class ZeroSkillTests(unittest.TestCase):
             with mock.patch.object(eval_run, "HERE", tmp), \
                     mock.patch.object(eval_run, "preflight", side_effect=AssertionError("preflight ran")), \
                     mock.patch.object(eval_run, "pi", side_effect=[("answer", [], self.U, 0), ("FAIL | no", [], self.U, 0)]):
-                eval_run.main(["c1", "--zero-skill", "--skills", tmp, "--model", "anthropic/claude-haiku-5-5:low",
+                eval_run.legacy_replay(["c1", "--zero-skill", "--skills", tmp, "--model", "anthropic/claude-haiku-5-5:low",
                                "--judge", "openai-codex/gpt-6.2-sol:low"])
             top_files = [f for f in os.listdir(f"{tmp}/results") if f.endswith(".jsonl")]
             self.assertEqual(top_files, [], f"zero-skill leaked into top results dir: {top_files}")
@@ -399,7 +408,7 @@ class ZeroSkillTests(unittest.TestCase):
 
     def test_zero_skill_rejects_tool_only_flags(self):
         with self.assertRaises(SystemExit):
-            eval_run.main(["c1", "--zero-skill", "--with-hooks"])
+            eval_run.legacy_replay(["c1", "--zero-skill", "--with-hooks"])
 
     def test_prev_verdicts_are_per_arm(self):
         with tempfile.TemporaryDirectory() as tmp:
