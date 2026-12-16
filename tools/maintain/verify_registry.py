@@ -5,6 +5,10 @@ Reads `<root>/.maintain-verify.json` (opt-in; returns empty cleanly if absent) s
 adopting golden-path locks run affected path checks automatically on owner-file diffs
 while keeping non-golden edits fast — without naive dummy-spec-diff locks.
 
+Optional per-path "scratch_db": "sqlite" provisions a fresh DB_PATH and
+DATABASE_URL for a cooperating command. No caller-supplied path is accepted.
+This is not a sandbox for arbitrary subprocesses or their own DB configuration.
+
 Manifest format:
   {
     "protected_paths": ["src/billing/*", "src/auth/*"],
@@ -25,7 +29,11 @@ import fnmatch
 import json
 import os
 import shlex
+import sqlite3
+import tempfile
 import subprocess
+from contextlib import closing
+from pathlib import Path
 import sys
 from typing import Any
 
@@ -80,6 +88,7 @@ def match_changed_paths(changed_files: list[str], manifest: dict[str, Any]) -> l
                 "matched_files": sorted(set(hits)),
                 "spec": entry.get("spec") or "",
                 "e2e_cmd": entry.get("e2e_cmd") or "",
+                **({"scratch_db": entry["scratch_db"]} if "scratch_db" in entry else {}),
             })
     return matched
 
@@ -92,6 +101,30 @@ def changed_files_from_git(root: str, staged: bool, base_ref: str | None) -> lis
     else:
         out = _git(root, "diff", "--name-only", "HEAD")
     return [ln.strip() for ln in out.splitlines() if ln.strip()]
+
+
+def run_check(root: str, item: dict) -> dict:
+    """Own SQLite creation and handoff, never inspect an inherited database."""
+    denied = {"ok": False, "exit_code": 1, "rule_id": "scratch-db-isolation", "evidence_tier": "static"}
+    selectors = ("DB_PATH", "DATABASE_URL", "TEST_DB_PATH", "TEST_DATABASE_URL")
+    if any(key in os.environ for key in selectors):
+        return denied
+    with tempfile.TemporaryDirectory(prefix="verify-") as directory:
+        env = os.environ.copy()
+        if "scratch_db" in item:
+            if item["scratch_db"] != "sqlite":
+                return denied
+            db = Path(directory).resolve() / "scratch.sqlite"
+            try:
+                with closing(sqlite3.connect(db)) as conn:
+                    if conn.execute("PRAGMA database_list").fetchall() != [(0, "main", str(db))]:
+                        return denied
+            except sqlite3.Error:
+                return denied
+            for key in selectors:
+                env[key] = str(db) if key.endswith("_PATH") else f"sqlite:///{db}"
+        proc = subprocess.run(shlex.split(item["e2e_cmd"]), cwd=root, env=env, capture_output=True, text=True)
+        return {"ok": proc.returncode == 0, "exit_code": proc.returncode}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -118,11 +151,8 @@ def main(argv: list[str] | None = None) -> int:
     for item in affected:
         rec = dict(item)
         if args.run and item["e2e_cmd"]:
-            proc = subprocess.run(shlex.split(item["e2e_cmd"]), cwd=root, capture_output=True, text=True)
-            rec["exit_code"] = proc.returncode
-            rec["ok"] = proc.returncode == 0
-            if proc.returncode != 0:
-                rec["stderr"] = proc.stderr.strip()[-400:]
+            rec.update(run_check(root, item))
+            if not rec["ok"]:
                 rc = 1
         results.append(rec)
 
@@ -137,6 +167,8 @@ def main(argv: list[str] | None = None) -> int:
                 status = ""
                 if "ok" in item:
                     status = " [PASS]" if item["ok"] else f" [FAIL rc={item['exit_code']}]"
+                if "rule_id" in item:
+                    status += f" {item['rule_id']} ({item['evidence_tier']})"
                 print(
                     f"verify-paths: {item['name']}{status} ({', '.join(item['matched_files'])}){spec_note}"
                     + (f" -> {item['e2e_cmd']}" if item["e2e_cmd"] else "")
