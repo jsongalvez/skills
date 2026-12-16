@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shlex
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -26,6 +27,45 @@ class Boundaries(unittest.TestCase):
             code = maintain.main([*map(str, args), "--json"])
         self.assertEqual(code, rc, out.getvalue())
         return json.loads(out.getvalue())
+
+    def test_anchor_ratchet(self):
+        def git(*args):
+            subprocess.run(["git", "-C", self.root, *args], check=True)
+        git("init", "-q")
+        owner = self.root / "billing.py"
+        witness = self.root / "checks.py"
+        manifest = self.root / verify_registry.MANIFEST_NAME
+        cfg = self.root / ".maintain-ratchet.json"
+        owner.write_text("def charge(): return 1")
+        witness.write_text("class Case:\n    async def test_charge(self): assert charge() == 1")
+        anchor = dict(claim="charge", owner="billing.py:charge", witness="checks.py:Case.test_charge")
+        manifest.write_text(json.dumps({"anchors": [anchor]}))
+        metric = {"kind": "anchor_drift", "baseline": []}
+        cfg.write_text(json.dumps({"metrics": {"links": metric}}))
+        git("add", ".")
+        verify = ("verify-paths", "--root", self.root, "--files", "billing.py")
+        ratchet = ("ratchet", "--root", self.root)
+        self.assertTrue(self.cli(*verify)["ok"])
+        witness.write_text("# def test_charge(self): ...")
+        warning = self.cli(*verify, rc=1)
+        self.assertEqual((warning["rule_id"], warning["evidence_tier"]), ("anchor-drift", "static"))
+        self.assertTrue(self.cli(*ratchet)["ok"])  # staged owner and witness still intact
+        git("add", ".")
+        row = self.cli(*ratchet, rc=1)["metrics"][0]
+        self.assertEqual(row["warnings"], warning["warnings"])
+        metric["baseline"] = row["warnings"]
+        cfg.write_text(json.dumps({"metrics": {"links": metric}}))
+        git("add", ".")
+        self.assertTrue(self.cli(*ratchet)["ok"])
+        witness.write_text("class Case:\n    def test_charge(self): assert charge()")
+        owner.write_text("def charge(): pass")
+        git("add", ".")
+        changed = self.cli(*ratchet, "--update", rc=1)["metrics"][0]
+        self.assertEqual(len(changed["warnings"]), 1)
+        self.assertNotEqual(changed["warnings"], row["warnings"])
+        self.assertEqual(json.loads(cfg.read_text())["metrics"]["links"]["baseline"], [])
+        manifest.write_text(json.dumps({"anchors": [anchor, anchor]}))
+        self.assertFalse(self.cli(*verify, rc=1)["ok"])
 
     def test_scratch_db(self):
         (self.root / "probe.py").write_text(

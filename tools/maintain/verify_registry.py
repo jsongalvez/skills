@@ -12,6 +12,8 @@ This is not a sandbox for arbitrary subprocesses or their own DB configuration.
 Manifest format:
   {
     "protected_paths": ["src/billing/*", "src/auth/*"],
+    "anchors": [{"claim": "charge", "owner": "billing.py:charge",
+                 "witness": "test_billing.py:Case.test_charge"}],
     "paths": [
       {
         "name": "billing",
@@ -25,6 +27,8 @@ Manifest format:
 from __future__ import annotations
 
 import argparse
+import ast
+import re
 import fnmatch
 import json
 import os
@@ -60,7 +64,7 @@ def load_manifest(root: str, explicit: str | None = None) -> dict[str, Any]:
         raise ValueError(f"{path}: manifest must be a JSON object")
     protected = [str(p) for p in (data.get("protected_paths") or []) if str(p).strip()]
     paths = [p for p in (data.get("paths") or []) if isinstance(p, dict)]
-    return {"protected_paths": protected, "paths": paths}
+    return {"protected_paths": protected, "paths": paths, "anchors": data.get("anchors", [])}
 
 
 def load_protected_paths(root: str, explicit: str | None = None) -> list[str]:
@@ -103,6 +107,40 @@ def changed_files_from_git(root: str, staged: bool, base_ref: str | None) -> lis
     return [ln.strip() for ln in out.splitlines() if ln.strip()]
 
 
+def anchor_drift(root: str, anchors: list, staged: bool = False) -> set[str]:
+    """Check symbol existence, not behavior. Each warning binds both locators."""
+    if not isinstance(anchors, list):
+        raise ValueError("anchors must be an array")
+    warnings, claims = set(), set()
+    for item in anchors:
+        if not isinstance(item, dict):
+            raise ValueError("invalid anchor")
+        claim, owner, witness = (item.get(k) for k in ("claim", "owner", "witness"))
+        if (not isinstance(claim, str) or not re.fullmatch(r"[\w.-]+", claim)
+                or claim in claims or owner == witness):
+            raise ValueError("anchors need unique claim IDs and distinct symbols")
+        claims.add(claim)
+        for role, locator in (("owner", owner), ("witness", witness)):
+            if not isinstance(locator, str) or not re.fullmatch(r"[\w./-]+\.py:\w+(\.\w+)*", locator):
+                raise ValueError("expected path.py:qualified.symbol")
+            file, symbol = locator.split(":")
+            path = Path(root).resolve() / file
+            if Path(file).is_absolute() or ".." in path.parts or path.resolve() != path or str(Path(file)) != file:
+                raise ValueError("expected a relative repo file")
+            try:
+                text = _git(root, "show", ":" + file) if staged else path.read_text(encoding="utf-8")
+                current = ast.parse(text)
+                for name in symbol.split("."):
+                    current, = [n for n in current.body if isinstance(
+                        n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and n.name == name]
+                if isinstance(current, ast.ClassDef) or all(isinstance(n, (ast.Pass, ast.Expr))
+                        and (isinstance(n, ast.Pass) or isinstance(n.value, ast.Constant)) for n in current.body):
+                    raise ValueError("no implementation")
+            except (OSError, ValueError, SyntaxError, subprocess.CalledProcessError):
+                warnings.add(f"{claim}|{role}|{owner}|{witness}")
+    return warnings
+
+
 def run_check(root: str, item: dict) -> dict:
     """Own SQLite creation and handoff, never inspect an inherited database."""
     denied = {"ok": False, "exit_code": 1, "rule_id": "scratch-db-isolation", "evidence_tier": "static"}
@@ -142,7 +180,21 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     root = os.path.abspath(args.root)
-    manifest = load_manifest(root, args.manifest)
+    try:
+        if args.staged and not args.manifest:
+            tracked = _git(root, "ls-files", "--", MANIFEST_NAME).strip()
+            manifest = json.loads(_git(root, "show", ":" + MANIFEST_NAME)) if tracked else {}
+        else:
+            manifest = load_manifest(root, args.manifest)
+        if not isinstance(manifest, dict):
+            raise ValueError("invalid manifest")
+        drift = sorted(anchor_drift(root, manifest.get("anchors", []), args.staged))
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        drift = ["invalid manifest or anchor"]
+    if drift:
+        failure = {"ok": False, "rule_id": "anchor-drift", "evidence_tier": "static", "warnings": drift}
+        print(json.dumps(failure) if args.as_json else f"anchor-drift (static): {', '.join(drift)}")
+        return 1
     changed = list(args.files) if args.files is not None else changed_files_from_git(root, args.staged, args.base)
     affected = match_changed_paths(changed, manifest)
 

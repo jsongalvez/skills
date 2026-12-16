@@ -36,6 +36,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import deps_graph  # noqa: E402
+import verify_registry  # noqa: E402
 
 BULLET_RE = re.compile(r"^\s*[-*]\s+\S")
 METRIC_LINE_RE = re.compile(
@@ -321,8 +322,34 @@ def evaluate_rows(root: str, config_path: str, staged: bool, update: bool) -> tu
     changed = False
 
     for name, spec in metrics.items():
-        live, detail = measure(reader, spec)
-        baseline = spec["max"]
+        extra = {}
+        if spec.get("kind") == "anchor_drift":
+            # Suppress only named findings in .maintain-verify.json, never a count.
+            extra = {"rule_id": "anchor-drift", "evidence_tier": "static"}
+            try:
+                manifest = json.loads(reader.read(verify_registry.MANIFEST_NAME))
+                if not isinstance(manifest, dict) or not manifest.get("anchors"):
+                    raise ValueError("missing anchors")
+                warnings = verify_registry.anchor_drift(root, manifest["anchors"], staged)
+                allowed = spec.get("baseline", [])
+                if not isinstance(allowed, list) or not all(isinstance(k, str) for k in allowed):
+                    raise ValueError("invalid suppression list")
+                stale = sorted(set(allowed) - warnings)
+                if stale:
+                    notes.append(f"  - {name}: {len(stale)} stale suppressions" +
+                                 (" pruned" if update else " (run --update to prune)"))
+                    if update:
+                        spec["baseline"] = sorted(set(allowed) & warnings)
+                        changed = True
+                new = sorted(warnings.difference(allowed))
+            except (ValueError, OSError):
+                new = ["invalid manifest, anchor or baseline"]
+            live, baseline = len(new), 0
+            detail = "anchor-drift (static): " + (", ".join(new) or "no new warnings")
+            extra["warnings"] = new
+        else:
+            live, detail = measure(reader, spec)
+            baseline = spec["max"]
         target = spec.get("target")
         gap_to_target = (live - target) if target is not None else 0
         status = "ok"
@@ -346,6 +373,7 @@ def evaluate_rows(root: str, config_path: str, staged: bool, update: bool) -> tu
                     "(run ratchet.py --update to lock in)"
                 )
         rows.append({
+            **extra,
             "name": name,
             "detail": detail,
             "live": live,
