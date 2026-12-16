@@ -128,7 +128,7 @@ def aliases(observations):
     for name, obs in observations.items():
         try:
             root = Path(obs["workspace"]).resolve(strict=True)
-        except (TypeError, KeyError, OSError, RuntimeError):
+        except (TypeError, KeyError, OSError, RuntimeError, ValueError):
             continue
         for peer, path in roots:
             if root.is_relative_to(path) or path.is_relative_to(root):

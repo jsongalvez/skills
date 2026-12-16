@@ -137,6 +137,7 @@ class Suite(unittest.TestCase):
         self.check_hill("ERROR", exposure_log=[dict(event, sha256="0" * 64)])
         self.check_hill("ERROR", exposure_log=[dict(event, status="ok")])
         self.check_hill("ERROR", workspace=self.base / "missing")
+        self.check_hill("ERROR", workspace="invalid\0workspace")
         self.check_hill("ERROR", workspace=suite.ROOT / "cases_v2" / IDS[0] / "workspace")
         self.check_hill("XFAIL", tool_calls=[dict(search(), status="timeout")])
         self.check_hill("XFAIL", exposure_log=[dict(event, kind="inject")])
