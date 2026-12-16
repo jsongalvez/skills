@@ -2440,19 +2440,49 @@ def _apply_mode(
 ) -> tuple[bool, str | None]:
     if effective_mode == "off":
         return False, None
-    decision = "block" if effective_mode == "enforce" else "would_block"
+    action = "block" if effective_mode == "enforce" else "would_block"
+    msg = _record_tool(harness, sid, rule, action, effective_mode, state)
+    return action == "block", msg if action == "block" else None
+
+
+# Closed vocabulary: input paths, arguments and session labels never enter evidence.
+_TOOL_RULES = {
+    "untrusted-write": ("untrusted input has no write authority", "Use a read-only tool; request trusted review."),
+    "mock-signal": ("mock markers do not prove runtime behavior", "Check the actual boundary separately."),
+    "guard-tamper": ("protected acceptance files require approval", "Ask the owner before editing guards."),
+    "vcs-bypass": ("commit checks must run", "Run the normal checks and fix failures."),
+    "ssh-self": ("use the local host directly", "Remove the redundant remote hop."),
+    "sleep": ("foreground polling is bounded", "Use a bounded watch instead."),
+    "sleep-window": ("session sleep budget reached", "Use a bounded watch instead."),
+    "protected-path": ("protected data must be preserved", "Use an isolated scratch copy."),
+    "git-remote": ("remote changes require approval", "Ask the owner before changing remotes."),
+    "git-worktree": ("worktrees are disallowed", "Use an isolated clone."),
+    "tmp-glob": ("shared scratch must be preserved", "Clean only your own task directory."),
+    "subagent-quota": ("worker quota is reserved", "Use worker-dispatch with an approved permit."),
+    "spawn-cap": ("worker briefs need a stop condition", "Add a spend cap and no-answer exit."),
+    "intake-gate": ("read-only intake is active", "Confirm scope and wait for approval."),
+}
+
+
+def _record_tool(harness, sid, rule, action, mode, state):
+    def revision(key):
+        value = os.environ.get(key, "")
+        return value if re.fullmatch("[0-9a-f]{40}", value) else None
+
+    expectation, fix = _TOOL_RULES[rule]
+    state = state if state in STATES else None
+    if rule == "intake-gate":
+        expectation += f" (state={state})"
+    reason = format_deny(rule, expectation, fix)
     log_event(
-        harness=harness,
-        event="tool",
-        session_id=safe_session_id(sid),
-        state=state,
-        tool=tool_name,
-        rule=rule,
-        decision=decision,
-        reason=reason,
-        mode=effective_mode,
+        harness=harness, event="tool", session_id=sha(str(sid)), state=state,
+        rule=rule, rule_id=rule, rule_rev=1, decision=action, action=action, mode=mode,
+        policy_base_sha=revision("SKILLS_POLICY_BASE_SHA"), candidate_sha=revision("SKILLS_CANDIDATE_SHA"),
+        path=None, severity="error" if action == "block" else "warning",
+        expectation=expectation, observed_safe_value="marker" if action == "warn" else "restricted operation",
+        fix_hint=fix, evidence_tier="static", reason=reason,
     )
-    return (decision == "block"), (reason if decision == "block" else None)
+    return reason
 
 
 def on_pre_tool(
@@ -2471,6 +2501,17 @@ def on_pre_tool(
     work_dir = cwd or os.getcwd()
     st = load_state(sid) or _default_state(sid)
     cur_state = st.get("state")
+
+    # Trust can only narrow; a tool argument cannot grant authority.
+    if (os.environ.get("SKILLS_UNTRUSTED_INPUT") == "1" or inp.get("untrusted") is True
+            or cfg.get("_untrusted_event") or inp.get("trust") == "untrusted"):
+        if name not in READ_ONLY_TOOLS.get(harness, ()) or name == "TodoWrite":
+            blocked, msg = _apply_mode(harness, sid, name, "untrusted-write", "", hook_mode(cfg, "untrusted_input"), cur_state)
+            return blocked, msg, "untrusted-write"
+    content = " ".join(str(inp.get(k) or "") for k in
+                       ("command", "CommandLine", "content", "new_string", "newText", "TargetContent", "ReplacementContent"))
+    if re.search(r"\b(?:unittest\.mock|MagicMock|mock\.(?:patch|Mock)|jest\.mock|vi\.mock)\b", content):
+        _record_tool(harness, sid, "mock-signal", "warn", cfg["mode"], cur_state)
 
     # 1. Protected guard/hook/ratchet/judge tamper protection (Issue #7 Layer 0)
     tamper_mode = hook_mode(cfg, "guard_tamper")
@@ -2835,6 +2876,7 @@ def run_adapter(sub: str, payload: Any) -> str:
         return _emit(out)
 
     # ---- PreToolUse
+    cfg["_untrusted_event"] = payload.get("untrusted") is True or payload.get("trust") == "untrusted"
     if sub == "agy-pre-tool":
         call = payload.get("toolCall") if isinstance(payload.get("toolCall"), dict) else None
         tool_name = call.get("name") if call else None
@@ -3049,7 +3091,7 @@ def main(argv: list[str] | None = None) -> int:
         out = run_adapter(sub, payload)
     except Exception as exc:
         log_event(harness=sub.split("-")[0] if sub else "unknown", event=sub or "unknown",
-                  decision="unchecked", error=str(exc)[:200])
+                  decision="unchecked", error=type(exc).__name__)
     if out:
         sys.stdout.write(out)
     return 0
