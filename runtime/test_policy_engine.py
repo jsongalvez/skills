@@ -261,6 +261,54 @@ class PolicyEngineTest(unittest.TestCase):
             self.assertEqual(("untrusted-write", "would_block") in rules, mode == "observe")
             self.log_path.unlink()
 
+    def test_host_contract_denial_silence_and_advisory(self):
+        """Assert exactly what the host receives, including the installed TS entrypoint."""
+        reason = pe.format_deny("untrusted-write", "untrusted input has no write authority",
+                                "Use a read-only tool; request trusted review.")
+        os.environ["RETRO_REPORT_DIR"] = str(self.tmp)
+        latest = self.tmp / "latest.md"
+        latest.write_text("Needs triage")
+        note = f"Untriaged retrospective at {latest}: open `retrospective` to add `## Lead triage`."
+        for host in ("agy", "claude"):
+            def send(event, **payload):
+                cmd = [str(ENGINE_DIR / "adapters" / (host + "-policy")), event]
+                raw = subprocess.check_output(cmd, input=json.dumps(payload), text=True)
+                return json.loads(raw) if raw else None
+
+            if host == "agy":
+                def call(tool):
+                    return send("pre-tool", conversationId=host, untrusted=True, toolCall=dict(name=tool, args={}))
+                denied, silent = call("write_file"), call("read_file")
+                hint = send("session-start", conversationId=host, cwd=str(self.tmp))
+                self.assertEqual(denied, {"decision": "deny", "reason": reason})
+                self.assertEqual(hint, {"injectSteps": [{"systemMessage": {"systemMessage": note}}]})
+            else:
+                def call(tool):
+                    return send("pre-tool", session_id=host, untrusted=True, tool_name=tool, tool_input={})
+                denied, silent = call("Write"), call("Read")
+                hint = send("session-start", session_id=host, cwd=str(self.tmp))
+                self.assertEqual(denied, {"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                 "permissionDecision": "deny", "permissionDecisionReason": reason}})
+                self.assertEqual(hint, {"hookSpecificOutput": {"hookEventName": "SessionStart",
+                                 "additionalContext": note}})
+            self.assertIsNone(silent)  # no decision, not enforcement
+        # No Pi runtime or model. Drive the extension's real registered callbacks.
+        js = """
+            const {default: install} = await import(process.argv[1]);
+            const hooks = {}, ctx = {cwd: process.argv[2], sessionManager: {getSessionId: () => 'pi'}};
+            install({on: (name, cb) => hooks[name] = cb});
+            const call = toolName => hooks.tool_call({toolName, input: {}, untrusted:true}, ctx);
+            const cue = () => hooks.before_agent_start({messageType:'user'});
+            const deny = call('write'), silent = call('read');
+            await hooks.session_start({}, ctx);
+            console.log(JSON.stringify([deny, silent === undefined, await cue(), (await cue()) === undefined]));
+        """
+        self.assertEqual(json.loads(subprocess.check_output(
+            ["node", "--experimental-strip-types", "--input-type=module", "-e", js,
+             str(ENGINE_DIR / "adapters/pi-policy.ts"), str(self.tmp)], text=True)), [
+            {"block": True, "reason": reason}, True,
+            {"message": {"customType": "skills-policy-cue", "content": note, "display": False}}, True])
+
     def test_context_envelopes_are_not_tool_permissions(self):
         for host, event, key in (("agy", "pre-invocation", "lastUserInput"),
                                  ("claude", "prompt", "prompt"), ("pi", "input", "prompt")):
