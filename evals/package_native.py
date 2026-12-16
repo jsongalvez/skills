@@ -53,7 +53,8 @@ def snapshot(control, candidate, reps, subset):
             tree = candidate = commit(candidate)
         trees["candidate"] = run.tree_files(ROOT, tree)
     else:
-        require(control == freeze["control_commit"] and digest == freeze["active_cases_sha256"]
+        check.validate_baseline_cases(FREEZE, raw, freeze, cases, digest)
+        require(control == freeze["control_commit"]
                 and run.fingerprint(trees["control"]) == freeze["control_own_sha256"], "baseline drift")
     stamps = {arm: run.fingerprint(files) for arm, files in trees.items()}
     require(len(set(stamps.values())) == len(trees), "identical treatments")
@@ -204,8 +205,7 @@ def summarize(bundle, cases, trees, freeze):
     require(bundle["schema"] == "native-control-baseline-v1", "wrong schema")
     actor, judge = bundle["actor"], bundle["judge"]
     require(check.funding(actor, role="actor") != check.funding(judge, role="judge"), "same family")
-    waves = {stem + suffix: wave for wave, stems in freeze["pair_stems_by_primary_wave"].items()
-             for stem in stems for suffix in freeze["pair_suffixes"]}
+    waves = check.baseline_waves(freeze)
     stats = {name: collections.Counter(dict.fromkeys(
         "assigned PASS FAIL ERROR order_flip delivered attempted unknown wrong_arm actor_tokens judge_tokens".split(), 0))
         for name in ("overall", "legacy", *freeze["pair_stems_by_primary_wave"])}

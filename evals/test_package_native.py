@@ -192,6 +192,23 @@ class Packager(unittest.TestCase):
         return self.cli("verify-baseline", "--receipt", receipt, "--trusted-sha256",
                         pin or digest(self.path(receipt).read_bytes()), error=error)
 
+    def test_active_plan_rejects_changed_and_missing_cases(self):
+        case = self.path("evals/cases/contrast-P1.md")
+        case.write_bytes(case.read_bytes() + b"\n")
+        self.git("commit", "-qam", "Change a case without changing its ID")
+        self.plan(error="baseline drift")
+        case.unlink()
+        self.git("commit", "-qam", "Drop a case")
+        self.plan(error="baseline drift")
+
+    def test_active_plan_rejects_unknown_pair_even_with_matching_digest(self):
+        path = self.path(package_native.FREEZE)
+        plan = json.loads(path.read_bytes())
+        plan["pair_stems_by_primary_wave"]["3"].append("absent")
+        path.write_text(json.dumps(plan))
+        self.git("commit", "-qam", "Reference a missing pair")
+        self.plan(error="missing baseline case")
+
     def test_baseline_receipt_after_commit_and_provenance_tamper(self):
         self.plan()
         self.blind()

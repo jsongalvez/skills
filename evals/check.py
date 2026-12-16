@@ -253,6 +253,21 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
+def baseline_waves(plan):
+    return {stem + suffix: wave for wave, stems in plan["pair_stems_by_primary_wave"].items()
+            for stem in stems for suffix in plan["pair_suffixes"]}
+
+
+def validate_baseline_cases(path, raw, plan, cases, digest):
+    """Only the byte-pinned historical plan predates the active bank reset."""
+    if (path == "evals/baseline-7517cca.json" and hashlib.sha256(raw).hexdigest() ==
+            "e6e7c64a110f191c1da7af3c509a378e9cd121896ca74074923928a389d655b2"):
+        return
+    require(plan["active_cases_sha256"] == digest, "baseline drift")
+    for cid in baseline_waves(plan):
+        require(cid in cases, "missing baseline case: " + cid)
+
+
 def fields(record, keys):
     require(isinstance(record, dict) and record.keys() == set(keys.split()), f"expected fields: {keys}")
 

@@ -2,6 +2,7 @@
 import io
 import json
 import os
+from pathlib import Path
 import sys
 import tempfile
 import unittest
@@ -15,6 +16,18 @@ ACTIVE = {"c1": "verify", "c2": "verify", "c3": "verify", "c4": "verify", "c5": 
 
 def row(case, verdict, skill_sha="aaa", router_sha="rrr", skill="verify"):
     return dict(case=case, skill=skill, verdict=verdict, skill_sha=skill_sha, router_sha=router_sha)
+
+
+class BaselineTests(unittest.TestCase):
+    def test_only_pinned_plan_is_historical(self):
+        raw = (Path(check.HERE) / "baseline-7517cca.json").read_bytes()
+        path = "evals/baseline-7517cca.json"
+        plan = json.loads(raw)
+        active, digest = {"catch-037"}, "pruned-bank"
+        check.validate_baseline_cases(path, raw, plan, active, digest)
+        for name, content in ((path, raw + b"\n"), ("evals/baseline-v2.json", raw)):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "baseline drift"):
+                check.validate_baseline_cases(name, content, plan, active, digest)
 
 
 class FundingTests(unittest.TestCase):
