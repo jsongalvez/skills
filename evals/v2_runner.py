@@ -126,7 +126,7 @@ def load_case(directory, *, trusted_check_sha256=None, tier2=False):
         for values in rules.values():
             require(isinstance(values, list) and values, "expected nonempty assertion list")
     require(assertions or custom, "no assertions")
-    return dict(case_id=root.name, prompt=prompt, workspace=workspace if workspace.exists() else None,
+    return dict(case_id=root.name, prompt=prompt, fixture_root=root, workspace=workspace if workspace.exists() else None,
                 assertions=assertions, check=source, llm_judge=None)
 
 
@@ -144,9 +144,17 @@ def evaluate(case, *, output, exposure_log=None, tool_calls=None, workspace=None
     """files maps arm-relative skill paths to frozen bytes. Trace entries use native v1's
     joined read-result shape. A write is a canonical write/edit/delete or writes=true.
     Tool arguments are matched as sorted JSON. Inputs remain inert data.
+    workspace is the host-observed output directory, separate from evaluator
+    fixtures. Artifact assertions require it, even when a seed exists.
     """
     rules, checks = case["assertions"], []
-    root = Path(workspace).resolve(strict=True) if workspace is not None else case["workspace"]
+    root = Path(workspace).resolve() if workspace is not None else None
+    require("artifacts" not in rules or root is not None, "missing observed workspace")
+    if root is not None:
+        fixture = case["fixture_root"]
+        require(root.is_dir(), "missing observed workspace directory")
+        require(not root.is_relative_to(fixture) and not fixture.is_relative_to(root),
+                "observed workspace must be separate from the evaluator fixture")
 
     def record(name, ok, reason=""):
         checks.append(dict(assertion=name, passed=bool(ok), reason=reason))
@@ -193,7 +201,6 @@ def evaluate(case, *, output, exposure_log=None, tool_calls=None, workspace=None
                 record(key, found != (key == "forbid_call"))
 
     if "artifacts" in rules:
-        require(root and root.is_dir(), "missing workspace")
         for key, items in rules["artifacts"].items():
             for item in items:
                 if key == "files_exist":

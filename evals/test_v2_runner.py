@@ -43,8 +43,9 @@ class Deterministic(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name) / "cases_v2" / "proof"
-        self.workspace = self.root / "workspace"
-        self.workspace.mkdir(parents=True)
+        (self.root / "workspace").mkdir(parents=True)
+        self.workspace = Path(temp.name) / "observed-output"
+        self.workspace.mkdir()
         (self.root / "case.yaml").write_text(SPEC)
         (self.root / "prompt.md").write_text("Verify and write proof.")
         (self.root / "checks.py").write_bytes(SOURCE)
@@ -53,7 +54,8 @@ class Deterministic(unittest.TestCase):
         path = "own/verify/SKILL.md"
         self.trace = [dict(id="a", kind="read", path=path, result="ok", sha256=hashlib.sha256(b"rule").hexdigest())]
         self.calls = [dict(tool="read", args={"path": "evidence"}), dict(tool="write", args={"path": "proof.txt"})]
-        self.args = dict(output="OK!", exposure_log=self.trace, tool_calls=self.calls, files={path: b"rule"})
+        self.args = dict(output="OK!", exposure_log=self.trace, tool_calls=self.calls,
+                         files={path: b"rule"}, workspace=self.workspace)
 
     def load(self):
         return v2.load_case(self.root, trusted_check_sha256=self.pin)
@@ -100,3 +102,19 @@ class Deterministic(unittest.TestCase):
         case = v2.load_case(self.root)
         self.assertIsNone(case["llm_judge"])
         self.assertEqual(v2.evaluate(case, output="abc")["verdict"], "PASS")
+
+    def test_artifacts_need_observed_workspace_not_evaluator_seed(self):
+        case = self.load()
+        (case["workspace"] / "proof.txt").write_text("verified")
+        self.args.pop("workspace")
+        self.calls.pop()  # The actor created no proof.
+        with self.assertRaisesRegex(ValueError, "observed workspace"):
+            v2.evaluate(case, **self.args)
+        with self.assertRaisesRegex(ValueError, "evaluator fixture"):
+            v2.evaluate(case, workspace=case["workspace"], **self.args)
+        output = self.root.parent.parent / "observed-empty"
+        output.mkdir()
+        report = v2.evaluate(case, workspace=output, **self.args)
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertEqual({c["assertion"] for c in report["checks"] if not c["passed"]},
+                         {"files_exist", "file_regex", "command_checks"})
