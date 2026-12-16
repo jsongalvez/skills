@@ -2,6 +2,7 @@
 import io
 import json
 import os
+from pathlib import Path
 import sys
 import tempfile
 import unittest
@@ -15,6 +16,15 @@ ACTIVE = {"c1": "verify", "c2": "verify", "c3": "verify", "c4": "verify", "c5": 
 
 def row(case, verdict, skill_sha="aaa", router_sha="rrr", skill="verify"):
     return dict(case=case, skill=skill, verdict=verdict, skill_sha=skill_sha, router_sha=router_sha)
+
+
+class BaselineTests(unittest.TestCase):
+    def test_only_pinned_plan_is_historical(self):
+        raw = (Path(check.HERE) / "baseline-7517cca.json").read_bytes()
+        path = "evals/baseline-7517cca.json"
+        self.assertTrue(check.historical_baseline(path, raw))
+        self.assertFalse(check.historical_baseline(path, raw + b"\n"))
+        self.assertFalse(check.historical_baseline("evals/baseline-v2.json", raw))
 
 
 class FundingTests(unittest.TestCase):
