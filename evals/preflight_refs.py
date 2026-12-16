@@ -1,5 +1,4 @@
 """Portable replay preflight using the repository's normal reference checker."""
-import os
 from pathlib import Path
 import re
 import sys
@@ -14,7 +13,7 @@ def portable_resolves(token, source, tree, root):
     # Install targets and host paths in unrelated docs are not inputs to a replay.
     # Keep checking every relative path, and all paths in skill text/references.
     if token.startswith(("~", "/")) and not re.fullmatch(r"own/[^/]+/(SKILL\.md|references/.*)", source):
-        if not Path(os.path.expanduser(token)).resolve().is_relative_to(root):
+        if token.startswith("~") or not Path(token).resolve().is_relative_to(root):
             return True
     return resolve(token, source, tree, root)
 

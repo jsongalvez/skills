@@ -74,7 +74,8 @@ negative guards still apply. Legacy rows never authorize an edit.
   An observed new forbidden open or over-open is a loss even if both rubrics fail.
   Every changed skill or Markdown reference needs successful delivery evidence
   in at least one matching case/replicate pair, on both sides where it exists;
-  unexposed changes leave admission unresolved.
+  unexposed changes leave admission unresolved. At least one win must come from
+  a pair that witnessed changed content; exposure only on tied pairs is not lift.
   Clause ablation additionally requires observed exposure on both sides
   and a rubric win on the target. Repeats are not independent cases.
 

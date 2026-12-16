@@ -54,7 +54,7 @@ class NativeTests(unittest.TestCase):
 
     def report(self):
         return ca.admission(check.validate_native(self.bundle, CASES, dict(candidate=CANDIDATE, control=CONTROL)),
-                            self.bundle["clause"])
+                            self.bundle["clause"], candidate=CANDIDATE, control=CONTROL)
 
     def test_delivery_requires_observed_content(self):
         self.assertEqual(self.report()["delivery"]["delivered"], 2)
@@ -101,7 +101,7 @@ class NativeTests(unittest.TestCase):
         self.grade["competitor_swap"] = True
         with self.assertRaises(ValueError):
             self.report()
-        self.assertEqual(ca.admission({})["status"], "unresolved")
+        self.assertEqual(ca.admission({}, candidate=CANDIDATE, control=CONTROL)["status"], "unresolved")
 
     def test_expected_grid_not_observed_intersection(self):
         original = self.bundle["records"]
@@ -146,7 +146,7 @@ class NativeTests(unittest.TestCase):
                                 sha256=run.sha(CANDIDATE[SKILL])))
         ex["grades"][0].update(primary="FAIL", reversed_prompt="FAIL")
         rows = check.validate_native(bundle, cases, dict(candidate=CANDIDATE, control=CONTROL))
-        verdict = ca.admission(rows)
+        verdict = ca.admission(rows, candidate=CANDIDATE, control=CONTROL)
         self.assertEqual((verdict["status"], verdict["losses"], verdict["ties"]), ("fail", 1, 0))
 
     def test_changed_content_needs_same_assignment_exposure(self):
@@ -208,7 +208,7 @@ class CLITests(unittest.TestCase):
             subprocess.run(["git", "add", ref], check=True, cwd=root)
             (root / ref).write_bytes(files[ref])  # checking disk would miss the staged change
             env = {k: v for k, v in os.environ.items() if not k.startswith("EVAL_")}
-            home = Path(tmp, "empty-home")
+            home = root / ".git" / "empty-home"
             home.mkdir()
             env["HOME"] = str(home)
             def gate():
@@ -225,14 +225,29 @@ class CLITests(unittest.TestCase):
             denied = gate()
             self.assertEqual(denied.returncode, 1, denied.stderr)
             self.assertEqual(json.loads(denied.stdout)["unexposed"], [ref])
-            for record in obj["records"][:2]:
-                digest = run.sha(variants[record["arm"]][ref])
-                record["executions"][0]["trace"].append(
-                    dict(id="read-ref", kind="read", path=ref, result="ok", sha256=digest))
+            # Witness the changed reference only in one pair, which ties.
+            for record in obj["records"][:-2]:
+                if record["arm"] == "candidate":
+                    record["executions"][0]["grades"][0].update(primary="FAIL", reversed_prompt="FAIL")
+            def expose(pair):
+                for record in pair:
+                    digest = run.sha(variants[record["arm"]][ref])
+                    record["executions"][0]["trace"].append(
+                        dict(id="read-ref", kind="read", path=ref, result="ok", sha256=digest))
+            expose(obj["records"][:2])
+            write_bundle()
+            tied = gate()
+            self.assertEqual(tied.returncode, 1, tied.stderr)
+            summary = json.loads(tied.stdout)
+            self.assertEqual((summary["wins"], summary["ties"], summary["exposed_wins"], summary["unexposed"]),
+                             (1, len(cases) - 1, 0, []))
+            # The result is admitted only after the winning pair also witnesses the treatment.
+            expose(obj["records"][-2:])
             write_bundle()
             proc = gate()
             self.assertEqual(proc.returncode, 0, proc.stderr)
-            self.assertEqual(json.loads(proc.stdout)["assigned"], 2 * len(cases))
+            report = json.loads(proc.stdout)
+            self.assertEqual((report["assigned"], report["wins"], report["exposed_wins"]), (2 * len(cases), 1, 1))
 
     def test_pinned_whole_bank_clause(self):
         root = Path(run.HERE).parent

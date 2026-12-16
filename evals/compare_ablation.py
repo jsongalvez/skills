@@ -203,13 +203,12 @@ def remove_clause(candidate, clause):
     return {**candidate, path: content.replace(block, b"", 1)}
 
 
-def admission(rows, clause=None, *, candidate=None, control=None):
+def admission(rows, clause=None, *, candidate, control):
     """Zero regression veto over all assigned pairs, including pairs outside the clause target."""
     from collections import Counter
     pairs = []
     counts = Counter()
     target = clause["target"] if clause is not None else None
-    candidate, control = candidate or {}, control or {}
     changed = {path for path in candidate.keys() | control.keys()
                if candidate.get(path) != control.get(path) and
                re.fullmatch(r"own/[^/]+/(SKILL\.md|references/.*\.md)", path)}
@@ -225,10 +224,10 @@ def admission(rows, clause=None, *, candidate=None, control=None):
             counts["judge_tokens"] += entry["spend"]["judge"]
             counts["order_flips"] += entry["outcome"] == "order_flip"
         delivered = all(e["delivery"] == "delivered" for e in pair)
-        if delivered:
-            witnessed.update(path for path in changed if
-                             (path not in control or path in ctrl["loaded"]) and
-                             (path not in candidate or path in cand["loaded"]))
+        exposed = {path for path in changed if delivered and
+                   (path not in control or path in ctrl["loaded"]) and
+                   (path not in candidate or path in cand["loaded"])}
+        witnessed.update(exposed)
         new_route_break = (
             (cand["over_opened"] and not ctrl["over_opened"]) or
             (set(cand["forbidden_opens"]) - set(ctrl["forbidden_opens"]))
@@ -246,7 +245,8 @@ def admission(rows, clause=None, *, candidate=None, control=None):
         else:
             result = "tie"
         counts[result] += 1
-        pairs.append(dict(case=cid, replicate=rep, control=ctrl, candidate=cand, result=result))
+        counts["exposed_wins"] += result == "win" and bool(exposed)
+        pairs.append(dict(case=cid, replicate=rep, control=ctrl, candidate=cand, result=result, exposed=sorted(exposed)))
     wins, losses, ties = counts["win"], counts["loss"], counts["tie"]
     resolved = wins + losses + ties
     # Clause claims require a *rubric* win on the named case, not just a routing change.
@@ -257,14 +257,14 @@ def admission(rows, clause=None, *, candidate=None, control=None):
         status = "fail"
     elif not resolved or counts["unresolved"] or unexposed:
         status = "unresolved"
-    elif wins > losses and target_win:
+    elif wins > losses and counts["exposed_wins"] and target_win:
         status = "pass"
     else:
         status = "fail"
     return dict(status=status, cases=len({p["case"] for p in pairs}), assigned=len(rows),
                 delivery={s: counts[s] for s in ("attempted", "delivered", "wrong_arm", "unknown")},
                 actor_tokens=counts["actor_tokens"], judge_tokens=counts["judge_tokens"],
-                wins=wins, losses=losses, ties=ties, score=_ratio(wins + .5 * ties, resolved),
+                wins=wins, exposed_wins=counts["exposed_wins"], losses=losses, ties=ties, score=_ratio(wins + .5 * ties, resolved),
                 unresolved=counts["unresolved"], order_flips=counts["order_flips"],
                 competitor_swaps=None, unexposed=unexposed, pairs=pairs)
 
