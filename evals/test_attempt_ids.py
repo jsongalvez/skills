@@ -65,3 +65,9 @@ class Attempts(unittest.TestCase):
         with self.assertRaises(ValueError):
             ca.gauge_bridge(old, new)
 
+    def test_bridge_preserves_instability_and_tied_ranks(self):
+        old = [row(arm, 1, "PASS", answer="frozen") for arm in ("a", "b")]
+        result = ca.gauge_bridge(old, [dict(old[0], order_swap_flip=True), old[1]])
+        self.assertEqual((result["old_rank"], result["new_rank"]), ([["a", "b"]], [["b"], ["a"]]))
+        self.assertEqual(result["grades"][0]["new"], "order_flip")
+        self.assertEqual(result["transitions"]["a"]["ERROR"], 1)
