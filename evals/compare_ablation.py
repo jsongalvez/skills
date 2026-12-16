@@ -169,6 +169,47 @@ def attempt_report(rows, *, assigned=None):
                            for key, r in sorted(attempts.items())])
 
 
+def gauge_bridge(old, new):
+    """Rescore identical frozen answers. Rank by first-try rubric PASS / assigned;
+    ties share a rank. Errors (including flips) stay in both denominators.
+    """
+    from itertools import combinations
+    old, new = indexed(old), indexed(new)
+    if not old or old.keys() != new.keys():
+        raise ValueError("grading grids must match exactly")
+    units = {(cid, rep) for cid, _, rep, _, _ in old}
+    arms = sorted({key[1] for key in old})
+    if len(arms) < 2 or len(old) != len(arms) * len(units):
+        raise ValueError("expected matched arms")
+    labels = [a + "->" + b for a in DONE for b in DONE] + ["ERROR"]
+    transitions = {arm: dict.fromkeys(labels, 0) for arm in arms}
+    counts = [{arm: 0 for arm in arms} for _ in range(2)]
+    details = []
+    for key, before in sorted(old.items()):
+        after, arm = new[key], key[1]
+        answer = before.get("answer")
+        if key[3:] != (1, 1) or not isinstance(answer, str) or answer != after.get("answer"):
+            raise ValueError("expected identical frozen first outputs")
+        a, b = score(before), score(after)
+        transitions[arm][a + "->" + b if a in DONE and b in DONE else "ERROR"] += 1
+        for totals, grade in zip(counts, (a, b)):
+            totals[arm] += grade == "PASS"
+        details.append(dict(zip(IDS, key), old=a, new=b))
+
+    def rank(passes):
+        return [sorted(arm for arm in arms if passes[arm] == n)
+                for n in sorted(set(passes.values()), reverse=True)]
+
+    margins = []
+    for left, right in combinations(arms, 2):
+        a, b = [t[left] - t[right] for t in counts]
+        margins.append(dict(arms=[left, right], old=a / len(units), new=b / len(units),
+                            delta=(b - a) / len(units)))
+    return dict(assigned_per_arm=len(units), transitions=transitions, old_rank=rank(counts[0]),
+                new_rank=rank(counts[1]), margins=margins, grades=details)
+
+
+
 def _first(rows):
     """Pair only first tries with verified exposure, never retry grades."""
     selected = {}

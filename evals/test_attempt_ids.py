@@ -44,3 +44,24 @@ class Attempts(unittest.TestCase):
         for bad in (first, dict(first, grade_attempt=True), dict(first, exec_attempt=0)):
             with self.assertRaises(ValueError):
                 ca.compare(control, [first, bad])
+
+    def test_gauge_rescores_frozen_outputs_only(self):
+        old = [row(arm, i, v, answer=f"{arm}/{i}") for arm, grades in (
+            ("a", ("PASS", "PASS", "FAIL", "FAIL", "PASS")),
+            ("b", ("FAIL", "FAIL", "FAIL", "FAIL", "FAIL"))) for i, v in enumerate(grades, 1)]
+        saved = copy.deepcopy(old)
+        new = [dict(r, verdict=v) for r, v in zip(old, (
+            "PASS", "FAIL", "PASS", "FAIL", "ERROR", "PASS", "PASS", "PASS", "PASS", "PASS"))]
+        r = ca.gauge_bridge(old, reversed(new))
+        self.assertEqual(old, saved)
+        self.assertEqual(r["transitions"]["a"], {
+            "PASS->PASS": 1, "PASS->FAIL": 1, "FAIL->PASS": 1, "FAIL->FAIL": 1, "ERROR": 1})
+        self.assertEqual((r["old_rank"], r["new_rank"]), ([["a"], ["b"]], [["b"], ["a"]]))
+        self.assertEqual(r["margins"], [dict(arms=["a", "b"], old=.6, new=-.6, delta=-1.2)])
+        self.assertEqual(r["grades"][4]["old"], "PASS")
+        with self.assertRaises(ValueError):
+            ca.gauge_bridge(old, new[:-1])
+        new[0]["answer"] += " "
+        with self.assertRaises(ValueError):
+            ca.gauge_bridge(old, new)
+
