@@ -7,6 +7,7 @@ while keeping non-golden edits fast — without naive dummy-spec-diff locks.
 
 Optional per-path "scratch_db": "sqlite" provisions a fresh DB_PATH and
 DATABASE_URL for a cooperating command. No caller-supplied path is accepted.
+Without that field, run without allocating SQLite or forwarding those DB selectors.
 This is not a sandbox for arbitrary subprocesses or their own DB configuration.
 
 Manifest format:
@@ -145,24 +146,30 @@ def run_check(root: str, item: dict) -> dict:
     """Own SQLite creation and handoff, never inspect an inherited database."""
     denied = {"ok": False, "exit_code": 1, "rule_id": "scratch-db-isolation", "evidence_tier": "static"}
     selectors = ("DB_PATH", "DATABASE_URL", "TEST_DB_PATH", "TEST_DATABASE_URL")
-    if any(key in os.environ for key in selectors):
-        return denied
-    with tempfile.TemporaryDirectory(prefix="verify-") as directory:
-        env = os.environ.copy()
-        if "scratch_db" in item:
-            if item["scratch_db"] != "sqlite":
-                return denied
-            db = Path(directory).resolve() / "scratch.sqlite"
-            try:
-                with closing(sqlite3.connect(db)) as conn:
-                    if conn.execute("PRAGMA database_list").fetchall() != [(0, "main", str(db))]:
-                        return denied
-            except sqlite3.Error:
-                return denied
-            for key in selectors:
-                env[key] = str(db) if key.endswith("_PATH") else f"sqlite:///{db}"
-        proc = subprocess.run(shlex.split(item["e2e_cmd"]), cwd=root, env=env, capture_output=True, text=True)
+    argv = shlex.split(item["e2e_cmd"])
+    inherited = os.environ.copy()
+
+    def run(env):
+        proc = subprocess.run(argv, cwd=root, env=env, capture_output=True, text=True)
         return {"ok": proc.returncode == 0, "exit_code": proc.returncode}
+
+    env = {key: value for key, value in inherited.items() if key not in selectors}
+    if "scratch_db" not in item:
+        return run(env)
+    if item["scratch_db"] != "sqlite" or any(key in inherited for key in selectors):
+        return denied
+
+    with tempfile.TemporaryDirectory(prefix="verify-") as directory:
+        db = Path(directory).resolve() / "scratch.sqlite"
+        try:
+            with closing(sqlite3.connect(db)) as conn:
+                if conn.execute("PRAGMA database_list").fetchall() != [(0, "main", str(db))]:
+                    return denied
+        except sqlite3.Error:
+            return denied
+        for key in selectors:
+            env[key] = str(db) if key.endswith("_PATH") else f"sqlite:///{db}"
+        return run(env)
 
 
 def main(argv: list[str] | None = None) -> int:

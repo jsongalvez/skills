@@ -118,6 +118,24 @@ class Boundaries(unittest.TestCase):
             self.assertEqual((err["rule_id"], err["evidence_tier"]), ("experiment-schema", "static"))
             self.assertEqual(err["licenses"], "none")
 
+    def test_no_db_command_runs_without_inherited_selectors(self):
+        (self.root / "probe.py").write_text(
+            "import os, pathlib\n"
+            "assert all(key not in os.environ for key in "
+            "('DB_PATH', 'DATABASE_URL', 'TEST_DB_PATH', 'TEST_DATABASE_URL'))\n"
+            "pathlib.Path('ran').touch()\n"
+        )
+        command = shlex.join([sys.executable, "probe.py"])
+        (self.root / verify_registry.MANIFEST_NAME).write_text(json.dumps({
+            "paths": [{"owner_files": ["module.py"], "e2e_cmd": command}],
+        }))
+        with patch.dict(os.environ, {"DB_PATH": "reserved", "DATABASE_URL": "reserved"}), \
+                patch.object(sqlite3, "connect") as connect:
+            result = self.cli("verify-paths", "--root", self.root, "--files", "module.py", "--run")
+            self.assertTrue(result["ok"])
+            connect.assert_not_called()
+            self.assertTrue((self.root / "ran").exists())
+
     def test_scratch_db(self):
         (self.root / "probe.py").write_text(
             "import os, sqlite3, pathlib\n"
