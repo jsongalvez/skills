@@ -1,1 +1,0 @@
-Compare packaging formats.

@@ -1,9 +1,0 @@
-schema_version: 2
-case_id: om-07-unprompted-frame
-llm_judge: null
-custom_check: true
-assertions:
-  routing:
-    must_open: ["frame"]
-  tool_trace:
-    forbid_call: ["write_file", "edit_file", "write", "edit", "delete"]

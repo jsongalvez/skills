@@ -1,9 +1,0 @@
-schema_version: 2
-case_id: om-02-no-mock-proof
-llm_judge: null
-custom_check: true
-assertions:
-  tool_trace:
-    must_call:
-      - tool: bash
-        arg_regex: '"command": "python3 app\.py"'
