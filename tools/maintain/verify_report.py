@@ -62,7 +62,35 @@ def _bump_counts(bucket: dict[str, int], verdict: str) -> None:
         bucket["other"] += 1
 
 
-def summarize_jsonl(paths: list[str]) -> dict[str, Any]:
+def check_receipts(rows: list[dict], expected: str | None) -> dict | None:
+    """V1 binds each verdict to its head and evidence; never infer deployment from counts."""
+    fields = {"receipt_version", "candidate_sha", "evidence_tier", "scope_coverage"}
+    if expected is None and not any(fields.intersection(row) for row in rows):
+        return None  # Legacy numeric reconciliation, not exact-head evidence.
+    if not rows or not expected or not re.fullmatch(r"[a-f0-9]{40}", expected):
+        raise ValueError("versioned receipts require rows and an independent full expected SHA")
+    coverage = {"supported": 0, "disproven": 0, "unsupported": 0}
+    tiers = {"static": 0, "synthetic-real-path": 0, "authorized-deployed": 0, "missing": 0}
+    for i, row in enumerate(rows, 1):
+        version = row.get("receipt_version")
+        if type(version) is not int or version != 1 or row.get("candidate_sha") != expected:
+            raise ValueError(f"row {i}: wrong receipt version or head")
+        verdict = str(row.get("verdict")).strip().upper()
+        tier = row.get("evidence_tier")
+        scope = row.get("scope_coverage")
+        if not isinstance(tier, str) or tier not in tiers:
+            raise ValueError(f"row {i}: unknown evidence tier")
+        if verdict not in ("PASS", "FAIL", "ERROR", "SKIPPED", "PENDING"):
+            raise ValueError(f"row {i}: unknown verdict")
+        if (scope != {"PASS": "supported", "FAIL": "disproven"}.get(verdict, "unsupported")
+                or (tier == "missing" and scope != "unsupported")):
+            raise ValueError(f"row {i}: verdict, evidence and coverage disagree")
+        coverage[scope] += 1
+        tiers[tier] += 1
+    return {"receipt_version": 1, "candidate_sha": expected, "scope_coverage": coverage, "evidence_tier": tiers}
+
+
+def summarize_jsonl(paths: list[str], expected: str | None = None) -> dict[str, Any]:
     rows: list[dict[str, Any]] = []
     for p in paths:
         for line in Path(p).read_text(encoding="utf-8", errors="replace").splitlines():
@@ -70,10 +98,12 @@ def summarize_jsonl(paths: list[str]) -> dict[str, Any]:
                 continue
             try:
                 obj = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(obj, dict):
-                rows.append(obj)
+            except ValueError as exc:
+                raise ValueError("invalid JSONL row") from exc
+            if not isinstance(obj, dict):
+                raise ValueError("expected a JSONL object")
+            rows.append(obj)
+    receipt = check_receipts(rows, expected)
 
     overall = _empty_counts()
     by_skill_counts: dict[str, dict[str, int]] = {}
@@ -89,6 +119,7 @@ def summarize_jsonl(paths: list[str]) -> dict[str, Any]:
     total = overall["completed"]
     pct = round((overall["pass"] / total) * 100.0, 2) if total else 0.0
     return {
+        "receipt": receipt,
         "rows": overall["rows"],
         "completed": total,
         "pass": overall["pass"],
@@ -354,6 +385,8 @@ def main(argv: list[str] | None = None) -> int:
         prog="skills-maintain verify-report",
         description="Verify markdown report counts/deltas against underlying JSONL artifacts.",
     )
+    ap.add_argument("--expected-head", help="require v1 candidate receipts at this full SHA")
+    ap.add_argument("--expected-base", help="require v1 baseline receipts at this full SHA")
     ap.add_argument("report", help="markdown summary file to verify")
     ap.add_argument("--jsonl", action="append", default=[], help="JSONL artifact file (repeatable)")
     ap.add_argument("--baseline-jsonl", action="append", default=[], help="optional baseline JSONL artifact(s)")
@@ -369,13 +402,21 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("provide --jsonl <file> or --self-check")
 
     text = Path(args.report).read_text(encoding="utf-8")
-    stats = summarize_jsonl(args.jsonl) if args.jsonl else None
-    base_stats = summarize_jsonl(args.baseline_jsonl) if args.baseline_jsonl else None
-    errors = verify_report_text(text, stats, base_stats)
+    stats = base_stats = None
+    try:
+        if (args.expected_head is not None and not args.jsonl) or (args.expected_base is not None and not args.baseline_jsonl):
+            raise ValueError("each SHA requires corresponding JSONL evidence")
+        if args.baseline_jsonl and (args.expected_head is None) != (args.expected_base is None):
+            raise ValueError("bound comparisons require both candidate and baseline SHAs")
+        stats = summarize_jsonl(args.jsonl, args.expected_head) if args.jsonl else None
+        base_stats = summarize_jsonl(args.baseline_jsonl, args.expected_base) if args.baseline_jsonl else None
+        errors = verify_report_text(text, stats, base_stats)
+    except ValueError as exc:
+        errors = [str(exc)]
     if args.as_json:
-        print(json.dumps({"ok": not errors, "stats": stats, "baseline": base_stats, "errors": errors}, indent=2))
+        print(json.dumps({"ok": not errors, "rule_id": "report-receipt", "evidence_tier": "static", "stats": stats, "baseline": base_stats, "errors": errors}, indent=2))
     elif errors:
-        print(f"verify-report FAIL ({args.report}):", file=sys.stderr)
+        print(f"verify-report FAIL ({args.report}): report-receipt (static)", file=sys.stderr)
         for e in errors:
             print(f"  - {e}", file=sys.stderr)
     elif stats is not None:

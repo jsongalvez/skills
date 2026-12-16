@@ -37,6 +37,12 @@ PY
 }
 run() { env -i PATH="$PATH" HOME="$1" bash "$ROOT/install.sh" --relink-only "${@:2}"; }
 
+run "$T/clean" --help > "$T/help"
+grep -q 'not a skill resolver or proof a host loaded skills' "$T/help" && [ ! -e "$T/clean" ] \
+  && ok "help names context boundary without installing" || bad "help contract"
+awk -F '\t' '$1=="uv" && NF==6 && $2=="optional" {uv++} $1=="gitleaks" && $2=="required" {gl++}
+    END {exit !(uv==1 && gl==1)}' "$ROOT/tools.tsv" || bad "tool manifest contract"
+
 # --- A: clean HOME with a user's own things beside ours
 A="$T/a"; mkdir -p "$A/.claude/skills/mine" "$A/.pi/agent" "$A/.gemini/config"
 printf -- '---\nname: mine\ndescription: mine\n---\nmy own skill\n' > "$A/.claude/skills/mine/SKILL.md"

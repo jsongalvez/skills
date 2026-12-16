@@ -23,6 +23,14 @@ new_ctx=()
 hook_targets=()
 while [ $# -gt 0 ]; do
   case "$1" in
+    -h|--help)
+      cat <<'USAGE'
+Usage: install.sh [--relink-only] [--context FILE] [--hooks pi|claude|agy|all]
+       install.sh --check-tools [name...] | --install-tools [--dry-run] [name...]
+Optional internal host setup. Never required of downstream contributors.
+--context injects text only, not a skill resolver or proof a host loaded skills.
+USAGE
+      exit 0 ;;
     --relink-only) SKILLS_NO_PULL=1 ;;
     --context) [ $# -ge 2 ] || { echo "--context needs a file" >&2; exit 2; }; new_ctx+=("$2"); shift ;;
     --hooks)

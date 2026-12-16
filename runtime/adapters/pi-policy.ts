@@ -232,6 +232,7 @@ export default function (pi: ExtensionAPI) {
     const res = callEngine("pi-tool", {
       session_id: sessionId(ctx),
       cwd: ctx?.cwd ?? process.cwd(),
+      untrusted: event?.untrusted === true || event?.trust === "untrusted",
       tool_name: event?.toolName,
       tool_input: event?.input ?? {},
     });

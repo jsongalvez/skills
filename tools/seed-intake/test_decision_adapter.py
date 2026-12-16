@@ -105,6 +105,24 @@ class DryRun(Base):
         self.assertNotIn("SECRET-KEY-123", out + err)
         self.assertIn("DRY RUN", err)
 
+    def test_offline_stops_before_real_client_construction(self):
+        cmd = ["--input", self.write_items([{"text": "hello world"}]), "--question", "q=Relevant?"]
+        with mock.patch.object(da.urllib.request, "build_opener", side_effect=no_network) as build:
+            for flags in ([], ["--dry-run"], ["--dry-run", "--live"]):
+                rc, out, err = self.run_cli(cmd + flags, env={"GEMINI_API_KEY": "fixture-only"})
+                build.assert_not_called()
+                if "--live" in flags:
+                    self.assertEqual(rc, 2)
+                    self.assertEqual(json.loads(err)["rule_id"], "offline-no-client")
+                    self.assertEqual(json.loads(err)["evidence_tier"], "static")
+                else:
+                    self.assertEqual(rc, 0, err)
+                    self.assertEqual(len(json.loads(out)["requests"]), 1)
+            # Positive reachability control, intercepted before network construction.
+            with self.assertRaises(AssertionError):
+                da.post_json(da.ENDPOINT, {}, "fixture-only")
+            build.assert_called_once()
+
     def test_dry_run_reports_cap_breach(self):
         items = self.write_items([{"id": str(i), "text": f"item {i}"} for i in range(10)])
         rc, out, err = self.run_cli(["--input", items, "--question", "q=x", "--max-questions", "3"])

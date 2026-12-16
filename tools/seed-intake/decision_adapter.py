@@ -310,7 +310,8 @@ def _emit(lines: list[dict], out: str | None) -> None:
 def main(argv: list[str] | None = None, sender=None) -> int:
     a = build_parser().parse_args(argv)
     if a.live and a.dry_run:
-        print("decision-adapter: --live and --dry-run conflict", file=sys.stderr)
+        print(json.dumps({"rule_id": "offline-no-client", "evidence_tier": "static",
+                          "action": "block", "reason": "--live and --dry-run conflict"}), file=sys.stderr)
         return 2
     if a.max_input_tokens <= 0 or a.max_questions <= 0:
         print("decision-adapter: caps must be positive", file=sys.stderr)

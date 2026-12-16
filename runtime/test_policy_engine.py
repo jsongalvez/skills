@@ -198,6 +198,83 @@ class PolicyEngineTest(unittest.TestCase):
                 b3, r3, _ = pe.on_pre_tool(harness, sid, tool_name, {field: "sleep 20"}, str(self.tmp), cfg, now_ms=200_000)
                 self.assertFalse(b3, r3)
 
+    def test_pretool_envelopes_and_safe_records(self):
+        marker = "opaque-private-fixture"
+        hosts = {"agy": ("write_file", "read_file"), "claude": ("Write", "Read"), "pi": ("write", "read")}
+        for host, (edit, read) in hosts.items():
+            def send(name, args, **metadata):
+                sid = "env-" + host
+                if host == "agy":
+                    data = {"conversationId": sid, "toolCall": {"name": name, "args": args}}
+                else:
+                    data = {"session_id": sid, "tool_name": name, "tool_input": args}
+                cmd = ([sys.executable, str(ENGINE_DIR / "policy_engine.py"), "pi-tool"] if host == "pi"
+                       else [str(ENGINE_DIR / "adapters" / (host + "-policy")), "pre-tool"])
+                proc = subprocess.run(cmd, input=json.dumps({**data, **metadata}), capture_output=True,
+                                      text=True, check=True)
+                self.assertNotIn(marker, proc.stdout + proc.stderr)
+                return json.loads(proc.stdout or "{}")
+
+            inp = {"path": "/private/" + marker, "content": "MagicMock()"}
+            denied = send(edit, inp, untrusted=True)
+            if host == "agy":
+                self.assertEqual(denied["decision"], "deny")
+            elif host == "claude":
+                self.assertEqual(denied["hookSpecificOutput"]["permissionDecision"], "deny")
+            else:
+                self.assertIs(denied["block"], True)
+            self.assertIn("untrusted-write", str(denied))
+            self.assertEqual(send(read, {}, untrusted=True), {})
+            self.assertEqual(send(edit, inp), {})
+            self.assertEqual(send(None, {}), {})
+            rows = [json.loads(x) for x in self.log_path.read_text().splitlines()]
+            self.assertEqual(rows[-1]["decision"], "unchecked")
+            records = [r for r in rows if r.get("rule_id") and r["harness"] == host]
+            self.assertEqual([(r["rule_id"], r["action"]) for r in records],
+                             [("untrusted-write", "block"), ("mock-signal", "warn")])
+            for r in records:
+                self.assertEqual(r["evidence_tier"], "static")
+                self.assertTrue({"rule_rev", "policy_base_sha", "candidate_sha", "path", "severity",
+                                 "expectation", "observed_safe_value", "fix_hint"} <= r.keys())
+                self.assertNotIn(marker, json.dumps(r))
+
+    def test_advisory_layer_does_not_end_independent_intake_checks(self):
+        for mode in ("observe", "off"):
+            self._write_cfg(mode="enforce", hooks={"untrusted_input": mode})
+            sid = f"intake-{mode}"
+            state = pe._default_state(sid)
+            state["state"] = pe.INTAKE
+            pe.save_state(state)
+            raw = pe.run_adapter("claude-pre-tool", {
+                "session_id": sid,
+                "cwd": str(self.tmp),
+                "untrusted": True,
+                "tool_name": "Edit",
+                "tool_input": {"file_path": "notes.txt", "new_string": "hello"},
+            })
+            decision = json.loads(raw)["hookSpecificOutput"]
+            self.assertEqual(decision["permissionDecision"], "deny")
+            self.assertIn("intake-gate", decision["permissionDecisionReason"])
+            events = [json.loads(line) for line in self.log_path.read_text().splitlines()]
+            rules = [(r["rule_id"], r["action"]) for r in events if "rule_id" in r]
+            self.assertIn(("intake-gate", "block"), rules)
+            self.assertEqual(("untrusted-write", "would_block") in rules, mode == "observe")
+            self.log_path.unlink()
+
+    def test_context_envelopes_are_not_tool_permissions(self):
+        for host, event, key in (("agy", "pre-invocation", "lastUserInput"),
+                                 ("claude", "prompt", "prompt"), ("pi", "input", "prompt")):
+            data = {"conversationId": host, "session_id": host, key: "Implement the billing subsystem."}
+            raw = json.loads(pe.run_adapter(host + "-" + event, data))
+            if host == "agy":
+                cue = raw["injectSteps"][0]["systemMessage"]["systemMessage"]
+            elif host == "claude":
+                cue = raw["hookSpecificOutput"]["additionalContext"]
+            else:
+                cue = raw["context"]
+            self.assertEqual(cue, pe.CUE_INTAKE)
+            self.assertNotIn("permissionDecision", str(raw))
+
     def test_guard_tamper_blocks_file_and_shell_edits_unless_approved(self) -> None:
         cfg = pe.load_config()
         for target in (
