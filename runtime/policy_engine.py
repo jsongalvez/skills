@@ -2507,7 +2507,8 @@ def on_pre_tool(
             or cfg.get("_untrusted_event") or inp.get("trust") == "untrusted"):
         if name not in READ_ONLY_TOOLS.get(harness, ()) or name == "TodoWrite":
             blocked, msg = _apply_mode(harness, sid, name, "untrusted-write", "", hook_mode(cfg, "untrusted_input"), cur_state)
-            return blocked, msg, "untrusted-write"
+            if blocked:
+                return True, msg, "untrusted-write"
     content = " ".join(str(inp.get(k) or "") for k in
                        ("command", "CommandLine", "content", "new_string", "newText", "TargetContent", "ReplacementContent"))
     if re.search(r"\b(?:unittest\.mock|MagicMock|mock\.(?:patch|Mock)|jest\.mock|vi\.mock)\b", content):

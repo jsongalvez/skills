@@ -238,6 +238,29 @@ class PolicyEngineTest(unittest.TestCase):
                                  "expectation", "observed_safe_value", "fix_hint"} <= r.keys())
                 self.assertNotIn(marker, json.dumps(r))
 
+    def test_advisory_layer_does_not_end_independent_intake_checks(self):
+        for mode in ("observe", "off"):
+            self._write_cfg(mode="enforce", hooks={"untrusted_input": mode})
+            sid = f"intake-{mode}"
+            state = pe._default_state(sid)
+            state["state"] = pe.INTAKE
+            pe.save_state(state)
+            raw = pe.run_adapter("claude-pre-tool", {
+                "session_id": sid,
+                "cwd": str(self.tmp),
+                "untrusted": True,
+                "tool_name": "Edit",
+                "tool_input": {"file_path": "notes.txt", "new_string": "hello"},
+            })
+            decision = json.loads(raw)["hookSpecificOutput"]
+            self.assertEqual(decision["permissionDecision"], "deny")
+            self.assertIn("intake-gate", decision["permissionDecisionReason"])
+            events = [json.loads(line) for line in self.log_path.read_text().splitlines()]
+            rules = [(r["rule_id"], r["action"]) for r in events if "rule_id" in r]
+            self.assertIn(("intake-gate", "block"), rules)
+            self.assertEqual(("untrusted-write", "would_block") in rules, mode == "observe")
+            self.log_path.unlink()
+
     def test_context_envelopes_are_not_tool_permissions(self):
         for host, event, key in (("agy", "pre-invocation", "lastUserInput"),
                                  ("claude", "prompt", "prompt"), ("pi", "input", "prompt")):
