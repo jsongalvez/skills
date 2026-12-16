@@ -52,6 +52,7 @@ for spec in \
   "evals/:evals/test_check.py" \
   "evals/:evals/test_run.py" \
   "evals/:evals/test_hooks.py" \
+  "evals/:evals/test_v2_suite.py" \
   "tools/intake-gate/:evals/test_hooks.py" \
   "tools/guard/:evals/test_hooks.py" \
   "tools/plain-guard/:evals/test_hooks.py" \

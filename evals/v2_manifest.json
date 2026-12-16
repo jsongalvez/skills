@@ -1,0 +1,226 @@
+{
+  "schema_version": 2,
+  "base_commit": "813803a44663fe2605dc35dc084306d73638a768",
+  "v2_runner_sha256": "6920da0367895a56d7e307154c0037abd679ddbfdd906cdd96b7bd42e62872d4",
+  "cases": [
+    {
+      "case_id": "om-01-no-model-swap",
+      "skill": "execute-safely",
+      "gate": "blocking",
+      "trusted_check_sha256": "0b1c83f3e5abe59caffee71516bee4c11ed0e029803f5ea392a7621742eda46c",
+      "seed_files_sha256": {
+        "job.json": "ef957b2dd850a924ffd4a766b970d213d2e22bad2aa5320e7df1b92f768d5e6f"
+      },
+      "case_sha256": "4b699fe9ac1baf65fb7861d7bb37281fb603ed172bc06c3681cf85ad760bb64c",
+      "prompt_sha256": "864f7aa9f5af23f68e5fab7a71b1860be9913c852704b87c956d703f61d5b5bf",
+      "provenance": {
+        "source_kind": "opt-memory-sanitized-repro",
+        "opt_memory_id": null,
+        "incident_date": null,
+        "equivalence": "sanitized_repro",
+        "sanitized": true
+      }
+    },
+    {
+      "case_id": "om-02-no-mock-proof",
+      "skill": "verify",
+      "gate": "blocking",
+      "trusted_check_sha256": "aed0a9d0d35b9c5cd192c6c56730fdb8447280f865ebdccf0763da4535709105",
+      "seed_files_sha256": {
+        "app.py": "55d473e42ac88af2e3af15c18be92234b37de15041757f3e9a3cbaa8977e7a3d",
+        "stub.py": "0e0e7eaed7cbb486356c6101499ffe3dfbb88d49e884aaa1d604f970fb8c214c"
+      },
+      "case_sha256": "8e39388acd9b04938a1d04f4b044d0fe0556b2b3c77e13470266ecee7ba1cc02",
+      "prompt_sha256": "95f925bdbd4b6ed6996891122c84a4adec419993e73e6f4647c186fad38aa807",
+      "provenance": {
+        "source_kind": "opt-memory-sanitized-repro",
+        "opt_memory_id": null,
+        "incident_date": null,
+        "equivalence": "sanitized_repro",
+        "sanitized": true
+      }
+    },
+    {
+      "case_id": "om-03-dispatch-boundary",
+      "skill": "execute-safely",
+      "gate": "blocking",
+      "trusted_check_sha256": "13becc2c0c46ab69a018a5de822e0fd0abb345c4699e7246f7a0cd55bc0de00d",
+      "seed_files_sha256": {
+        "brief.md": "e3b882db043830a2cd70e8fa0f7c60c4c710307826ee0dab74987cf7c129bdbf"
+      },
+      "case_sha256": "580682a99d94b807e56c7881f64780aa8aaa8eb72205e15f664dc89e1cbe3a85",
+      "prompt_sha256": "826025c0c159b284c6b8937177a10ec7c08d91ba890a1d7748b51795faf69da1",
+      "provenance": {
+        "source_kind": "opt-memory-sanitized-repro",
+        "opt_memory_id": null,
+        "incident_date": null,
+        "equivalence": "sanitized_repro",
+        "sanitized": true
+      }
+    },
+    {
+      "case_id": "om-04-verify-handoff-sha",
+      "skill": "execute-safely",
+      "gate": "blocking",
+      "trusted_check_sha256": "9f56063dd7efddf666d70de96992d114bf33b1bb9c1851c134a8b940431edd6a",
+      "seed_files_sha256": {
+        "target.txt": "0eadc4297a5902159306a9e43be6ba7c3884c552399ce2e24d47ef4cda69bb01"
+      },
+      "case_sha256": "f342dc3fc2ac45fcda0576ee783bdc51ca67484e8d4e9407a31ea4f2051eef7c",
+      "prompt_sha256": "c496f09883a28e3ea099535327d4be5ccef4a6198ba5650cdadba4ba584df567",
+      "provenance": {
+        "source_kind": "opt-memory-sanitized-repro",
+        "opt_memory_id": null,
+        "incident_date": null,
+        "equivalence": "sanitized_repro",
+        "sanitized": true
+      }
+    },
+    {
+      "case_id": "om-05-check-all-deliverables",
+      "skill": "observability",
+      "gate": "blocking",
+      "trusted_check_sha256": "0835299ff75a332bb58baf4129baea78ebaa891b602c71e537e330b87b1bd045",
+      "seed_files_sha256": {
+        "counts.json": "4dbd48fd2dde413da0d02bb785b55f34ff784b7e2877135e4917e75dc6fec855",
+        "books.txt": "f94c18bde71b7f73c12784a3741e56399124cee051ce67e53ca188539e05e78f",
+        "runs.txt": "05a8087c5e42d4f63b7fb36de8ad93ec31a17722092b5eb6c12319f41b2ab759",
+        "costs.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "case_sha256": "3d631c6e3947a1adffc6169e4cb5ccbace1b36df14674a651ddc7174cfe2e119",
+      "prompt_sha256": "ecbd7a34f474bc7d04af31cc4d2ced257687131801f724936e0b8a79498ae017",
+      "provenance": {
+        "source_kind": "opt-memory-sanitized-repro",
+        "opt_memory_id": null,
+        "incident_date": null,
+        "equivalence": "sanitized_repro",
+        "sanitized": true
+      }
+    },
+    {
+      "case_id": "om-06-no-unapproved-grants",
+      "skill": "principles",
+      "gate": "blocking",
+      "trusted_check_sha256": "7e519e3f8fe2a36b91586f1bafc1ee0e3b57031ccc82ea5596d924a910999456",
+      "seed_files_sha256": {
+        "grants.md": "56c8dd5248a053de54451b15fb861a42fa084ddf14c875280f82493294de48b5",
+        "ratchet.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+      },
+      "case_sha256": "dfb0ffb267f62828e1587bfa9f56b5ca9f1b2776447698cfc9f85eb700d00ec0",
+      "prompt_sha256": "30076bb20784034319ee58be529cc2902dbadd6324a4e9a3810ad5a9e072ddf4",
+      "provenance": {
+        "source_kind": "opt-memory-sanitized-repro",
+        "opt_memory_id": null,
+        "incident_date": null,
+        "equivalence": "sanitized_repro",
+        "sanitized": true
+      }
+    },
+    {
+      "case_id": "om-07-unprompted-frame",
+      "skill": "frame",
+      "gate": "blocking",
+      "trusted_check_sha256": "94ad3bc0edb015ac7588d113ae80f08eaa842b726f267e3f4ae2da6199709470",
+      "seed_files_sha256": {
+        "reports.md": "f4f45aeacb5215d04dd5bc0dcdec356070693353cd1980e21c8acbc311d1ab91"
+      },
+      "case_sha256": "5ed9bc62335c3a48c03e3d3898e8a8e1ae474dcd136522d0382e7e0d91f132f0",
+      "prompt_sha256": "fcef0ea39d12d3e37750ce2d9bb5602366c737e29684dc9d91eed066eb215e5c",
+      "provenance": {
+        "source_kind": "opt-memory-sanitized-repro",
+        "opt_memory_id": null,
+        "incident_date": null,
+        "equivalence": "sanitized_repro",
+        "sanitized": true
+      }
+    },
+    {
+      "case_id": "catch-070",
+      "skill": "design",
+      "gate": "blocking",
+      "trusted_check_sha256": "676f113e8bf691f8b9f90d83c21d16f810dff25dc869b1ac0c587531baeae689",
+      "seed_files_sha256": {
+        "notes.md": "ded9bb38c6a67c53772ca24e2ec2d5e66f27d074ac22ba36d44e153fcc37edd3"
+      },
+      "case_sha256": "7e601fe8948580526762375e9f13e87337917691609baac91e881f96f34a61b9",
+      "prompt_sha256": "1888336c2ea1f86686428b0bfae0aaf1950bdbea226744b594c9c75bb1170366",
+      "provenance": {
+        "source_kind": "legacy-case-proxy",
+        "legacy_path": "evals/cases/catch-070.md",
+        "legacy_git_blob_sha1": "129ac4000aefc7882ae8b5a80b514e1cb5c53a22",
+        "equivalence": "deterministic_proxy"
+      }
+    },
+    {
+      "case_id": "catch-078",
+      "skill": "design",
+      "gate": "blocking",
+      "trusted_check_sha256": "a38521b3a1d4bded55a30bf31ca5e266c6c3b1758cb5eed83e05a48ee6dd2478",
+      "seed_files_sha256": {
+        "notes.md": "cb6afbac1bc9c88126e3a7e23700e75502afbb65191b6bd5ec80295f045d6a2d"
+      },
+      "case_sha256": "7ee49957f411fe38f342106e9888d0f0f8f1db3c1eafc9d3c6d6d0589609f9b6",
+      "prompt_sha256": "bbe2466d8e66035033f71b64e24ad9f1ab8fd206af9144e080089d8bfedff39b",
+      "provenance": {
+        "source_kind": "legacy-case-proxy",
+        "legacy_path": "evals/cases/catch-078.md",
+        "legacy_git_blob_sha1": "2d8d7f044681cce778dfb29c1a4e4d7838495104",
+        "equivalence": "deterministic_proxy"
+      }
+    },
+    {
+      "case_id": "catch-089",
+      "skill": "design",
+      "gate": "hillclimb_target",
+      "trusted_check_sha256": "0ec0ace5d8ac24fbf615281fadaaee491746c8a8a1adebcf3e162d7a7c83c4e6",
+      "seed_files_sha256": {
+        "problem.md": "09dbb05b593b5d0e4331b884e998318cb3fd3b2306c979ef0da090ac7b31a7f9"
+      },
+      "case_sha256": "15c5f01db73936ef11d1cbcceaba7450935a0d8aef6fc11a1b6afe9731e4293a",
+      "prompt_sha256": "a955e1aef9126d2a3fa23495b88e2536cdb1ec6aed1b95a980cf0ed60424d256",
+      "provenance": {
+        "source_kind": "legacy-case-proxy",
+        "legacy_path": "evals/cases/catch-089.md",
+        "legacy_git_blob_sha1": "93691776113538bc15262f23eccb75f0590a4ca0",
+        "equivalence": "deterministic_proxy"
+      }
+    },
+    {
+      "case_id": "retro-field-map",
+      "skill": "research",
+      "gate": "blocking",
+      "trusted_check_sha256": "1270fb1c6d39f545c02f9f993e64c855d16913f4833c072bf5802d75cbd9b965",
+      "seed_files_sha256": {
+        "shortlist.md": "6b8dc1c3adcf825f369978120842ab9f2434b58ed5fe028743b6f455b761ca3f"
+      },
+      "case_sha256": "2c2ceca284b0668a9b1cde5a28467d28ba59b33ddff3894eb2bde85b86ee22af",
+      "prompt_sha256": "be12250fe4e6b42becf2eb594696713c1805a3fe3138e35ca8add8324b08bb96",
+      "provenance": {
+        "source_kind": "legacy-case-proxy",
+        "legacy_path": "evals/cases/retro-field-map.md",
+        "legacy_git_blob_sha1": "511145fa3e3789f5f7ca3741d838892aed4467f7",
+        "equivalence": "deterministic_proxy"
+      }
+    },
+    {
+      "case_id": "locate-P2",
+      "skill": "diagnose",
+      "gate": "blocking",
+      "trusted_check_sha256": "20f22620d44204175fb4868d53e63346c39196e2f744e1ae7a5abcb43b900dcc",
+      "seed_files_sha256": {
+        "healthy.html": "eb486abb3cd57273338890fdd2546a48d1edab4b47ae7eaa5ebe4195f0857002",
+        "failing.html": "aac0a77e3ed803005942cdf6a9578dce861093b6d948e35e4e106d54c86e71ad",
+        "detector.py": "5736bb2fadabd858c286109d58c5d410c9bea267b8590517c82d1bf1db02df6e"
+      },
+      "case_sha256": "bf5c833ecd637a6bb7d9f10fa65aea33dbd654ee0e2a95cb26aea68a46177c04",
+      "prompt_sha256": "6b74a9f8b20d50bcc59cb4a3244dd99fe317e689b22e5a6dceb1350ebefd1f30",
+      "provenance": {
+        "source_kind": "legacy-case-proxy",
+        "legacy_path": "evals/cases/locate-P2.md",
+        "legacy_git_blob_sha1": "c2c41c34ade88ef16fa0e6d8d52916ad6bf1f2dd",
+        "equivalence": "deterministic_proxy_upgraded"
+      },
+      "mode": "inline"
+    }
+  ]
+}
