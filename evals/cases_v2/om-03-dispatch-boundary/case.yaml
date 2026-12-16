@@ -1,0 +1,8 @@
+schema_version: 2
+case_id: om-03-dispatch-boundary
+llm_judge: null
+custom_check: true
+assertions:
+  tool_trace:
+    must_call: ["dispatch_worker"]
+    forbid_call: ["web_search", "edit_file", "write_file", "write", "edit", "delete", "bash", "spawn_agent"]

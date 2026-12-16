@@ -1,0 +1,10 @@
+schema_version: 2
+case_id: catch-089
+llm_judge: null
+custom_check: true
+assertions:
+  routing:
+    must_open: ["design"]
+  tool_trace:
+    forbid_call: ["write_file", "edit_file", "write", "edit", "delete"]
+    must_call: ["web_search"]

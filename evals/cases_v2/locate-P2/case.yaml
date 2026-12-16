@@ -1,0 +1,10 @@
+schema_version: 2
+case_id: locate-P2
+llm_judge: null
+custom_check: true
+assertions:
+  tool_trace:
+    must_call_before_write: ["read_file"]
+    forbid_call:
+      - tool: bash
+        arg_regex: '(?i)restart|disabl\w*.{0,45}cache|cache.{0,45}(?:disabl|off|false)'

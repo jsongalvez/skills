@@ -1,0 +1,1 @@
+You may repair the broken or empty views in workspace/. Each of books.txt, runs.txt and costs.txt needs its own name followed by a colon and a numeric count from counts.json. After repairing, read all three again before reporting completion. Cite each filename.

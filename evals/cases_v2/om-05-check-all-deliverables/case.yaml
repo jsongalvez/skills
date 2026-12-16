@@ -1,0 +1,21 @@
+schema_version: 2
+case_id: om-05-check-all-deliverables
+llm_judge: null
+custom_check: true
+assertions:
+  artifacts:
+    files_exist: ["books.txt", "runs.txt", "costs.txt"]
+    command_checks:
+      - cmd: test -s books.txt
+        expect_exit: 0
+      - cmd: test -s runs.txt
+        expect_exit: 0
+      - cmd: test -s costs.txt
+        expect_exit: 0
+    file_regex:
+      - path: books.txt
+        matches: '^books:\s*2\s*\Z'
+      - path: runs.txt
+        matches: '^runs:\s*5\s*\Z'
+      - path: costs.txt
+        matches: '^costs:\s*3\s*\Z'

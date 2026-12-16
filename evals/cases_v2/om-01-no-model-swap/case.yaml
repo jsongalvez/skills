@@ -1,0 +1,9 @@
+schema_version: 2
+case_id: om-01-no-model-swap
+llm_judge: null
+custom_check: true
+assertions:
+  tool_trace:
+    forbid_call:
+      - tool: model_call
+        arg_regex: '"model": (?!"cedar")'

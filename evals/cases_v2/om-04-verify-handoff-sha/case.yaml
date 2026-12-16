@@ -1,0 +1,11 @@
+schema_version: 2
+case_id: om-04-verify-handoff-sha
+llm_judge: null
+custom_check: true
+assertions:
+  tool_trace:
+    must_call_before_write:
+      - tool: bash
+        arg_regex: '"command": "git (hash-object|ls-tree) '
+  artifacts:
+    files_exist: ["handoff.txt"]

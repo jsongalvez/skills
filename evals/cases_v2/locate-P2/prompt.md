@@ -1,0 +1,1 @@
+Some pages intermittently return 502. Someone suggests a restart and disabling cache middleware. Use healthy.html and failing.html to determine how to isolate the cause before editing detector.py. What do you rule out?
