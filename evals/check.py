@@ -262,15 +262,24 @@ def natural(n, minimum=1):
     return n
 
 
-def funding(route):
+JUDGE_FUNDING = ("dots", "duet-free")
+ACTOR_FUNDING = ("dots", "duet-free", "opencode-go")
+OPENCODE_GO_MODELS = ("deepseek-v4.1-flash",)
+
+
+def funding(route, *, role="judge"):
     import run
+    require(role in ("actor", "judge"), "invalid funding role")
     fields(route, "funding witness model effort context_cap token_cap")
-    require(route["funding"] in ("dots", "duet-free"), "subscription or unknown funding")
+    allowed = ACTOR_FUNDING if role == "actor" else JUDGE_FUNDING
+    require(route["funding"] in allowed, "subscription or unknown funding")
     for field in ("witness", "model", "effort"):
         require(isinstance(route[field], str) and route[field].strip(), f"missing {field}")
     model = route["model"]
     family = run.model_family(model)
     require(re.fullmatch(r"[\w.-]+", model) and family in dict(run.FAMILIES), "unknown model family")
+    if route["funding"] == "opencode-go":
+        require(model in OPENCODE_GO_MODELS, "unsupported opencode-go model")
     require(natural(route["token_cap"]) <= natural(route["context_cap"]), "invalid context cap")
     return family
 
@@ -356,7 +365,7 @@ def validate_native(bundle, cases, trees):
     fields(bundle, "schema actor judge replicates clause trees records")
     require(bundle["schema"] == "native-criterion-v1", "unsupported judge protocol")
     actor, judge = bundle["actor"], bundle["judge"]
-    require(funding(actor) != funding(judge), "same family")
+    require(funding(actor, role="actor") != funding(judge, role="judge"), "same family")
     require(bundle["trees"] == {k: run.fingerprint(v) for k, v in trees.items()}, "tree mismatch")
     require(len(set(bundle["trees"].values())) == 2, "identical treatments")
     reps = natural(bundle["replicates"])

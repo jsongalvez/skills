@@ -10,6 +10,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).parent))
+import package_native
 import run
 
 SCRIPT = Path(run.HERE) / "package_native.py"
@@ -242,6 +243,72 @@ class Packager(unittest.TestCase):
         data["records"].pop()
         self.path("receipt").write_text(json.dumps(data))
         self.verify("missing assignments")
+
+    def go_actor(self):
+        self.actor.update(funding="opencode-go", model="deepseek-v4.1-flash")
+        self.path("actor").write_text(json.dumps(self.actor))
+
+    def test_go_blind_model_and_family(self):
+        self.plan("baseline", "--judge-model", "deepseek-chat")
+        self.go_actor()
+        for model, error in (("deepseek-chat", "unsupported opencode-go model"),
+                             ("opencode-go/deepseek-v4.1-flash", "unknown model family")):
+            self.path("actor").write_text(json.dumps(dict(self.actor, model=model)))
+            self.blind(error)
+        self.path("actor").write_text(json.dumps(self.actor))
+        self.blind("same family")
+
+    def check_go_merge(self, mode):
+        self.plan(mode)
+        self.go_actor()
+        self.blind()
+        self.judge.update(model="claude-opus-5-5", token_cap=32768, context_cap=65536)
+        self.path("judge").write_text(json.dumps(self.judge))
+        for rows in self.grades.values():
+            for grade in rows:
+                grade["tokens"] = 16384
+        prefix = "lane-A-" if mode == "native" else "lane-"
+        first = self.grades[prefix + "primary.jsonl"][0]
+        for field, bad, error in (("tokens", 16385, "judge cap"), ("grading_attempt", 2, "one grade"),
+                                  ("session_id", prefix + "reversed.jsonl", "shared session")):
+            original, first[field] = first[field], bad
+            self.merge(error)
+            first[field] = original
+        data = self.merge()
+        self.assertEqual((data["actor"], data["judge"]), (self.actor, self.judge))
+        self.assertEqual(data["records"][0]["executions"][0]["grades"][0]["tokens"], 32768)
+        return data
+
+    def test_native_go_merge(self):
+        self.check_go_merge("native")
+
+    def test_baseline_go_merge_and_summarize(self):
+        data = self.check_go_merge("baseline")
+        freeze = json.loads(self.path("evals/baseline-7517cca.json").read_bytes())
+        cases = {cid: (dict(mode="route", skill="verify"), digest(self.path(f"evals/cases/{cid}.md").read_bytes()))
+                 for cid in self.ids}
+        trees = {"control": {self.router: b"old"}}
+        stats = package_native.summarize(data, cases, trees, freeze)
+        self.assertEqual(stats["overall"]["judge_tokens"], 32768 * len(self.ids))
+        data["actor"], data["judge"] = data["judge"], data["actor"]
+        with self.assertRaisesRegex(ValueError, "unknown funding"):
+            package_native.summarize(data, cases, trees, freeze)
+
+    def check_judge_funding(self, mode):
+        self.plan(mode)
+        self.blind()
+        go = dict(self.judge, funding="opencode-go", model="deepseek-v4.1-flash")
+        self.path("judge").write_text(json.dumps(go))
+        self.merge("unknown funding")
+        self.path("judge").write_text(json.dumps(self.judge))
+        data = self.merge()
+        self.assertEqual((data["actor"], data["judge"]), (self.actor, self.judge))
+
+    def test_native_judge_funding(self):
+        self.check_judge_funding("native")
+
+    def test_baseline_judge_funding(self):
+        self.check_judge_funding("baseline")
 
     def test_native_arms_and_replicates(self):
         self.plan("native", "--replicates", "2")
