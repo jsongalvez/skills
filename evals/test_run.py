@@ -86,7 +86,8 @@ class EvalRunTests(unittest.TestCase):
                             judge_line="PASS | ok", skill_sha="a", router_sha="b", model=args.model, judge=args.model,
                             tokens=u["total"], usage=u, agent_usage=u, judge_usage=u, answer="ok")
 
-            with mock.patch.object(eval_run, "HERE", tmp), mock.patch.object(eval_run, "run", side_effect=fake_run):
+            with mock.patch.object(eval_run, "HERE", tmp), mock.patch.object(eval_run, "run", side_effect=fake_run), \
+                    mock.patch.object(eval_run, "preflight", return_value=[]):
                 with self.assertRaises(SystemExit) as cm:
                     eval_run.main(["safe-step", "--max-uncached", "10000"])
             self.assertIn("HALTED before fan-out", str(cm.exception))
@@ -165,6 +166,18 @@ class PreflightTests(unittest.TestCase):
     def test_clean_checkout_proceeds(self):
         self.assertEqual(eval_run.preflight(self.root), [])
         self.assertEqual(self.main(), ("replay reached", 0, 1))
+
+    def test_reference_staged_even_when_clean(self):
+        ref = "own/verify/references/extra-proof.md"
+        with open(os.path.join(self.root, ref), "w") as fh:
+            fh.write("See `own/verify/references/missing-proof.md`\n")
+        self.assertIn("missing-proof", str(eval_run.preflight(self.root)))
+        def git(*args):
+            return subprocess.check_output(["git", "-C", self.root, *args])
+        self.assertEqual(git("diff", "--cached", "--name-only"), b"")
+        git("add", ref)
+        git("-c", "user.name=fixture", "-c", "user.email=test@example.org", "commit", "-qm", "reference")
+        self.assertIn("missing-proof", str(eval_run.preflight(self.root)))
 
     def test_dead_reference_fails_with_zero_model_calls(self):
         self.append("execute-safely", "\nSee `own/execute-safely/references/no-such-file.md` first.\n")

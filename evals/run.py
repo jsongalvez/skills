@@ -265,28 +265,23 @@ def summarize_predictions(rows, predicted_flips, prev_verdicts):
 
 
 # The pre-commit checks that can reject an own/*/SKILL.md edit on its own text (.githooks/pre-commit).
-PREFLIGHT = (("ratchet", "tools/maintain/ratchet.py", ["--staged"]), ("refcheck", "tools/refcheck/refcheck.py", []),
+PREFLIGHT = (("ratchet", "tools/maintain/ratchet.py", ["--staged"]), ("refcheck", "tools/refcheck/refcheck.py", ["--all"]),
              ("owners", "tools/owners/owners.py", []))
 
 
 def preflight(root):
-    """Run PREFLIGHT on the own/*/SKILL.md files modified under root, staged into a scratch index built from
-    HEAD (the real index is untouched). Returns [(check, output)] for each check that would block the
-    commit; [] when root is not a git checkout or no SKILL.md differs from HEAD (nothing to check)."""
+    """Stage the complete own/ snapshot even at clean HEAD; never mutate the real index."""
     git = lambda *args, **kw: subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, **kw)
     if git("rev-parse", "--verify", "-q", "HEAD").returncode:
-        return []
-    changed = [l[3:] for l in git("status", "--porcelain", "--untracked-files=all", "--", "own/*/SKILL.md").stdout.splitlines()
-               if re.fullmatch(r"own/[^/]+/SKILL\.md", l[3:])]
-    if not changed:
-        return []
+        return [("git", "expected a checkout with HEAD")]
     fails = []
     with tempfile.TemporaryDirectory() as tmp:
         env = dict(os.environ, GIT_INDEX_FILE=os.path.join(tmp, "index"))
         git("read-tree", "HEAD", env=env, check=True)
-        git("add", "-A", "--", *changed, env=env, check=True)
+        git("add", "-A", "--", "own", env=env, check=True)
         for name, script, args in PREFLIGHT:
-            if not os.path.exists(os.path.join(root, script)):
+            if not os.path.isfile(os.path.join(root, script)):
+                fails.append((name, f"missing preflight: {script}"))
                 continue
             p = subprocess.run([sys.executable, script, *args], cwd=root, env=env, capture_output=True, text=True)
             if p.returncode:
