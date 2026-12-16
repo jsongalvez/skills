@@ -67,6 +67,37 @@ class Boundaries(unittest.TestCase):
         manifest.write_text(json.dumps({"anchors": [anchor, anchor]}))
         self.assertFalse(self.cli(*verify, rc=1)["ok"])
 
+    def test_receipt_admission(self):
+        report = self.root / "report.md"
+        report.write_text("1/2 PASS")
+        rows = self.root / "rows.jsonl"
+        head = "a" * 40
+        base = dict(receipt_version=1, candidate_sha=head, evidence_tier="synthetic-real-path")
+        valid = [dict(base, verdict="PASS", scope_coverage="supported"),
+                 dict(base, verdict="FAIL", scope_coverage="disproven"),
+                 dict(base, verdict="SKIPPED", evidence_tier="missing", scope_coverage="unsupported")]
+        cmd = ("verify-report", report, "--jsonl", rows)
+        def write(items):
+            rows.write_text("\n".join(map(json.dumps, items)))
+        write(valid)
+        self.assertFalse(self.cli(*cmd, rc=1)["ok"])
+        cmd += ("--expected-head", head)
+        receipt = self.cli(*cmd)["stats"]["receipt"]
+        self.assertEqual(receipt["scope_coverage"], {"supported": 1, "disproven": 1, "unsupported": 1})
+        self.assertEqual(receipt["evidence_tier"]["synthetic-real-path"], 2)
+        for wrong in ({"candidate_sha": "b" * 40}, {"receipt_version": True}, {"receipt_version": 2},
+                      {"evidence_tier": "missing"}, {"scope_coverage": "unsupported"}):
+            write([valid[0], {**valid[1], **wrong}, valid[2]])
+            err = self.cli(*cmd, rc=1)
+            self.assertEqual((err["rule_id"], err["evidence_tier"]), ("report-receipt", "static"))
+        write(valid)
+        report.write_text("2/2 PASS")
+        self.assertFalse(self.cli(*cmd, rc=1)["ok"])
+        report.write_text("1/2 PASS")
+        with rows.open("a") as f:
+            f.write("\n{")
+        self.assertFalse(self.cli(*cmd, rc=1)["ok"])
+
     def test_scratch_db(self):
         (self.root / "probe.py").write_text(
             "import os, sqlite3, pathlib\n"
