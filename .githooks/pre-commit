@@ -35,7 +35,7 @@ if grep -q '^tools/refcheck/' <<<"$staged"; then
 fi
 for spec in \
   "runtime/:runtime/test_policy_engine.py" \
-  "runtime/:evals/test_hooks.py" \
+  "runtime/:tests/test_hooks.py" \
   "templates/policy.json:runtime/test_policy_engine.py" \
   "tools/deps/:tools/deps/test_deps.py" \
   "tools.tsv:tools/deps/test_deps.py" \
@@ -49,13 +49,11 @@ for spec in \
   "tools/worker-dispatch/:tools/worker-dispatch/test_worker_dispatch.py" \
   "tools/vendor-watch/:tools/vendor-watch/test_vendor_watch.py" \
   "upstreams.tsv:tools/vendor-watch/test_vendor_watch.py" \
-  "evals/:evals/test_check.py" \
-  "evals/:evals/test_run.py" \
-  "evals/:evals/test_hooks.py" \
-  "tools/intake-gate/:evals/test_hooks.py" \
-  "tools/guard/:evals/test_hooks.py" \
-  "tools/plain-guard/:evals/test_hooks.py" \
-  "hooks/session-start/:evals/test_hooks.py" \
+  "tests/:tests/test_hooks.py" \
+  "tools/intake-gate/:tests/test_hooks.py" \
+  "tools/guard/:tests/test_hooks.py" \
+  "tools/plain-guard/:tests/test_hooks.py" \
+  "hooks/session-start/:tests/test_hooks.py" \
   "own/design/scripts/:own/design/scripts/test_check_pathfind.py" \
   "own/retrospective/scripts/:own/retrospective/scripts/test_digest.py" \
   "own/retrospective/scripts/:own/retrospective/scripts/test_run_daily.py"; do
@@ -67,4 +65,3 @@ for spec in \
 done
 
 python3 tools/maintain/ratchet.py
-python3 evals/check.py

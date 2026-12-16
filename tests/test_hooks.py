@@ -3,7 +3,7 @@
 and the Phase 2 unified runtime/policy_engine.py (including Issue #3 regressions and
 Issue #7 Layer 0 negative-control tests).
 
-Run: ``python3 evals/test_hooks.py -v``. Standard library only; no network; every hook runs
+Run: ``python3 tests/test_hooks.py -v``. Standard library only; no network; every hook runs
 in a fresh temp dir with its config, state, log and HOME pointed inside that dir.
 """
 from __future__ import annotations
