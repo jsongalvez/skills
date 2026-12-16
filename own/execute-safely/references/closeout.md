@@ -37,7 +37,13 @@ Every unresolved item names exactly **one holder** (`holder: <name>` on the plan
 - **Automatic remote actions.** No push, PR, deploy, stash drop, branch delete, or external send just to make the list clean. Those follow the owner-authority rules.
 - Deleting another session's scratch or stash: name its owner instead.
 
-## 6. Report cleanly (`plain-report`)
+## 6. Reviewer-Load Diff Hygiene
+Before presenting a PR or multi-file patch for review:
+- **Separate mechanical/generated noise from behavioral hunks:** isolate pure formatting, renames, lockfile updates, and regenerated outputs in their own commits or clearly partitioned sections so behavioral logic is never buried inside mechanical churn.
+- **Lead with risk-first reading guidance:** open the review summary with the highest-risk behavioral files/hunks first, naming what invariants they touch and what was checked.
+- **Zero silent behavior changes:** never slip behavioral edits into a "cleanup", "rename", or "mechanical" commit/hunk; if behavior changed, surface it explicitly at the top.
+
+## 7. Report cleanly (`plain-report`)
 If build decisions diverged from an approved design, reconcile promised vs executed checks via [handoff.md](../../design/references/handoff.md) first. Before sending the closeout or handoff update, apply [plain-report.md](../../principles/references/plain-report.md): reconcile any conflicting counts so totals add up explicitly, close every blocked item with all three parts (what remains, why, and the exact unblock condition — decision, input, dependency, or date), retain concrete references the recipient needs to verify or act (commits, files, next action) while dropping incidental `instrument` narration (tool/skill/worker/retry logs, internal tracking IDs, and "what I left out" meta-notes), and keep clean passes brief with zero invented blockers.
 
-Done when: every item is `LANDED`/`USED`/`DROPPED`, holds are dated (elapsed ones acted on), counts reconcile, and each remaining `OPEN`/`DIED` item has one holder, one next action, and its unblock condition in the report.
+Done when: every item is `LANDED`/`USED`/`DROPPED`, holds are dated (elapsed ones acted on), diffs separate mechanical noise from behavioral hunks with risk-first guidance, counts reconcile, and each remaining `OPEN`/`DIED` item has one holder, one next action, and its unblock condition in the report.

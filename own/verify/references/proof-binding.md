@@ -1,12 +1,12 @@
 # Proof binding (Tier 2/3 claims)
 
-Open when a stateful property test or formal model (TLA+/TLC, SMT, Alloy) is offered as evidence about real code. Skip for Tier 1 CRUD and copy edits: types plus seeded E2E carry those, with no table.
+Open when a stateful property test or formal model (TLA+/TLC, SMT, Alloy, Lean) is offered as evidence about real code. Skip for Tier 1 CRUD and copy edits: types plus seeded E2E carry those, with no table.
 
 A green model proves the model. It proves the code only as far as this binding holds.
 
 ## 1. Binding table
 
-One row per modeled element. An element with no real location is a modeling assumption; list it in §3.
+One row per modeled element. An element with no real location is a modeling assumption; list it in §4.
 
 | Model element | Kind | Real location | Correspondence |
 |---|---|---|---|
@@ -32,14 +32,21 @@ If a step is split with observable interleaving (for example two separate writes
 
 Never report the original guarantee while a split stands.
 
-## 3. Bounded claim record
+## 3. Vacuity & trust-boundary disclosure
+
+A green checker run proves nothing if the state space never moved or proof obligations were bypassed. Disclose explicitly:
+
+- **TLA+/TLC reachability & truncation:** report distinct states generated, max depth, and whether `Init`-only checks, `CONSTRAINT`/`ACTION_CONSTRAINT` pruning, depth caps, or `-deadlock` flags truncated the explored graph. Confirm every modeled transition fired (`action coverage > 0`) so vacuous or deadlocked specs cannot pass as proofs.
+- **Lean / proof-assistant doubt paths:** audit `#print axioms <theorem>` on the compiled artifact and fail/disclose any `sorry`, `admit`, custom `axiom`, `unsafe`/`implemented_by`, or `native_decide` trust-boundary escape. A proof containing `sorry` or unchecked axioms is `unsupported`, never proven.
+
+## 4. Bounded claim record
 
 Publish the claim with:
 
 - **Assumptions:** fairness, clock, network, DB isolation level, single-writer, and similar.
 - **Finite bounds:** e.g. `Workers=3, Jobs=2, MaxRetries=2`, and why a bug is expected to show at those sizes.
-- **Uncovered scope:** unbound elements, narrowed actions, code paths outside the model.
+- **Uncovered scope:** unbound elements, narrowed actions, truncated state constraints, code paths outside the model.
 - **Exact command:** the concrete verifier invocation (e.g. `tlc -config Lease.cfg Lease.tla`, never a `<command>` placeholder), plus the broken-model run that made the verifier report the predicted invariant failure (`verify` §4).
 - **Sync commit:** the exact commit of the checked checkout (`git rev-parse HEAD`, recorded for the current binding and re-run after any code or model edit — never a stale pre-edit hash or unresolved `<sha>` placeholder). Later commits touching bound files void the claim until they are re-classified (`verify` §4 Living sync).
 
-Done when: every modeled element and writer has a row, each atomic action is shown atomic or the claim is narrowed, and the claim record names assumptions, bounds, uncovered scope, exact command, and resolved sync commit.
+Done when: every modeled element and writer has a row, each atomic action is shown atomic or the claim is narrowed, TLC/Lean vacuity and axiom boundaries are disclosed, and the claim record names assumptions, bounds, uncovered scope, exact command, and resolved sync commit.
