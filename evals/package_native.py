@@ -99,7 +99,7 @@ def trace_hashes(ex):
 
 def stage_one(args):
     info, actor = parse(args.manifest.read_bytes()), parse(args.actor.read_bytes())
-    actor_family = check.funding(actor)
+    actor_family = check.funding(actor, role="actor")
     expected, pending, cases, trees, freeze = manifest(info["control_commit"], info["candidate"],
         info["replicates"], list(info["cases"]), info["actor_model"], info["judge_model"])
     require(encode(info) == encode(expected) and (args.mode == "native") == ("candidate" in trees), "manifest mismatch")
@@ -173,7 +173,7 @@ def join(lanes_dir, files):
 
 def merge(args, info, actor, records, _, cases, trees, freeze, sealed, files):
     judge = parse(args.judge.read_bytes())
-    require(check.funding(actor) != check.funding(judge), "same family")
+    require(check.funding(actor, role="actor") != check.funding(judge, role="judge"), "same family")
     require(info["judge_model"] in (None, judge["model"]), "judge changed")
     require(encode(parse(args.sealed.read_bytes())) == encode(sealed), "sealed map mismatch")
     results = join(args.lanes, files)
@@ -203,7 +203,7 @@ def summarize(bundle, cases, trees, freeze):
     fields(bundle, HEADER + " schema actor judge records")
     require(bundle["schema"] == "native-control-baseline-v1", "wrong schema")
     actor, judge = bundle["actor"], bundle["judge"]
-    require(check.funding(actor) != check.funding(judge), "same family")
+    require(check.funding(actor, role="actor") != check.funding(judge, role="judge"), "same family")
     waves = {stem + suffix: wave for wave, stems in freeze["pair_stems_by_primary_wave"].items()
              for stem in stems for suffix in freeze["pair_suffixes"]}
     stats = {name: collections.Counter(dict.fromkeys(

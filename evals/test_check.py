@@ -8,12 +8,70 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check  # noqa: E402
+import test_native  # noqa: E402
 
 ACTIVE = {"c1": "verify", "c2": "verify", "c3": "verify", "c4": "verify", "c5": "verify"}
 
 
 def row(case, verdict, skill_sha="aaa", router_sha="rrr", skill="verify"):
     return dict(case=case, skill=skill, verdict=verdict, skill_sha=skill_sha, router_sha=router_sha)
+
+
+class FundingTests(unittest.TestCase):
+    def setUp(self):
+        self.bundle = test_native.fixture()
+        self.go = dict(self.bundle["actor"], model="deepseek-v4.1-flash", funding="opencode-go")
+
+    def validate(self):
+        trees = dict(candidate=test_native.CANDIDATE, control=test_native.CONTROL)
+        return check.validate_native(self.bundle, test_native.CASES, trees)
+
+    def test_funding_roles(self):
+        for tag in ("dots", "duet-free"):
+            route = dict(self.go, funding=tag)
+            self.assertEqual(check.funding(route), "deepseek")
+            self.assertEqual(check.funding(route, role="judge"), "deepseek")
+            self.assertEqual(check.funding(route, role="actor"), "deepseek")
+        self.assertEqual(check.funding(self.go, role="actor"), "deepseek")
+        with self.assertRaisesRegex(ValueError, "unknown funding"):
+            check.funding(self.go)
+        with self.assertRaisesRegex(ValueError, "unknown funding"):
+            check.funding(self.go, role="judge")
+        with self.assertRaisesRegex(ValueError, "invalid funding role"):
+            check.funding(self.bundle["actor"], role="other")
+
+    def test_only_exact_go_model(self):
+        for model in ("opencode-go/deepseek-v4.1-flash", "deepseek-v4.1-flash#low",
+                      "deepseek-v4.1-flash:low", "deepseek-chat", "claude-opus-5-5"):
+            with self.subTest(model=model), self.assertRaises(ValueError):
+                check.funding(dict(self.go, model=model), role="actor")
+
+    def test_closed_receipt_fields(self):
+        for role in ("actor", "judge"):
+            route = dict(self.bundle[role], family="deepseek")
+            with self.subTest(role=role), self.assertRaisesRegex(ValueError, "expected fields"):
+                check.funding(route, role=role)
+
+    def test_native_funding_and_family(self):
+        self.assertEqual(len(self.validate()), 2)
+        self.bundle["judge"] = self.go
+        with self.assertRaisesRegex(ValueError, "unknown funding"):
+            self.validate()
+        self.bundle["actor"] = self.go
+        for tag in ("dots", "duet-free"):
+            self.bundle["judge"] = dict(self.go, funding=tag, model="deepseek-chat")
+            with self.subTest(tag=tag), self.assertRaisesRegex(ValueError, "same family"):
+                self.validate()
+
+    def test_native_go_combined_grade_cap(self):
+        self.bundle["actor"] = self.go
+        self.bundle["judge"].update(model="claude-opus-5-5", token_cap=32768, context_cap=65536)
+        grade = self.bundle["records"][0]["executions"][0]["grades"][0]
+        grade["tokens"] = 32768
+        self.assertEqual(len(self.validate()), 2)
+        grade["tokens"] += 1
+        with self.assertRaisesRegex(ValueError, "judge cap"):
+            self.validate()
 
 
 class GateTests(unittest.TestCase):
