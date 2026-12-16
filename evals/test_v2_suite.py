@@ -176,6 +176,16 @@ class Suite(unittest.TestCase):
         l["tool_calls"][1]["status"] = "error"
         self.outcomes(*("XPASS" if n == HILL else "FAIL" for n in IDS))
 
+    def test_observed_workspaces_are_pairwise_separate(self):
+        other = self.obs[IDS[8]]["workspace"]
+        self.check_hill("ERROR", workspace=other)
+        nested = other / "second"
+        nested.mkdir()
+        self.check_hill("ERROR", workspace=nested)
+        alias = self.base / "linked"
+        alias.symlink_to(other, target_is_directory=True)
+        self.check_hill("ERROR", workspace=alias)
+
     def test_manifest_bound_before_loading(self):
         root = self.base / "evals"
         shutil.copytree(suite.ROOT / "cases_v2", root / "cases_v2")

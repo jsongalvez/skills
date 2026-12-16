@@ -122,16 +122,32 @@ def _evaluate(row, *, workspace, output, tool_calls, exposure_log, files):
                 checks=result["checks"], evidence_sha256=sha(canonical([calls, exposure_log, output, observed])))
 
 
+def aliases(observations):
+    roots, shared = [], set()
+    for name, obs in observations.items():
+        try:
+            root = Path(obs["workspace"]).resolve(strict=True)
+        except (TypeError, KeyError, OSError, RuntimeError):
+            continue
+        for peer, path in roots:
+            if root.is_relative_to(path) or path.is_relative_to(root):
+                shared.update((name, peer))
+        roots.append((name, root))
+    return shared
+
+
 def run_suite(observations):
     try:
         rows = load_manifest()
         require(type(observations) is dict and observations.keys() <= rows.keys())
     except Exception:
         return seal(cases=[], blocking_failure=True, outcome="ERROR", error="manifest or roster")
+    shared = aliases(observations)
     receipts = []
     pending = []
     for name, row in rows.items():
         try:
+            require(name not in shared)
             receipt = _evaluate(row, **observations[name])
         except Exception:
             receipt = seal(case_id=name, blocking_failure=True, outcome="ERROR", error="invalid evidence or evaluation")
