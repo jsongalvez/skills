@@ -356,6 +356,7 @@ def run_zero_skill(path, a):
     denom = agent_usage["cache_read"] + agent_usage["uncached_input"]
     mf, jf = model_family(a.model), model_family(judge)
     row = dict(case=meta["id"], skill=meta["skill"], verdict=verdict, outcome_verdict=outcome_verdict,
+               arm="zero_skill", replicate_id=1, exec_attempt=1, grade_attempt=1, exposure="unknown",
                opens_ok=True, opened=[],
                judge_line=g["judge_line"][:300], skill_sha="zero-skill", router_sha="zero-skill", zero_skill=True,
                model=a.model, judge=judge, model_family=mf, judge_family=jf, same_family_judge=bool(mf == jf),
@@ -405,7 +406,8 @@ def run(path, a):
     open_count = len(opened)
     max_opens = effective_max_opens(meta, getattr(a, "max_opens", None))
     over_opened = max_opens is not None and open_count > max_opens
-    opens_ok = base_opens_ok and not over_opened
+    # Historical fixture requests can disqualify, but cannot witness successful delivery.
+    opens_ok = base_opens_ok and not over_opened and not require
     g = grade_answer(judge, body, meta["criterion"], text, REPLAY_NOTE, order_swap=order_swap)
     jline = g["judge_line"]
     outcome_verdict = "ERROR" if rc or not text or not g["valid"] else ("PASS" if g["passed"] else "FAIL")
@@ -415,6 +417,8 @@ def run(path, a):
     denom = agent_usage["cache_read"] + agent_usage["uncached_input"]
     mf, jf = model_family(a.model), model_family(judge)
     row = dict(case=meta["id"], skill=skill, verdict=verdict, outcome_verdict=outcome_verdict,
+               arm="with_skills", replicate_id=1, exec_attempt=1, grade_attempt=1,
+               exposure="inline" if meta["mode"] == "inline" and not reads else "unknown",
                opens_ok=opens_ok, opened=opened, judge_line=jline[:300],
                skill_sha=sha(f"{own}/{skill}/SKILL.md"), router_sha=sha(f"{own}/principles/SKILL.md"), zero_skill=False,
                model=a.model,
@@ -598,9 +602,47 @@ def unique_keys(pairs):
     return obj
 
 
+def native_attempts(bundle, cases, trees):
+    """Flatten *validated* observations, not requests. Keep the admission law in check.py.
+
+    An execution error consumes the first slot even though no grade ran. Actor
+    tokens are charged once per execution, judge tokens once per paired grade.
+    """
+    import check
+    rows = check.validate_native(bundle, cases, trees)
+    attempts = []
+    for record in bundle["records"]:
+        cid, arm, rep = record["case"], record["arm"], record["replicate"]
+        meta = cases[cid][0]
+        entry = rows[cid, rep, arm]
+        for ex, hist in zip(record["executions"], entry["history"]):
+            state = hist["delivery"]
+            if state == "attempted":
+                state = "denied" if any(t["result"] == "blocked" for t in ex["trace"]) else "unknown"
+            elif state == "delivered" and meta["mode"] == "inline":
+                state = "inline"
+            hist["exposure"] = state
+            # Retain the per-event evidence even if wrong_arm takes precedence.
+            hist["trace"] = ex["trace"]
+            _, _, over, forbidden = check.delivery(meta, trees[arm], ex["trace"])
+            for j, grade in enumerate(hist["grades"] or [None], 1):
+                outcome = "ERROR"
+                if grade:
+                    primary, reverse = grade["primary"], grade["reversed_prompt"]
+                    if "ERROR" not in (primary, reverse):
+                        outcome = primary if primary == reverse else "order_flip"
+                strict = "FAIL" if outcome == "PASS" and (over or forbidden) else outcome
+                attempts.append(dict(case_id=cid, arm=arm, replicate_id=rep,
+                                     exec_attempt=hist["execution_attempt"], grade_attempt=j,
+                                     status=hist["status"], graded=grade is not None,
+                                     exposure=state, verdict=strict, outcome_verdict=outcome,
+                                     tokens=(hist["tokens"] if j == 1 else 0) + (grade["tokens"] if grade else 0)))
+    return rows, attempts
+
+
+
 def native_cli(argv, flag, *, staged=False):
     """The pin comes from the independent funding witness, NOT from the supplied receipt."""
-    import check
     import compare_ablation
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument(flag, dest="receipt", required=True)
@@ -626,11 +668,12 @@ def native_cli(argv, flag, *, staged=False):
             if not re.fullmatch(r"[a-f0-9]{40}", a.base) or bundle["clause"] is not None:
                 raise ValueError("expected exact baseline commit and no clause")
             control = tree_files(root, a.base + "^{commit}")
-        rows = check.validate_native(bundle, bank(), {"candidate": candidate, "control": control})
+        rows, attempts = native_attempts(bundle, bank(), {"candidate": candidate, "control": control})
         report = compare_ablation.admission(rows, bundle["clause"], candidate=candidate, control=control)
+        itt = compare_ablation.attempt_report(attempts, assigned={(cid, arm, rep) for cid, rep, arm in rows})
         if staged:
-            del report["pairs"]
-        print(json.dumps(report, sort_keys=True))
+            del report["pairs"], itt["telemetry"]
+        print(json.dumps({"itt": itt, **report}))
         return 0 if report["status"] == "pass" else 1
     except (KeyError, ValueError, OSError, TypeError, subprocess.CalledProcessError) as exc:
         ap.error(f"native receipt rejected: {exc}")

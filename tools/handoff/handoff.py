@@ -36,6 +36,7 @@ import tempfile
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 SCHEMA_VERSION = 1
@@ -63,6 +64,7 @@ FIELD_ORDER = (
     "child_conversation_id",
     "source_harness",
     "claimed_at",
+    "artifacts",
 )
 SECTIONS = (
     ("state", "State"),
@@ -430,7 +432,71 @@ def dedupe(items: list[str]) -> list[str]:
 
 # --------------------------------------------------------------------------- create
 
-def load_sections(args: argparse.Namespace) -> tuple[str, dict[str, str]]:
+def artifact_manifest(root, links, body):
+    """Resolve against the receiver's repo root, never the sender's current directory.
+
+    Declare links as --artifact PATH or artifacts: [{path, status?}] in --from-json.
+    Local inline links and single-line Markdown reference destinations also name
+    artifacts. Use explicit paths for more complex Markdown. Expected status is
+    compared to a JSON object or Markdown frontmatter, never guessed from narrative.
+    Pin all bytes so later edits require a fresh handoff.
+    """
+    if not isinstance(links, list):
+        raise HandoffError("artifacts must be a list of paths or {path, status} objects")
+    links = list(links)
+    destinations = [match.strip() for match in re.findall(r"\]\(([^)\n]*)\)", body)]
+    for definition in re.findall(r"^ {0,3}\[(?!\^)[^]\r\n]+\]:([^\r\n]*)", body, re.M):
+        match = re.match(r"^(?:<([^<>]+)>|([^<>\s]+))(?:[ \t]|$)", definition.strip())
+        if not match:
+            raise HandoffError("unresolved artifact reference destination. Use a single-line reference or --artifact.")
+        destinations.append(match[1] or match[2])
+    links.extend(name.partition("#")[0] for name in destinations
+                 if not name.startswith(("https://", "http://", "#")))
+    resolved = {}
+    for link in links:
+        item = {"path": link} if isinstance(link, str) else link
+        if not isinstance(item, dict) or set(item) not in ({"path"}, {"path", "status"}):
+            raise HandoffError("invalid artifact: expected path and optional status")
+        name = item["path"]
+        if not isinstance(name, str) or not name.strip() or name != name.strip():
+            raise HandoffError("unresolved artifact path")
+        try:
+            path = Path(root, name)
+            if not path.is_absolute() or ".." in path.parts or path.resolve(strict=True) != path:
+                raise ValueError("use a canonical path without links")
+            rel = str(path.relative_to(root))
+            if not path.is_file():
+                raise ValueError("not a regular file")
+            raw = path.read_bytes()
+            if "status" in item:
+                status = item["status"]
+                doc = raw.decode("utf-8")
+                record = json.loads(doc) if path.suffix == ".json" else parse(doc)[0]
+                if (not isinstance(status, str) or not status.strip() or
+                        not isinstance(record, dict) or record.get("status") != status):
+                    raise ValueError("live status mismatch")
+            resolved[rel] = hashlib.sha256(raw).hexdigest()
+        except (ValueError, OSError, RuntimeError) as exc:
+            raise HandoffError(f"artifact {name}: {exc}. Fix: refresh from the live repo.") from exc
+    return json.dumps(resolved, sort_keys=True)
+
+
+def verify_artifacts(meta, body, key):
+    root = meta.get("repo_root")
+    if not isinstance(root, str) or repo_key(root) != key or meta.get("repo_key") != key:
+        raise HandoffError("handoff repo mismatch. Fix: create the checkpoint in this repo.")
+    try:
+        pinned = json.loads(meta.get("artifacts", "{}"))
+        if not isinstance(pinned, dict):
+            raise ValueError
+    except (TypeError, ValueError) as exc:
+        raise HandoffError("invalid artifact manifest") from exc
+    if artifact_manifest(root, list(pinned), body) != json.dumps(pinned, sort_keys=True):
+        raise HandoffError("artifact changed. Fix: verify live state and create a fresh handoff.")
+
+
+
+def load_sections(args: argparse.Namespace) -> tuple[str, dict[str, str], list]:
     data: dict[str, Any] = {}
     if args.from_json:
         try:
@@ -448,7 +514,10 @@ def load_sections(args: argparse.Namespace) -> tuple[str, dict[str, str]]:
     for key, _ in SECTIONS:
         cli_value = getattr(args, key)
         sections[key] = cli_value if cli_value is not None else str(data.get(key) or "")
-    return title.strip() or DEFAULT_TITLE, sections
+    links = data.get("artifacts", [])
+    if not isinstance(links, list):
+        raise HandoffError("artifacts must be a list")
+    return title.strip() or DEFAULT_TITLE, sections, links + args.artifact
 
 
 def cmd_create(args: argparse.Namespace) -> int:
@@ -456,7 +525,7 @@ def cmd_create(args: argparse.Namespace) -> int:
     root = resolve_repo_root(args.cwd)
     key = repo_key(root)
     next_depth, max_depth = resolve_depths(args, policy, key)
-    title, sections = load_sections(args)
+    title, sections, links = load_sections(args)
     spawn = not args.no_spawn and antigravity_available()
     model = args.model or str(policy.get("default_model") or "") or DEFAULT_MODEL
     archive_old = bool(args.archive_old or policy.get("archive_old") is True)
@@ -480,6 +549,7 @@ def cmd_create(args: argparse.Namespace) -> int:
         target = archive_path(meta["handoff_id"], key)
     else:
         target = local_path(root) if args.local else active_path(root)
+    meta["artifacts"] = artifact_manifest(root, links, render(meta, sections))
     checkpoint = render(meta, sections)
 
     payload: dict[str, Any] | None = None
@@ -618,6 +688,7 @@ def find_unclaimed(root: str) -> tuple[str, dict[str, Any]] | None:
     for path in candidate_paths(root):
         found = read_checkpoint(path)
         if found and found[0].get("status") == "unclaimed":
+            verify_artifacts(*found, repo_key(root))
             return path, found[0]
     return None
 
@@ -645,6 +716,7 @@ def claim_unclaimed(src: str, key: str) -> tuple[str, dict[str, Any]] | None:
                 os.unlink(staged)
             return None
         meta, body = found
+        verify_artifacts(meta, body, key)
         hid = str(meta.get("handoff_id") or new_handoff_id())
         actual_key = str(meta.get("repo_key") or key)
         meta["status"] = "claimed"
@@ -653,7 +725,7 @@ def claim_unclaimed(src: str, key: str) -> tuple[str, dict[str, Any]] | None:
         atomic_write(dst, render_frontmatter(meta) + "\n" + body)
         os.unlink(staged)
         return dst, meta
-    except (OSError, ValueError):
+    except (OSError, ValueError, HandoffError):
         if os.path.exists(staged) and not os.path.exists(src):
             try:
                 os.replace(staged, src)
@@ -741,6 +813,7 @@ def build_parser() -> argparse.ArgumentParser:
     c = sub.add_parser("create", help="write a checkpoint and, inside Antigravity, spawn the successor conversation")
     c.add_argument("--cwd", default=".")
     c.add_argument("--title")
+    c.add_argument("--artifact", action="append", default=[], help="pin repo file for cold pickup; repeatable")
     c.add_argument("--state")
     c.add_argument("--actions")
     c.add_argument("--traps")

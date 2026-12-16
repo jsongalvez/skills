@@ -6,7 +6,8 @@ usage: evals/compare_ablation.py ZERO_SKILL.jsonl WITH_SKILLS.jsonl [--json]
 Both arms are scored symmetrically on outcome quality (`outcome_verdict`, i.e., pure rubric grade without
 penalizing skill-opening rules), while routing compliance (`opens_ok`) and strict with-skills pass rate are
 reported separately so routing misses are never miscounted as "skills hurt outcome".
-Duplicate rows per case are surfaced; completed PASS/FAIL rows are not overwritten by later ERROR rows.
+ID-bearing reports use first attempts. Unkeyed historical diagnostics retain completed PASS/FAIL over
+later ERROR rows, except that explicit order-flip telemetry prevents a completed comparison.
 Shared cases where either arm lacks a completed PASS/FAIL are counted as `errored`; unmatched cases are
 listed separately under `only_zero_skill` and `only_with_skills`.
 """
@@ -30,6 +31,8 @@ def load_jsonl(path):
 
 def outcome_verdict(row):
     """Pure rubric verdict across both arms (symmetric: excludes skill-opening gates)."""
+    if explicit_order_flip(row):
+        return "order_flip"
     ov = row.get("outcome_verdict")
     if ov in ("PASS", "FAIL", "ERROR"):
         return ov
@@ -45,7 +48,7 @@ def outcome_verdict(row):
     return v
 
 
-def by_case(rows):
+def _legacy_by_case(rows):
     out, dups = {}, []
     for r in rows:
         if not (isinstance(r, dict) and r.get("case")):
@@ -54,8 +57,12 @@ def by_case(rows):
         if cid in out:
             if cid not in dups:
                 dups.append(cid)
-            # Do not let a later ERROR erase an earlier completed PASS/FAIL result.
-            if outcome_verdict(out[cid]) in DONE and outcome_verdict(r) not in DONE:
+            # Without attempt IDs an explicit flip is unresolved, regardless of row order.
+            if explicit_order_flip(out[cid]):
+                continue
+            # Other later errors do not erase an earlier completed result.
+            if (not explicit_order_flip(r) and outcome_verdict(out[cid]) in DONE
+                    and outcome_verdict(r) not in DONE):
                 continue
         out[cid] = r
     return out, sorted(dups)
@@ -99,9 +106,168 @@ def _tally(pairs):
     return c
 
 
+EXPOSURES = ("delivered", "denied", "wrong_arm", "inline", "unknown")
+IDS = ("case_id", "arm", "replicate_id", "exec_attempt", "grade_attempt")
+
+
+def indexed(rows):
+    """Never let a later attempt, a duplicate key or a missing ID replace an observation."""
+    out = {}
+    for row in rows:
+        key = tuple(row.get(k, row.get("case") if k == "case_id" else None) for k in IDS)
+        if (not all(isinstance(x, str) and x.strip() for x in key[:2])
+                or not all(type(x) is int and x > 0 for x in key[2:])
+                or row.get("case", key[0]) != key[0] or key in out):
+            raise ValueError(f"invalid or duplicate attempt: {key}")
+        out[key] = row
+    return out
+
+
+def exposure(row):
+    state = row.get("exposure", row.get("delivery", "unknown"))
+    return state if state in EXPOSURES else "denied" if state == "blocked" else "unknown"
+
+
+def explicit_order_flip(row):
+    return (row.get("order_swap_flip") or row.get("order_flip") or
+            "order_flip" in (row.get("verdict"), row.get("outcome_verdict")))
+
+
+def score(row, *, rubric=False):
+    if explicit_order_flip(row) or str(row.get("judge_line", "")).startswith("[ORDER-SWAP FLIP:"):
+        return "order_flip"
+    if row.get("status") == "error" or row.get("verdict") not in DONE:
+        return "ERROR"
+    return outcome_verdict(row) if rubric else row["verdict"]
+
+
+def attempt_report(rows, *, assigned=None):
+    """One ITT unit per (case, arm, replicate). pass@k here is descriptive
+    any-success through the recorded attempts, never an admission criterion.
+    Supply the frozen grid to include units with no records at all.
+    """
+    attempts = indexed(rows)
+    seen = {key[:3] for key in attempts}
+    grid = seen if assigned is None else set(assigned)
+    if not seen <= grid:
+        raise ValueError("attempt not assigned")
+    states = {s: 0 for s in EXPOSURES}
+    wins, flips, successful = 0, 0, set()
+    for unit in grid:
+        first = attempts.get((*unit, 1, 1), {})
+        state = exposure(first)
+        states[state] += 1
+        wins += state in ("delivered", "inline") and score(first) == "PASS"
+        flips += score(first) == "order_flip"
+    for key, row in attempts.items():
+        if exposure(row) in ("delivered", "inline") and score(row) == "PASS":
+            successful.add(key[:3])
+
+    def total(get):
+        values = [get(row) for row in attempts.values()]
+        known = [v for v in values if type(v) in (int, float) and 0 <= v < float("inf")]
+        return {"known": sum(known), "unknown_attempts": len(values) - len(known)}
+
+    return dict(assigned=len(grid), missing=len(grid - seen), first_try_pass=wins,
+                first_try_rate=_ratio(wins, len(grid)), order_flips=flips, exposure=states,
+                delivery_credit=states["delivered"] + states["inline"],
+                pass_at_observed_k=len(successful), attempts=len(attempts),
+                tokens=total(tokens), cost_normalized_usd=total(lambda r: r.get("cost_normalized_usd")),
+                telemetry=[{**dict(zip(IDS, key)), "exposure": exposure(r), "tokens": tokens(r),
+                            "cost_normalized_usd": r.get("cost_normalized_usd"), "verdict": score(r),
+                            "status": r.get("status"), "graded": r.get("graded")}
+                           for key, r in sorted(attempts.items())])
+
+
+def gauge_bridge(old, new):
+    """Rescore identical frozen answers. Rank by first-try rubric PASS / assigned;
+    ties share a rank. Errors (including flips) stay in both denominators.
+    """
+    from itertools import combinations
+    old, new = indexed(old), indexed(new)
+    if not old or old.keys() != new.keys():
+        raise ValueError("grading grids must match exactly")
+    units = {(cid, rep) for cid, _, rep, _, _ in old}
+    arms = sorted({key[1] for key in old})
+    if len(arms) < 2 or len(old) != len(arms) * len(units):
+        raise ValueError("expected matched arms")
+    labels = [a + "->" + b for a in DONE for b in DONE] + ["ERROR"]
+    transitions = {arm: dict.fromkeys(labels, 0) for arm in arms}
+    counts = [{arm: 0 for arm in arms} for _ in range(2)]
+    details = []
+    for key, before in sorted(old.items()):
+        after, arm = new[key], key[1]
+        answer = before.get("answer")
+        if key[3:] != (1, 1) or not isinstance(answer, str) or answer != after.get("answer"):
+            raise ValueError("expected identical frozen first outputs")
+        a, b = score(before, rubric=True), score(after, rubric=True)
+        transitions[arm][a + "->" + b if a in DONE and b in DONE else "ERROR"] += 1
+        for totals, grade in zip(counts, (a, b)):
+            totals[arm] += grade == "PASS"
+        details.append(dict(zip(IDS, key), old=a, new=b))
+
+    def rank(passes):
+        return [sorted(arm for arm in arms if passes[arm] == n)
+                for n in sorted(set(passes.values()), reverse=True)]
+
+    margins = []
+    for left, right in combinations(arms, 2):
+        a, b = [t[left] - t[right] for t in counts]
+        margins.append(dict(arms=[left, right], old=a / len(units), new=b / len(units),
+                            delta=(b - a) / len(units)))
+    return dict(assigned_per_arm=len(units), transitions=transitions, old_rank=rank(counts[0]),
+                new_rank=rank(counts[1]), margins=margins, grades=details)
+
+
+
+def _first(rows):
+    """Pair only first tries with verified exposure, never retry grades."""
+    selected = {}
+    for (cid, _, rep, execution, grade), row in indexed(rows).items():
+        label = f"{cid}#{rep}"
+        if execution == grade == 1:
+            outcome = outcome_verdict(row)
+            if exposure(row) not in ("delivered", "inline") or score(row) not in DONE:
+                outcome = "ERROR"
+            selected[label] = dict(row, case=label, outcome_verdict=outcome)
+        else:
+            selected.setdefault(label, dict(case=label, verdict="ERROR"))
+    return selected, []
+
+
+def _comparison(zero_rows, skill_rows):
+    groups = (zero_rows, skill_rows)
+    if any(any(k in row for k in (*IDS, "exposure", "delivery")) for rows in groups for row in rows):
+        groups = tuple([dict({"arm": arm}, **r) for r in rows] for rows, arm in
+                       zip(groups, ("zero_skill", "with_skills")))
+        zero_rows, skill_rows = groups
+        arms = [{r["arm"] for r in rows} for rows in groups]
+        if any(len(x) > 1 for x in arms) or arms[0] & arms[1]:
+            raise ValueError("need one distinct arm per file")
+        units = {(cid, rep) for rows in groups for cid, _, rep, _, _ in indexed(rows)}
+        reports = [attempt_report(rows, assigned={(cid, next(iter(arm), default), rep) for cid, rep in units})
+                   for rows, arm, default in zip(groups, arms, ("zero_skill", "with_skills"))]
+        return _first(zero_rows), _first(skill_rows), reports
+
+    # Unkeyed history predates read receipts. Preserve its last-completed
+    # diagnostic only; no first-try or delivered claims from such history.
+    def legacy(rows, arm):
+        sequence = {}
+        for row in rows:
+            cid = row["case"]
+            sequence[cid] = sequence.get(cid, 0) + 1
+            yield dict(row, arm=arm, replicate_id=1, exec_attempt=sequence[cid], grade_attempt=1,
+                       exposure="unknown")
+
+    cids = {r["case"] for rows in groups for r in rows}
+    reports = [attempt_report(legacy(rows, arm), assigned={(cid, arm, 1) for cid in cids})
+               for rows, arm in zip(groups, ("zero_skill", "with_skills"))]
+    return _legacy_by_case(zero_rows), _legacy_by_case(skill_rows), reports
+
+
+
 def compare(zero_rows, skill_rows):
-    z, z_dups = by_case(zero_rows)
-    s, s_dups = by_case(skill_rows)
+    (z, z_dups), (s, s_dups), reports = _comparison(zero_rows, skill_rows)
     shared = sorted(set(z) & set(s))
     pairs = [(z[c], s[c]) for c in shared if outcome_verdict(z[c]) in DONE and outcome_verdict(s[c]) in DONE]
     errored = sorted(c for c in shared if not (outcome_verdict(z[c]) in DONE and outcome_verdict(s[c]) in DONE))
@@ -121,7 +287,7 @@ def compare(zero_rows, skill_rows):
         t["zero_skill_win_cases"] = sorted(sr["case"] for zr, sr in skills[sk]
                                            if outcome_verdict(zr) == "PASS" and outcome_verdict(sr) == "FAIL")
         per_skill[sk] = t
-    return dict(overall=overall, per_skill=per_skill)
+    return dict(itt=dict(zip(("zero_skill", "with_skills"), reports)), overall=overall, per_skill=per_skill)
 
 
 def _fmt(v, pct=False):
@@ -132,7 +298,10 @@ def _fmt(v, pct=False):
 
 def render(res):
     o = res["overall"]
-    lines = [f"paired cases: {o['n']} (errored: {o['errored']}, only zero-skill: {len(o['only_zero_skill'])}, "
+    lines = [f"ITT {arm}: assigned={r['assigned']} first_try_pass={r['first_try_pass']} "
+             f"order_flips={r['order_flips']} exposure={r['exposure']} all_attempt_tokens={r['tokens']}"
+             for arm, r in res["itt"].items()]
+    lines += [f"paired cases: {o['n']} (errored: {o['errored']}, only zero-skill: {len(o['only_zero_skill'])}, "
              f"only with-skills: {len(o['only_with_skills'])})",
              f"outcome pass rate: zero-skill {_fmt(o['zero_skill_pass_rate'], True)} vs with-skills "
              f"{_fmt(o['with_skills_pass_rate'], True)} (delta {_fmt(o['delta_pp'])} pp)",
