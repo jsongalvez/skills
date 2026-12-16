@@ -97,8 +97,9 @@ class Packager(unittest.TestCase):
     def path(self, name):
         return self.root / name
 
-    def cli(self, *args, error=None):
+    def cli(self, *args, error=None, extra_env=None):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "EVAL_"))}
+        env.update(extra_env or {})
         result = subprocess.run([sys.executable, "evals/package_native.py", *args], text=True,
                                 capture_output=True, cwd=self.root, env=env)
         if error:
@@ -108,6 +109,30 @@ class Packager(unittest.TestCase):
         else:
             self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
+
+    def test_git_children_have_no_allowed_transport(self):
+        git = shutil.which("git")
+        guard = self.path("tripwire")
+        guard.mkdir()
+        script = guard / "git"
+        script.write_text(
+            '#!/bin/sh\n'
+            'if [ "${GIT_ALLOW_PROTOCOL-unset}" != "" ] || [ "${GIT_NO_LAZY_FETCH-}" != "1" ]; then\n'
+            '    echo "Git invoked without the offline guard" >&2; exit 97\n'
+            'fi\n'
+            'printf "%s\\n" "$*" >> "$GIT_TRIPWIRE_LOG"\n'
+            'exec "$GIT_TRIPWIRE_REAL" "$@"\n'
+        )
+        script.chmod(0o700)
+        log = self.path("git-log")
+        self.cli("plan", "--manifest", "manifest", "--out", "tasks", "--control", self.base,
+                 extra_env=dict(PATH=os.pathsep.join((str(guard), os.environ["PATH"])),
+                                GIT_ALLOW_PROTOCOL="https:ssh:file", GIT_NO_LAZY_FETCH="0",
+                                GIT_TRIPWIRE_REAL=git, GIT_TRIPWIRE_LOG=str(log)))
+        invocations = log.read_text()
+        for command in ("rev-parse", "ls-tree", "cat-file"):
+            self.assertIn(command, invocations)
+        self.assertEqual(len(lines(self.path("tasks"))), len(self.ids))
 
     def plan(self, mode="baseline", *extra, error=None):
         self.common = ["--manifest", "manifest", "--mode", mode, "--executions", "actor.jsonl",

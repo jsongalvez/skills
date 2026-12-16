@@ -231,6 +231,10 @@ def summarize(bundle, cases, trees, freeze):
 
 def main():
     os.umask(0o077)
+    # Read-only Git commands may fetch missing objects from a partial clone.
+    # Override inherited policies for every subprocess, including run.py helpers.
+    os.environ["GIT_ALLOW_PROTOCOL"] = ""
+    os.environ["GIT_NO_LAZY_FETCH"] = "1"
     parser = argparse.ArgumentParser(description="Offline only. Keep manifest, raw runs and sealed map local.")
     commands = parser.add_subparsers(dest="op", required=True)
     plan = commands.add_parser("plan")
