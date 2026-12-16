@@ -256,7 +256,7 @@ def summarize_predictions(rows, predicted_flips, prev_verdicts):
 
 
 # The pre-commit checks that can reject an own/*/SKILL.md edit on its own text (.githooks/pre-commit).
-PREFLIGHT = (("ratchet", "tools/maintain/ratchet.py", ["--staged"]), ("refcheck", "tools/refcheck/refcheck.py", ["--all"]),
+PREFLIGHT = (("ratchet", "tools/maintain/ratchet.py", ["--staged"]), ("refcheck", os.path.join(HERE, "preflight_refs.py"), []),
              ("owners", "tools/owners/owners.py", []))
 
 
@@ -627,7 +627,7 @@ def native_cli(argv, flag, *, staged=False):
                 raise ValueError("expected exact baseline commit and no clause")
             control = tree_files(root, a.base + "^{commit}")
         rows = check.validate_native(bundle, bank(), {"candidate": candidate, "control": control})
-        report = compare_ablation.admission(rows, bundle["clause"])
+        report = compare_ablation.admission(rows, bundle["clause"], candidate=candidate, control=control)
         if staged:
             del report["pairs"]
         print(json.dumps(report, sort_keys=True))

@@ -30,7 +30,9 @@ No independent pin → no admission. The synthetic test pins prove parser behavi
 not funding, provider execution, or improved skills.
 
 **Scope.** Preflight uses a scratch index even on clean HEAD: all of `own`,
-including references, ratchet, full refcheck and owners. The active bank is
+including references, ratchet, refcheck and owners. Replay refcheck validates
+repository pointers, the skill graph, and the staged diff, without requiring
+host-only paths in unrelated docs to exist. The active bank is
 read from committed HEAD, so register new cases **before** editing skills.
 For a staged skill or reference edit set `EVAL_RECEIPT` and
 `EVAL_TRUSTED_SHA256`; pre-commit checks the exact index vs HEAD, not disk.
@@ -49,7 +51,9 @@ negative guards still apply. Legacy rows never authorize an edit.
   `json.dumps(path_to_sha256, sort_keys=True)` over all repo-relative `own` paths
   and raw Git blob SHA-256s. `clause` is null for a baseline or
   `{path,text,target}` for deletion of one unique exact UTF-8 block from a
-  skill or reference, naming its target case ID. No worktree rewrite.
+  skill or reference, naming its target case ID. The block must be whole, blank-separated prose or
+  a list block in the body, not a fragment, header, metadata or a fenced example.
+  No worktree rewrite.
 * Exactly one record per active `case` ID × `arm` × `replicate` (1..N), plus
   `case_sha256` of raw committed case bytes and nonempty `executions`.
   Each execution has consecutive `execution_attempt` starting at 1, observed
@@ -67,6 +71,10 @@ negative guards still apply. Legacy rows never authorize an edit.
 * Score execution 1 / grade 1, report every assignment before interpretation.
   Any unresolved pair blocks acceptance. Require strictly more wins than losses,
   no regressions in outcome/routing and no newly over-opened pair.
+  An observed new forbidden open or over-open is a loss even if both rubrics fail.
+  Every changed skill or Markdown reference needs successful delivery evidence
+  in at least one matching case/replicate pair, on both sides where it exists;
+  unexposed changes leave admission unresolved.
   Clause ablation additionally requires observed exposure on both sides
   and a rubric win on the target. Repeats are not independent cases.
 

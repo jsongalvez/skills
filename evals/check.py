@@ -307,7 +307,7 @@ def delivery(meta, files, trace):
     if expected or positive and not positive.intersection(opened):
         states.add("unknown")
     over = len(opened) > run.effective_max_opens(meta, None)
-    forbidden = any("!" + skill in want for skill in opened) or ("none" in want and bool(opened))
+    forbidden = sorted(s for s in opened if "none" in want or "!" + s in want)
     state = next((s for s in ("wrong_arm", "attempted", "unknown") if s in states), "delivered")
     return state, loaded, over, forbidden
 
@@ -345,6 +345,7 @@ def first_try(row, meta, files, actor, judge, expected_tree):
                 if a in COMPLETED and b in COMPLETED:
                     verdict = a if a == b else "order_flip"
             first = dict(delivery=state, loaded=sorted(loaded), over_opened=over, outcome=verdict,
+                         forbidden_opens=forbidden,
                          verdict="FAIL" if verdict == "PASS" and (over or forbidden) else verdict)
     return dict(**first, history=history, spend=spend)
 

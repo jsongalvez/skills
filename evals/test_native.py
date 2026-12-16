@@ -16,8 +16,8 @@ import run
 
 ROUTER = "own/principles/SKILL.md"
 SKILL = "own/verify/SKILL.md"
-CANDIDATE = {ROUTER: b"router", SKILL: b"old\nnew rule\n"}
-CONTROL = {ROUTER: b"router", SKILL: b"old\n"}
+CANDIDATE = {ROUTER: b"router", SKILL: b"old\n\nnew rule\n"}
+CONTROL = {ROUTER: b"router", SKILL: b"old\n\n"}
 CLAUSE = dict(path=SKILL, text="new rule\n", target="c1")
 CASES = {"c1": (dict(mode="route", skill="verify", opens="verify"), run.sha(b"world"))}
 
@@ -138,6 +138,49 @@ class NativeTests(unittest.TestCase):
                     self.report()
                 obj[field] = original
 
+    def test_forbidden_open_regresses_even_when_both_grades_fail(self):
+        cases = {"c1": (dict(mode="route", skill="verify", opens="!verify", max_opens="2"), run.sha(b"world"))}
+        bundle = fixture(cases)
+        ex = bundle["records"][1]["executions"][0]
+        ex["trace"].append(dict(id="forbidden", kind="read", path=SKILL, result="ok",
+                                sha256=run.sha(CANDIDATE[SKILL])))
+        ex["grades"][0].update(primary="FAIL", reversed_prompt="FAIL")
+        rows = check.validate_native(bundle, cases, dict(candidate=CANDIDATE, control=CONTROL))
+        verdict = ca.admission(rows)
+        self.assertEqual((verdict["status"], verdict["losses"], verdict["ties"]), ("fail", 1, 0))
+
+    def test_changed_content_needs_same_assignment_exposure(self):
+        ref = "own/verify/references/example.md"
+        candidate, control = {**CANDIDATE, ref: b"new"}, {**CONTROL, ref: b"old"}
+        bundle = fixture(CASES, candidate, control)
+
+        def report():
+            rows = check.validate_native(bundle, CASES, dict(candidate=candidate, control=control))
+            return ca.admission(rows, candidate=candidate, control=control)
+
+        self.assertEqual((report()["status"], report()["unexposed"]), ("unresolved", [ref]))
+        for record, files in zip(bundle["records"], (control, candidate)):
+            record["executions"][0]["trace"].append(dict(id="read-ref", kind="read", path=ref,
+                                                         result="ok", sha256=run.sha(files[ref])))
+        self.assertEqual((report()["status"], report()["unexposed"]), ("pass", []))
+        bundle["records"][0]["executions"][0]["trace"].pop()
+        self.assertEqual(report()["status"], "unresolved")
+
+    def test_clause_refuses_partial_frontmatter_paragraph_and_fenced_example(self):
+        body = (
+            "---\nname: verify\n---\n\n"
+            "First half.\nSecond half.\n\n"
+            "Hold unproven claims.\n\n"
+            "~~~text\n\nFenced example.\n\n~~~\n"
+        )
+        source = {**CANDIDATE, SKILL: body.encode()}
+        for fragment in ("name: veri", "name: verify\n", "First half.\n", "Second half.\n",
+                         "Hold unproven", "Hold unproven claims.", "Fenced example.\n"):
+            with self.subTest(fragment=fragment), self.assertRaises(ValueError):
+                ca.remove_clause(source, dict(CLAUSE, text=fragment))
+        self.assertNotIn(b"Hold unproven claims", ca.remove_clause(
+            source, dict(CLAUSE, text="Hold unproven claims.\n"))[SKILL])
+
     def test_clause_is_one_real_deletion_with_a_target_witness(self):
         self.assertEqual(ca.remove_clause(CANDIDATE, CLAUSE), CONTROL)
         for text in ("", "missing", "e"):
@@ -158,20 +201,35 @@ class CLITests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp, "candidate")
             subprocess.run(["git", "clone", "-q", str(src), str(root)], check=True)
-            for name in ("run.py", "check.py", "compare_ablation.py"):
+            for name in ("run.py", "check.py", "compare_ablation.py", "preflight_refs.py"):
                 shutil.copy(src / "evals" / name, root / "evals" / name)
             ref = next(p for p in files if "/references/" in p and p.endswith(".md"))
             (root / ref).write_bytes(files[ref] + b"\n")
             subprocess.run(["git", "add", ref], check=True, cwd=root)
             (root / ref).write_bytes(files[ref])  # checking disk would miss the staged change
             env = {k: v for k, v in os.environ.items() if not k.startswith("EVAL_")}
+            home = Path(tmp, "empty-home")
+            home.mkdir()
+            env["HOME"] = str(home)
             def gate():
                 return subprocess.run([sys.executable, "evals/check.py"], cwd=root, env=env,
                                       capture_output=True, text=True)
             self.assertIn("BLOCKED", gate().stderr)
             receipt = Path(tmp, "native.json")
-            receipt.write_text(json.dumps(fixture(cases, {**files, ref: files[ref] + b"\n"}, files)))
-            env.update(EVAL_RECEIPT=str(receipt), EVAL_TRUSTED_SHA256=run.sha(receipt.read_bytes()))
+            variants = {"candidate": {**files, ref: files[ref] + b"\n"}, "control": files}
+            obj = fixture(cases, variants["candidate"], files)
+            def write_bundle():
+                receipt.write_text(json.dumps(obj))
+                env.update(EVAL_RECEIPT=str(receipt), EVAL_TRUSTED_SHA256=run.sha(receipt.read_bytes()))
+            write_bundle()
+            denied = gate()
+            self.assertEqual(denied.returncode, 1, denied.stderr)
+            self.assertEqual(json.loads(denied.stdout)["unexposed"], [ref])
+            for record in obj["records"][:2]:
+                digest = run.sha(variants[record["arm"]][ref])
+                record["executions"][0]["trace"].append(
+                    dict(id="read-ref", kind="read", path=ref, result="ok", sha256=digest))
+            write_bundle()
             proc = gate()
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(json.loads(proc.stdout)["assigned"], 2 * len(cases))
