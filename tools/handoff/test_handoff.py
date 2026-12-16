@@ -189,6 +189,34 @@ class TestFileMode(HandoffTestBase):
         os.unlink(os.path.join(self.repo, "proof.md"))
         self.assertNotEqual(self.run_cli("pickup").returncode, 0)
 
+    def test_local_reference_link_is_pinned_and_rechecked(self):
+        state = '[Proof][evidence]\n\n[evidence]: <proof note.md#result> "review proof"'
+        artifact = os.path.join(self.repo, "proof note.md")
+        failed = self.create("--no-spawn", "--state", state)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("proof note.md", failed.stderr)
+        self.assertEqual(self.all_files(), [])
+
+        write_text(artifact, "verified")
+        created = self.create("--no-spawn", "--state", state)
+        self.assertEqual(created.returncode, 0, created.stderr)
+        active = created.stdout.splitlines()[0]
+        self.assertEqual(set(json.loads(self.meta(active)["artifacts"])), {"proof note.md"})
+        os.unlink(artifact)
+        failed = self.run_cli("pickup", "--json")
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("proof note.md", failed.stderr)
+        self.assertEqual(self.meta(active)["status"], "unclaimed")
+        write_text(artifact, "verified")
+        claimed = self.run_cli("pickup", "--json")
+        self.assertTrue(json.loads(claimed.stdout)["claimed"], claimed.stderr)
+
+    def test_unsupported_reference_destination_fails_closed(self):
+        failed = self.create("--no-spawn", "--state", "[Proof][e]\n\n[e]:\n    proof.md")
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("artifact", failed.stderr)
+        self.assertEqual(self.all_files(), [])
+
     def test_no_spawn_writes_xdg_checkpoint_and_keeps_git_clean(self):
         r = self.create("--no-spawn")
         self.assertEqual(r.returncode, 0, r.stderr)

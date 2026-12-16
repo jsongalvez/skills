@@ -436,17 +436,22 @@ def artifact_manifest(root, links, body):
     """Resolve against the receiver's repo root, never the sender's current directory.
 
     Declare links as --artifact PATH or artifacts: [{path, status?}] in --from-json.
-    Local inline Markdown links in the checkpoint also name artifacts. Expected
-    status is compared to a JSON object or Markdown frontmatter, never guessed
-    from narrative. Pin all bytes so later edits require a fresh handoff.
+    Local inline links and single-line Markdown reference destinations also name
+    artifacts. Use explicit paths for more complex Markdown. Expected status is
+    compared to a JSON object or Markdown frontmatter, never guessed from narrative.
+    Pin all bytes so later edits require a fresh handoff.
     """
     if not isinstance(links, list):
         raise HandoffError("artifacts must be a list of paths or {path, status} objects")
     links = list(links)
-    for match in re.finditer(r"\]\(([^)\n]*)\)", body):
-        name = match[1].strip()
-        if not name.startswith(("https://", "http://", "#")):
-            links.append(name.partition("#")[0])
+    destinations = [match.strip() for match in re.findall(r"\]\(([^)\n]*)\)", body)]
+    for definition in re.findall(r"^ {0,3}\[(?!\^)[^]\r\n]+\]:([^\r\n]*)", body, re.M):
+        match = re.match(r"^(?:<([^<>]+)>|([^<>\s]+))(?:[ \t]|$)", definition.strip())
+        if not match:
+            raise HandoffError("unresolved artifact reference destination. Use a single-line reference or --artifact.")
+        destinations.append(match[1] or match[2])
+    links.extend(name.partition("#")[0] for name in destinations
+                 if not name.startswith(("https://", "http://", "#")))
     resolved = {}
     for link in links:
         item = {"path": link} if isinstance(link, str) else link
