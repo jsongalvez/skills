@@ -149,7 +149,7 @@ def sha12(data: bytes) -> str:
 
 
 def gate(staged, rows, active, retired, err=sys.stderr, router_sha=None, kinds=None):
-    """staged: [(path, sha12 of staged text)]. Returns the exit code (1 = some text lacks a completed result,
+    """Legacy coverage diagnostic only. staged: [(path, sha12 of staged text)]. Returns the exit code (1 = some text lacks a completed result,
     or, when kinds is given, a negative guard regressed PASS -> FAIL). router_sha: sha12 of the router text the
     rows must also match for non-principles skills (None = any). kinds: {case_id: kind}."""
     rows = skill_rows(rows)
@@ -247,8 +247,143 @@ def status(here=None, root=None, out=sys.stdout):
     return states
 
 
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+
+def fields(record, keys):
+    require(isinstance(record, dict) and record.keys() == set(keys.split()), f"expected fields: {keys}")
+
+
+def natural(n, minimum=1):
+    require(type(n) is int and n >= minimum, "invalid count")
+    return n
+
+
+def funding(route):
+    import run
+    fields(route, "funding witness model effort context_cap token_cap")
+    require(route["funding"] in ("dots", "duet-free"), "subscription or unknown funding")
+    for field in ("witness", "model", "effort"):
+        require(isinstance(route[field], str) and route[field].strip(), f"missing {field}")
+    model = route["model"]
+    family = run.model_family(model)
+    require(re.fullmatch(r"[\w.-]+", model) and family in dict(run.FAMILIES), "unknown model family")
+    require(natural(route["token_cap"]) <= natural(route["context_cap"]), "invalid context cap")
+    return family
+
+
+def delivery(meta, files, trace):
+    """Only correlated, successful file results count. A request is not a result."""
+    import run
+    require(isinstance(trace, list), "invalid trace")
+    expected = {"own/principles/SKILL.md"}
+    if meta["mode"] == "inline":
+        expected.add(f"own/{meta['skill']}/SKILL.md")
+    loaded, opened, ids, states = set(), set(), set(), set()
+    for event in trace:
+        fields(event, "id kind path result sha256")
+        path, kind, status = event["path"], event["kind"], event["result"]
+        require(isinstance(event["id"], str) and event["id"].strip() and event["id"] not in ids,
+                "duplicate/missing trace ID")
+        ids.add(event["id"])
+        require(kind in ("inject", "read") and isinstance(path, str), "invalid trace event")
+        if status != "ok":
+            require(status in ("blocked", "unknown", "error") and event["sha256"] is None,
+                    "invalid failed read")
+            states.add("unknown" if status == "unknown" else "attempted")
+        elif path not in files or run.sha(files[path]) != event["sha256"] or (kind == "inject" and path not in expected):
+            states.add("wrong_arm")
+        else:
+            loaded.add(path)
+            if kind == "inject":
+                expected.remove(path)
+            elif m := re.fullmatch(r"own/([^/]+)/SKILL\.md", path):
+                opened.add(m[1])
+    want = run._want(meta)
+    positive = {s for s in want if not s.startswith("!") and s != "none"}
+    if expected or positive and not positive.intersection(opened):
+        states.add("unknown")
+    over = len(opened) > run.effective_max_opens(meta, None)
+    forbidden = any("!" + skill in want for skill in opened) or ("none" in want and bool(opened))
+    state = next((s for s in ("wrong_arm", "attempted", "unknown") if s in states), "delivered")
+    return state, loaded, over, forbidden
+
+
+def first_try(row, meta, files, actor, judge, expected_tree):
+    """Retain and bill every retry; the assigned observation is always execution 1 / grade 1."""
+    executions = row["executions"]
+    require(isinstance(executions, list) and executions, "missing execution attempt")
+    spend = {"actor": 0, "judge": 0}
+    history = []
+    for i, ex in enumerate(executions, 1):
+        fields(ex, "execution_attempt tokens status trace grades tree_sha256")
+        require(natural(ex["execution_attempt"]) == i, "execution attempts must be consecutive")
+        require(natural(ex["tokens"], 0 if ex["status"] == "error" else 1) <= actor["token_cap"], "actor cap")
+        spend["actor"] += ex["tokens"]
+        state, loaded, over, forbidden = delivery(meta, files, ex["trace"])
+        if ex["tree_sha256"] != expected_tree:
+            state = "wrong_arm"
+        grades = ex["grades"]
+        require(isinstance(grades, list) and ex["status"] in ("ok", "error") and
+                (ex["status"] == "ok") == bool(grades), "missing or unexpected grades")
+        for j, grade in enumerate(grades, 1):
+            fields(grade, "grading_attempt tokens primary reversed_prompt")
+            require(natural(grade["grading_attempt"]) == j, "grading attempts must be consecutive")
+            require(natural(grade["tokens"], 0 if grade["primary"] == "ERROR" else 1) <= judge["token_cap"], "judge cap")
+            spend["judge"] += grade["tokens"]
+            require(grade["primary"] in (*COMPLETED, "ERROR") and
+                    grade["reversed_prompt"] in (*COMPLETED, "ERROR"), "invalid grade")
+        history.append(dict(execution_attempt=i, status=ex["status"], tokens=ex["tokens"],
+                            delivery=state, grades=grades))
+        if i == 1:
+            verdict = "ERROR"
+            if grades:
+                a, b = grades[0]["primary"], grades[0]["reversed_prompt"]
+                if a in COMPLETED and b in COMPLETED:
+                    verdict = a if a == b else "order_flip"
+            first = dict(delivery=state, loaded=sorted(loaded), over_opened=over, outcome=verdict,
+                         verdict="FAIL" if verdict == "PASS" and (over or forbidden) else verdict)
+    return dict(**first, history=history, spend=spend)
+
+
+def validate_native(bundle, cases, trees):
+    """One externally attested bundle fixes both arms to one matched actor/judge regime."""
+    import run
+    fields(bundle, "schema actor judge replicates clause trees records")
+    require(bundle["schema"] == "native-criterion-v1", "unsupported judge protocol")
+    actor, judge = bundle["actor"], bundle["judge"]
+    require(funding(actor) != funding(judge), "same family")
+    require(bundle["trees"] == {k: run.fingerprint(v) for k, v in trees.items()}, "tree mismatch")
+    require(len(set(bundle["trees"].values())) == 2, "identical treatments")
+    reps = natural(bundle["replicates"])
+    records = bundle["records"]
+    require(isinstance(records, list), "missing records")
+    rows = {}
+    for row in records:
+        fields(row, "case case_sha256 arm replicate executions")
+        cid, arm, rep = row["case"], row["arm"], natural(row["replicate"])
+        key = cid, rep, arm
+        require(cid in cases and rep <= reps and arm in trees, "unassigned record")
+        require(key not in rows, "duplicate assignment")
+        meta, digest = cases[cid]
+        require(row["case_sha256"] == digest, f"case mismatch: {cid}")
+        require(meta["mode"] in ("route", "inline"), "unknown mode")
+        rows[key] = first_try(row, meta, trees[arm], actor, judge, bundle['trees'][arm])
+    missing = len(cases) * reps * len(trees) - len(rows)
+    require(not missing, f"missing {missing} assignments")
+    return rows
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    if "--admit" in argv:
+        from run import native_cli
+        return native_cli(argv, "--admit")
+    if argv and argv != ["--status"] and not (len(argv) == 2 and argv[0] == "--msg-file"):
+        raise SystemExit("expected --status, --msg-file FILE or --admit FILE (see evals/README.md)")
     if "--status" in argv:
         status()
         return 0
@@ -261,10 +396,9 @@ def main(argv=None):
         raw = subprocess.check_output(["git", *args, "-z"])
         return os.fsdecode(raw[:-1]).split("\0") if raw else []
 
-    changed = iter(git_fields("diff", "--cached", "--name-status", "--no-renames", "--diff-filter=AMD"))
+    changed = iter(git_fields("diff", "--cached", "--name-status", "--no-renames", "--diff-filter=AMDT"))
     changes = {p: st for st, p in zip(changed, changed)}
     names = [p for p, st in changes.items() if st != "D"]
-    staged = [(p, sha12(show(f":{p}").stdout)) for p in names if re.fullmatch(r"own/[^/]+/SKILL\.md", p)]
     indexed_cases = {p: show(f":{p}").stdout.decode(errors="replace")
                      for p in git_fields("ls-files", "--cached") if re.fullmatch(r"evals/cases/[^/]+\.md", p)}
     staged_cases = [(p, indexed_cases[p]) for p in names if p in indexed_cases]
@@ -273,14 +407,18 @@ def main(argv=None):
         if re.fullmatch(r"evals/cases/[^/]+\.md", p):
             old = None if st == "A" else show(f"HEAD:{p}").stdout.decode(errors="replace")
             case_pairs.append((p, old, indexed_cases.get(p, "")))
-    router = "own/principles/SKILL.md"
-    if router in names:
-        router_sha = sha12(show(f":{router}").stdout)
-    else:
-        rp = os.path.join(os.path.dirname(HERE), router)
-        router_sha = sha12(open(rp, "rb").read() if os.path.exists(rp) else b"")
-    active, retired, kinds = case_metadata(indexed_cases.values())
-    rc1 = gate(staged, load_rows(), active, retired, router_sha=router_sha, kinds=kinds)
+    active, _, kinds = case_metadata(indexed_cases.values())
+    rc1 = 0
+    if any(re.fullmatch(r"own/[^/]+/(SKILL\.md|references/.*\.md)", p) for p in changes):
+        from run import native_cli
+        if "EVAL_RECEIPT" not in os.environ or "EVAL_TRUSTED_SHA256" not in os.environ:
+            print("evals: BLOCKED: skill and reference edits require EVAL_RECEIPT and "
+                  "EVAL_TRUSTED_SHA256 (see evals/README.md)", file=sys.stderr)
+            rc1 = 1
+        else:
+            base = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+            rc1 = native_cli(["--admit", os.environ["EVAL_RECEIPT"], "--trusted-sha256",
+                              os.environ["EVAL_TRUSTED_SHA256"], "--base", base], "--admit", staged=True)
     rc2 = paired_contrast_gate(staged_cases, active, kinds)
     rc3 = criterion_lock_gate(case_pairs, commit_msg=commit_msg)
     return 1 if (rc1 or rc2 or rc3) else 0

@@ -161,14 +161,80 @@ def render(res):
     return "\n".join(lines)
 
 
+
+def remove_clause(candidate, clause):
+    """Derive the only permitted control, without writing to the checkout."""
+    from check import fields, require
+    fields(clause, "path text target")
+    path, text = clause["path"], clause["text"]
+    require(re.fullmatch(r"own/[^/]+/(SKILL\.md|references/[^/]+\.md)", path)
+            and isinstance(text, str) and text.strip(), "invalid clause")
+    content, block = candidate[path], text.encode()
+    require(content.count(block) == 1 and content.strip() != block.strip(), "require one unique rule block")
+    return {**candidate, path: content.replace(block, b"", 1)}
+
+
+def admission(rows, clause=None):
+    """Zero regression veto over all assigned pairs, including pairs outside the clause target."""
+    from collections import Counter
+    pairs = []
+    counts = Counter()
+    target = clause["target"] if clause is not None else None
+    for (cid, rep, arm), cand in sorted(rows.items()):
+        if arm != "candidate":
+            continue
+        ctrl = rows[cid, rep, "control"]
+        pair = (ctrl, cand)
+        for entry in pair:
+            counts[entry["delivery"]] += 1
+            counts["actor_tokens"] += entry["spend"]["actor"]
+            counts["judge_tokens"] += entry["spend"]["judge"]
+            counts["order_flips"] += entry["outcome"] == "order_flip"
+        if any(e["delivery"] != "delivered" or e["verdict"] not in DONE for e in pair):
+            result = "unresolved"
+        elif clause is not None and cid == target and any(clause["path"] not in e["loaded"] for e in pair):
+            result = "unresolved"
+        elif (cand["over_opened"] and not ctrl["over_opened"]) or any(
+                ctrl[k] == "PASS" and cand[k] == "FAIL" for k in ("outcome", "verdict")):
+            result = "loss"
+        elif ctrl["verdict"] == "FAIL" and cand["verdict"] == "PASS":
+            result = "win"
+        else:
+            result = "tie"
+        counts[result] += 1
+        pairs.append(dict(case=cid, replicate=rep, control=ctrl, candidate=cand, result=result))
+    wins, losses, ties = counts["win"], counts["loss"], counts["tie"]
+    resolved = wins + losses + ties
+    # Clause claims require a *rubric* win on the named case, not just a routing change.
+    target_win = clause is None or any(
+        p["case"] == target and p["result"] == "win" and p["control"]["outcome"] == "FAIL" for p in pairs)
+    if not resolved or counts["unresolved"]:
+        status = "unresolved"
+    elif wins > losses and not losses and target_win:
+        status = "pass"
+    else:
+        status = "fail"
+    return dict(status=status, cases=len({p["case"] for p in pairs}), assigned=len(rows),
+                delivery={s: counts[s] for s in ("attempted", "delivered", "wrong_arm", "unknown")},
+                actor_tokens=counts["actor_tokens"], judge_tokens=counts["judge_tokens"],
+                wins=wins, losses=losses, ties=ties, score=_ratio(wins + .5 * ties, resolved),
+                unresolved=counts["unresolved"], order_flips=counts["order_flips"],
+                competitor_swaps=None, pairs=pairs)
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if "--admit" in argv:
+        from run import native_cli
+        return native_cli(argv, "--admit")
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("zero_skill_jsonl")
     ap.add_argument("with_skills_jsonl")
     ap.add_argument("--json", action="store_true", help="print the full result as JSON")
     a = ap.parse_args(argv)
     res = compare(load_jsonl(a.zero_skill_jsonl), load_jsonl(a.with_skills_jsonl))
-    print(json.dumps(res, indent=2) if a.json else render(res))
+    res["admission"] = "diagnostic_only"
+    print(json.dumps(res, indent=2) if a.json else "Diagnostic only; for admission use --admit.\n" + render(res))
     return 0
 
 
