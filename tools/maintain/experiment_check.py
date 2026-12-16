@@ -16,6 +16,7 @@ reference; spend/cost metadata alone never counts). Closed verdicts also need a 
 from __future__ import annotations
 
 import argparse
+from decimal import Decimal
 import json
 import sys
 from typing import Any
@@ -226,6 +227,39 @@ def licenses(data: Any) -> str:
     return {"change_default": "promotion", "rule_out": "exclusion"}.get(verdict, "none")
 
 
+def ml_errors(data: dict) -> list[str]:
+    """Only records declaring type/kind=ml opt into the ML evidence contract."""
+    if not any(isinstance(data.get(k), str) and data[k].strip().lower() == "ml" for k in ("type", "kind")):
+        return []
+    errors = []
+    for key in ("dataset_hash", "split_hash"):
+        value = data.get(key)
+        if not isinstance(value, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", value):
+            errors.append(f"Fix: provide a SHA-256 {key}.")
+    for key in ("matched_regime", "build_noise_check"):
+        if not _is_ref(data.get(key)):
+            errors.append(f"Fix: identify the {key} evidence.")
+    ledger = data.get("epistasis_ledger")
+    if not isinstance(ledger, list) or not all(_is_ref(entry) for entry in ledger):
+        errors.append("Fix: list interaction evidence in epistasis_ledger ([] if none).")
+    families = [data.get(k) for k in ("actor_family", "judge_family")]
+    if not all(map(_is_identifiable_str, families)) or len({s.strip().casefold() for s in families}) != 2:
+        errors.append("Fix: identify distinct actor_family and judge_family.")
+    n, units, reps = data.get("n"), data.get("units"), data.get("reps")
+    if (type(n) is not int or n < 1 or not isinstance(units, list) or len(units) != n
+            or not all(_is_valid_unit(u) for u in units) or len({str(u).strip() for u in units}) != n):
+        errors.append("Fix: n must count distinct independent units, not repetitions.")
+    if type(reps) is not int or reps < 1:
+        errors.append("Fix: record positive integer reps separately.")
+    cost = data.get("cost")
+    fields = ("generation", "retry", "judge", "total")
+    if (not isinstance(cost, dict) or set(cost) != set(fields)
+            or any(type(v) not in (int, float) or not 0 <= v < float("inf") for v in cost.values())
+            or sum(Decimal(str(cost[k])) for k in fields[:-1]) != Decimal(str(cost["total"]))):
+        errors.append("Fix: cost.total must equal finite nonnegative generation + retry + judge in one unit.")
+    return errors
+
+
 def validate_experiment(data: Any) -> list[str]:
     errors: list[str] = []
     if not isinstance(data, dict):
@@ -280,6 +314,7 @@ def validate_experiment(data: Any) -> list[str]:
         )
 
     errors += _exposure_errors(data.get("exposure"))
+    errors += ml_errors(data)
 
     if verdict != EXPLORATORY:
         reopen = data.get("reopen_if") if "reopen_if" in data else data.get("reopen-if")
@@ -313,10 +348,11 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     errors = validate_experiment(data)
     if args.as_json:
-        print(json.dumps({"ok": not errors, "file": args.file, "licenses": licenses(data) if not errors else "none",
+        print(json.dumps({"ok": not errors, "rule_id": "experiment-schema", "evidence_tier": "static",
+                          "file": args.file, "licenses": licenses(data) if not errors else "none",
                           "errors": errors}, indent=2))
     elif errors:
-        print(f"experiment-check FAIL ({args.file}):", file=sys.stderr)
+        print(f"experiment-check FAIL ({args.file}): experiment-schema (static)", file=sys.stderr)
         for e in errors:
             print(f"  - {e}", file=sys.stderr)
     else:

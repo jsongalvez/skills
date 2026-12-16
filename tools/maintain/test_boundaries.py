@@ -98,6 +98,26 @@ class Boundaries(unittest.TestCase):
             f.write("\n{")
         self.assertFalse(self.cli(*cmd, rc=1)["ok"])
 
+    def test_ml_schema(self):
+        path = self.root / "experiment.json"
+        record = dict(verdict="exploratory", isolates="package", exposure={"items": ["doc-1"]})
+        path.write_text(json.dumps(record))
+        self.assertTrue(self.cli("experiment-check", path)["ok"])
+        cost = dict(generation=0.1, retry=0.2, judge=0.3, total=0.6)
+        ml = dict(record, type="ml", dataset_hash="a"*64, split_hash="b"*64, matched_regime="runs/pair",
+                  build_noise_check="runs/aa", epistasis_ledger=[], actor_family="alpha", judge_family="beta",
+                  n=2, units=["book-a", "book-b"], reps=3, cost=cost)
+        path.write_text(json.dumps(ml))
+        self.assertTrue(self.cli("experiment-check", path)["ok"])
+        for wrong in ({"dataset_hash": ""}, {"split_hash": "short"}, {"matched_regime": False},
+                      {"build_noise_check": "failed"}, {"epistasis_ledger": None}, {"judge_family": " ALPHA "},
+                      {"n": 6}, {"reps": True}, {"units": ["book-a"] * 2},
+                      {"cost": dict(cost, total=0.4)}, {"cost": dict(cost, retry=-1)}):
+            path.write_text(json.dumps({**ml, **wrong}))
+            err = self.cli("experiment-check", path, rc=1)
+            self.assertEqual((err["rule_id"], err["evidence_tier"]), ("experiment-schema", "static"))
+            self.assertEqual(err["licenses"], "none")
+
     def test_scratch_db(self):
         (self.root / "probe.py").write_text(
             "import os, sqlite3, pathlib\n"
