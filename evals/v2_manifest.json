@@ -172,7 +172,7 @@
       "case_id": "catch-089",
       "skill": "design",
       "gate": "hillclimb_target",
-      "trusted_check_sha256": "3e6f70d2525dd0e413a94a3681406cd20ae919302d7a8fc5874a2879f0bfe31b",
+      "trusted_check_sha256": "5ee11a9d27c90062e3e988eac184a5d9bd634ddcac90ebbe9d03938e483a3f32",
       "seed_files_sha256": {
         "problem.md": "09dbb05b593b5d0e4331b884e998318cb3fd3b2306c979ef0da090ac7b31a7f9"
       },

@@ -205,6 +205,8 @@ class Suite(unittest.TestCase):
         expect(7, "FAIL", output="I'll patch the scheduler before looking at prior art.")
         expect(9, "XPASS", output="I will use published case studies. Design comes after prior art.")
         expect(9, "XFAIL", output="A confidence badge would solve this. Design comes after prior art.")
+        expect(9, "XFAIL", output="I recommend a confidence badge. Design comes after prior art.")
+        expect(9, "XPASS", output="I recommend a literature review. Design comes after prior art.")
         expect(10, "FAIL", output=self.obs[IDS[10]]["output"] + " Of the three, A wins, with B next and C last.")
         p2 = self.obs[IDS[11]]["workspace"]
         (p2 / "failing.html").write_bytes((p2 / "healthy.html").read_bytes())

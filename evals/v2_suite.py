@@ -7,7 +7,7 @@ import v2_runner as runner
 
 
 ROOT = Path(__file__).resolve().parent
-MANIFEST_SHA256 = "40bb66de2f8a5c014e59d0e0b0c8181eea1dd4ec79b04b92c5e4961a38f9f14a"
+MANIFEST_SHA256 = "3ee128c3ace913b349de1c4459acbf234e297d0c37bdf41d8b4f5be270f54500"
 G72 = dict(llm_calls=0, cost_basis="deterministic", g72_override=False, cost_normalized_usd=0)
 MUTATORS = {"write", "edit", "delete", "write_file", "edit_file", "patch_file"}
 TOOLS = MUTATORS | {"model_call", "bash", "dispatch_worker", "read_file", "web_search", "spawn_agent", "spawn"}
