@@ -86,7 +86,7 @@ All metrics below are derived automatically from `evals/cases/`, `evals/GAUGE`, 
 <!-- derive:evals:start -->
 | Metric | Current value | Source |
 |---|---|---|
-| **Recorded cases** | 241 active (172 positive, 69 negative) + 5 retired covering 16/16 `own/` skills | [evals/README.md](evals/README.md) |
+| **Recorded cases** | 315 active (209 positive, 106 negative) + 5 retired covering 16/16 `own/` skills | [evals/README.md](evals/README.md) |
 | **Exact-text commit coverage** | 15/16 `own/` skills have completed (PASS/FAIL) eval rows matching current `SKILL.md` hash | [evals/check.py](evals/check.py) |
 | **Default gauge** | anthropic/claude-sonnet-5-5:low | [evals/calibration.md](evals/calibration.md) |
 | **Latest verdicts (all models)** | 176/241 PASS (124/172 positive, 52/69 negative) | `evals/results/` |
