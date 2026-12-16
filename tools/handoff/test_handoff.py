@@ -145,6 +145,50 @@ class HandoffTestBase(unittest.TestCase):
 
 
 class TestFileMode(HandoffTestBase):
+    def test_cold_artifact_locator_and_resume_recheck(self):
+        artifact = os.path.join(self.repo, "task.json")
+        args = ("create", "--no-spawn", "--from-json", "-")
+        body = json.dumps({"artifacts": [{"path": "task.json", "status": "ready"}]})
+        self.assertNotEqual(self.run_cli(*args, input_text=body).returncode, 0)
+        write_text(artifact, '{"status":"closed"}')
+        self.assertNotEqual(self.run_cli(*args, input_text=body).returncode, 0)
+        self.assertEqual(self.all_files(), [])
+        write_text(artifact, '{"status":"ready"}')
+        made = self.run_cli(*args, input_text=body)
+        self.assertEqual(made.returncode, 0, made.stderr)
+        active = made.stdout.splitlines()[0]
+        sub = os.path.join(self.repo, "nested")
+        os.mkdir(sub)
+        write_text(os.path.join(sub, "task.json"), '{"status":"ready"}')
+        os.unlink(artifact)
+        for mode in (("--peek",), ()):
+            failed = self.run_cli("pickup", "--cwd", sub, *mode)
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertIn("task.json", failed.stderr)
+            self.assertEqual(self.all_files(), [active])
+        write_text(artifact, '{"status":"closed"}')
+        self.assertIn("artifact changed", self.run_cli("pickup", "--cwd", sub).stderr)
+        self.assertEqual(self.meta(active)["status"], "unclaimed")
+        write_text(artifact, '{"status":"ready"}')
+        claimed = self.run_cli("pickup", "--cwd", sub, "--json")
+        self.assertTrue(json.loads(claimed.stdout)["claimed"], claimed.stderr)
+
+    def test_missing_links_stop_before_publish_or_spawn(self):
+        mock = self.start_mock()
+        for argv in (("--artifact", "missing"), ("--state", "[proof](missing)"),
+                     ("--artifact", self.repo), ("--artifact", "../unresolved")):
+            with self.subTest(argv=argv):
+                failed = self.create(*argv)
+                self.assertNotEqual(failed.returncode, 0)
+                self.assertIn("artifact", failed.stderr)
+                self.assertEqual(self.all_files(), [])
+                self.assertEqual(mock.requests, [])
+        write_text(os.path.join(self.repo, "proof.md"), "verified")
+        created = self.create("--local", "--no-spawn", "--state", "[proof](proof.md)")
+        self.assertEqual(created.returncode, 0, created.stderr)
+        os.unlink(os.path.join(self.repo, "proof.md"))
+        self.assertNotEqual(self.run_cli("pickup").returncode, 0)
+
     def test_no_spawn_writes_xdg_checkpoint_and_keeps_git_clean(self):
         r = self.create("--no-spawn")
         self.assertEqual(r.returncode, 0, r.stderr)
