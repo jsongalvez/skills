@@ -348,6 +348,10 @@ def check_control_gate(wait_on_pause: bool = False, poll_interval_s: float = 0.2
 
 # ---------------------------------------------------------------- nested call-boundary quota meter
 
+class PermitError(ValueError):
+    pass
+
+
 def _with_ledger_lock(fn):
     path = quota_ledger_path()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -358,11 +362,11 @@ def _with_ledger_lock(fn):
             data: dict[str, Any] = {}
             if path.is_file():
                 try:
-                    raw = json.loads(path.read_text(encoding="utf-8"))
-                    if isinstance(raw, dict):
-                        data = raw
-                except ValueError:
-                    data = {}
+                    data = json.loads(path.read_text(encoding="utf-8"))
+                except ValueError as exc:
+                    raise PermitError("unreadable budget") from exc
+                if not isinstance(data, dict) or not isinstance(data.get("budgets", {}), dict):
+                    raise PermitError("invalid budget ledger")
             result, modified = fn(data)
             if modified:
                 _atomic_write_json(path, data)
@@ -379,6 +383,9 @@ def meter_init(
 ) -> dict[str, Any]:
     def _op(data: dict[str, Any]):
         budgets = data.setdefault("budgets", {})
+        if (not budget_id.strip() or budget_id in budgets or type(max_calls) is not int
+                or max_calls <= 0 or not 0 < max_5h_pct <= 100 or os.environ.get("WD_RUN_ID")):
+            raise PermitError("expected a fresh owner budget with positive caps")
         rec = {
             "budget_id": budget_id,
             "max_calls": int(max_calls),
@@ -401,18 +408,36 @@ def meter_consume(
     calls: int = 1,
     service: str | None = None,
     caller_run_id: str | None = None,
+    dispatch_cap: int | None = None,
 ) -> tuple[bool, dict[str, Any]]:
     """Atomically draw calls from the shared wave ledger; return (allowed, info)."""
     def _op(data: dict[str, Any]):
         budgets = data.get("budgets") or {}
-        bid = budget_id or os.environ.get("WD_BUDGET_ID") or data.get("active_budget_id")
-        if not bid or bid not in budgets:
-            return (True, {"budget_id": bid, "active": False, "reason": "no_active_budget"}), False
-        rec = budgets[bid]
-        svc = service or rec.get("service") or ""
-        max_pct = float(rec.get("max_5h_pct") or 80.0)
+        inherited = os.environ.get("WD_BUDGET_ID")
+        bid = budget_id or inherited
+        if not bid and not caller_run_id:
+            bid = data.get("active_budget_id")
+        rec = budgets.get(bid) if isinstance(bid, str) else None
+        if (not isinstance(rec, dict) or rec.get("budget_id") != bid
+                or (inherited and bid != inherited) or (os.environ.get("WD_RUN_ID") and not inherited)
+                or type(calls) is not int or calls <= 0):
+            raise PermitError("missing or invalid scoped permit")
+        svc = rec.get("service")
+        if not isinstance(svc, str) or (service is not None and service != svc) or (caller_run_id and not svc):
+            raise PermitError("service outside granted scope")
+        used, cap, max_pct = rec.get("used_calls"), rec.get("max_calls"), rec.get("max_5h_pct")
+        if (type(used) is not int or used < 0 or type(cap) is not int or cap <= 0
+                or type(max_pct) not in (int, float) or not 0 < max_pct <= 100
+                or not isinstance(rec.get("history"), list)):
+            raise PermitError("invalid budget counters")
+        if dispatch_cap is not None:
+            if dispatch_cap <= 0 or dispatch_cap > cap:
+                raise PermitError("run cap must be within the granted budget")
+            cap = dispatch_cap
         if svc and not svc.endswith("-free"):
             snap = service_quota_snapshot(svc)
+            if not snap or type(snap.get("five_hour_pct")) not in (int, float) or not 0 <= snap["five_hour_pct"] <= 100:
+                raise PermitError("missing metered quota reading")
             if snap:
                 pct5 = snap.get("five_hour_pct")
                 if snap.get("limit_reached") or (isinstance(pct5, (int, float)) and pct5 >= max_pct):
@@ -427,9 +452,7 @@ def meter_consume(
                             "max_calls": rec["max_calls"],
                         },
                     ), False
-        used = int(rec.get("used_calls", 0))
-        cap = int(rec.get("max_calls", 0))
-        if cap > 0 and (used + calls) > cap:
+        if used + calls > cap:
             return (
                 False,
                 {
@@ -475,6 +498,8 @@ def meter_status(budget_id: str | None = None) -> dict[str, Any]:
 
 def meter_reset(budget_id: str | None = None) -> dict[str, Any]:
     def _op(data: dict[str, Any]):
+        if os.environ.get("WD_RUN_ID"):
+            raise PermitError("only the owner may reset the meter")
         budgets = data.setdefault("budgets", {})
         if budget_id:
             removed = budgets.pop(budget_id, None) is not None
@@ -1638,11 +1663,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         print(json.dumps(out, indent=2) if args.json else f"run {ctrl_status}_by_control: {ctrl_data.get('note', '')}")
         return EXIT_ADMISSION
 
-    # Check shared call-boundary quota ledger if active or initialized via --max-calls
     budget_id = args.budget_id or os.environ.get("WD_BUDGET_ID")
-    if args.max_calls is not None:
-        budget_id = budget_id or f"budget-{uuid.uuid4().hex[:8]}"
-        meter_init(budget_id, max_calls=args.max_calls, max_5h_pct=args.max_5h_pct, service=role.service)
 
     run_id = f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{role.name}-{uuid.uuid4().hex[:6]}"
     wave_id = args.wave_id or os.environ.get("WD_WAVE_ID") or f"wave-{uuid.uuid4().hex[:8]}"
@@ -1690,9 +1711,12 @@ def cmd_run(args: argparse.Namespace) -> int:
         print(json.dumps(pf, indent=2) if args.json else "preflight blocked: " + "; ".join(pf["errors"]))
         return EXIT_ADMISSION
 
-    allowed_meter, meter_info = meter_consume(budget_id=budget_id, calls=1, service=role.service, caller_run_id=run_id)
+    # A launch spends a call even if the child subsequently fails.
+    allowed_meter, meter_info = meter_consume(budget_id=budget_id, calls=1, service=role.service,
+                                              caller_run_id=run_id, dispatch_cap=args.max_calls)
     if not allowed_meter:
         rec = {
+            "rule_id": "dispatch-permit", "evidence_tier": "static", "action": "block",
             "run_id": run_id,
             "wave_id": wave_id,
             "role": role.name,
@@ -2122,8 +2146,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--max-searches", type=int, default=15)
     p_run.add_argument("--wave-id")
     p_run.add_argument("--stop-scope", choices=STOP_SCOPES, default="attached")
-    p_run.add_argument("--budget-id")
-    p_run.add_argument("--max-calls", type=int)
+    p_run.add_argument("--budget-id", help="owner-issued meter init --service SERVICE --max-calls N budget or WD_BUDGET_ID")
+    p_run.add_argument("--max-calls", type=int, help="optional tighter cap, never creates or refills a budget")
     p_run.add_argument("--wait-on-pause", action="store_true")
     p_run.add_argument("--pause-timeout", type=float, default=30.0)
     add_host_flags(p_run)
@@ -2184,14 +2208,18 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_preflight(args)
     if args.cmd == "plan":
         return cmd_plan(args)
-    if args.cmd == "run":
-        return cmd_run(args)
+    if args.cmd in ("run", "meter"):
+        try:
+            return cmd_run(args) if args.cmd == "run" else cmd_meter(args)
+        except PermitError as exc:
+            rec = {"rule_id": "dispatch-permit", "evidence_tier": "static", "action": "block",
+                   "status": "invalid_permit", "reason": str(exc), "rerouted_to_paid": False}
+            print(json.dumps(rec) if args.json else f"dispatch-permit: {exc}. Ask the owner for a scoped budget.")
+            return EXIT_ADMISSION
     if args.cmd == "apply":
         return cmd_apply(args)
     if args.cmd == "stop":
         return cmd_stop(args)
-    if args.cmd == "meter":
-        return cmd_meter(args)
     if args.cmd == "control":
         return cmd_control(args)
     if args.cmd == "status":

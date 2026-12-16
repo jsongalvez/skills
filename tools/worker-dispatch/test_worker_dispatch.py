@@ -88,6 +88,47 @@ class WorkerDispatchTest(unittest.TestCase):
             timeout=30,
         )
 
+    def _run_permitted(self, *args, env):
+        service = wd.DEFAULT_ROLES[args[args.index("--role") + 1]].service
+        bid = "fixture-" + service
+        if not (self.tmp / bid).exists():
+            grant = self._run_cli("meter", "init", "--budget-id", bid, "--service", service, "--max-calls", "4")
+            self.assertEqual(grant.returncode, 0, grant.stdout)
+            (self.tmp / bid).touch()
+        return self._run_cli(*args, "--budget-id", bid, env=env)
+
+    def test_permit_before_dispatch(self):
+        marker = self.tmp / "launch"
+        fake = _make_exec(self.tmp / "fake-worker", f"#!/bin/sh\ntouch {marker}\n")
+        env = {**self.env, "WD_OPENCODE_BIN": str(fake), "WD_PI_BIN": str(fake)}
+        cmd = ("run", "--role", "grunt", "--repo", str(self.repo), "--own", "src/a.py",
+               "--prompt", "edit", "--min-data-gb", "0", "--min-root-gb", "0", "--json")
+        def denied(*args, child=False):
+            scope = {**env, "WD_RUN_ID": "child", "WD_BUDGET_ID": "one"} if child else env
+            r = self._run_cli(*args, env=scope)
+            self.assertIn(r.returncode, (wd.EXIT_ADMISSION, wd.EXIT_RATE_LIMITED), r.stdout + r.stderr)
+            record = json.loads(r.stdout)
+            self.assertEqual((record["rule_id"], record["evidence_tier"]), ("dispatch-permit", "static"))
+            self.assertFalse(marker.exists())
+
+        init = ("meter", "init", "--budget-id", "one", "--max-calls", "1", "--service", "opencode-free", "--json")
+        self.assertEqual(self._run_cli(*init).returncode, 0)
+        denied(*cmd)
+        denied(*cmd, "--budget-id", "absent")
+        denied(*cmd, "--budget-id", "one", "--max-calls", "2")
+        denied(*cmd, "--budget-id", "one", "--role", "grunt-openrouter")
+        denied("meter", "consume", "--budget-id", "one", "--calls", "-1", "--json")
+        denied("meter", "reset", "--json", child=True)
+        denied(*init, "--budget-id", "other", child=True)
+        r = self._run_cli(*cmd, "--budget-id", "one", env=env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue(marker.exists())
+        marker.unlink()
+        denied(*init)
+        denied(*cmd, "--budget-id", "one", "--max-calls", "1")
+        stat = self._run_cli("meter", "status", "--budget-id", "one", "--json")
+        self.assertEqual(json.loads(stat.stdout)["budget"]["used_calls"], 1)
+
     def test_grunt_429_pauses_without_fallback_and_cleans_clone(self) -> None:
         fake_oc = _make_exec(
             self.tmp / "fake-opencode",
@@ -100,7 +141,7 @@ sys.exit(1)
         fake_pi = _make_exec(self.tmp / "fake-pi", "#!/usr/bin/env python3\nimport sys\nopen('PI_CALLED','w').write('bad')\nsys.exit(0)\n")
         env = {**self.env, "WD_OPENCODE_BIN": str(fake_oc), "WD_PI_BIN": str(fake_pi)}
 
-        res = self._run_cli(
+        res = self._run_permitted(
             "run", "--role", "grunt", "--repo", str(self.repo),
             "--own", "src/a.py", "--prompt", "edit a", "--min-data-gb", "0", "--min-root-gb", "0", "--json",
             env=env,
@@ -114,7 +155,7 @@ sys.exit(1)
         self.assertFalse(Path(rec["clone_dir"]).exists())
         self.assertFalse((self.repo / "PI_CALLED").exists())
 
-        res2 = self._run_cli(
+        res2 = self._run_permitted(
             "run", "--role", "grunt", "--repo", str(self.repo),
             "--own", "src/a.py", "--prompt", "edit a", "--min-data-gb", "0", "--min-root-gb", "0", "--json",
             env=env,
@@ -141,7 +182,7 @@ sys.exit(1)
 """,
         )
         env = {**self.env, "WD_OPENCODE_BIN": str(fake_oc)}
-        r_oc = self._run_cli(
+        r_oc = self._run_permitted(
             "run", "--role", "grunt", "--repo", str(self.repo),
             "--own", "src/a.py", "--prompt", "edit a", "--min-data-gb", "0", "--min-root-gb", "0", "--json",
             env=env,
@@ -149,7 +190,7 @@ sys.exit(1)
         self.assertEqual(r_oc.returncode, wd.EXIT_RATE_LIMITED)
 
         # Explicitly choosing grunt-openrouter works without silently rerouting grunt
-        r_or = self._run_cli(
+        r_or = self._run_permitted(
             "run", "--role", "grunt-openrouter", "--repo", str(self.repo),
             "--own", "src/a.py", "--prompt", "edit a", "--min-data-gb", "0", "--min-root-gb", "0", "--json",
             env=env,
@@ -200,7 +241,7 @@ print(json.dumps({"type": "step_finish", "part": {"tokens": {"input": 100, "outp
 """,
         )
         env = {**self.env, "WD_OPENCODE_BIN": str(fake_oc)}
-        res = self._run_cli(
+        res = self._run_permitted(
             "run", "--role", "grunt", "--repo", str(self.repo),
             "--own", "src/a.py", "--prompt", "set x=42", "--min-data-gb", "0", "--min-root-gb", "0", "--json",
             env=env,
@@ -228,7 +269,7 @@ print(json.dumps({"type": "step_finish", "part": {"tokens": {"input": 100, "outp
             "#!/usr/bin/env python3\nfrom pathlib import Path\nPath('src/b.py').write_text('y = 999\\n')\n",
         )
         env = {**self.env, "WD_OPENCODE_BIN": str(fake_oc)}
-        res = self._run_cli(
+        res = self._run_permitted(
             "run", "--role", "grunt", "--repo", str(self.repo),
             "--own", "src/a.py", "--prompt", "edit only a", "--min-data-gb", "0", "--min-root-gb", "0", "--json",
             env=env,
@@ -254,7 +295,7 @@ print(json.dumps({"type": "message_end", "message": {"role": "assistant", "conte
 """,
         )
         env = {**self.env, "WD_PI_BIN": str(fake_pi)}
-        eng = self._run_cli(
+        eng = self._run_permitted(
             "run", "--role", "engineer", "--repo", str(self.repo),
             "--spec", str(spec), "--own", "src/a.py", "--accept-cmd", "python3 -c 'import sys; sys.exit(0)'",
             "--prompt", "implement spec", "--min-data-gb", "0", "--min-root-gb", "0", "--json",
@@ -268,7 +309,7 @@ print(json.dumps({"type": "message_end", "message": {"role": "assistant", "conte
         blocked = self._run_cli("apply", eng_rec["run_id"], env=env)
         self.assertEqual(blocked.returncode, wd.EXIT_ADMISSION)
 
-        rev = self._run_cli(
+        rev = self._run_permitted(
             "run", "--role", "review", "--repo", str(self.repo),
             "--review-run", eng_rec["run_id"], "--prompt", "review patch",
             "--min-data-gb", "0", "--min-root-gb", "0", "--json",
@@ -300,7 +341,7 @@ print(json.dumps({"type": "message_end", "message": {"role": "assistant", "conte
             "#!/usr/bin/env python3\nimport time\ntime.sleep(30)\n",
         )
         env = {**self.env, "WD_OPENCODE_BIN": str(fake_oc)}
-        res = self._run_cli(
+        res = self._run_permitted(
             "run", "--role", "grunt", "--repo", str(self.repo),
             "--own", "src/a.py", "--timeout", "1", "--prompt", "hang",
             "--min-data-gb", "0", "--min-root-gb", "0", "--json",
@@ -368,7 +409,7 @@ print(json.dumps({"type": "message_end", "message": {"role": "assistant", "conte
 """,
         )
         env = {**self.env, "WD_PI_BIN": str(fake_pi)}
-        res = self._run_cli(
+        res = self._run_permitted(
             "run", "--role", "research", "--repo", str(self.repo),
             "--prompt", "lookup docs", "--min-data-gb", "0", "--min-root-gb", "0", "--json",
             env=env,
@@ -556,7 +597,7 @@ time.sleep(60)
 """,
         )
         env = {**self.env, "WD_OPENCODE_BIN": str(fake_oc)}
-        res = self._run_cli(
+        res = self._run_permitted(
             "run", "--role", "grunt", "--repo", str(self.repo),
             "--own", "src/a.py", "--wave-id", "wave-stop-test",
             "--stop-scope", "detached-with-deadline", "--timeout", "120",
