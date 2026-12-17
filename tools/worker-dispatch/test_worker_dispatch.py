@@ -693,6 +693,19 @@ time.sleep(60)
         self.assertFalse(ctrl["paused"])
         self.assertFalse(ctrl["stop"])
 
+    def test_read_mem_available_gb_clamps_to_cgroup_headroom(self) -> None:
+        meminfo = self.tmp / "meminfo"
+        meminfo.write_text("MemTotal:       16777216 kB\nMemAvailable:   12582912 kB\n", encoding="utf-8")
+        cg_v2 = self.tmp / "cg_v2"
+        cg_v2.mkdir()
+        (cg_v2 / "memory.max").write_text(str(4 * (1024 ** 3)) + "\n", encoding="utf-8")
+        (cg_v2 / "memory.current").write_text(str(3 * (1024 ** 3)) + "\n", encoding="utf-8")
+        # Host has 12 GiB free, cgroup v2 has 1.0 GiB headroom -> clamps to 1.0
+        self.assertEqual(wd.read_mem_available_gb(meminfo, cg_v2), 1.0)
+        # Uncapped cgroup ("max") uses host MemAvailable
+        (cg_v2 / "memory.max").write_text("max\n", encoding="utf-8")
+        self.assertEqual(wd.read_mem_available_gb(meminfo, cg_v2), 12.0)
+
 
 if __name__ == "__main__":
     unittest.main()

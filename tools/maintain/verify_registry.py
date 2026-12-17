@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import re
 import fnmatch
 import json
@@ -93,6 +94,8 @@ def match_changed_paths(changed_files: list[str], manifest: dict[str, Any]) -> l
                 "matched_files": sorted(set(hits)),
                 "spec": entry.get("spec") or "",
                 "e2e_cmd": entry.get("e2e_cmd") or "",
+                **({"spec_sha256": entry["spec_sha256"]} if "spec_sha256" in entry else {}),
+                **({"spec_end_marker": entry["spec_end_marker"]} if "spec_end_marker" in entry else {}),
                 **({"scratch_db": entry["scratch_db"]} if "scratch_db" in entry else {}),
             })
     return matched
@@ -106,6 +109,50 @@ def changed_files_from_git(root: str, staged: bool, base_ref: str | None) -> lis
     else:
         out = _git(root, "diff", "--name-only", "HEAD")
     return [ln.strip() for ln in out.splitlines() if ln.strip()]
+
+
+def compute_spec_sha256(text: str, end_marker: str | None = None) -> str:
+    """Hash a frozen spec file (or its prefix up to end_marker) with normalized LF endings."""
+    normalized = text.replace("\r\n", "\n")
+    if end_marker:
+        idx = normalized.find(end_marker)
+        if idx < 0:
+            raise ValueError(f"spec_end_marker not found: {end_marker!r}")
+        normalized = normalized[:idx]
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
+def spec_freeze_drift(root: str, paths: list, staged: bool = False) -> set[str]:
+    """Fail closed when any path entry with spec_sha256 has a modified or unreadable spec."""
+    if not isinstance(paths, list):
+        raise ValueError("paths must be an array")
+    warnings: set[str] = set()
+    root_resolved = Path(root).resolve()
+    for entry in paths:
+        if not isinstance(entry, dict) or "spec_sha256" not in entry:
+            continue
+        name = str(entry.get("name") or "unnamed")
+        expected = entry.get("spec_sha256")
+        spec = entry.get("spec")
+        end_marker = entry.get("spec_end_marker")
+        if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected):
+            raise ValueError(f"{name}: spec_sha256 must be a 64-char lowercase hex sha256")
+        if not isinstance(spec, str) or not spec.strip():
+            raise ValueError(f"{name}: spec_sha256 requires a relative repo spec path")
+        if end_marker is not None and (not isinstance(end_marker, str) or not end_marker):
+            raise ValueError(f"{name}: spec_end_marker must be a non-empty string")
+        spec_path = root_resolved / spec
+        if Path(spec).is_absolute() or ".." in spec_path.parts or spec_path.resolve() != spec_path or str(Path(spec)) != spec:
+            raise ValueError(f"{name}: spec must be a normalized relative repo path")
+        try:
+            text = _git(root, "show", ":" + spec) if staged else spec_path.read_text(encoding="utf-8")
+            actual = compute_spec_sha256(text, end_marker)
+        except (OSError, ValueError, subprocess.CalledProcessError):
+            warnings.add(f"{name}|{spec}|unreadable-or-missing-marker")
+            continue
+        if actual != expected:
+            warnings.add(f"{name}|{spec}|expected={expected[:12]}|actual={actual[:12]}")
+    return warnings
 
 
 def anchor_drift(root: str, anchors: list, staged: bool = False) -> set[str]:
@@ -183,10 +230,28 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--staged", action="store_true", help="inspect staged diff")
     ap.add_argument("--base", help="compare HEAD against base git ref")
     ap.add_argument("--run", action="store_true", help="execute matched e2e_cmd commands")
+    ap.add_argument("--freeze-spec", help="compute spec_sha256 for a spec file and print it")
+    ap.add_argument("--spec-end-marker", help="optional marker ending the frozen prefix for --freeze-spec")
     ap.add_argument("--json", action="store_true", dest="as_json", help="emit JSON output")
     args = ap.parse_args(argv)
 
     root = os.path.abspath(args.root)
+    if args.freeze_spec:
+        spec_path = Path(args.freeze_spec)
+        if not spec_path.is_absolute():
+            spec_path = Path(root) / spec_path
+        try:
+            digest = compute_spec_sha256(spec_path.read_text(encoding="utf-8"), args.spec_end_marker)
+        except (OSError, ValueError) as exc:
+            err = {"ok": False, "error": str(exc)}
+            print(json.dumps(err) if args.as_json else f"freeze-spec error: {exc}", file=sys.stderr)
+            return 1
+        if args.as_json:
+            print(json.dumps({"spec": args.freeze_spec, "spec_sha256": digest}))
+        else:
+            print(digest)
+        return 0
+
     try:
         if args.staged and not args.manifest:
             tracked = _git(root, "ls-files", "--", MANIFEST_NAME).strip()
@@ -196,11 +261,17 @@ def main(argv: list[str] | None = None) -> int:
         if not isinstance(manifest, dict):
             raise ValueError("invalid manifest")
         drift = sorted(anchor_drift(root, manifest.get("anchors", []), args.staged))
+        spec_drift = sorted(spec_freeze_drift(root, manifest.get("paths", []), args.staged))
     except (OSError, ValueError, subprocess.CalledProcessError):
         drift = ["invalid manifest or anchor"]
+        spec_drift = []
     if drift:
         failure = {"ok": False, "rule_id": "anchor-drift", "evidence_tier": "static", "warnings": drift}
         print(json.dumps(failure) if args.as_json else f"anchor-drift (static): {', '.join(drift)}")
+        return 1
+    if spec_drift:
+        failure = {"ok": False, "rule_id": "spec-freeze-drift", "evidence_tier": "static", "warnings": spec_drift}
+        print(json.dumps(failure) if args.as_json else f"spec-freeze-drift (static): {', '.join(spec_drift)}")
         return 1
     changed = list(args.files) if args.files is not None else changed_files_from_git(root, args.staged, args.base)
     affected = match_changed_paths(changed, manifest)

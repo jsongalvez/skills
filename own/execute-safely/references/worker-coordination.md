@@ -3,8 +3,8 @@
 Open on demand from `frame` (multi-wave plans) or `execute-safely` (parallel workers, handoffs, and timed-out/deadline-bound workers).
 
 ## 1. Pre-Approval Admission & Compartmented Waves
-- Check live CPU, RAM, disk, load, and shared quota windows at plan time (`worker-dispatch preflight` / `worker-dispatch plan`); never defer capacity checks until after go-ahead.
-- Isolate broad read-only scouting (>5 files or multi-query web scans) into a Wave 0 helper returning compact summaries out of main context.
+- Check live CPU, RAM (cgroup-aware `min(host_avail, cgroup_avail)`, excluding swap), disk, load, and shared quota windows at plan time (`worker-dispatch preflight` / `worker-dispatch plan`); never defer capacity checks until after go-ahead.
+- Isolate broad read-only scouting (>5 files or multi-query web scans) into a Wave 0 helper returning compact text reports out of main context; only the orchestrator writes final `REPORT.md` / shared artifacts. Bound verification/build retries with explicit compile/time ceilings that exit `inconclusive` rather than grinding.
 - Give concurrent authors isolated workspaces/branches and **disjoint `--own` file ownership**; route shared registries, ledgers, and sequential IDs through one serialized collector step, followed by a downstream review wave.
 - Verify every brief live (`ls`, `--help`, exact flags/roles, zero contradictions) and name the receiver + what completion unlocks.
 

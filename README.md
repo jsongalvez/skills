@@ -71,8 +71,8 @@ Numbers below are derived automatically from staged `own/*/SKILL.md` files on ev
 |---|---|---|
 | **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 227 body words / 242 file words (~500 tokens) (ratchet cap ≤245 file words / ≤4 bullets) |
 | **Skill index** | YAML frontmatter across 16 `own/` skills (sent in system prompt) | ~1,200 tokens (~74 tokens/skill) |
-| **On-demand skill** | Single `SKILL.md` read only when a gate fires | median ~1,400 tokens (range ~800–~1,700) |
-| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 16 bodies (~20,500 tokens) | ~1,700 tokens (~92% saved) |
+| **On-demand skill** | Single `SKILL.md` read only when a gate fires | median ~1,400 tokens (range ~800–~1,800) |
+| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 16 bodies (~20,600 tokens) | ~1,700 tokens (~92% saved) |
 <!-- derive:tokens:end -->
 
 - **Zero vendored skill bloat:** Core agent-writing rules live directly in [own/distill/SKILL.md](own/distill/SKILL.md); upstream skill repositories are tracked via [upstreams.tsv](upstreams.tsv) + [tools/vendor-watch/vendor_watch.py](tools/vendor-watch/vendor_watch.py) with zero local vendored copies.
@@ -147,7 +147,8 @@ If you are an AI agent inspecting or installing this repository:
 | `rea` | [morluto/rea](https://github.com/morluto/rea) (`f97e823`) | `.agents/skills/*` |
 | `impeccable` | [pbakaus/impeccable](https://github.com/pbakaus/impeccable) (`f28c803`) | `.agent/skills/*` |
 | `vtrivedy` | [vtrivedy/skills](https://github.com/vtrivedy/skills) (`0bfbf8c`) | `skills/*` |
-| **Total watched** | **8 upstream repos** ([upstreams.tsv](upstreams.tsv)) | 0 local vendored copies |
+| `code-proof` | [facebookresearch/code-proof](https://github.com/facebookresearch/code-proof) (`cfc4616`) | `skills/*` |
+| **Total watched** | **9 upstream repos** ([upstreams.tsv](upstreams.tsv)) | 0 local vendored copies |
 <!-- derive:vendor:end -->
 
 [tools/vendor-watch/vendor_watch.py](tools/vendor-watch/vendor_watch.py) checks [upstreams.tsv](upstreams.tsv) against GitHub compare diffs for new or changed upstream skills to distill, and `vendor_watch.py bump <name> <sha>` advances each pin (no vendored file copies).

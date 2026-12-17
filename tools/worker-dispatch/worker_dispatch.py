@@ -525,16 +525,54 @@ def meter_reset(budget_id: str | None = None) -> dict[str, Any]:
 
 # ---------------------------------------------------------------- host & quota helpers
 
-def read_mem_available_gb() -> float:
+def _read_cgroup_mem_available_bytes(cgroup_root: Path = Path("/sys/fs/cgroup")) -> int | None:
+    """Return remaining RAM inside finite cgroup v2/v1 limits (excluding swap), or None if uncapped."""
+    # cgroup v2: memory.max / memory.current
+    v2_max = cgroup_root / "memory.max"
+    v2_cur = cgroup_root / "memory.current"
+    if v2_max.is_file() and v2_cur.is_file():
+        try:
+            raw_max = v2_max.read_text(encoding="utf-8").strip()
+            if raw_max != "max":
+                limit = int(raw_max)
+                used = int(v2_cur.read_text(encoding="utf-8").strip())
+                if 0 < limit < (1 << 60):
+                    return max(0, limit - used)
+        except (OSError, ValueError):
+            pass
+    # cgroup v1: memory/memory.limit_in_bytes / memory/memory.usage_in_bytes
+    v1_max = cgroup_root / "memory" / "memory.limit_in_bytes"
+    v1_cur = cgroup_root / "memory" / "memory.usage_in_bytes"
+    if v1_max.is_file() and v1_cur.is_file():
+        try:
+            limit = int(v1_max.read_text(encoding="utf-8").strip())
+            used = int(v1_cur.read_text(encoding="utf-8").strip())
+            if 0 < limit < (1 << 60):
+                return max(0, limit - used)
+        except (OSError, ValueError):
+            pass
+    return None
+
+
+def read_mem_available_gb(
+    meminfo_path: Path = Path("/proc/meminfo"),
+    cgroup_root: Path = Path("/sys/fs/cgroup"),
+) -> float:
+    """Return effective available RAM in GiB: min(host MemAvailable, cgroup headroom), excluding swap."""
+    host_bytes: int | None = None
     try:
-        with open("/proc/meminfo", encoding="utf-8") as f:
+        with open(meminfo_path, encoding="utf-8") as f:
             for line in f:
                 if line.startswith("MemAvailable:"):
-                    kb = int(line.split()[1])
-                    return round(kb / (1024 * 1024), 2)
-    except OSError:
+                    host_bytes = int(line.split()[1]) * 1024
+                    break
+    except (OSError, ValueError):
         pass
-    return -1.0
+    cg_bytes = _read_cgroup_mem_available_bytes(cgroup_root)
+    candidates = [b for b in (host_bytes, cg_bytes) if b is not None]
+    if not candidates:
+        return -1.0
+    return round(min(candidates) / (1024 ** 3), 2)
 
 
 def disk_free_gb(path: Path) -> float:

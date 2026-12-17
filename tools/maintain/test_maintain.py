@@ -800,6 +800,52 @@ class CompareAndCLIsTests(unittest.TestCase):
                 0,
             )
 
+    def test_verify_registry_spec_freeze_sha256_blocks_silent_spec_edits(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            spec_dir = os.path.join(td, "specs")
+            os.makedirs(spec_dir)
+            spec_file = os.path.join(spec_dir, "billing.tla")
+            spec_body = "SPEC: total >= 0\n## Proof\nproof step 1\n"
+            with open(spec_file, "w", encoding="utf-8") as fh:
+                fh.write(spec_body)
+            frozen_hash = verify_registry.compute_spec_sha256(spec_body, "## Proof")
+            with open(os.path.join(td, ".maintain-verify.json"), "w", encoding="utf-8") as fh:
+                json.dump(
+                    {
+                        "paths": [
+                            {
+                                "name": "billing",
+                                "owner_files": ["src/billing/*.py"],
+                                "spec": "specs/billing.tla",
+                                "spec_sha256": frozen_hash,
+                                "spec_end_marker": "## Proof",
+                            }
+                        ]
+                    },
+                    fh,
+                )
+            # Editing below ## Proof keeps frozen prefix intact -> PASS
+            with open(spec_file, "w", encoding="utf-8") as fh:
+                fh.write("SPEC: total >= 0\n## Proof\nproof step 1 + step 2\n")
+            self.assertEqual(verify_registry.main(["--root", td, "--files", "README.md"]), 0)
+
+            # Weakening the frozen spec prefix -> FAIL with spec-freeze-drift
+            with open(spec_file, "w", encoding="utf-8") as fh:
+                fh.write("SPEC: total >= -1\n## Proof\nproof step 1 + step 2\n")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = verify_registry.main(["--root", td, "--files", "README.md", "--json"])
+            self.assertEqual(rc, 1)
+            payload = json.loads(out.getvalue())
+            self.assertEqual(payload["rule_id"], "spec-freeze-drift")
+
+            # --freeze-spec prints exact digest
+            out2 = io.StringIO()
+            with contextlib.redirect_stdout(out2):
+                rc2 = verify_registry.main(["--root", td, "--freeze-spec", "specs/billing.tla", "--spec-end-marker", "## Proof"])
+            self.assertEqual(rc2, 0)
+            self.assertEqual(out2.getvalue().strip(), verify_registry.compute_spec_sha256("SPEC: total >= -1\n## Proof\n", "## Proof"))
+
 
 class ReworkAndHooksTests(unittest.TestCase):
     def test_rework_attributes_origin_and_lists_bypass_trailer(self) -> None:
