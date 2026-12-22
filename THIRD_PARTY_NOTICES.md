@@ -1,23 +1,25 @@
-# Third-Party Notices and License Scope
+# Third-party notices
 
-Original code, scripts, and skills in this repository are licensed under the [MIT License](LICENSE) (`Copyright (c) 2026 jsongalvez`).
+The original code, scripts, and skills in this repository are under the [MIT License](LICENSE), copyright (c) 2026 jsongalvez. Some parts adapt other people's work, listed here with their licenses. All of it has been rewritten or combined with other material; git history shows the changes.
 
-This repository also includes **CC BY 4.0 adaptations** inside `own/`, `hooks/`, `tools/`, and `install.sh`. Under CC BY 4.0 Section 2(a)(5)(B), original additions in this repository are licensed under MIT while the adapted upstream material remains subject to [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) attribution and change-indication terms.
+## Adapted under CC BY 4.0
 
-## Adapted Material (CC BY 4.0)
+From [transcendr/slopware-skills](https://github.com/transcendr/slopware-skills), copyright Slopware Engineer / `@aienginerd`, under [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/). The adapted material stays under that license. Our additions are under MIT.
 
-Source: [transcendr/slopware-skills](https://github.com/transcendr/slopware-skills) — **Creative Commons Attribution 4.0 International ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))**, Copyright Slopware Engineer / `@aienginerd`.
-
-Modified and integrated into this repository's phase-transition skill architecture and tooling (see git history and `Cuts:` trailers for provenance):
-
-| Local path | Upstream component | Changes made |
+| File here | What it came from | What we changed |
 |---|---|---|
-| [own/verify/SKILL.md](own/verify/SKILL.md) | `msw` kernel & CODER Loop review kernel | Restructured and consolidated into this library's `verify` playbook alongside single-source and formal verification rules |
-| [own/principles/SKILL.md](own/principles/SKILL.md), [tools/plain-guard/plain_guard.py](tools/plain-guard/plain_guard.py) | `msl` | Distilled into plain-report guidance in `principles` and deterministic egress/plain-guard sensors |
-| [own/frame/SKILL.md](own/frame/SKILL.md) | `msw` (limit authority concept) | Integrated limit-authority audit line citing local owner/contract sources |
-| [own/retrospective/SKILL.md](own/retrospective/SKILL.md) | CODER Loop postmortem | Added conservative model-routing calibration rule |
-| [hooks/session-start/README.md](hooks/session-start/README.md), [tools/derive/derive.py](tools/derive/derive.py), [install.sh](install.sh) | `msw-hook` & dual Claude/Codex plugin manifests | Re-implemented for this repo's `principles` router and stdlib manifest derivation |
+| [own/verify/SKILL.md](own/verify/SKILL.md) | the `msw` kernel and the CODER Loop review kernel | Rewritten as the "if I leave this out" test and the rule for sorting review comments, next to our own rules on finding callers and proving changes |
+| [own/principles/SKILL.md](own/principles/SKILL.md) | `msl` | Shortened to the plain-language handoff rules |
+| [own/design/SKILL.md](own/design/SKILL.md) | the limit-authority idea in `msw` | Reduced to one rule: say where each limit comes from |
+| [own/retrospective/SKILL.md](own/retrospective/SKILL.md) | the CODER Loop postmortem | Rewritten around session logs and the two-strike rule |
+| [tools/derive/derive.py](tools/derive/derive.py) | the paired Claude and Codex plugin manifests | Reimplemented to generate both from the skills themselves |
 
-## Watched Upstream Skill Repositories (`upstreams.tsv`)
+## Adapted under Apache 2.0
 
-Local vendored copies under `vendor/` were retired in Phase 5; [upstreams.tsv](upstreams.tsv) pins upstream repositories for lightweight GitHub compare watching via [tools/vendor-watch/vendor_watch.py](tools/vendor-watch/vendor_watch.py) (prior snapshots remain in git history). Core agent-writing principles distilled from [mattpocock/skills](https://github.com/mattpocock/skills) (MIT) are folded into [own/distill/SKILL.md](own/distill/SKILL.md).
+From [facebookresearch/code-proof](https://github.com/facebookresearch/code-proof), under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). [own/verify/references/formal-models.md](own/verify/references/formal-models.md) and [own/verify/references/audit.md](own/verify/references/audit.md) restate its ideas in our own words: comparing a model with code by direction, checking that a proof covered something, and reproducing a bug in the untouched original.
+
+## Ideas from MIT-licensed projects
+
+- [mattpocock/skills](https://github.com/mattpocock/skills): how to write skills, in [own/retrospective/references/authoring.md](own/retrospective/references/authoring.md).
+- [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude): parts of [own/verify/SKILL.md](own/verify/SKILL.md), [own/explicit-states/SKILL.md](own/explicit-states/SKILL.md), and [own/design/SKILL.md](own/design/SKILL.md).
+- [sybil-solutions/inference-optimisation-skill](https://github.com/sybil-solutions/inference-optimisation-skill): parts of [own/optimize/SKILL.md](own/optimize/SKILL.md).
