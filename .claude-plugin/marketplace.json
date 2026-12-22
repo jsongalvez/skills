@@ -1,21 +1,15 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "jsongalvez-skills",
-  "description": "Personal agent skills and optional session-boundary hook.",
+  "description": "Agent skills that work in any project.",
   "owner": {
     "name": "jsongalvez"
   },
   "plugins": [
     {
       "name": "skills",
-      "description": "Portable personal agent skills (17 skills: charter, design, diagnose, distill, execute-safely, experiment, explicit-states, frame, minimum-work, observability, optimize, principal-architect, principles, reconstruct, research, retrospective, verify).",
+      "description": "11 agent skills that work in any project: design, diagnose, execute-safely, experiment, explicit-states, optimize, principal-architect, principles, research, retrospective, verify.",
       "source": "./",
-      "category": "productivity"
-    },
-    {
-      "name": "skills-session-hook",
-      "description": "Optional SessionStart boundary reminder for the skills principles router.",
-      "source": "./hooks/session-start",
       "category": "productivity"
     }
   ]

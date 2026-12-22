@@ -1,8 +1,6 @@
 ---
 name: principal-architect
-description: Use for architecture reviews, boundary and schema changes, decoupling decisions, new system designs, and pre-milestone gates. Traces source across six domains, runs deletion sweeps, locks N=1 contracts vs deferring machinery, and issues one anchored verdict (APPROVE | HOLD | RESHAPE | REJECT | BLOCKED_ON_SOURCE).
-metadata:
-  discovery: index-only
+description: Use for architecture reviews, boundary and schema changes, decoupling decisions, new system designs, and pre-milestone gates. Traces the source instead of trusting summaries, sweeps for code to delete, separates contracts to lock now from machinery to defer, and gives one verdict backed by file and line (APPROVE, HOLD, RESHAPE, REJECT, or BLOCKED_ON_SOURCE).
 ---
 
 # Principal Architect Skill
@@ -59,7 +57,7 @@ Pin these before ruling:
 |---|---|---|
 | `ZERO` | Every stored record can be regenerated from inputs you still hold, and nothing outside the repo reads an old shape | Compatibility is worth nothing. Rewrite the canonical schema in place; never migrate it. Ledger rows 1 and 2 (§3.2) apply in full. |
 | `LIVE` | At least one irreplaceable record or outside reader: user data, human judgments, paid model outputs, spend or exposure ledgers, published artifacts | Name the record and the oldest version of it still in existence. Keep one fenced, forward-only path from that version to the current one, verified by checksum on a scratch copy, with a tested restore. Cut every older step now, and cut the path itself once nothing is left on the old version. |
-| `UNKNOWN` | Config, deployment manifests, connection strings, backups, and release history do not settle it | Ask the owner whether any data or published artifact exists that could not be recreated (see `principles` "Owner authority"), and propose the dated answer as a line in the project binding. Hold only the deletions that depend on it. |
+| `UNKNOWN` | Config, deployment manifests, connection strings, backups, and release history do not settle it | Ask the owner whether any data or published artifact exists that could not be recreated (see "Act vs. ask" in [principles](../principles/SKILL.md)), and propose the dated answer as a line in the project binding. Hold only the deletions that depend on it. |
 
 "Pre-production" is a label, not evidence: a lab repo with no users can hold human ratings nobody can recreate. In the other direction, synthetic fixtures, an empty table, or a comment saying "production" do not make a store `LIVE`. One repo can hold both: a cache that rebuilds itself is `ZERO` while the payment history beside it is `LIVE`.
 
@@ -241,7 +239,7 @@ Verdict for every row: **Delete Now**.
 | 8 | Loader, registry, event bus, RPC layer, or factory around one implementation | The machinery. Call the implementation through the static seam. | The reopen test (§2.7) passes |
 | 9 | Wrapper, repository factory, or callback bag with one call site | Inline it and test against a real scratch store | It enforces a sacred outcome or a zone boundary |
 | 10 | Artificial ratchet | Rule, guard test, workarounds | Direct enforcement of its outcome has not landed yet (§1.5) |
-| 11 | Silent fallback on accounting, custody, cooldown, or isolation paths: `or 0`, `COALESCE(cost, 0)`, `except: pass` (see `diagnose` "Delete silent fallbacks") | The fallback. Raise, quarantine, or store an explicit `UNKNOWN`. | Never |
+| 11 | Silent fallback on accounting, custody, cooldown, or isolation paths: `or 0`, `COALESCE(cost, 0)`, `except: pass` (see "Never hide a failure" in [diagnose](../diagnose/SKILL.md)) | The fallback. Raise, quarantine, or store an explicit `UNKNOWN`. | Never |
 | 12 | Flag with one live branch, orphaned config key, unread API field, dead export, unused dependency, commented-out code, `_old` or `_v2` twin, exemption whose cause is gone | All of it. Inline the live branch. | Never |
 | 13 | Test that exercises only mocks or only dead paths | The test | It can fail for a named live defect |
 | 14 | Second copy of a constant, schema, or mapping | The copy. Generate or import it from the owner. | Never |

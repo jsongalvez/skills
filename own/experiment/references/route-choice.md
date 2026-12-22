@@ -1,20 +1,11 @@
-# Route Choice & Pivot Discipline (`climb`)
+# Is this still the right route?
 
-Open directly from `frame`, `design`, `experiment`, or `optimize` before committing heavy effort to one line, or when local gains stop moving the goal (component metric rises while goal stays flat, consecutive optimizations land inside measured noise, remaining headroom to the physical ceiling cannot repay complexity, or the system bottleneck moved). Callable without loading full experiment design.
+Use this before putting heavy effort into one approach, or when effort has stopped paying: the score rises but the goal does not, each gain is smaller, gains are lost in the noise, or the bottleneck has moved.
 
-## 1. Anchor End Goal & Binding Constraint
-- Put the **end goal metric** (value per scarce resource) beside the **line's local metric** (no method nouns in the goal).
-- Name the **measured binding resource / bottleneck** capping the whole system (`diagnose` §1 if unknown). Work off the bottleneck cannot move the goal; stop local tuning immediately when remaining headroom to the physical ceiling cannot repay complexity.
+1. **Name the goal and what limits it.** Put the measure of the end goal beside the thing you have been improving. Find what is holding the whole system back right now. Work anywhere else cannot move the goal.
 
-## 2. Generate & Rank Rival Routes (Ignore Sunk Cost)
-- Generate >=2 mechanism-distinct rival routes from the goal itself (ask: *if built from scratch today, would this line exist?*), including untried published/outside alternatives (`research` Mode A). An untried alternative with measured results is **untried**, not rejected.
-- Rank routes strictly by **expected goal value per unit of scarce resource**, ignoring sunk cost.
-- When two routes are close and cheap to sample, compare both on the **same small cheap sample** and cut the loser early instead of arguing.
+2. **Name rivals.** If you were starting today, would you build this? List at least two routes that work differently, including one from outside that you have not tried. Untried is not the same as rejected. Rank them by expected gain for whatever is scarcest (money, quota, people's time) and ignore what is already spent. If two are close and cheap to try, run both on the same small sample.
 
-## 3. Freeze Stop Criteria, Reopen Condition, & Pivot Decision
-Record in `ROUTE.md` (or the task plan) before continuing:
-- **Stop bar & check date/event:** concrete observation/threshold and when it is re-read.
-- **Decision:** `continue`, `switch route`, or `run head-to-head` — switching routes within the owner's goal is yours; changing the goal itself belongs to the owner (`principles` Owner authority).
-- **On a tripped stop bar or ceiling:** halt spend immediately, check delivery validity on raw run artifacts before blaming the idea, record the exact **scoped pivot** and concrete **`reopen-if`** condition (for full empirical verdict typing, open `experiment` §4), and name/start the next route.
+3. **Before you continue, write in the project's plan:** what result would make you stop, when you will look, and your decision to continue, switch, or compare. You may switch routes yourself. Changing the goal is the user's call.
 
-Done when: end metric vs local metric, binding constraint, ranked rival routes, stop date, `reopen-if` condition, and pivot decision are written.
+4. **When the stop rule trips,** stop. Check that the runs were sound, note what would make this route worth reopening, and start the next one.

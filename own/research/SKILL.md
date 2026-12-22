@@ -1,43 +1,52 @@
 ---
 name: research
-description: Use for dual-track (in-field practitioner + orthogonal) prior art/RRL, cold claim-to-source audits, or off-the-shelf tool/vendor selection. Logs search coverage, verifies original witnesses and licenses, and enforces zero provisional ranking with lifecycle TCO.
+description: Use to find how others already solved a problem, in the same field and in unrelated ones; to choose an off-the-shelf tool, product, or vendor; or to check claims against their original sources. Records where you searched and found nothing, verifies sources and licenses, and compares whole-life cost before ranking anything.
 ---
 
 # Research
 
-**Skip when:** one doc read, `--help`, syntax lookup, or local benchmark answers directly.
+Find what is already known, from sources you have checked, and be honest about where you did not look.
 
-**Budget & exit:** State a cap (calls/tokens/minutes) and no-answer exit up front; when the cap hits or sources yield no defensible answer, report findings and stop.
+Skip this when one page of documentation, `--help`, or a quick local test answers the question.
 
-## Mode A: Dual-Track Prior Art & RRL
+First set a budget in searches, minutes, or tokens. When it runs out, or the sources give no answer you could defend, report what you have and stop.
 
-1. **Actors & jobs:** list asker, builder, operator, and maintainer; turn complaints into 3–8 verb-object-constraint jobs without product nouns.
-2. **First guess, then dual-track discovery:** record unaided guesses, then search **both** tracks so neither domain conventions nor cross-field breakthroughs are missed:
-   - **Track 1 — Direct in-field practitioners (mandatory):** production pipelines, active domain tools, open-source reference implementations, domain benchmarks, and issue trackers solving this exact problem in the wild.
-   - **Track 2 — Four orthogonal axes:** (a) unrelated practitioner families (medicine, aviation, manufacturing, law, logistics, libraries; >=3 fields/job, >=1 absent from first guess), (b) sibling task domains solving the same job under another name, (c) contrasting paradigms & older eras (classical, formal, symbolic), and (d) standards/grey-literature custodians ([references/rrl-channels.md](references/rrl-channels.md)).
-   Never declare "no prior art" from zero hits in one academic index or one track alone.
-3. **Original-witness verification & bidirectional chaining:** pin exact paper/repo, commit/version, section/table, **verified standalone license status**, and maturity for every candidate. Verify citations, numerators, denominators, and qualifiers against the **original witness** — never treat aggregator summaries, GitHub star counts, or README speed claims as evidence. Chain **backward** (foundations) and **forward** (critiques/code) until a round adds no mechanism or cap hits; drop unconfirmed citations/sub-locations.
-4. **Per-field search-coverage log & gap probe:** run one Devil's Advocacy probe on the strongest unsearched channel if budget allows. Emit `job | actor | track | field | family | concept | mechanism | limit | source (commit/ver + license + maturity)` plus a **per-field search-coverage log** that strictly separates **discovery** (`searched-hits`, `searched-empty` + query/scope, `not-searched` + cap, `unindexed` + inaccessible channel) from **source verification** (`primary-confirmed` vs `second-hand` vs `unchecked`). Mode A ranks nothing.
+## Finding prior art
 
-Done when: both direct practitioner and >=3 cross-family primary mechanisms/job are verified against original witnesses, chaining ran in cap, and discovery vs verification coverage is logged.
+1. **Describe the job without your field's words.** List who is affected: the person asking, and whoever builds, runs, and maintains the thing. Give each one or more jobs as verb, object, and limit ("keep facts consistent across a long text"). Maintainers are the ones people forget.
+2. **Write down your own guesses, then search both directions.** Your guesses show you which fields you would have missed.
+   - **People doing this exact job:** production systems, tools, issue trackers, benchmarks, and write-ups of failures.
+   - **People doing the same job under another name:** neighboring tasks; at least three unrelated professions such as medicine, aviation, law, logistics, or libraries, with at least one you had not guessed; older or opposite methods, such as rule-based or formal ones; and standards bodies.
 
-## Mode B: Off-the-Shelf Option Selection
+   A list drawn from one venue or the last two years is not a survey, even with a couple of distant analogies added.
+3. **Follow the leads.** Go back to the work a source builds on, and forward to whoever cites, criticizes, or implements it. When a source uses an unfamiliar word for the idea, search for that word. Stop when a round adds no new way of doing the job.
+4. **Read the original.** Check each number, what it is a share of, and the conditions it held under. Summaries, star counts, and speed claims in a README are leads, not evidence. Record the version or commit, whether there is an actual license file, and whether anyone still maintains it.
+5. **Before you close, name the strongest field or channel you have not searched,** and search it if the budget allows.
 
-**Hard gate — zero provisional ranking:** Issue **no** ranking, winner, or provisional order (*"A > B > C"*) from pasted shortlists or brochures until Steps 1–4 finish.
+**Report** each way of doing the job with its source, when it works, and where it would break here. Then report coverage, keeping four things apart: searched and found, searched and empty (with the query), not searched, and could not be searched (such as a login wall). Two empty academic indexes never mean "nobody has done this".
 
-1. **Envelope & baseline:** pin hard budget ceiling, compatibility/physical limits, usage profile, and **`status quo`** baseline.
-2. **Practitioner criteria first:** query repair techs, independent labs, teardown/reliability surveys, ops postmortems, and local parts forums *before* scoring specs. Extract failure modes, usable manual capacity, local parts/service, support, and recurring/exit costs; discount affiliate lists, star counts, and unverified README benchmarks.
-3. **Full-market lexicographic screening:** survey major brands/providers/tools inside hard constraints — never only the pasted shortlist. Pin exact version/commit, **verified license status**, and maturity; eliminate options failing non-compensatory deal-breakers (safety, license/data terms, reliability, local serviceability, compatibility, budget floor).
-4. **Lifecycle TCO & taste split:** compare survivors against `status quo` (better, worse, or same) on full **Total Cost of Ownership** (purchase + install/migration + energy/consumables/egress + repair/downtime + exit), marking gaps `unknown`. Recommend the objective winner (or 2–3 Pareto trade-offs), explain each pasted option's fate, and leave only taste to the user (`principles` Owner authority).
+This lists the options without ranking them. Choosing between them happens in [design](../design/SKILL.md). Where and how to search: [references/channels.md](references/channels.md).
 
-Done when: full market is lexicographically screened with pinned versions/licenses, survivors carry lifecycle TCO vs `status quo` with explicit unknowns, and only taste remains.
+## Choosing a product, tool, or vendor
 
-## Mode C: Evidence Audit & Cold Review
+Do not rank anything yet, not even provisionally. A shortlist someone pasted, or a table of specs, says little about what fails after a year.
 
-Use when reviewing research briefs, claims, or summaries against a source bundle (when an automated score/judge decides an outcome, calibrate it with the gauge reference first).
+1. **Fix the hard limits:** budget, compatibility, size, and how it will be used. Include keeping what you have as an option.
+2. **Get your criteria from people who live with these things:** repairers, independent labs, long-term owners, and operations write-ups. Ask what breaks, whether parts and service exist here, and how much of the advertised capacity is usable. Discount affiliate lists.
+3. **Screen the whole market inside the limits, not just the names you were given.** Drop anything that fails a deal-breaker (safety, license or data terms, reliability, service, compatibility) however well it scores elsewhere.
+4. **Compare the survivors on whole-life cost,** against keeping what you have: buying, setting up, running, repairs and downtime, and leaving. Write "unknown" where you do not know.
+5. **Recommend one,** or two or three with the trade-off between them. Say what happened to every option the user named, and leave them only the matters of taste.
 
-1. **Zero-context review packet:** pass the reviewer only **draft + rubric + original source bundle** — never the author's chat history or prior persuasion.
-2. **Original-witness span binding:** check every citation, number, numerator/denominator, scope qualifier, and causal verb directly against the original witness span (never an aggregator or secondary summary). Never let observational associations upgrade into causal claims; list conflicting findings in a **contradictions ledger**; tag any claim lacking a verified span **`[EVIDENCE NEEDED]`**.
-3. **Clean-pass restraint:** when every number, denominator, causal boundary, and contradicting study matches the original bundle, emit a short, clear **APPROVE** verdict — never invent flaws, demand rewrites, add caveats, or ask for author chat before approving.
+## Checking claims against sources
 
-Done when: every claim is bound to a verified original-witness span (or marked `[EVIDENCE NEEDED]`), contradictions are surfaced, and clean drafts receive a concise approval.
+1. Give the reviewer the draft, the criteria, and the sources, but not the author's conversation. An author's reasoning makes gaps look filled.
+2. For each claim, find the exact passage in the original. Check the number, what it is a share of, its scope, and any causal word. "Linked to" is not "causes". Mark a claim with no passage `[EVIDENCE NEEDED]`, and list findings that contradict each other.
+3. If everything matches, approve it in a line or two. Do not invent flaws to look thorough.
+
+If a score or an AI judge decides the outcome, [check the judge first](../experiment/references/judges.md).
+
+## Done when
+
+- **Prior art:** both directions were searched, the ways found were checked in the original source, and coverage keeps "empty" apart from "not searched".
+- **Choosing:** the whole market was screened with versions and licenses recorded, and the survivors have whole-life costs next to keeping what you have.
+- **Checking claims:** every claim has its passage or an `[EVIDENCE NEEDED]` mark.
