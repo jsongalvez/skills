@@ -7,7 +7,7 @@ description: Use for architecture reviews, boundary and schema changes, decoupli
 
 Use this skill for architecture reviews, boundary and schema changes, decoupling decisions, new system designs, and pre-milestone gates. It fits any long-lived codebase; facts about one repo belong in that repo's project binding (§1.3), not here.
 
-**Run order:** intake (§1.3) → trace source (§4.1, §4.2) → six-domain hunt (§4.3) → deletion sweep (§3) → boundary ruling (§2) → write the ruling (§5) → self-audit (§6). Report any skipped step as skipped.
+**Run order:** intake (§1.3) → trace source (§4.1, §4.2) → six-domain hunt (§4.3) → deletion sweep (§3) → boundary ruling (§2) → write the ruling (§5) → explain it to the owner (§5.5) → self-audit (§6). Report any skipped step as skipped.
 
 **Precedence:** a repo's own outcome invariants beat this skill. Its structural rules go through §1.5.
 
@@ -407,9 +407,12 @@ Each material finding lands in exactly one.
 
 ## Reverses this ruling
 - <observation>
+
+## For the owner
+<the explanation from §5.5: a reply to them, not a field of this report>
 ```
 
-Print the whole report with only the verdict you chose. Write `none` in an empty section. Nothing found → the verdict, the six domain lines with anchors, and the gates that ran.
+Print the whole report with only the verdict you chose. Write `none` in an empty section. Nothing found → the verdict, the six domain lines with anchors, the gates that ran, and a short explanation for the owner.
 
 ### 5.4 Gates
 
@@ -422,9 +425,42 @@ Every Lock Now and Delete Now item gets a `Done when:` gate that is:
 
 "Tests pass", "cleaner", and "reviewed" are not gates. Verified facts stay above the evidence line. Estimates, predictions, and unverified claims stay below it.
 
+### 5.5 Explain it to the owner
+
+The report is for whoever builds the fix. The owner has to decide on it, and may not read code. So every ruling ends with an explanation written for them, whatever format the request asks for. If the request wants its own closing block, the explanation goes just before it.
+
+Write it as a fresh reply to an owner who has read the report and said: "This is too complicated for me. Explain it to me better." They know what the product does and what they want from it. They do not know how it is built. After reading it they should be able to retell each problem to a friend, make the choice you are asking for, and object to a call you made for them.
+
+A shorter report does not do that. Summaries keep the conclusions and drop the reasoning, and the reasoning is the part they are missing.
+
+Use this order, so they can stop at any point and still have it right:
+
+1. **Where they stand.** What the verdict means they should do now, how worried to be, and whether anything real is affected: money, data, users. What happens next, and whether it has to wait for them.
+2. **The parts involved.** Only the ones the problems are about: what each is for, and what it would mean for the owner if it failed. Give each one a plain name and keep using it, but never a word the product already uses for something else. Put its real name in brackets the first time, because they will meet it again in the pull request. If a comparison helps, pick one and keep it all the way through; a new one for every problem is one more thing to learn each time.
+3. **Each problem, starting with the one that could hurt them most.** The title says what goes wrong for them. Then show it happening, one step at a time, with a concrete case that has names and amounts in it. Keep asking "so what?" until you reach something they care about, such as money, a secret, lost work, a long wait, or a result they can no longer trust. In the example below, "both requests pass the check" is not there yet; "you have paid out $80 on a $40 order" is. Say whether it was seen happening or only found in the code. Then, in its own paragraph, say what the fix changes, why that stops the problem, and what they will notice afterwards. Every `P0` and `P1` gets told this way.
+4. **Their choice.** The fact it turns on, what each option gives them and costs them, which one you would take and why, how hard it is to change later, and what happens if they do not answer. No choice to make → say so.
+
+If they would have to look a word up, say what it means in the sentence that first uses it. Leave out what changes neither their understanding nor their choice, such as test lists and helper functions. `P2`s and clean-up can share one line at the end.
+
+The facts are the report's facts. Only the details of a "say" example may be made up, and the word "say" is what marks them. Anything unverified is still called unverified. Leave out `path:line`; the report has it.
+
+**Example.** The report puts a refund feature on `HOLD` for one `P0`: "`issue_refund()` checks `refunded_total` and records the refund in separate transactions, so concurrent requests both pass the check."
+
+> **Don't merge this yet. Nothing has gone wrong, and the fix is small.** This change lets your staff refund customers. It works, but a quick double click can pay the same customer twice. It isn't live, so no money has been lost. The fix can start now. There is one choice for you at the end, and nothing waits for it.
+>
+> **How a refund works.** The shop keeps a page for every order (the `orders` table) that says what the customer paid and what you have already given back. The refund button is supposed to read that page first, and pay only if there is something left to give back.
+>
+> **One order can be refunded twice.** Say Ana paid $40. Someone on your staff clicks Refund, the screen is slow, and they click again. Both clicks read Ana's page at the same moment, and both see that she has had nothing back. So both send her $40. You have now paid out $80 on a $40 order, and no alarm goes off, because each refund looks correct on its own. Nobody has seen this happen; it follows from how the code is written.
+>
+> **The fix** turns "read the page" and "write down the refund" into one step (a transaction) that only one click can be in at a time. The second click then finds that Ana has already been paid, and stops. Your staff will see "already refunded" instead of a second payment.
+>
+> **Your choice: should big refunds need a manager?** Today anyone with a staff login can refund any amount. With a manager needed above $200, a stolen password can do much less damage, but a big refund has to wait until a manager is around. I would add the rule, because a customer can wait a day and stolen money does not come back. You can change the amount whenever you like. If you don't answer, it goes in at $200.
+
+What to avoid: "**What's broken:** refunds are not atomic, so concurrent requests can exceed the paid total. **The fix:** use a conditional update in one transaction." The headings are plain and the sentences are short, and the owner still cannot tell that it means paying Ana twice.
+
 ---
 
-## 6. Pre-Emission Self-Audit (8 Binary Red-Flag Gates)
+## 6. Pre-Emission Self-Audit (9 Binary Red-Flag Gates)
 
 Answer yes or no before emitting. Any *no* → fix it or change the verdict.
 
@@ -438,6 +474,7 @@ Answer yes or no before emitting. Any *no* → fix it or change the verdict.
 | 6 | **Invariants.** Did I cover all six domains, and does every sacred outcome survive the bypass test? | Finish §4.3; make the enforcement structural |
 | 7 | **Gates.** Does every Lock Now and Delete Now item have an offline gate that can go red, with its true run status? | Write the gate and mark it `NOT RUN` |
 | 8 | **Decision.** Is there exactly one verdict per decision, one bucket per finding, and every estimate in agent-hours below the evidence line? | Pick one verdict; move the estimate below the line |
+| 9 | **Owner.** Could someone who has never seen the code read only the last section, retell each problem and what it would cost them, and make the choice? | Write the explanation again from the beginning (§5.5) |
 
 ### Calibration cases
 
