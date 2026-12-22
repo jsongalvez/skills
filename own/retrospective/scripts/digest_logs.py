@@ -128,7 +128,6 @@ class Proc:
         self.skill_calls = {} # tool call id -> [(line, t, path, how)] awaiting the result that confirms them
         self.owner_msgs = []  # (t, path, line, text) user-role messages; owner turns only in an owner store
         self.chat_bound = False  # an OptChat profile binding (custom optchat.profile): the owner's chat
-        self.cues = []        # (line, t) of pathfinder-cue messages the pi-cue hook added
         self.parent_sid = None  # session id of the process that started this one (helper record parentSession)
         self.parent, self.children = None, []  # joined Procs (digest_spend.link_children); spend stays per row
         self.landed = set()     # commit hashes and (remote, ref, update) pushes shown to have landed
@@ -576,8 +575,6 @@ def scan(path, since, until, seen_ids, ranges, bg, users, value_cmd=""):
                     continue
                 seen_ids.add(key)
             p.seen(t, n)
-            if d.get("type") == "custom_message" and d.get("customType") == "pathfinder-cue":
-                p.cues.append((n, t))
             if d.get("type") == "message":
                 on_message(p, n, d, t, bg)
             elif d.get("type") in ("USER_INPUT", "PLANNER_RESPONSE", "GENERIC", "ERROR_MESSAGE", "SYSTEM_MESSAGE") and "step_index" in d:

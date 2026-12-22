@@ -506,6 +506,31 @@ class DigestTests(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("7 tokens in all", p.stdout)
 
+    def test_no_arguments_means_the_last_day_of_the_usual_logs_and_this_librarys_skills(self):
+        import datetime as dt
+        import subprocess
+        now = dt.datetime.now(dt.timezone.utc)
+        at = lambda hours: (now - dt.timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        ask = lambda sid, hours, tokens: [
+            {"type": "user", "sessionId": sid, "cwd": "/w", "timestamp": at(hours), "message": {"role": "user", "content": "Go."}},
+            {"type": "assistant", "sessionId": sid, "cwd": "/w", "timestamp": at(hours - 0.5), "message": {
+                "id": sid, "model": "m", "usage": {"input_tokens": tokens, "output_tokens": 0},
+                "content": [{"type": "tool_use", "id": "t", "name": "Skill", "input": {"skill": "verify"}}]}}]
+        with tempfile.TemporaryDirectory() as home:
+            folder = os.path.join(home, ".claude", "projects", "w")
+            os.makedirs(folder)
+            for sid, hours, tokens in (("new", 2, 100), ("old", 100, 5000)):
+                with open(os.path.join(folder, sid + ".jsonl"), "w") as fh:
+                    fh.writelines(json.dumps(row) + "\n" for row in ask(sid, hours, tokens))
+            script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "digest.py")
+            run = lambda *args: subprocess.run([sys.executable, script, *args], env=dict(os.environ, HOME=home), cwd=home,
+                                               capture_output=True, text=True, check=True).stdout
+            day, week, dated = run(), run("--days", "7"), run("--since", (now - dt.timedelta(days=9)).strftime("%Y-%m-%d"))
+        self.assertIn("100 tokens in all", day)
+        self.assertIn("5,100 tokens in all", week)
+        self.assertIn("5,100 tokens in all", dated)
+        self.assertIn("| principles | 0 | 0 | - |", day)  # never opened still shows, as zero
+
 
 class OwnerTurnsAndSkillReadsTests(unittest.TestCase):
     """Protects review-record completeness: one digest listed 1 of 68 owner turns, no codemode SKILL.md

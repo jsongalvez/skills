@@ -32,7 +32,7 @@ class RunDailyTests(unittest.TestCase):
         with open(cfg, "w") as fh:
             fh.write(f"RETRO_REPORT_DIR={self.reports}\nRETRO_STATE_DIR={self.state}\nRETRO_CATCHUP_DAYS=5\n"
                      f"RETRO_LOG_GLOBS=({self.tmp.name}/none/*.jsonl)\nRETRO_QUOTA_CMD='{quota_cmd}'\n"
-                     "RETRO_USAGE_GLOBS=()\nRETRO_QUOTA_READINGS=\nRETRO_VALUE_LAKE=\nRETRO_SKILLS_SETTINGS=\nRETRO_CUE_LOG=\n")
+                     "RETRO_USAGE_GLOBS=()\nRETRO_QUOTA_READINGS=\nRETRO_VALUE_LAKE=\nRETRO_SKILLS_SETTINGS=\n\n")
         env = dict(os.environ, RETRO_CONFIG=cfg, PATH=f"{self.tmp.name}/bin:{os.environ['PATH']}")
         return subprocess.run(["bash", SCRIPT, *args], env=env, capture_output=True, text=True, check=True).stdout
 
@@ -80,7 +80,7 @@ class RunDailyTests(unittest.TestCase):
         with open(cfg, "w") as fh:
             fh.write(f"RETRO_REPORT_DIR={self.reports}\nRETRO_STATE_DIR={self.state}\n"
                      f"RETRO_LOG_GLOBS=({log_dir}/*.jsonl)\nRETRO_USAGE_GLOBS=()\n"
-                     f"RETRO_QUOTA_READINGS=\nRETRO_VALUE_LAKE=\nRETRO_SKILLS_SETTINGS=\nRETRO_CUE_LOG=\n"
+                     f"RETRO_QUOTA_READINGS=\nRETRO_VALUE_LAKE=\nRETRO_SKILLS_SETTINGS=\n\n"
                      f"RETRO_SANDBOX=systemd-run\nRETRO_SANDBOX_RW=({t}/auth)\n")
         env = dict(os.environ, RETRO_CONFIG=cfg, PATH=f"{t}/bin:{os.environ['PATH']}")
         subprocess.run(["bash", SCRIPT, "--day", day], env=env, capture_output=True, text=True, check=True)
