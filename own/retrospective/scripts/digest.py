@@ -69,7 +69,7 @@ def main():
                     help="optional shell command token used to attribute value-lake runs")
     ap.add_argument("--settings", help="pi settings.json whose 'skills' list is the installed skills")
     ap.add_argument("--cue-log", help="pathfinder cue firings JSONL (optional / legacy pi-cue log)")
-    ap.add_argument("--repo", action="append", default=[], help="git repo to scan for rework and Bypass/Cuts commits (repeatable)")
+    ap.add_argument("--repo", action="append", default=[], help="git repo whose history confirms commits and pushes that printed nothing (repeatable)")
     ap.add_argument("--max-chars", type=int, default=60000, help="cap on digest size (the model's input budget)")
     ap.add_argument("--links", help="dir for short P<n>.jsonl symlinks the digest cites instead of long log paths")
     ap.add_argument("globs", nargs="*")
@@ -93,7 +93,7 @@ def main():
         p.rec = recs.get(os.path.realpath(path)) or recs.get(os.path.basename(path))
         p.kind = f"helper {p.rec.get('id')} ({p.rec.get('state')})" if p.rec else "session"
         procs.append(p)
-        if owner_store(p):  # retro 2026-12-05 AM-4: Pi owner turns were missing (67 of 68 omitted)
+        if owner_store(p):  # Pi keeps the user's own turns in the session store
             users += p.owner_msgs
     users = dedupe_users(users)
     reconcile(procs, since, until, a.repo)  # quiet commits: landed only if git history has them
@@ -152,15 +152,8 @@ def main():
     head += R.value_section(items, a.lake, names, cite) + [""]
     head += R.errors_section(procs, names) + [""]
     head += K.section(procs, names, a.settings, a.cue_log, since, until) + [""]
-    if a.repo:
-        root_dir = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
-        d = os.path.join(root_dir, "tools/maintain")
-        if d not in sys.path:
-            sys.path.insert(0, d)
-        import rework as RW  # noqa: E402
-        head += RW.render_section(a.repo, since=a.since, until=a.until, scrub_fn=R.scrub) + [""]
     if bg:
-        # Non-zero and unknown exits first, all of them up to 40; then clean exits up to 20 (D03-4).
+        # Non-zero and unknown exits first, all of them up to 40; then clean exits up to 20.
         odd = [r for r in bg if str(r["exit"]) != "0"]
         shown = sorted(odd[:40] + [r for r in bg if str(r["exit"]) == "0"][:20], key=lambda r: r["t"] or since)
         bg_lines = [
@@ -173,7 +166,7 @@ def main():
             bg_lines.append(f"- … {len(bg) - len(shown)} more background commands, all exit 0 "
                             f"(plus {len(odd) - min(len(odd), 40)} non-zero/unknown not listed)")
         head += ["## Background commands", ""] + bg_lines + [""]
-    # Bulk text last and bounded, so spend, stops, outcomes and skills survive the cap (D03-4).
+    # Bulk text last and bounded, so spend, stops, outcomes and skills survive the cap.
     head += R.users_section(users, a.max_chars // 6) + [""]
     blocks = [R.proc_block(p, i, total, cite, quota, prov_cost, value.get(id(p)), names)
               for i, p in enumerate(procs, 1)]

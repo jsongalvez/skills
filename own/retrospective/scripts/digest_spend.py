@@ -99,8 +99,8 @@ RESEND_S = 1800  # a near-identical brief sent this soon after an unanswered one
 
 
 def link_resends(procs):
-    """An unanswered request often comes back as a near-identical brief in a new session (retro 2026-11-30
-    N30-3: P3 had no answer, P2 answered the repost three minutes later). Link the two so the stop shows its
+    """An unanswered request often comes back as a near-identical brief in a new session (seen: one
+    process had no answer and another answered the repost three minutes later). Link the two so the stop shows its
     replacement instead of the owner having to reconstruct it. The stop reason itself stays unknown."""
     import difflib
     norm = lambda p: " ".join(str(p.brief[1]).split()) if p.brief else ""
@@ -125,7 +125,7 @@ def link_resends(procs):
 
 def unmetered(p):
     """True when a process produced turns or an answer but no usage was recorded for it: its cost
-    is unknown, not zero (N25-6: Sol and Antigravity child outputs printed as $0)."""
+    is unknown, not zero (seen: child outputs printed as $0)."""
     return p.spend[0] == 0 and bool(p.turns or (p.final and str(p.final[1]).strip()))
 
 

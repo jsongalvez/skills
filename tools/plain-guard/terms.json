@@ -1,9 +1,0 @@
-{
-  "terms": [],
-  "id_patterns": [
-    {"pattern": "\\b\\d{8}T\\d{6}Z-[0-9a-f]{6,}\\b", "label": "raw run ID"},
-    {"pattern": "\\b0\\d{2}-[a-z0-9-]+\\b", "label": "internal job ID"},
-    {"pattern": "\\b(?:CATCH|FND)-\\d{3,}\\b", "label": "internal finding ID"},
-    {"pattern": "`0\\d{2}`\\s*[—-]\\s*(?:kept|killed|inconclusive)", "label": "bare job number"}
-  ]
-}

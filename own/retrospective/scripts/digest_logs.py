@@ -24,7 +24,7 @@ SLEEP = re.compile(r"\bsleep\s+(\d+(?:\.\d+)?)")
 BASH_READ = re.compile(r"\b(?:cat|sed|head|tail|less|nl|bat)\b[^|;&\n]*?([\w./~-]+/SKILL\.md)")  # a bash open
 SKILL_TAG = re.compile(r'<skill name="[^"]+" location="([^"]+)"')  # pi's /skill:<name> expansion
 SKILL_BODY = re.compile(r'<skill name="([^"]+)"[^>]*>.*?</skill>', re.S)  # shown as /skill:<name> in owner turns
-# A read inside a codemode script: tools.read({path: "...SKILL.md", offset?, limit?}) (retro 2026-12-05 AM-4).
+# A read inside a codemode script: tools.read({path: "...SKILL.md", offset?, limit?}).
 CODEMODE_READ = re.compile(r"tools\.read\(\s*\{([^{}]*)\}")
 CODEMODE_PATH = re.compile(r"""\bpath\s*:\s*(["'`])([^"'`$]+?SKILL\.md)\1""")
 PARTIAL_ARG = re.compile(r"\b(?:offset|limit)\s*:\s*[^\s,}]")
@@ -33,8 +33,8 @@ MIRROR_S = 120  # the same owner text in another log this close in time is a mir
 GAP_S = 120  # a pause between two log entries at least this long is listed
 # Landed commits and pushes are counted from what git printed, never from the command's words: a
 # rejected or masked attempt prints no landing line, a commit run through another tool still does
-# (retro 2026-11-29 N29-7: hook-rejected commit hidden by `|| echo`; 2026-12-01 D01-5: commit inside an
-# MCP check runner and `gh repo create --push` counted as zero).
+# (seen: a hook-rejected commit hidden by `|| echo` counted as one; a commit inside an MCP check runner
+# and `gh repo create --push` counted as zero).
 COMMIT_CMD = re.compile(r"\bgit\b(?:\s+-C\s+\S+|\s+-c\s+\S+|\s+--[\w-]+(?:=\S+)?)*\s+commit\b")
 _SEG = r"(?:[^;&|\n]|\\\n)*"  # rest of one shell command, across `\` line continuations
 PUSH_CMD = re.compile(r"\bgit\b(?:\s+-C\s+\S+|\s+-c\s+\S+|\s+--[\w-]+(?:=\S+)?)*\s+push\b(?!" + _SEG + r"--dry-run)"
@@ -48,7 +48,7 @@ AGY_EXIT = re.compile(r"Command exited with code (\d+)")
 BG_START = re.compile(r"Started (bg-[0-9a-f]+) \(pid \d+, log ([^)]+)\)")
 BG_ID = re.compile(r"\bbg-[0-9a-f]{6,16}\b")
 # Error kinds, first match wins; the text searched is the failed tool result. Kinds tied to a git
-# write are checked only when the command makes one (retro 2026-11-30 N30-4: `git log` plus the word
+# write are checked only when the command makes one (seen: `git log` plus the word
 # "hook" in a path listing was labelled a hook rejection).
 ERROR_KINDS = [
     ("timeout", re.compile(r"timed? ?out|timeout", re.I)),
@@ -489,7 +489,7 @@ def on_antigravity(p, n, d, t, users, bg=None):
         task = AGY_TASK.search(content) if d.get("status") == "RUNNING" else None
         if task:
             p.agy_bg[task.group(1)] = (name, cmd, t0)
-            if bg is not None:  # retro 2026-12-03 D03-4: Antigravity terminals read as zero background commands
+            if bg is not None:  # without this, Antigravity terminals read as zero background commands
                 bg.append((p, n, t0 or t, f"{task.group(1).rsplit('/', 1)[-1]}: {cmd or name}", task.group(1), None))
         else:
             _agy_result(p, n, t0, t, cmd, str(d.get("error") or content),

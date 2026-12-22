@@ -72,7 +72,7 @@ BRIEF_CHARS = 400  # only messages this long can be batch briefs; short replies 
 
 def users_section(users, budget=None):
     """Human turns one per line; briefs sent with the same opening to BATCH_MIN+ logs (evaluator or
-    helper fan-outs) one line per batch (retro 2026-12-03 D03-4: 60 judge briefs pushed spend,
+    helper fan-outs) one line per batch (seen: 60 judge briefs pushed spend,
     outcomes and skills past the cap). Over budget chars: shorter messages, then the newest are cut."""
     users = sorted(users, key=lambda u: u[0])
     groups = collections.defaultdict(list)
@@ -256,7 +256,7 @@ def proc_block(p, i, total, cite, quota, prov_cost, val, names=None):
     return "\n".join(out) + "\n", line
 
 
-KEEP_FULL = 10  # the largest spenders keep their full rows until every smaller row is gone (D03-4)
+KEEP_FULL = 10  # the largest spenders keep their full rows until every smaller row is gone
 
 
 def fit(head, blocks, tail, cap):

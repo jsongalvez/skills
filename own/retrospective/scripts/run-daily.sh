@@ -142,7 +142,7 @@ for n in "${!days[@]}"; do
   [ -n "$RETRO_CUE_LOG" ] && rec_args+=(--cue-log "$RETRO_CUE_LOG")
   python3 "$HERE/digest.py" --since "$since" --until "$until" --max-chars "$RETRO_MAX_DIGEST_CHARS" --links "$RETRO_STATE_DIR/logs/$day" \
     "${rec_args[@]}" "${RETRO_LOG_GLOBS[@]}" > "$digest"
-  # nothing ran, or only sessions that spent nothing (an /exit-only session): no model call (retro 2026-10-17 R1)
+  # nothing ran, or only sessions that spent nothing (an /exit-only session): no model call
   if sed -n 3p "$digest" | grep -Eq '^0 processes|, 0 background commands, 0 tokens in all'; then
     printf '# %s\n\nNo agent sessions in this window.\n' "$day" > "$RETRO_REPORT_DIR/$day.md"
     clear_pending "$day"; note "$day" "empty" "-" "0" "0.00" "-"; continue

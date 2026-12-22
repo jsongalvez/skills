@@ -26,7 +26,7 @@ def braces(s):
 
 def installed(settings):
     """Skill dirs from a pi settings.json 'skills' list, or None if it cannot be read. Entries are paths or
-    globs with brace expressions; a '!' entry excludes what it matches (retro 2026-12-05 AM-4: a literal
+    globs with brace expressions; a '!' entry excludes what it matches (seen: a literal
     '{charter,climb,...}' row was listed as a skill)."""
     try:
         d = json.load(open(os.path.expanduser(settings)))

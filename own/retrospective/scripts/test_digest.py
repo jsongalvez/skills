@@ -109,10 +109,10 @@ class DigestTests(unittest.TestCase):
                 "cache_read_tokens": 5000,
                 "output_tokens": 500,
                 "tool_calls": [
-                    {"name": "read_file", "args": {"Path": "/home/ubuntu/Work/skills/own/safe-step/SKILL.md"}},
+                    {"name": "read_file", "args": {"Path": "/home/user/skills/own/safe-step/SKILL.md"}},
                     {"name": "run_command", "args": {"CommandLine": "uv run job-cli status && git commit -m ok"}},
                 ],
-                "content": "Checking run 20261124T094518Z-536e01.",
+                "content": "Checking run 20261124T094518Z-aaaa01.",
             },
             # Duplicate mirror row with same (step_index, type) must not double count
             {
@@ -125,7 +125,7 @@ class DigestTests(unittest.TestCase):
                 "input_tokens": 10000,
                 "cache_read_tokens": 5000,
                 "output_tokens": 500,
-                "content": "Checking run 20261124T094518Z-536e01.",
+                "content": "Checking run 20261124T094518Z-aaaa01.",
             },
             {
                 "step_index": 2,
@@ -134,7 +134,7 @@ class DigestTests(unittest.TestCase):
                 "status": "ERROR",
                 "error": "No such file or directory",
                 "created_at": "2026-11-24T09:31:25Z",
-                "content": "ENOENT on 20261124T094749Z-ae3360",
+                "content": "ENOENT on 20261124T094749Z-aaaa02",
             },
             {
                 "step_index": 3,
@@ -164,8 +164,8 @@ class DigestTests(unittest.TestCase):
             self.assertEqual(p.errors, 1)
             self.assertEqual(len(p.skill_reads), 1)
             self.assertTrue(p.skill_reads[0][2].endswith("safe-step/SKILL.md"))
-            self.assertIn("20261124T094518Z-536e01", p.mentions)
-            self.assertIn("20261124T094749Z-ae3360", p.mentions)
+            self.assertIn("20261124T094518Z-aaaa01", p.mentions)
+            self.assertIn("20261124T094749Z-aaaa02", p.mentions)
             self.assertEqual(len(users), 1)
             self.assertEqual(users[0][3], "Run Stage 2 check.")
 
@@ -186,8 +186,8 @@ class DigestTests(unittest.TestCase):
         self.assertTrue(len(T.sparkline([r["median"] for r in ser])) == 11)
 
     def _lake(self, tmp):
-        """Run 20261121T041651Z-17dcac's shape: judge run failed on 11-21, resumed and accepted on 11-23."""
-        rid = "20261121T041651Z-17dcac"
+        """Run 20261121T041651Z-aaaa03's shape: judge run failed on 11-21, resumed and accepted on 11-23."""
+        rid = "20261121T041651Z-aaaa03"
         rdir = os.path.join(tmp, "runs", rid, "events")
         os.makedirs(rdir)
         json.dump({"run_id": rid, "job": "014", "purpose": "judge", "started_utc": "2026-11-21T04:16:51Z"},
@@ -234,7 +234,7 @@ class DigestTests(unittest.TestCase):
         V.attribute(items, [after], since)
         self.assertIsNone(items[0]["proc"])
 
-    # N25-6 (retrospectives/2026-11-25.md): child runs must keep identity, a disposition and an honest cost.
+    # Child runs must keep identity, a disposition and an honest cost.
     def _pi_log(self, tmp, name, sid, entries):
         path = os.path.join(tmp, name)
         with open(path, "w") as fh:
@@ -317,7 +317,7 @@ class DigestTests(unittest.TestCase):
             return L.scan(path, since, until, set(), {}, [] if bg is None else bg, [])
 
     def test_antigravity_background_tasks_keep_their_exit_and_unfinished_stay_unknown(self):
-        """Retro 2026-12-03 D03-4: the digest said 0 background commands while Antigravity tasks exited 1."""
+        """The digest once said 0 background commands while Antigravity tasks exited 1."""
         plan = lambda cmd: ("PLANNER_RESPONSE", {"model": "m", "tool_calls": [{"name": "run_command", "args": {"CommandLine": cmd}}]})
         run = lambda k: ("GENERIC", {"content": f"Tool is running as a background task with task id: s-1/task-{k}", "status": "RUNNING"})
         bg = []
@@ -332,8 +332,8 @@ class DigestTests(unittest.TestCase):
                          [("s-1/task-2", "1", "antigravity"), ("s-1/task-4", None, "antigravity")])  # None renders unknown
 
     def test_landed_git_writes_counted_from_git_output_not_command_words(self):
-        """Retro 2026-12-01 D01-5: a commit run inside a check runner and `gh repo create --push` from a
-        background task counted zero; 2026-11-29 N29-7: a hook-refused commit masked by `|| echo` counted one."""
+        """Seen: a commit run inside a check runner and `gh repo create --push` from a
+        background task counted zero; a hook-refused commit masked by `|| echo` counted one."""
         plan = lambda *calls: ("PLANNER_RESPONSE", {"model": "m", "tool_calls": list(calls)})
         res = lambda text, **kw: ("GENERIC", dict(content=text, **kw))
         p = self._agy([
@@ -356,20 +356,20 @@ class DigestTests(unittest.TestCase):
         self.assertIn("attempts with no landing seen", R.proc_block(p, 1, 1, lambda q: q.path, None, {}, None, {})[0])
 
     def test_antigravity_nonzero_exit_is_an_error_and_hook_label_needs_a_git_write(self):
-        """Retro 2026-11-30 N30-4: `git log` plus a path named ...pathfinder-hook was labelled a hook rejection."""
+        """`git log` plus a path named ...reminder-hook was once labelled a hook rejection."""
         plan = lambda cmd: ("PLANNER_RESPONSE", {"model": "m", "tool_calls": [{"name": "run_command", "args": {"CommandLine": cmd}}]})
         res = lambda text: ("GENERIC", {"content": text})
         p = self._agy([
             ("USER_INPUT", {"content": "<USER_REQUEST>check</USER_REQUEST>"}),
-            plan("git log --oneline -3; python3 check_pathfind.py ~/Work/tries/*/pathfinder.md"),
-            res("Command exited with code 1.\n\nCommand output:\nb1fda82 sources\n~/Work/tries/pathfinder-hook: # Pathfind: a reminder hook"),
+            plan("git log --oneline -3; python3 check_plan.py ~/plans/*/plan.md"),
+            res("Command exited with code 1.\n\nCommand output:\nb1fda82 sources\n~/plans/reminder-hook: # Plan: a reminder hook"),
             plan("git add a && git commit -m x"),
             res("Command exited with code 1.\n\nCommand output:\npre-commit: gitleaks found a secret in the staged diff"),
             plan("git add a && git commit -m x"),
             res("Command exited with code 1.\n\nCommand output:\nrefcheck: pointers that do not resolve"),
         ])
         self.assertEqual([k for _, _, k, _ in p.errs], ["exit 1", "hook rejected", "commit refused"])
-        self.assertEqual(L.error_kind("No such file or directory: pathfinder-hook", "for r in a b; do git -C $r log; done"), "ENOENT")
+        self.assertEqual(L.error_kind("No such file or directory: reminder-hook", "for r in a b; do git -C $r log; done"), "ENOENT")
 
     def test_quiet_commit_and_push_landed_only_when_git_history_has_them(self):
         t0, t1 = L.ts_of("2026-11-26T10:00:00Z"), L.ts_of("2026-11-26T10:00:05Z")
@@ -393,7 +393,7 @@ class DigestTests(unittest.TestCase):
         self.assertEqual([(a[0], a[1]) for a in p.unlanded], [(9, "commit")])
 
     def test_unanswered_brief_links_to_its_near_identical_resend(self):
-        """Retro 2026-11-30 N30-3: P3 had no answer; P2 answered the same request three minutes later."""
+        """One process had no answer; another answered the same request three minutes later."""
         def proc(brief, at, final):
             p = L.Proc(f"{at}.jsonl", "log")
             p.cwd, p.brief, p.first = "/w", (1, brief), L.ts_of(at)
@@ -419,7 +419,7 @@ class DigestTests(unittest.TestCase):
         self.assertIn('"ok": "public"', out)
 
     def test_codemode_git_writes_bg_exits_and_lake_terminal_states(self):
-        """Retro 2026-12-02 D02-4: codemode commits/pushes, background .exit files, and lake failed/unknown runs."""
+        """Codemode commits/pushes, background .exit files, and lake failed/unknown runs."""
         with tempfile.TemporaryDirectory() as tmp:
             bg_dir = os.path.join(tmp, "runs", "background")
             os.makedirs(bg_dir)
@@ -490,12 +490,28 @@ class DigestTests(unittest.TestCase):
             self.assertEqual(items["20261202T190200Z-bbbbbb"]["detail"], "failed")
             self.assertIn("empty", items["20261202T190200Z-bbbbbb"]["reason"])
 
+    def test_runs_through_a_link_from_another_project(self):
+        """install.sh links digest.py into ~/.local/bin, so it may lean on nothing outside its own folder."""
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            log = self._pi_log(tmp, "s.jsonl", "s1", [
+                {"role": "user", "content": "Hello."},
+                {"role": "assistant", "usage": {"totalTokens": 7}, "content": [{"type": "text", "text": "ok"}]}])
+            link, project = os.path.join(tmp, "skills-digest"), os.path.join(tmp, "project")
+            os.symlink(os.path.join(os.path.dirname(os.path.abspath(__file__)), "digest.py"), link)
+            subprocess.run(["git", "init", "-q", project], check=True)
+            p = subprocess.run([sys.executable, link, "--since", "2026-11-25T09:00:00Z", "--until",
+                                "2026-11-25T11:00:00Z", "--repo", project, log],
+                               cwd=project, capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("7 tokens in all", p.stdout)
+
 
 class OwnerTurnsAndSkillReadsTests(unittest.TestCase):
-    """Protects review-record completeness (retro 2026-12-05 AM-4): the 12-05 00:00-08:15Z digest listed 1 of
-    68 owner turns, no codemode SKILL.md reads, and a phantom '{charter,...}' skill. testdata/am4 is that
-    window's logs reduced and redacted (owner text -> 'owner turn N', code -> its tools.read calls, results ->
-    front-matter name lines), plus a forked mirror, a chat-log mirror, a relay, a probe and failed/unseen reads."""
+    """Protects review-record completeness: one digest listed 1 of 68 owner turns, no codemode SKILL.md
+    reads, and a phantom '{charter,...}' skill. testdata/am4 keeps that window's shape with every text
+    replaced (owner text -> 'owner turn N', code -> its tools.read calls, results -> front-matter name
+    lines), plus a forked mirror, a chat-log mirror, a relay, a probe and failed/unseen reads."""
 
     def test_saved_sample_counts_each_owner_turn_once_and_confirmed_skill_reads(self):
         import shutil

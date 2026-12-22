@@ -671,13 +671,10 @@ time.sleep(60)
         self.assertTrue(lock_file.exists(), "worker-dispatch status must not delete stale active locks")
 
         # Even if active lock is pruned later via clean/preflight, durable receipt keeps unfinished work visible.
-        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "maintain"))
-        import loose_ends as le  # noqa: E402
         self.assertEqual(self._run_cli("clean", "--json").returncode, wd.EXIT_OK)
         self.assertFalse(lock_file.exists())
-        scan = le.scan_loose_ends(None, wd_state_dir=str(self.state))
-        self.assertFalse(scan["clean"])
-        self.assertEqual([r["run_id"] for r in scan["dead_workers"]], ["dead-detached"])
+        receipt = json.loads((rdir / "receipt.json").read_text(encoding="utf-8"))
+        self.assertEqual(receipt["status"], "running_detached")
 
     def test_control_json_pause_resume_and_stop(self) -> None:
         self.assertEqual(self._run_cli("control", "--pause", "--note", "wait for check", "--json").returncode, 0)
