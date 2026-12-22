@@ -1,115 +1,135 @@
 #!/usr/bin/env bash
-# install.sh contract test, in a throwaway HOME:
-#   idempotent     a second run leaves every file, link and byte in HOME as the first left them;
-#   non-clobbering user skills, edited copies, private context lines, unrelated pi/claude/agy hooks
-#                  and custom policy.json survive byte for byte.
-# Never touches the network (--relink-only) or the real HOME. Run: bash tools/test_install.sh
+# install.sh in throwaway homes and a throwaway clone of whatever is on disk now. Never touches the real
+# home, this repo's git config, or the network. Run: bash tools/test_install.sh
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+unset $(git rev-parse --local-env-vars)  # git sets these for hooks; they would redirect the clone's commands
+SRC="$(cd "$(dirname "$0")/.." && pwd)"
+OLD=0ebb2722b9eb99368d8f023479ba78345bf84ea4  # the last release before the 17 -> 11 skill change
+T="$(mktemp -d)"; T="$(cd "$T" && pwd -P)"; trap 'rm -rf "$T"' EXIT
 fail=0
-bad() { echo "FAIL $*"; fail=1; }
 ok() { echo "ok   $*"; }
-snap() {
+bad() { echo "FAIL $*"; fail=1; }
+check() { local what="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$what"; else bad "$what"; fi; }
+not() { ! "$@"; }
+
+# A commit holding the current working tree, without moving any ref or the index of the real repo.
+cp "$(git -C "$SRC" rev-parse --absolute-git-dir)/index" "$T/index"
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+GIT_INDEX_FILE="$T/index" git -C "$SRC" add -A
+NEW="$(git -C "$SRC" commit-tree -m new "$(GIT_INDEX_FILE="$T/index" git -C "$SRC" write-tree)")"
+R="$T/repo"
+git clone -q --shared --no-checkout "$SRC" "$R" 2>/dev/null
+git -C "$R" remote remove origin
+at() { git -C "$R" checkout -q --force --detach "$1"; }
+run() { local home="$1"; shift; env -i PATH="$PATH" HOME="$home" bash "$R/install.sh" --relink-only "$@"; }
+snap() {  # every path under a folder with its link target or content hash
   python3 - "$1" <<'PY'
-import hashlib, os, stat, sys
-base = sys.argv[1]
-entries, files = [], []
-for cur, dirs, fnames in os.walk(base, followlinks=False):
-    dirs.sort(); fnames.sort()
-    rel = os.path.relpath(cur, base)
-    entries.append(("." if rel == "." else "./" + rel, "d", ""))
-    for name in sorted(dirs + fnames):
+import hashlib, os, sys
+for cur, dirs, files in os.walk(sys.argv[1]):
+    for name in sorted(dirs + files):
         p = os.path.join(cur, name)
-        st = os.lstat(p)
-        rp = "./" + os.path.relpath(p, base)
-        if stat.S_ISLNK(st.st_mode):
-            entries.append((rp, "l", os.readlink(p)))
-        elif stat.S_ISREG(st.st_mode):
-            entries.append((rp, "f", ""))
-            files.append((rp, p))
-for rp, kind, target in sorted(set(entries)):
-    print(f"{rp} {kind} {target}")
-for rp, p in sorted(files):
-    h = hashlib.sha256(open(p, "rb").read()).hexdigest()
-    print(f"{h}  {rp}")
+        what = "-> " + os.readlink(p) if os.path.islink(p) else "dir" if os.path.isdir(p) else hashlib.sha256(open(p, "rb").read()).hexdigest()
+        print(os.path.relpath(p, sys.argv[1]), what)
 PY
 }
-run() { env -i PATH="$PATH" HOME="$1" bash "$ROOT/install.sh" --relink-only "${@:2}"; }
-
-run "$T/clean" --help > "$T/help"
-grep -q 'not a skill resolver or proof a host loaded skills' "$T/help" && [ ! -e "$T/clean" ] \
-  && ok "help names context boundary without installing" || bad "help contract"
-awk -F '\t' '$1=="uv" && NF==6 && $2=="optional" {uv++} $1=="gitleaks" && $2=="required" {gl++}
-    END {exit !(uv==1 && gl==1)}' "$ROOT/tools.tsv" || bad "tool manifest contract"
-
-# --- A: clean HOME with a user's own things beside ours
-A="$T/a"; mkdir -p "$A/.claude/skills/mine" "$A/.pi/agent" "$A/.gemini/config"
-printf -- '---\nname: mine\ndescription: mine\n---\nmy own skill\n' > "$A/.claude/skills/mine/SKILL.md"
-printf '# my rules\nprivate line kept\n' > "$A/AGENTS.md"
-printf '{\n  "theme": "dark",\n  "skills": ["/opt/other-skill"]\n}\n' > "$A/.pi/agent/settings.json"
-printf '{\n  "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "echo user-claude-hook"}]}]}\n}\n' > "$A/.claude/settings.json"
-printf '{\n  "user-group": {"Stop": [{"hooks": [{"type": "command", "command": "echo user-agy-hook"}]}]}\n}\n' > "$A/.gemini/config/hooks.json"
-cp "$A/.claude/skills/mine/SKILL.md" "$T/mine.orig"
-run "$A" --context "$A/AGENTS.md" --hooks pi,claude,agy > "$T/a1.log" 2>&1 || { bad "first run exited $? ($(tail -1 "$T/a1.log"))"; }
-snap "$A" > "$T/a1.snap"
-run "$A" --hooks pi,claude,agy > "$T/a2.log" 2>&1 || bad "second run exited $?"
-snap "$A" > "$T/a2.snap"
-if diff -q "$T/a1.snap" "$T/a2.snap" >/dev/null; then ok "second run changes nothing in HOME (including --hooks)"
-else bad "second run drifted:"; diff "$T/a1.snap" "$T/a2.snap" | head -20; fi
-n=$(find "$ROOT/own" -mindepth 2 -maxdepth 2 -name SKILL.md | wc -l)
-[ "$(find "$A/.claude/skills" -maxdepth 1 -type l -lname "$ROOT/own/*" | wc -l)" -eq "$n" ] && ok "all $n own/ skills linked" || bad "own/ links != $n"
-cmp -s "$T/mine.orig" "$A/.claude/skills/mine/SKILL.md" && [ ! -L "$A/.claude/skills/mine" ] && ok "user's own skill untouched" || bad "user's own skill changed"
-head -2 "$A/AGENTS.md" | cmp -s - <(printf '# my rules\nprivate line kept\n') && ok "private context lines kept" || bad "private context lines changed"
-grep -q '<!-- principles:start' "$A/AGENTS.md" && ok "principles block written" || bad "no principles block in context file"
-[ -L "$A/.local/bin/skills-maintain" ] && "$A/.local/bin/skills-maintain" --help >/dev/null && ok "skills-maintain CLI linked and runnable" || bad "skills-maintain CLI missing or broken"
-[ -L "$A/.local/bin/worker-dispatch" ] && "$A/.local/bin/worker-dispatch" --help >/dev/null && ok "worker-dispatch CLI linked and runnable" || bad "worker-dispatch CLI missing or broken"
-[ -L "$A/.local/bin/skills-handoff" ] && [ "$(readlink "$A/.local/bin/skills-handoff")" = "$ROOT/tools/handoff/handoff.py" ] && "$A/.local/bin/skills-handoff" --help >/dev/null && ok "skills-handoff CLI linked and runnable" || bad "skills-handoff CLI missing or broken"
-[ ! -e "$A/.local/bin/optchat-mem" ] && [ ! -L "$A/.local/bin/optchat-mem" ] && ok "host-specific optchat-mem skipped on fresh HOME" || bad "optchat-mem leaked into fresh HOME"
-python3 - "$A/.config/skills/policy.json" "$A/.pi/agent/settings.json" "$A/.claude/settings.json" "$A/.gemini/config/hooks.json" <<'PY' && ok "hooks + policy.json wired non-destructively" || bad "hooks wiring broken or clobbered user settings"
-import json, sys
-policy = json.load(open(sys.argv[1]))
-pi = json.load(open(sys.argv[2]))
-claude = json.load(open(sys.argv[3]))
-agy = json.load(open(sys.argv[4]))
-ok = (
-    policy.get("mode") == "observe"
-    and pi.get("theme") == "dark"
-    and "/opt/other-skill" in pi.get("skills", [])
-    and any("pi-policy.ts" in e for e in pi.get("extensions", []))
-    and any("user-claude-hook" in json.dumps(e) for e in claude.get("hooks", {}).get("PreToolUse", []))
-    and any("claude-policy pre-tool" in json.dumps(e) for e in claude.get("hooks", {}).get("PreToolUse", []))
-    and "user-group" in agy
-    and "skills-policy" in agy
-    and any("agy-policy pre-tool" in json.dumps(e) for e in agy["skills-policy"].get("PreToolUse", []))
-)
-sys.exit(0 if ok else 1)
-PY
-
-# --- B: custom policy.json is never overwritten on rerun
-printf '{"mode": "enforce", "custom_flag": true}\n' > "$A/.config/skills/policy.json"
-run "$A" --hooks pi > "$T/a3.log" 2>&1 || bad "third run exited $?"
-grep -q '"custom_flag": true' "$A/.config/skills/policy.json" && ok "existing policy.json preserved" || bad "existing policy.json clobbered"
-
-# --- B2: context sync rebases both local references/ and sibling ../<skill>/references/ links
-CTX="$A/AGENTS.md"
-run "$A" --context "$CTX" > "$T/ctx.log" 2>&1 || bad "context sync exited $?"
-python3 - "$CTX" "$ROOT" <<'PY' && ok "context links rebased to existing absolute paths" || bad "context link rebase broken"
+at "$NEW"
+skills="$(ls "$R/own")"; n="$(wc -w <<<"$skills")"
+links_all() {  # the folder's links are exactly the current skills, all alive
+  local s; for s in $skills; do [ -f "$1/$s/SKILL.md" ] || return 1; done
+  [ "$(find "$1" -maxdepth 1 -type l | wc -l)" -eq "$n" ]
+}
+no_dead_links() { local d l; for d in "$@"; do for l in "$d"/*; do [ -e "$l" ] || return 1; done; done; }
+routes_everything() {  # every link in a context file is absolute and real, and every skill is reachable
+  python3 - "$1" "$R/own" $skills <<'PY'
 import os, re, sys
-txt = open(sys.argv[1]).read()
-root = sys.argv[2]
-assert "](../" not in txt and "](references/" not in txt, "unrebased relative link left in context"
-links = re.findall(r"\]\((/[^)\s]+)\)", txt)
-assert any(p.endswith("/own/experiment/references/gauge.md") for p in links), f"missing gauge link: {links}"
-assert all(os.path.exists(p) for p in links), f"broken rebased link: {[p for p in links if not os.path.exists(p)]}"
+text, own, names = open(sys.argv[1], encoding="utf-8").read(), sys.argv[2], sys.argv[3:]
+links = [l for l in re.findall(r"\]\(([^)\s]+)\)", text) if "://" not in l]
+assert links and all(l.startswith("/") and os.path.exists(l) for l in links), links
+missing = [n for n in names if n != "principles" and f"{own}/{n}/SKILL.md" not in links]
+assert not missing, missing
 PY
+}
 
-# --- C: a locally edited copy of one of our skills is a collision, left alone (exit 3)
-B="$T/b"; mkdir -p "$B/.claude/skills"
-cp -r "$ROOT/own/design" "$B/.claude/skills/design"; echo "my local edit" >> "$B/.claude/skills/design/SKILL.md"
-before="$(snap "$B/.claude/skills/design")"
-set +e; run "$B" > "$T/b.log" 2>&1; rc=$?; set -e
-[ "$rc" -eq 3 ] && grep -q "COLLISION design" "$T/b.log" && ok "edited copy reported as collision (exit 3)" || bad "edited copy: exit $rc, no collision line"
-[ "$before" = "$(snap "$B/.claude/skills/design")" ] && ok "edited copy byte-identical" || bad "edited copy was changed"
+echo "-- an empty home"
+A="$T/a"; mkdir "$A"
+check "first run succeeds" run "$A" --context "$A/.claude/CLAUDE.md"
+check "all $n skills linked for Claude Code" links_all "$A/.claude/skills"
+check "all $n skills linked for other agents" links_all "$A/.agents/skills"
+check "the router reaches every skill by absolute path" routes_everything "$A/.claude/CLAUDE.md"
+check "no pi settings invented" test ! -e "$A/.pi"
+check "no retired command linked" test ! -e "$A/.local/bin/skills-maintain"
+snap "$A" > "$T/1"; run "$A" >/dev/null; snap "$A" > "$T/2"
+check "a second run changes nothing" cmp "$T/1" "$T/2"
+
+echo "-- the linked commands, from an unrelated project"
+mkdir -p "$T/project"; git init -q "$T/project"
+from_project() { (cd "$T/project" && env -i PATH="$A/.local/bin:$PATH" HOME="$A" "$@"); }
+check "skills-digest" from_project skills-digest
+check "worker-dispatch" from_project worker-dispatch --help
+
+echo "-- a home with the user's own things"
+B="$T/b"; mkdir -p "$B/.claude/skills/mine" "$B/.local/bin" "$B/.pi/agent"
+echo "my own skill" > "$B/.claude/skills/mine/SKILL.md"
+printf '# my rules\r\nprivate line\r\n' > "$B/AGENTS.md"; cp "$B/AGENTS.md" "$T/agents.orig"
+echo '{"theme": "dark", "skills": ["/opt/other"], "extensions": ["/opt/x.ts"]}' > "$B/.pi/agent/settings.json"
+echo "my tool" > "$B/.local/bin/worker-dispatch"
+ln -s /opt/nowhere "$B/.local/bin/their-dead-link"
+ln -s "$R/tools/gone.py" "$B/.local/bin/our-dead-link"
+set +e; run "$B" --context "$B/AGENTS.md" > "$T/b.log" 2>&1; rc=$?; set -e
+check "a taken command name is reported (exit 3)" test "$rc" -eq 3
+check "  and left alone" grep -qx "my tool" "$B/.local/bin/worker-dispatch"
+check "own skill untouched" grep -qx "my own skill" "$B/.claude/skills/mine/SKILL.md"
+check "context lines kept byte for byte" cmp -n "$(wc -c < "$T/agents.orig")" "$T/agents.orig" "$B/AGENTS.md"
+check "pi settings keep the user's entries" python3 -c '
+import json, sys; d = json.load(open(sys.argv[1]))
+assert d["theme"] == "dark" and "/opt/other" in d["skills"] and d["extensions"] == ["/opt/x.ts"]' "$B/.pi/agent/settings.json"
+check "someone else's dead link stays" test -L "$B/.local/bin/their-dead-link"
+check "our dead link is removed" test ! -L "$B/.local/bin/our-dead-link"
+
+echo "-- an edited copy of one of our skills"
+C="$T/c"; mkdir -p "$C/.claude/skills"; cp -r "$R/own/design" "$C/.claude/skills/design"
+echo "my edit" >> "$C/.claude/skills/design/SKILL.md"; snap "$C/.claude/skills/design" > "$T/1"
+set +e; run "$C" > "$T/c.log" 2>&1; rc=$?; set -e
+snap "$C/.claude/skills/design" > "$T/2"
+check "reported as a collision (exit 3)" test "$rc" -eq 3 -a -n "$(grep 'COLLISION design' "$T/c.log")"
+check "  and byte-identical" cmp "$T/1" "$T/2"
+
+echo "-- upgrading from the previous release"
+if git -C "$R" cat-file -e "$OLD^{commit}" 2>/dev/null; then
+  D="$T/d"; mkdir -p "$D/.pi/agent" "$D/.gemini"
+  echo '{"theme": "dark", "skills": ["/opt/other"], "extensions": ["/opt/x.ts"]}' > "$D/.pi/agent/settings.json"
+  printf '# my rules\n' > "$D/AGENTS.md"
+  at "$OLD"; run "$D" --context "$D/AGENTS.md" > /dev/null
+  check "before: the old release installed" test -L "$D/.claude/skills/frame" -a -L "$D/.local/bin/skills-handoff"
+  at "$NEW"
+  check "upgrade succeeds" run "$D"
+  check "exactly the $n current skills remain" links_all "$D/.claude/skills"
+  check "no dead links in any folder" no_dead_links "$D/.claude/skills" "$D/.agents/skills" "$D/.local/bin"
+  check "git hooks that still call skills-maintain keep working" "$D/.local/bin/skills-maintain" ratchet
+  check "the context copy is the new router" routes_everything "$D/AGENTS.md"
+  check "the user's context line survives" grep -qx "# my rules" "$D/AGENTS.md"
+  check "pi settings list the current skills and nothing retired" python3 -c '
+import json, os, sys; d, home, names = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3:]
+ours = [os.path.basename(s) for s in d["skills"] if not s.startswith("!") and s != "/opt/other"]
+assert sorted(ours) == sorted(names) and "/opt/other" in d["skills"], ours
+assert d["extensions"] == ["/opt/x.ts"], d["extensions"]' "$D/.pi/agent/settings.json" "$D" $skills
+  snap "$D" > "$T/1"; run "$D" >/dev/null; snap "$D" > "$T/2"
+  check "a second run changes nothing" cmp "$T/1" "$T/2"
+else
+  echo "skip upgrade: $OLD is not in this clone's history (shallow clone?)"
+fi
+
+echo "-- pulling a newer installer"
+P="$T/pull"; git clone -q "$R" "$T/origin" 2>/dev/null
+git -C "$T/origin" checkout -q -B main "$NEW"; git clone -q "$T/origin" "$P" 2>/dev/null
+echo 'echo "newer installer, args: $*"' > "$T/origin/install.sh"
+git -C "$T/origin" commit -qam newer; mkdir "$T/e"
+env -i PATH="$PATH" HOME="$T/e" bash "$P/install.sh" --context "$T/e/x.md" > "$T/pull.log" 2>&1 || true
+check "the pulled installer is the one that runs" grep -qx "newer installer, args: --context $T/e/x.md" "$T/pull.log"
+
+echo "-- arguments"
+check "--help installs nothing" run "$T/none" --help
+check "  no home created" test ! -e "$T/none"
+check "an unknown option is refused" not run "$T/none" --hooks pi
 
 [ "$fail" -eq 0 ] && echo "install: all checks pass" || { echo "install: see FAIL lines"; exit 1; }

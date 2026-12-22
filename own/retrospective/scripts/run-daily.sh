@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Review each finished UTC day of agent sessions once, through the pathfinder entry point.
+# Review each finished UTC day of agent sessions once, using the retrospective skill.
 #
 #   run-daily.sh            review every unreported day in the catch-up window (oldest first)
 #   run-daily.sh --dry-run  print what it would do, run nothing
@@ -20,13 +20,12 @@ CONFIG="${RETRO_CONFIG:-$HOME/.config/retrospective/config.sh}"
 # Defaults; the config overrides any of these.
 RETRO_LOG_GLOBS=()
 RETRO_RECORD_GLOBS=()        # helper-run JSON records (task/state/report), optional
-RETRO_REPOS=()               # git repos for --repo rework/bypass audit, optional
+RETRO_REPOS=()               # git repos whose history confirms quiet commits and pushes, optional
 RETRO_USAGE_GLOBS=()          # optional per-call usage ledgers (set in host config)
 RETRO_QUOTA_READINGS=""       # optional plan quota readings JSONL; empty = not recorded
 RETRO_VALUE_LAKE=""           # optional value lake dir (records/jobs, runs); empty = not recorded
 RETRO_VALUE_CMD=""            # optional shell command prefix matched to value lake runs
-RETRO_SKILLS_SETTINGS=""      # optional settings.json 'skills' list; empty = opens only
-RETRO_CUE_LOG=""              # optional cue log JSONL; empty = not recorded
+RETRO_SKILLS_SETTINGS=""      # optional settings.json 'skills' list to count opens for; empty = this library
 RETRO_REPORT_DIR="$HOME/retrospectives"
 RETRO_STATE_DIR="$HOME/.local/state/retrospective"
 RETRO_CATCHUP_DAYS=7
@@ -41,7 +40,7 @@ RETRO_SANDBOX_RW=()         # extra writable paths inside RETRO_SANDBOX (e.g. ~/
 RETRO_ENV_NOTE=""           # where this host already records things (helper records, bg logs, git, CLIs)
 RETRO_QUOTA_CMD=""            # exit 0 = go; nonzero = skip; stdout = reason
 RETRO_CWD="$HOME"             # where the run starts (its skills and AGENTS files load from here)
-RETRO_ENTRY='/skill:design'
+RETRO_ENTRY='/skill:retrospective'
 RETRO_AGENT_ARGS=()           # extra harness flags (e.g. extensions to load)
 # shellcheck source=/dev/null
 . "$CONFIG"
@@ -139,10 +138,9 @@ for n in "${!days[@]}"; do
   [ -n "$RETRO_VALUE_LAKE" ] && rec_args+=(--lake "$RETRO_VALUE_LAKE")
   [ -n "$RETRO_VALUE_CMD" ] && rec_args+=(--value-cmd "$RETRO_VALUE_CMD")
   [ -n "$RETRO_SKILLS_SETTINGS" ] && rec_args+=(--settings "$RETRO_SKILLS_SETTINGS")
-  [ -n "$RETRO_CUE_LOG" ] && rec_args+=(--cue-log "$RETRO_CUE_LOG")
   python3 "$HERE/digest.py" --since "$since" --until "$until" --max-chars "$RETRO_MAX_DIGEST_CHARS" --links "$RETRO_STATE_DIR/logs/$day" \
     "${rec_args[@]}" "${RETRO_LOG_GLOBS[@]}" > "$digest"
-  # nothing ran, or only sessions that spent nothing (an /exit-only session): no model call (retro 2026-10-17 R1)
+  # nothing ran, or only sessions that spent nothing (an /exit-only session): no model call
   if sed -n 3p "$digest" | grep -Eq '^0 processes|, 0 background commands, 0 tokens in all'; then
     printf '# %s\n\nNo agent sessions in this window.\n' "$day" > "$RETRO_REPORT_DIR/$day.md"
     clear_pending "$day"; note "$day" "empty" "-" "0" "0.00" "-"; continue

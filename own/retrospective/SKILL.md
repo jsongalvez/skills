@@ -1,46 +1,49 @@
 ---
 name: retrospective
-description: Use on daily reviews, untriaged latest.md reports, or after substantial work. Weighs spend vs value from logs, audits skill health and skill_memory.py cues (RETEST CEILING, fossil audit, CORPUS REVIEW DUE), routes misses to ledgers, and triages queued classes.
-metadata:
-  discovery: index-only
+description: Use to review past sessions for waste and missed skills, to work through a review report nobody has acted on, to turn a repeated miss or an outside idea into code, a hook, or a skill edit, and to write, merge, or prune skills and agent instructions such as AGENTS.md. Reads session logs without changing them, and needs no separate records.
 ---
 
 # Retrospective
 
-Every process serves the goal; spend buying no value is **waste**. Ground truth is the log; fix what let the agent err, not the agent. Daily runner: [README.md](README.md).
+Look at what agents really did, find the waste and the repeated misses, and fix each one where it will stop happening. Fix what let the agent go wrong. The next agent will not remember a scolding.
 
-## Inputs
-- Project goal + value unit, last report, and read-only session logs / JSONL telemetry (quote only scrubbed lines; never copy raw logs into repos).
-- Run `python3 scripts/digest.py --since <ISO> --until <ISO> ...` for redacted counts (`path:line`); **you** judge waste and classes from logs.
+To write or restructure a skill, an `AGENTS.md`, or a workflow, or to use an idea from outside, go straight to [references/authoring.md](references/authoring.md).
 
-## 1. Check Prior Fixes
-Mark each last-report finding **Resolved** (live and spend gone), **Recurring**, or **Unknown** (with what settles it).
+## 1. Get the facts
 
-## 2. Weigh Spend vs Value
-For top spenders and all failed/stopped processes, record spend (tokens, quota, money, wall/blocked time, repeated user prompts) vs goal value (accepted results, decisions, landed commits) citing `path:line`. Flag high spend / low value, cheaper routes, unread outputs, and unresumable stops.
+Run `skills-digest`. It reads the last day of Claude Code, pi, and Antigravity sessions on this machine and prints spending, failures, the user's own messages, and how often each skill was opened, with the log line behind each. `skills-digest --days 7` covers a week, and `--help` lists the rest, including other log locations. If the command is missing, run `digest.py` in the `scripts` folder next to this file. If you cannot run commands, read the newest log files directly. If there are no logs you can read, work from what you can see and say so.
 
-Done when: top spenders and failed/stopped processes have spend, value, and gap lines with `path:line`.
+It counts and does not judge. Read the log lines before you decide what a number means. Digests quote the user, so keep them out of every repo.
 
-## 3. Audit Skills Health, Corpus Fitness, & Signal Routing
-- Per installed skill: **`used`** (moment came, opened first, `Done when` met), **`ignored`** (opened, step skipped), **`missed`** (moment came, unopened), or **`idle`** (no moment), citing `path:line`.
-- **Owner corrections are signal, not the score:** route uncovered owner corrections and verified negative runs into **concrete regression checks and hypothesis/epistasis ledgers** rather than unverified prose edits. First sighting = **strike 1** (record to ledger); repeat = **strike 2** -> route fix via `diagnose`.
-- Log each cross-skill miss or scattered obligation as a structured JSONL record (`kind: failure_class|strike|obligation_scatter`, `skills: [...]`) so `skill_memory.py` can count it.
+If there is an earlier report, first check each of its fixes: gone, back again, or cannot tell.
 
-Done when: every installed skill has a row and every owner correction or verified negative run is routed into concrete regression checks/ledgers or strike-routed.
+## 2. Weigh spending against results
 
-## 4. Classify, Check Memory, & Rank
-- Group gaps into **failure classes** with owning layer and total cost.
-- Before drafting any skill edit, run `python3 tools/memory/skill_memory.py` to inspect past attempts, **predicted vs observed flips/regressions**, gauge model provenance, and **`RETEST CEILING`** alerts (when model upgrades reopen `vehicle-ceiling` records in `experiment`).
-- **Model-upgrade trigger:** whenever a model upgrade fires `RETEST CEILING`, **also trigger the model-upgrade fossil & dead-scaffolding audit** (`distill` [landing-check.md](../distill/references/landing-check.md) §4) and explicitly flag older-model evidence for re-verification on the current model rather than patching blindly from yesterday's report.
-- **`CORPUS REVIEW DUE`** (live cue from repeated cross-skill failures or scattered obligations since the last verified review) -> run an on-demand `distill` §2 corpus review instead of per-skill wording patches. It closes only when verified affected-skill checks pass and record `reviewed_through` via `skill_memory.py --record-review`; a failed check leaves it open.
-- **Targeted rechecks only (`minimum-work`):** when a skill or routing cue changes, or a concrete miss surfaces, recheck **only the affected claims/cases** — no standing full-bank reruns of untouched behavior and no mandatory boilerplate report sections when clean.
-- Rank **S1** (user/commit/data/money damage or Recurring), **S2** (large spend or repeated attention), **S3** (rest). Record **one accountable row per important process finding** (`evidence | owner | next check`). Pair empirical lines with `experiment` normal-ops audits; never change model defaults from one run.
+Take the most expensive sessions and every one that failed or stopped. For each, set what it cost beside what came of it: an accepted result, a decision, a change that landed. Look for high cost with little to show, a cheaper way that was there, output nobody read, a stop nobody could resume, and the user having to say the same thing twice.
 
-Done when: every gap is classed, ranked, and checked against `skill_memory.py`, model upgrades queue both `RETEST CEILING` and the fossil audit, and any `CORPUS REVIEW DUE` cue is routed to `distill` or queued.
+## 3. Check the skills
 
-## 5. Apply, Queue, & Triage
-- **Scheduled unattended run:** queue every fix, change nothing.
-- **Interactive run:** apply reversible fixes via `diagnose`; queue owner-only asks (`principles` Owner authority).
-- **Untriaged `latest.md`:** interactive agent owns triage — apply or close each class with evidence (`Applied | Closed | Owner`) and append `## Lead triage (YYYY-MM-DD)` ending with `Needs owner:`.
+For each skill whose moment came up, was it opened and followed, opened with a step skipped, or not opened? Zero opens can mean a skill is useless or that nobody could find it, so look for the moments it was meant for. A correction from the user points to a miss. It is not a grade.
 
-Done when: report is written or every queued class has a Lead triage line.
+## 4. Two strikes before you change a skill
+
+- **First time:** fix the cause in the project where it happened, in code, types, tests, or a hook. Note it in that project, not in the repo these skills come from, which is public. Do not edit a skill. Rules added for one-off events pile up, and every later reader pays for them.
+- **Same kind again:** find out why it repeated.
+  - **The skill was not opened:** sharpen its row in the [router](../principles/SKILL.md) and its `description`, using words that fit the moment it was needed.
+  - **It was opened but unclear, or lacked the rule:** edit that one skill. If a machine could check the rule, [enforce it](../diagnose/SKILL.md) in code instead.
+
+Say in the commit message what kind of failure it was and why the rule changed. `git log -p` on a skill's file is then its whole history, and no other ledger is needed.
+
+## 5. Act, or leave it ready
+
+With the user present, make the changes that can be undone and [ask about the rest](../principles/SKILL.md). In a scheduled run with nobody there, change nothing, because nobody would see the change before other agents rely on it. Write the report and list the fixes. When you find a report nobody has worked through, close every item in it as done, dropped with a reason, or needing the user.
+
+## When a new model arrives, or every few months
+
+Read each skill as if for the first time. Delete rules the current model follows without being told, and skills whose moment never came. Keep safety rules, decisions the user made, and facts nobody could guess. Search for whatever links to a rule before you remove it. Finding nothing to delete is a fine result. Git keeps the old text.
+
+## Done when
+
+- The expensive, failed, and stopped sessions each have a cost, a result, and the log line behind it, or you said which logs you could not read.
+- Every miss is treated as a first or a repeated one, and is either fixed in one place or listed for someone who can.
+- Earlier fixes were checked, and nothing private was copied into a repo.

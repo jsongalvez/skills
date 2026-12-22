@@ -1,38 +1,45 @@
-# retrospective: running it daily
+# Running the retrospective every day (optional)
 
-`SKILL.md` is the method. This file is the machinery for running it unattended once a day; nothing here is loaded into an agent's context.
+An agent can use [the skill](SKILL.md) at any time without anything on this page. This page is for running it unattended once a day, on Linux with systemd and [pi](https://github.com/earendil-works/pi). Agents never load it.
 
-- `scripts/digest.py` (+ `digest_logs/spend/value/render/skills.py`): reads JSONL session logs, usage ledgers, quota readings and optional value-lake records in place and prints redacted counts with `path:line`: spend reconciled with the ledgers, quota, the user's messages, value, errors by kind, SKILL.md opens per installed skill and cue firings vs opens, rework/bypasses per `--repo`, and one row per process; no detection logic (stdlib Python). `--scrub` redacts a file.
-- `scripts/run-daily.sh`: for each finished UTC day in the catch-up window without a report: quota gate, digest, then one headless harness run (`pi -p`, tools from `RETRO_TOOLS`, default `read`; bash only for reading, named in `RETRO_ENV_NOTE`) whose prompt enters through the `design` skill; the answer is scrubbed and saved as `<report dir>/YYYY-MM-DD.md`, with `latest.md` and a `log.md` line (status, model, tokens, logged cost, skills the run read). While a day's run is going, `<state dir>/running.json` holds its day, model, thinking, start time, runner pid, session dir and the days still planned (written atomically before the call, removed after it and on exit; a dead pid means stale). `--dry-run` shows the plan.
-- `scripts/install-timer.sh`: a systemd user timer that calls the runner a few times a day (`--remove` undoes it). Needs lingering (`loginctl enable-linger`) to fire while logged out.
+## The parts
 
-## Host config
+- **`digest.py`**, which `install.sh` links as `skills-digest`, reads session logs in place and prints counts, each with the log line behind it: tokens and cost per session, failed tool calls by kind, how often each skill was opened, background commands and how they ended, and your own messages. Secret-looking strings are redacted. It counts and never judges. `skills-digest --help` lists the options.
+- **`run-daily.sh`** reviews each finished UTC day that has no report yet, oldest first. It runs the digest, hands it to one headless `pi -p` run of the skill, and saves the answer as `YYYY-MM-DD.md`, with `latest.md` pointing at the newest and one line per run in `log.md`. `--dry-run` shows what it would do.
+- **`install-timer.sh`** sets up a systemd user timer that calls the runner a few times a day, so a day missed while the machine was off gets picked up. `--remove` undoes it. For the timer to fire while you are logged out, run `loginctl enable-linger`.
 
-`~/.config/retrospective/config.sh` (or `$RETRO_CONFIG`), a bash file that stays on the host:
+While a day is being reviewed, `running.json` in the state folder names the day, model and process. If your quota check says no, `pending.json` keeps the day until a later run reviews it.
+
+## Settings
+
+Put them in `~/.config/retrospective/config.sh` (or the file `$RETRO_CONFIG` names). It stays on your machine. Everything has a default except the log locations:
 
 ```bash
-RETRO_LOG_GLOBS=('~/.pi/agent/sessions/**/*.jsonl' '~/.claude/projects/**/*.jsonl')  # every session store
-RETRO_SKILLS_SETTINGS="$HOME/.pi/agent/settings.json"  # 'skills' list = installed skills (skills health)
-RETRO_CUE_LOG="$HOME/.local/state/pathfinder-cue.jsonl"  # optional / legacy pathfinder cue log
-RETRO_REPORT_DIR="$HOME/retrospectives"     # the one place reports live; outside any repo
+RETRO_LOG_GLOBS=('~/.pi/agent/sessions/**/*.jsonl' '~/.claude/projects/**/*.jsonl')
+RETRO_REPORT_DIR="$HOME/retrospectives"        # keep reports outside any repo
 RETRO_STATE_DIR="$HOME/.local/state/retrospective"
-RETRO_RECORD_GLOBS=()                      # helper-run JSON records, if the harness keeps them
-RETRO_REPOS=()                             # git repos passed to digest.py --repo
-RETRO_USAGE_GLOBS=()                        # optional per-call usage ledgers (spend source)
-RETRO_QUOTA_READINGS=""                     # optional plan quota readings JSONL, if any
-RETRO_VALUE_LAKE=""                         # optional value-lake dir for jobs/runs, if any
-RETRO_VALUE_CMD=""                          # optional CLI token matching value-lake shell calls
-RETRO_FIRST_DAY=2026-01-01                  # never review days before this (first install)
-RETRO_MODEL="provider/model-id"             # a free or fixed-plan model
-RETRO_QUOTA_CMD="$HOME/.config/retrospective/quota.sh"  # exit nonzero (reason on stdout) to skip
-RETRO_CWD="$HOME/skills"                    # start dir whose skills/AGENTS the run should see
-RETRO_AGENT_ARGS=()                         # e.g. (--no-extensions -e /path/to/redactor.ts)
-RETRO_SANDBOX=""                            # set to "systemd-run" for kernel RO mount sandbox
-RETRO_SANDBOX_RW=()                         # extra ReadWritePaths inside sandbox (e.g. ~/.pi/auth)
+RETRO_MODEL="provider/model-id"                # pick one on a free or fixed-price plan
+RETRO_FIRST_DAY=2026-01-01                     # never review days before this
+RETRO_CWD="$HOME"                              # start here, so the run sees that folder's instructions
+RETRO_QUOTA_CMD=""                             # a command that exits non-zero, printing why, to skip a run
+RETRO_REPOS=()                                 # repos whose git history confirms commits that printed nothing
+RETRO_SKILLS_SETTINGS=""                       # a pi settings.json; empty counts opens of this library's skills
+RETRO_TOOLS=read                               # tools the run may use
+RETRO_ENV_NOTE=""                              # where else this machine records things worth reading
+RETRO_AGENT_ARGS=()                            # extra pi flags, such as an extension that redacts keys
+
+# Optional extra records, if you keep them
+RETRO_RECORD_GLOBS=()                          # one JSON file per helper run
+RETRO_USAGE_GLOBS=()                           # one JSON line per model call
+RETRO_QUOTA_READINGS=""                        # plan usage over time
+RETRO_VALUE_LAKE=""                            # job and run records, to weigh spend against results
+RETRO_VALUE_CMD=""                             # the shell command that starts those jobs
 ```
 
-Every variable has a default in `run-daily.sh`. The harness must list both `design` and `retrospective` among its skills.
+pi must have the `retrospective` skill installed, because the run starts with it. The top of `run-daily.sh` lists a few more settings, such as the time limit and thinking level.
 
 ## Safety
 
-The scheduled run has read-only tools because no agent checks its fixes before they land; it queues them, and the next interactive session reviews and applies them. When `RETRO_TOOLS` includes `bash`, set `RETRO_SANDBOX=systemd-run` (with `RETRO_SANDBOX_RW=("$HOME/.pi/auth")` when `auth.json` is symlinked into its own dir for OAuth lock/refresh) so the kernel enforces `ProtectSystem=strict` and `ProtectHome=read-only` outside the session and auth-lock directories. Digests and reports hold scrubbed quotes from logs: keep both directories out of git and private (`umask 077`).
+The scheduled run only reads. Nobody checks its fixes before they would land, so it queues them for the next interactive session. If you add `bash` to `RETRO_TOOLS`, also set `RETRO_SANDBOX=systemd-run`, which makes the kernel refuse writes outside the session folder. List anything else it must write, such as an auth lock folder, in `RETRO_SANDBOX_RW=()`.
+
+Digests and reports quote your logs. Keep both folders private and out of git.

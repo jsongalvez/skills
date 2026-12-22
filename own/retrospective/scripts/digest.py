@@ -1,28 +1,32 @@
 #!/usr/bin/env python3
 """Reduce a window of agent session logs to one redacted row per process.
 
+install.sh links this file as `skills-digest`. Logs are only read, never changed.
+
 Usage:
-    digest.py --since ISO --until ISO [--records GLOB]... [--usage GLOB]... [--quota FILE]
-              [--lake DIR] [--max-chars 60000] [--links DIR] LOG_GLOB...
-    digest.py --scrub < report.md > clean.md     # redact secret-looking strings, keep lines
+    skills-digest                      the last 24 hours of Claude Code, pi and Antigravity sessions
+    skills-digest --days 7             a longer window (or --since ISO --until ISO)
+    skills-digest [options] LOG_GLOB...    other log locations
+    skills-digest --scrub < report.md      copy stdin to stdout with secret-looking strings redacted
 
 A process is a session, a helper run, a compactor, or a background command a session
 started. The digest counts what a script can count without judgement; the reviewing
 model judges. Sections: spend (usage ledgers reconciled with their sum, by role and
 provider/model), plan quota readings, value records, errors by kind, SKILL.md opens per
-skill and pathfinder cues, background commands by harness, the user's messages (Pi session
+skill, background commands by harness, the user's messages (Pi session
 store sessions bound to OptChat, chat logs and Antigravity; helper logs and agents' probes excluded;
 mirrors listed once; fan-out
 briefs folded into batches, bounded, last so bulk text never crowds out the rest), then one row per process (spend, quota points, value, repeats, waits, errors, how
 it ended, brief and final words), each with `path:line`. Logs are read in place,
 read-only. Modules: digest_logs (scan), digest_spend (usage, quota), digest_value (lake),
-digest_render (rows), digest_skills (SKILL.md opens, pathfinder cues). Shapes understood: Claude Code logs (type user/assistant, converted by from_claude); message logs ({"type": "message", "message":
+digest_render (rows), digest_skills (SKILL.md opens). Shapes understood: Claude Code logs (type user/assistant, converted by from_claude); message logs ({"type": "message", "message":
 {"role", "content", "usage"}}), chat logs ({"kind", "text", "date"?, "i"?}; they give
 the user's messages only), helper records (JSON with "task" and "state").
 Python 3.8+, stdlib only.
 """
 import argparse
 import collections
+import datetime as dt
 import glob
 import json
 import os
@@ -35,6 +39,9 @@ import digest_spend as S  # noqa: E402
 import digest_value as V  # noqa: E402
 import task_cost_trend as T  # noqa: E402
 from digest_logs import SECRET, dedupe_users, join_bg_exits, owner_store, reconcile, scan, short, ts_of
+
+LOGS = ["~/.claude/projects/**/*.jsonl", "~/.pi/agent/sessions/**/*.jsonl",
+        "~/.gemini/antigravity-cli/brain/*/.system_generated/logs/transcript_full.jsonl"]
 
 
 def load_records(globs, since):
@@ -59,28 +66,32 @@ def load_records(globs, since):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--scrub", action="store_true", help="copy stdin to stdout with secrets redacted")
-    ap.add_argument("--since")
-    ap.add_argument("--until")
+    ap.add_argument("--days", type=float, default=1, help="window length when --since is omitted (default 1)")
+    ap.add_argument("--since", help="ISO time; default: --days before --until")
+    ap.add_argument("--until", help="ISO time; default: now")
     ap.add_argument("--records", action="append", default=[], help="glob of helper-run JSON records")
     ap.add_argument("--usage", action="append", default=[], help="glob of usage ledgers (one row per model call)")
     ap.add_argument("--quota", help="plan quota readings JSONL (quota-ntfy)")
     ap.add_argument("--lake", help="optional value lake dir (records/jobs, runs) for value records")
     ap.add_argument("--value-cmd", default=os.environ.get("RETRO_VALUE_CMD", ""),
                     help="optional shell command token used to attribute value-lake runs")
-    ap.add_argument("--settings", help="pi settings.json whose 'skills' list is the installed skills")
-    ap.add_argument("--cue-log", help="pathfinder cue firings JSONL (optional / legacy pi-cue log)")
-    ap.add_argument("--repo", action="append", default=[], help="git repo to scan for rework and Bypass/Cuts commits (repeatable)")
+    ap.add_argument("--settings", help="pi settings.json whose 'skills' list to count opens for (default: this library)")
+    ap.add_argument("--repo", action="append", default=[], help="git repo whose history confirms commits and pushes that printed nothing (repeatable)")
     ap.add_argument("--max-chars", type=int, default=60000, help="cap on digest size (the model's input budget)")
     ap.add_argument("--links", help="dir for short P<n>.jsonl symlinks the digest cites instead of long log paths")
-    ap.add_argument("globs", nargs="*")
+    ap.add_argument("globs", nargs="*", metavar="LOG_GLOB", help="default: " + " ".join(LOGS))
     a = ap.parse_args()
     if a.scrub:
         for line in sys.stdin:
             sys.stdout.write(SECRET.sub("[REDACTED]", line))
         return
-    if not (a.since and a.until and a.globs):
-        ap.error("--since, --until and at least one LOG_GLOB are required")
-    since, until = ts_of(a.since), ts_of(a.until)
+    a.globs = a.globs or LOGS
+    utc = lambda t: t.replace(tzinfo=dt.timezone.utc) if t and t.tzinfo is None else t  # "2026-01-31" means UTC
+    until = utc(ts_of(a.until)) if a.until else dt.datetime.now(dt.timezone.utc)
+    since = utc(ts_of(a.since)) if a.since else until and until - dt.timedelta(days=a.days)
+    if not (since and until and since < until):
+        ap.error("--since and --until must be ISO times, oldest first")
+    a.since, a.until = (f"{t.astimezone(dt.timezone.utc):%Y-%m-%dT%H:%M:%SZ}" for t in (since, until))
     paths = sorted({p for g in a.globs for p in glob.glob(os.path.expanduser(g), recursive=True)
                     if os.path.isfile(p) and os.path.getmtime(p) >= since.timestamp()},
                    key=lambda p: ("/tree/" in p, p))
@@ -93,7 +104,7 @@ def main():
         p.rec = recs.get(os.path.realpath(path)) or recs.get(os.path.basename(path))
         p.kind = f"helper {p.rec.get('id')} ({p.rec.get('state')})" if p.rec else "session"
         procs.append(p)
-        if owner_store(p):  # retro 2026-12-05 AM-4: Pi owner turns were missing (67 of 68 omitted)
+        if owner_store(p):  # Pi keeps the user's own turns in the session store
             users += p.owner_msgs
     users = dedupe_users(users)
     reconcile(procs, since, until, a.repo)  # quiet commits: landed only if git history has them
@@ -151,16 +162,9 @@ def main():
     head += ["## Quota", ""] + S.quota_lines(quota, a.quota, prov_cost) + [""]
     head += R.value_section(items, a.lake, names, cite) + [""]
     head += R.errors_section(procs, names) + [""]
-    head += K.section(procs, names, a.settings, a.cue_log, since, until) + [""]
-    if a.repo:
-        root_dir = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
-        d = os.path.join(root_dir, "tools/maintain")
-        if d not in sys.path:
-            sys.path.insert(0, d)
-        import rework as RW  # noqa: E402
-        head += RW.render_section(a.repo, since=a.since, until=a.until, scrub_fn=R.scrub) + [""]
+    head += K.section(procs, names, a.settings) + [""]
     if bg:
-        # Non-zero and unknown exits first, all of them up to 40; then clean exits up to 20 (D03-4).
+        # Non-zero and unknown exits first, all of them up to 40; then clean exits up to 20.
         odd = [r for r in bg if str(r["exit"]) != "0"]
         shown = sorted(odd[:40] + [r for r in bg if str(r["exit"]) == "0"][:20], key=lambda r: r["t"] or since)
         bg_lines = [
@@ -173,7 +177,7 @@ def main():
             bg_lines.append(f"- … {len(bg) - len(shown)} more background commands, all exit 0 "
                             f"(plus {len(odd) - min(len(odd), 40)} non-zero/unknown not listed)")
         head += ["## Background commands", ""] + bg_lines + [""]
-    # Bulk text last and bounded, so spend, stops, outcomes and skills survive the cap (D03-4).
+    # Bulk text last and bounded, so spend, stops, outcomes and skills survive the cap.
     head += R.users_section(users, a.max_chars // 6) + [""]
     blocks = [R.proc_block(p, i, total, cite, quota, prov_cost, value.get(id(p)), names)
               for i, p in enumerate(procs, 1)]

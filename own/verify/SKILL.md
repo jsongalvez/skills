@@ -1,45 +1,60 @@
 ---
 name: verify
-description: Use for golden-path verification, proving invariants, zero-trust/anti-lying audits, real-CWD caller-reach, or non-grep blast-radius audits. Enforces the Proof Ladder, explicit evidence tiers, 3-tier verification + trace conformance, non-vacuous controls, and closed review gates.
+description: Use to prove that a fix or invariant really holds; to find every real caller before changing or deleting something shared; to audit a diff, claim, or agent report; to triage review comments; and to clean up code, docs, or config without deleting what matters. Keeps the work to what the request needs and the proof to what the change can affect.
 ---
 
 # Verify
 
-**Skip when:** isolated copy/styling or trivial local edits with zero cross-boundary callers (handle directly via `minimum-work`), or empirical judge calibration (use the gauge reference).
+Prove that the change works for everything that really uses it, with no more work than that takes.
 
-**Proof Ladder & Evidence Tiers:** Enforce guarantees at the highest feasible rung: **(1) derive** impossible states away -> **(2) block** at the true owner boundary (schema, DB, dispatch, client) -> **(3) warn** on heuristic sensors (never proof) -> **(4) prose** only when unenforceable. Tag every verification claim with an explicit **evidence tier** — `static`, `synthetic-real-path`, `authorized-deployed`, or `missing` — and **never launder synthetic/mock runs into production claims**. For adversarial or agent-output audits (atomic claim extraction, scope coverage, sanity bounds, review-chain anchoring, closed review gates), open [zero-trust-audit.md](references/zero-trust-audit.md).
+Skip this for a small local edit that nothing else uses. Make it, run its check, and stop.
 
-## 1. Single Source & Caller Reach
-- **Real-CWD caller reach ([single-source-reach.md](references/single-source-reach.md)):** before locking or editing any critical/shared flow, rule, config, schema, or path, read source, docs, and tests in full alongside searching callers. **Never trust grep, file counts, `WorkingDirectory` inspection, `python3 -c` probes, `/tmp` copies, or invented flags alone:** run **every** production entrypoint command in its own **real production CWD** (e.g. `cd <real-cwd> && strace -e openat <real-cmd>`, isolating live writes/DB creds) plus runtime value/version proof. Dismiss shadow/archived/CWD-only copies as homes; point all callers to **one** root-anchored loader (fix `PYTHONPATH`/package install while keeping each caller's CWD), delete fallback search paths, dead copies, and sole-support fixtures now, and inspect all writers + old records for schema drift. **Re-run every entrypoint in its real CWD after repointing** (if canonical reach already holds, edit directly without refactoring). Keep `AGENTS.md` lean and pointer-only.
-- **Scope & targeted recheck:** for contract binding, deletion testing, reviewer findings, cleanup, or post-repair rechecks, open `minimum-work`.
+## 1. Decide what must be true before you look at fixes
 
-Done when: shared paths have one owner with real-CWD caller reach proven before/after, dead copies deleted, and kept items clear `minimum-work`.
+Write down the outcome asked for, what must not break, and the smallest check that would show both. Then test every planned edit, guard, test, option, and review comment with one question: **if I leave this out, is the outcome or a promise broken or unproven, on input that really occurs?**
 
-## 2. Closed States Pointer
-- Whenever flags, statuses, nulls, timers, retries, or lifecycles govern behavior (or distinct conditions collapse into one default), open `explicit-states` to inventory hidden readers/writers, merge action-equivalent modes, and enforce one total transition table.
+- **No:** drop it in one line, with no follow-up ticket. That covers "in case we need it later", nearby refactors, and tests for input an earlier check already rejects. (In an [architecture review](../principal-architect/SKILL.md), looking for things to delete is the job itself.)
+- **Yes:** do it, even if the reviewer called it a nit. The label does not decide; the broken promise does.
 
-Done when: lifecycle/state-bearing flows clear `explicit-states`.
+A one-line fix stays one line. Add a permanent test only for a failure that would cost something and that the design cannot rule out.
 
-## 3. Law-Before-Proof, Isolated Statements, & 3-Tier Ladder
-- **Law-before-proof & reachable-state leverage:** reject tautology padding. Pin **2–5 high-leverage global/relational laws** (termination, state consistency, compiler ≡ interpreter, conservation) covering maximal reachable states *before* writing proofs/tests — keep the stated invariant verbatim as default (escalate impossibility rather than silently weakening it).
-- **Trusted-statement isolation & spec freeze:** isolate the spec from the prover's editable surface and pin its pre-proof hash (`spec_sha256` via `skills-maintain verify-paths`) so specs cannot silently weaken mid-debug. Audit statements for vacuous hypotheses (`exfalso`), encoding truncation (`Nat` underflow, div/mod by zero), and checker escapes on the **executed boundary**. Protect guard/lint/hook configs, block skipped tests (`pytest.mark.skip`, `.skip(`) and `--no-verify` bypasses, and require fix-in-error-message denials.
-- **3-Tier Verification Ladder + Trace Conformance:** match rigor to state-space risk (no blanket TLA+ on linear CRUD):
-  - **Tier 1 (linear/CRUD):** illegal-states-unrepresentable types + seeded E2E.
-  - **Tier 2 (multi-step stateful):** stateful/property-based test against recorded real DB/state writes.
-  - **Tier 3 (concurrency/distributed/billing/auth):** TLA+/TLC + **trace-to-spec conformance** (`S ∩ T ≠ ∅`) on recorded real runtime/DB writes.
-  Use **path-scoped verification triggers** (`owner_files -> spec/e2e_cmd`), never mandatory spec-diff locks.
-- **Proof binding (Tier 2/3 only; [proof-binding.md](references/proof-binding.md)):** map every modeled state, variable, writer, and atomic action to real `file:line` using directional classes (`exact`/`over`/`under`/`divergent`); prove atomicity or isolate shared concurrency behind an explicit boundary contract; satisfy the 3-part non-vacuity gate (safety companion + reached-call witness + domain coverage); disclose assumptions, bounds, uncovered scope, verifier command, and exact **sync commit** (`git rev-parse HEAD`).
+Before you finish, look for three kinds of tangle in what you touched: special cases bolted onto a shared path, wrappers that only pass a call along, and one logical change spread over places that can end up half done.
 
-Done when: global laws are isolated/audited, each flow uses its matched tier, and Tier 2/3 claims carry a binding table, evidence tier, and bounded claim.
+## 2. Find everything that uses a shared thing
 
-## 4. Non-Vacuous Falsifiability & Living Sync
-- **Red is a colour, not a measurement:** verify precondition reachability (`cover`/witness), inject a scratch break **in the formal model/guard itself** (confirming the verifier reports the *predicted* invariant violation) and on real code boundaries (never mocks) plus a broken-guard/config negative control proving CI fails when a lock is disabled, then restore cleanly. **Replay every formal/TLC counterexample directly against real code**; never weaken invariants.
-- **Living sync:** passing checks prove only the pinned **sync commit** (`git rev-parse HEAD`) until intervening commits are classified (no-effect / drift / intended / bug), updated from code first, and re-proven non-vacuous.
+Before you rename, delete, or change a shared value, path, format, or setting:
 
-Done when: seeded breaks fail as predicted, counterexamples replayed, and sync commit is current.
+- **Look past this file and this language:** scheduled jobs, hooks, scripts, docs, other repos, dashboards, and data already stored in the old shape. "Unused in this file" does not mean unused.
+- **Text search misses programs that load a different copy** because they start in another folder. When a value is read from a path, prove what each program really loads: [references/caller-reach.md](references/caller-reach.md).
+- **Keep one home.** Point everything at it and delete the copies in the same change. A replacement is not finished while the old version still runs: move every caller, then remove it. The exception is something you cannot move yourself, such as data still stored in the old shape or a released client outside your control. Keep one path for it, and write down what has to happen before that path can go.
+- **Leave nothing that exists only on one machine.** A scheduled job or a setting you changed by hand goes into the repo as a script or config. A trap you hit goes into the test setup, the script, or the docs, where the next person will meet it. A note in your reply disappears.
 
-## 5. Non-Grep Blast Radius, Zero-Trust Audit, & Run-Proven Report
-- Skip for trivial isolated local edits (no ceremonial report). For risky cross-boundary diffs, untrusted claims, or brief assertions (*"Y already handles Z"*), open [stress-test.md](references/stress-test.md) and [zero-trust-audit.md](references/zero-trust-audit.md), isolate the **load-bearing safety fact**, and trace non-grep boundaries (wire/HTTP/JSON/cookies, DB/caches/TTL, middleware/async order, pinned 3rd-party source, 2–3-hop consumers at `file:line`).
-- **Executable repro & 5-part report:** require untouched-tree native replay for `bug confirmed` (copy-only or missing-detector stays `bug suspected`; see [zero-trust-audit.md](references/zero-trust-audit.md) for outcome labels and paired `agreed`/`disagreed`/`failed-to-run` tallies), tagged by evidence tier (`static < synthetic-real-path < authorized-deployed`; unverified = `missing`). Report: (1) behavioral delta, (2) load-bearing safety fact + evidence tier, (3) verified findings & runs, (4) affected vs cleared paths + dismissed claims (`disproven` vs `unsupported`), (5) cheapest pre-merge check & residual uncertainty. Leave product code untouched.
+## 3. Prove it, and prove the proof can fail
 
-Done when: findings carry executable repros and evidence tiers (or explicit `missing`/`unsupported`), cleared paths and dismissed claims are separated, and cheapest pre-merge check is named.
+- **Use the real path.** Exit code 0, a 200 response, and green tests show only what they check. A mock shows something about the code that calls it, and nothing about what it replaced.
+- **Break it on purpose.** Remove the fix or the guard in a scratch copy and watch the check fail for the reason you expected, then put it back. A check that cannot fail proves nothing.
+- **State the rule before you write the test, and keep its wording.** If it cannot be met, say so. Do not quietly test something weaker.
+- **Say how strong each proof is:** read in the code, run on test data, run on the real system, or not checked. Never report one as another.
+- **If there is no source to read,** run your version and the original on the same input and compare the results. Keep what you observed apart from what you guessed.
+- **Match the effort to the risk.** Simple reads and writes need good types and one end-to-end run. State that changes over several steps needs a test that generates many orders of those steps and runs them against the real storage. Concurrency, money, and permissions may be worth a formal model: [references/formal-models.md](references/formal-models.md).
+- **A proof belongs to the commit it ran on.** After a repair, check again only what that repair can affect. Rerunning a long unrelated suite proves nothing new.
+
+## 4. Audit someone else's change or claim
+
+Read the diff, logs, and output before the author's explanation or earlier reviews, and write down your own verdict first. Once you have read a good story it is hard to see the gap.
+
+**Look for weakened promises:** a raised limit, a removed test case or role, a skipped check, a bypassed layer, or a "must" that became "may". Green tests and a tidy commit message do not excuse any of them. Block the change and list every one.
+
+For a large or risky change, a security or money rule, or a report you have to rely on: [references/audit.md](references/audit.md).
+
+## 5. Clean up without losing what matters
+
+- **Check each statement against how things are now.** Fix or remove what is false: a moved path, a retired tool, a setting nothing reads, a rule the user has since changed. Correct the file itself, not only your own use of it, or the next reader is misled again.
+- **Never tidy away** a decision the user made, a safety or billing limit, or the reason something is the way it is. "Nobody has mentioned it lately" is not evidence that it is out of date.
+- **Put a new rule where everyone it applies to will meet it.** If a machine can check it, [enforce it there](../diagnose/SKILL.md) instead of writing it down.
+
+## Done when
+
+- Every item you kept names the outcome or promise it serves, and you have stopped adding.
+- Every real user of a shared thing was found, moved, and checked. The old copies are gone, or the one that had to stay is written down.
+- The check failed when you broke the thing, passes now, and is reported at its true strength.

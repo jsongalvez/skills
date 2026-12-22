@@ -1,9 +1,9 @@
 {
  "skills": [
-  "/home/owner/Work/skills/own/pathfinder",
-  "/home/owner/Work/skills/own/{climb,orient}",
-  "/home/owner/Work/skills/own/locate",
-  "!/home/owner/Work/skills/own/{locate,nonexistent}",
+  "/home/user/skills/own/pathfinder",
+  "/home/user/skills/own/{climb,orient}",
+  "/home/user/skills/own/locate",
+  "!/home/user/skills/own/{locate,nonexistent}",
   "!~/.agents/skills/{charter,climb,compact}"
  ]
 }

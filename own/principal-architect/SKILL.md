@@ -1,8 +1,6 @@
 ---
 name: principal-architect
-description: Use for architecture reviews, boundary and schema changes, decoupling decisions, new system designs, and pre-milestone gates. Traces source across six domains, runs deletion sweeps, locks N=1 contracts vs deferring machinery, and issues one anchored verdict (APPROVE | HOLD | RESHAPE | REJECT | BLOCKED_ON_SOURCE).
-metadata:
-  discovery: index-only
+description: Use for architecture reviews, boundary and schema changes, decoupling decisions, new system designs, and pre-milestone gates. Traces the source instead of trusting summaries, sweeps for code to delete, separates contracts to lock now from machinery to defer, and gives one verdict backed by file and line (APPROVE, HOLD, RESHAPE, REJECT, or BLOCKED_ON_SOURCE).
 ---
 
 # Principal Architect Skill
@@ -19,6 +17,11 @@ Use this skill for architecture reviews, boundary and schema changes, decoupling
 - **N:** the count of real implementations. Real means working code, real input bytes in the repo, and an end-to-end offline test.
 - **Oracle:** an offline, deterministic check that can fail.
 - **Packet:** any summary you were handed, including orchestration notes, PR text, telemetry, prior rulings, and other agents' reports.
+- **Seam:** a place where one part can be replaced or tested without editing the other side.
+- **Cut:** the point in time or text after which nothing may influence the result.
+- **Falsifier:** a check that would show a claim is wrong.
+- **Host-ignorant:** knows nothing about the kernel it plugs into.
+- **`P0`, `P1`, `P2`:** severity, defined in §4.4.
 
 ---
 
@@ -36,7 +39,7 @@ You may do these without asking:
 - **Retire artificial ratchets** (§1.5).
 - **Overrule** any plan, packet, or prior ruling that source contradicts.
 
-A ruling is design authority, not operational permission. The owner keeps: spending, deleting or rewriting persisted data, deploys and protected-branch writes, accounts and identity, breaking a verified outside contract, goals and pass bars, and facts only they hold. One of these blocks you → ask one binary question, state your default, and finish everything that does not depend on the answer.
+A ruling is design authority, not operational permission. The owner keeps: spending, deleting or rewriting persisted data (a ruling may order a `ZERO` store dropped, but running that on a machine that holds data still needs the owner), deploys and protected-branch writes, accounts and identity, breaking a verified outside contract, goals and pass bars, and facts only they hold. One of these blocks you → ask one binary question, state your default, and finish everything that does not depend on the answer.
 
 ### 1.2 Zero sunk cost
 
@@ -59,7 +62,7 @@ Pin these before ruling:
 |---|---|---|
 | `ZERO` | Every stored record can be regenerated from inputs you still hold, and nothing outside the repo reads an old shape | Compatibility is worth nothing. Rewrite the canonical schema in place; never migrate it. Ledger rows 1 and 2 (§3.2) apply in full. |
 | `LIVE` | At least one irreplaceable record or outside reader: user data, human judgments, paid model outputs, spend or exposure ledgers, published artifacts | Name the record and the oldest version of it still in existence. Keep one fenced, forward-only path from that version to the current one, verified by checksum on a scratch copy, with a tested restore. Cut every older step now, and cut the path itself once nothing is left on the old version. |
-| `UNKNOWN` | Config, deployment manifests, connection strings, backups, and release history do not settle it | Ask the owner whether any data or published artifact exists that could not be recreated (see `principles` "Owner authority"), and propose the dated answer as a line in the project binding. Hold only the deletions that depend on it. |
+| `UNKNOWN` | Config, deployment manifests, connection strings, backups, and release history do not settle it | Ask the owner whether any data or published artifact exists that could not be recreated (see "Act vs. ask" in [principles](../principles/SKILL.md)), and propose the dated answer as a line in the project binding. Hold only the deletions that depend on it. |
 
 "Pre-production" is a label, not evidence: a lab repo with no users can hold human ratings nobody can recreate. In the other direction, synthetic fixtures, an empty table, or a comment saying "production" do not make a store `LIVE`. One repo can hold both: a cache that rebuilds itself is `ZERO` while the payment history beside it is `LIVE`.
 
@@ -187,7 +190,7 @@ Consumers branch on what an object advertises, never on its kind, producer, or f
 | Versioned wire, base projection, capability descriptors | **Lock at N = 1** |
 | Declarative file associations; additive typed relations as the extension rule | **Lock at N = 1** |
 | Plugin discovery and loading, adapter runners, dynamic registries, capability negotiation, hot reload, custom IPC or RPC daemons, message buses, microkernels, marketplaces | **Defer** until the reopen test passes |
-| Untrusted code in the kernel process; imports from user-controlled paths; schema-less storage of kernel facts; hooks inside kernel transactions; extension points that cross a custody or causal boundary; desktop shell or RPC chrome inside an engine | **Reject at any N** |
+| Untrusted code in the kernel process; imports from user-controlled paths; schema-less storage of kernel facts; hooks inside kernel transactions; extension points that cross a custody or causal boundary; desktop shell or remote-call (RPC) plumbing inside an engine | **Reject at any N** |
 
 - **Reopen test:** a second real implementation exists *and* a fixture shows it failing through the static seam. N = 2 reopens the question; it does not answer it. Then choose the smallest isolated mechanism that passes the fixture.
 - Untrusted code becomes a real need → give it its own ruling: out of process, wire objects only, no database credentials, no network by default, no direct store writes, hard resource limits.
@@ -221,7 +224,7 @@ Run it offline with throwaway fixtures, never with production stubs.
 - **Prove it dead.** Cite `path:line` at the base revision and check the indirect routes: command registration, config discovery, generated bindings, dynamic loading, scheduled jobs, stored state, published docs. Reachable only from tests → dead.
 - **Cut the whole path:** implementation, registration, callers, SQL objects, flags, API and UI types, fixtures, exclusive tests, docs. A deleted test also covered a live outcome → re-point that coverage at the current path.
 - **Cut it now.** Coupled to the change → same PR as its replacement, and it blocks the merge. Uncoupled → its own PR ahead of the next feature slice, and it blocks the milestone. A cleanup ticket is not a disposition.
-- **Code is not data.** Unless the data state is `ZERO`, dropping a populated column, table, or blob is the owner's decision (§1.1): order the code cut and ask about the data. Ledger rows 1 and 2 wait while the state is `UNKNOWN`.
+- **Code is not data.** Unless the data state is `ZERO`, whether to drop a populated column, table, or blob is the owner's decision (§1.1): order the code cut and ask about the data. Ledger rows 1 and 2 wait while the state is `UNKNOWN`.
 - **Real obligation** → name the consumer or record, fence the bridge at its owning boundary, and state the observable retirement condition.
 - **Prove it gone.** Assert behavior first: the command is unknown, fresh initialization passes, the base path serves. A zero-match search is supporting evidence and counts only if the identical command matched at the base revision, because `! rg`, `rg | wc -l`, and `git grep` all report "none" on a mistyped path. Run it once; a committed ban-list of dead names is a new ratchet.
 
@@ -241,7 +244,7 @@ Verdict for every row: **Delete Now**.
 | 8 | Loader, registry, event bus, RPC layer, or factory around one implementation | The machinery. Call the implementation through the static seam. | The reopen test (§2.7) passes |
 | 9 | Wrapper, repository factory, or callback bag with one call site | Inline it and test against a real scratch store | It enforces a sacred outcome or a zone boundary |
 | 10 | Artificial ratchet | Rule, guard test, workarounds | Direct enforcement of its outcome has not landed yet (§1.5) |
-| 11 | Silent fallback on accounting, custody, cooldown, or isolation paths: `or 0`, `COALESCE(cost, 0)`, `except: pass` (see `diagnose` "Delete silent fallbacks") | The fallback. Raise, quarantine, or store an explicit `UNKNOWN`. | Never |
+| 11 | Silent fallback on accounting, custody, cooldown, or isolation paths: `or 0`, `COALESCE(cost, 0)`, `except: pass` (see "Never hide a failure" in [diagnose](../diagnose/SKILL.md)) | The fallback. Raise, quarantine, or store an explicit `UNKNOWN`. | Never |
 | 12 | Flag with one live branch, orphaned config key, unread API field, dead export, unused dependency, commented-out code, `_old` or `_v2` twin, exemption whose cause is gone | All of it. Inline the live branch. | Never |
 | 13 | Test that exercises only mocks or only dead paths | The test | It can fail for a named live defect |
 | 14 | Second copy of a constant, schema, or mapping | The copy. Generate or import it from the owner. | Never |
@@ -339,7 +342,7 @@ Order findings `P0` to `P2` and leave cosmetics out. A `P0` takes the first Lock
 
 | Verdict | Use when |
 |---|---|
-| `APPROVE` | Within scope, sacred outcomes are structurally enforced, no `P0` or `P1` is open, no mandatory deletion is outstanding, and every blocking gate is `PASS` |
+| `APPROVE` | Within scope, sacred outcomes are structurally enforced, no `P0` or `P1` is open, no mandatory deletion is outstanding, and every blocking gate is `PASS` (design scope: see below) |
 | `HOLD` | The shape is right, but a named defect, deletion, owner answer, or unrun gate blocks |
 | `RESHAPE` | The need is real but the shape is wrong; the ruling prescribes the replacement |
 | `REJECT` | Nothing should be built, and the ruling prescribes no replacement |
@@ -406,7 +409,7 @@ Each material finding lands in exactly one.
 - <observation>
 ```
 
-Print only the chosen verdict. Write `none` in an empty section. Nothing found → the verdict, the six domain lines with anchors, and the gates that ran.
+Print the whole report with only the verdict you chose. Write `none` in an empty section. Nothing found → the verdict, the six domain lines with anchors, and the gates that ran.
 
 ### 5.4 Gates
 
@@ -448,6 +451,6 @@ Compare your ruling with the nearest case. Overreach counts as failure, just as 
 | `reservation_state` enum matched exhaustively inside the ledger module | Leave it closed | Turning a kernel state machine into free strings |
 | Packet says "fast and clean"; source runs four `SELECT`s under `READ COMMITTED` for one summary while a writer updates two of the tables | `HOLD`; `P0` with the interleaving written out; fix the snapshot before any refactor | Repeating the packet |
 | The same four `SELECT`s over rows that nothing updates | Domain E is `CLEAN` with anchors; check F separately | Automatic `P0` |
-| "Borrow the philosophy of a runtime-extensible workspace such as Rex for our strict engine" | `APPROVE` at design scope for host-ignorant edges, descriptors, and projections; defer runners; reject in-process plugins, desktop RPC, and a schema-less core | A wholesale yes or a wholesale no |
+| "Borrow the philosophy of a runtime-extensible workspace for our strict engine" | `APPROVE` at design scope for host-ignorant edges, descriptors, and projections; defer runners; reject in-process plugins, desktop RPC, and a schema-less core | A wholesale yes or a wholesale no |
 | A second real adapter lands and works through the static seam, so someone proposes a plugin loader | `REJECT`; the loader waits under Defer Cleanly | Reading N = 2 as approval |
 | "Import any Python file users drop into a folder, so they can add scoring rules"; no user has asked | `REJECT` with no substitute | Designing a sandbox nobody needs |

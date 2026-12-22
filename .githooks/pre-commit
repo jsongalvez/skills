@@ -1,67 +1,24 @@
 #!/usr/bin/env bash
-# pre-commit: gitleaks on the staged diff blocks a key before it reaches a commit;
-# deterministic checks and unit suites guard skills, hooks, runtime policy, and CLIs.
-# Wired by install.sh (git config core.hooksPath .githooks).
+# Checks what is about to be committed. install.sh turns this on (git config core.hooksPath .githooks).
 set -euo pipefail
 GITLEAKS="$(command -v gitleaks || echo "$HOME/.local/bin/gitleaks")"
-[ -x "$GITLEAKS" ] || { echo "pre-commit: gitleaks not found; install v8.30+ to ~/.local/bin" >&2; exit 1; }
+[ -x "$GITLEAKS" ] || { echo "pre-commit: gitleaks not found; install v8.30+ (https://github.com/gitleaks/gitleaks)" >&2; exit 1; }
 "$GITLEAKS" git --staged --no-banner --redact --log-level warn \
-  || { echo "pre-commit: gitleaks found a secret in the staged diff; remove it before committing" >&2; exit 1; }
-
-python3 tools/copy-check/copy_check.py || true
-python3 tools/derive/derive.py readme
-python3 tools/derive/derive.py manifests
+  || { echo "pre-commit: gitleaks found a secret in the staged changes; remove it" >&2; exit 1; }
+python3 tools/check_public.py
 python3 tools/refcheck/refcheck.py
-python3 tools/owners/owners.py
-python3 tools/refcheck/reverse.py || true
+python3 tools/derive/derive.py all --check
 
-staged="$(git diff --cached --name-only)"
-
-if grep -q '^tools/guard/' <<<"$staged"; then
-  (cd tools/guard && node cases.mjs >/dev/null && node hook-cases.mjs >/dev/null && node prop.test.mjs >/dev/null) \
-    || { echo "pre-commit: tools/guard tests fail; run node cases.mjs, hook-cases.mjs and prop.test.mjs in tools/guard" >&2; exit 1; }
-fi
-
-if grep -q '^tools/plain-guard/' <<<"$staged" && command -v node >/dev/null 2>&1; then
-  node --test tools/plain-guard/test_pi_egress.mjs >/dev/null \
-    || { echo "pre-commit: tools/plain-guard/test_pi_egress.mjs failed" >&2; exit 1; }
-fi
-
-if grep -qE '^(install\.sh|tools/test_install\.sh)$' <<<"$staged"; then
-  bash tools/test_install.sh >/dev/null || { echo "pre-commit: install.sh contract broken; run bash tools/test_install.sh" >&2; exit 1; }
-fi
-if grep -q '^tools/refcheck/' <<<"$staged"; then
-  python3 tools/refcheck/test_refcheck.py -q 2>/dev/null || { echo "pre-commit: refcheck tests fail; run python3 tools/refcheck/test_refcheck.py" >&2; exit 1; }
-fi
-for spec in \
-  "runtime/:runtime/test_policy_engine.py" \
-  "runtime/:tests/test_hooks.py" \
-  "templates/policy.json:runtime/test_policy_engine.py" \
-  "tools/deps/:tools/deps/test_deps.py" \
-  "tools.tsv:tools/deps/test_deps.py" \
-  "tools/derive/:tools/derive/test_derive.py" \
-  "tools/handoff/:tools/handoff/test_handoff.py" \
-  "tools/owners/:tools/owners/test_owners.py" \
-  "tools/maintain/:tools/maintain/test_maintain.py" \
-  "tools/memory/:tools/memory/test_skill_memory.py" \
-  "tools/plain-guard/:tools/plain-guard/test_plain_guard.py" \
-  "tools/intake-gate/:tools/intake-gate/test_intake_gate.py" \
-  "tools/worker-dispatch/:tools/worker-dispatch/test_worker_dispatch.py" \
-  "tools/vendor-watch/:tools/vendor-watch/test_vendor_watch.py" \
-  "upstreams.tsv:tools/vendor-watch/test_vendor_watch.py" \
-  "tests/:tests/test_hooks.py" \
-  "tools/intake-gate/:tests/test_hooks.py" \
-  "tools/guard/:tests/test_hooks.py" \
-  "tools/plain-guard/:tests/test_hooks.py" \
-  "hooks/session-start/:tests/test_hooks.py" \
-  "own/design/scripts/:own/design/scripts/test_check_pathfind.py" \
-  "own/retrospective/scripts/:own/retrospective/scripts/test_digest.py" \
-  "own/retrospective/scripts/:own/retrospective/scripts/test_run_daily.py"; do
-  prefix="${spec%%:*}"
-  test_py="${spec#*:}"
-  if grep -q "^${prefix}" <<<"$staged"; then
-    python3 "$test_py" -q 2>/dev/null || { echo "pre-commit: $test_py failed; run python3 $test_py" >&2; exit 1; }
+# When code changes, run every suite, not just the nearest one: deleting a file here has broken imports in
+# folders the commit never touched.
+if git diff --cached --name-only | grep -qv '\.md$'; then
+  unset $(git rev-parse --local-env-vars)  # tests build throwaway repos; git's hook variables would aim them here
+  run() { "$@" >/dev/null 2>&1 || { echo "pre-commit: failed, run it to see why: $*" >&2; exit 1; }; }
+  for t in tests/test_*.py tools/test_*.py tools/*/test_*.py own/*/scripts/test_*.py; do run python3 "$t"; done
+  if command -v node >/dev/null; then
+    for t in cases hook-cases prop.test; do run node "tools/guard/$t.mjs"; done
+  else
+    echo "pre-commit: node not found, skipped the tools/guard tests" >&2
   fi
-done
-
-python3 tools/maintain/ratchet.py
+  run bash tools/test_install.sh
+fi

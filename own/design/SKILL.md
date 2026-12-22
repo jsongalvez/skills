@@ -1,44 +1,59 @@
 ---
 name: design
-description: Use for plain-words complaints, unresearched fixes, multi-option architecture, or unaddressed risks. Runs 4-phase pathfind (past plans, rival shapes + move-37 + prior art, pre-set bar + bounds, overturn + slice handoff) checked by scripts/check_pathfind.py.
+description: Use for vague, subjective, or method-framed requests ("is there a plugin for X?"), plain-words complaints, ideas borrowed from elsewhere, features or systems with more than one reasonable answer, and project charters (VISION.md, AGENTS.md goals). Finds the real goal, checks earlier plans and outside prior art, compares approaches that really differ, and agrees a direction before building.
 ---
 
 # Design
 
-Prevents **premature travel**: building before proving direction fits. Record each phase in scratch `pathfinder.md` (`scripts/check_pathfind.py`: `## Frame`, `## Shapes`, `## Fields`, `## First Principle`, `## Options`, `## Overturn`, `## Handoff`). Loop back when evidence breaks an assumption, keeping original bar.
+Work out what the user needs and agree on a direction before building. Two mistakes cost the most here: building the wrong thing well, and proposing a fix from memory before seeing how others solved it.
 
-## Phase 1: Frame & Past-Plan Check
+Skip this for a clear small change, or for a plan that is already approved. Just do the work.
 
-1. **Past plans & standing charter:** run `python3 scripts/check_pathfind.py --past "<goal>"` + inspect `docs/`, `ROUTE.md`, `design.md`, and any approved project charter (`VISION.md`/`STRATEGY.md`/`AGENTS.md`); resume approved plans and honor committed refusals. Record `Past runs searched: ...`.
-2. **Gate:** pathfind only if (a) no lookup/single run settles it and (b) >=2 rival readings imply different actions; else route via `principles`.
-3. **No speculative fix before prior art:** halt active unresearched build/patch runs; never propose or build speculative new mechanisms from code, memory, or training data before Phase 2 searches outside fields/sources; state reading + planned prior-art search first. You may immediately reject a repeated symptom patch and propose removing a proven local defect while still searching prior art before proposing any replacement architecture.
-4. **Raw problem & goal:** quote complaint verbatim, re-derive facts/numbers, check earlier fixes run on real path, separate **taste** (spec) from **mechanism** (clue). On outside demos/tools, apply **structure-mapping**: drop Avoid-ruled-out UI/media in one line, keep the transferable mechanism.
+## 1. Find the goal behind the request
 
-Done when: `check_pathfind.py <workdir> --phase 1` passes with zero speculative fixes.
+- **Look for an earlier plan first.** Search the project's docs, design notes, decision records, issues, and closed pull requests for this goal. If an approved plan exists, resume or update it. Starting over throws away reasons you cannot see from the code, and makes the user decide twice.
+- **Go one level up from what was asked.** Quote the user's words, then say what the request is for. Read the project's stated goal and what it says to avoid (`VISION.md`, `AGENTS.md`, README). If it states none, work the goal out from what it does, and say that you did. Judge the request, and the work already queued, by that goal. Drop or reorder work that does not serve it.
+- **"Is there a plugin/flag/tool for X?" names a method, not a goal.** Answer the literal question, then ask what X is for and look for other ways to get there: the tool's own settings and profiles, separate config folders or environments, and the apps that wrap or manage the tool. Look these up rather than answering from memory. "No such plugin" is rarely the end of the answer.
+- **For an idea the user saw elsewhere, separate what makes it work from how it looks.** Test each part against this project's goal and avoid list, and say in one line what you dropped and why. A hand-operated menu for tagging a passage's mood is no use to a pipeline that must run without a person, though the mood tags may be. The same menu could be exactly right for staff working one-handed on a phone.
+- **If the problem has more than one plausible reading, settle that first.** Write two or three readings in plain words, each with a sign that would tell it apart, and say which one you believe. When the user sounds unsure ("idk", "maybe"), get the reading confirmed before spending research, helpers, or experiments on it, because a wrong reading wastes everything after it. If nobody is there to ask, take the cheapest step that would tell the readings apart, or get a second opinion from a fresh helper that sees only the user's exact words. Then say which reading you acted on.
+- **Name the project's phase.** Is it still finding out what works, or producing at volume? Plan for the phase it is in. A long-term goal of high output does not mean the project is ready for it.
+- **Say where each limit comes from.** For every cap, threshold, or pass mark, name the user, contract, or measurement behind it. If there is none, it is your guess: label it or leave it out.
 
-## Phase 2: Rival Shapes, High-Prior Ban (`move-37`), & Prior Art
+If the user asked only for a better prompt or brief, deliver that and stop.
 
-1. **Rival domain-free shapes:** 2–3 shapes without product nouns (who suffers, what fails, when); shapes implying one artefact are one shape.
-2. **High-prior ban (`move-37`):** ban the obvious incremental patch first so >=1 shape attacks the root. When state crosses lossy presentation relays (Markdown tables -> regex scraper -> HTML -> alerts), include **boundary-collapse / raw-stream ownership**: producers append canonical structured events (JSONL) directly and consumers derive views/alerts from that stream.
-3. **Confirm shape before scouts:** when the user expresses doubt (*"idk"*, *"maybe"*) or the problem space is unconfirmed, state rival readings and **wait for user confirmation or a blind helper verdict** (verbatim complaint + shapes only) **before spawning any scout, research, or experiment**. Split confirmed shape into sub-problems.
-4. **Dual-track prior art (`research`):** run `research` Mode A (and [rrl-channels.md](../research/references/rrl-channels.md) for per-actor/maintainer job decomposition) per sub-problem into `## Fields` (`shape | family | field | concept | mechanism | condition | breaks here | source | verdict`, keep dead rows) + `Coverage boundary:`. For auditing an existing workflow/pipeline, see [handoff.md](references/handoff.md) pointers.
-5. **First principle (`## First Principle`):** spell kept mechanisms as steps, ask "why?" to one first principle, record `Watcher:` (removes watching?), `Falsifier:`, and `Goal:` lines.
+## 2. Look outside before proposing a fix
 
-Done when: `check_pathfind.py <workdir> --phase 2` passes and first principle clears all three tests.
+Do not propose or build a new mechanism yet, not even as a "likely fix". The first idea from memory is usually the standard patch, and it anchors everyone. Say how you understand the problem, then use [research](../research/SKILL.md) to find how other people, tools, and fields deal with it.
 
-## Phase 3: Pre-Set Bar, Bounds, & Mechanism Options + Status Quo
+Describe the problem two or three ways without product names: who is affected, what goes wrong, when. Different descriptions lead to different fields. A complaint or an open problem needs this most. A feature with a well-known shape needs only a quick look.
 
-1. **Bar & back-of-envelope bounds first:** in `## Options`, put criteria, sourced pass marks, mandatory gates, **kill signs**, good-enough rule, spend cap, and **back-of-envelope bounds** (latency, memory, storage, cost, concurrency limits) *above* option 1 before freezing any architecture.
-2. **2–5 mechanism-distinct options + `status quo`:** differ in mechanism, not parameters; enforce **one accountable owner per boundary** (no dual authority or split ownership) and **decouple contributor/artifact acceptance contracts from harness prompt loaders** (interoperability targets equivalent admissible artifacts, not identical prompts or wrapper trees). Rank rival routes and select machine-sensed guards via [handoff.md](references/handoff.md). Prefer **derived ledgers/views from raw records** (`observability`); for stateful lifecycles, open `explicit-states`.
-3. **Earn every permanent dependency & prune:** cite prior art by URL (or query/scope); check single-source reach ([single-source-reach.md](../verify/references/single-source-reach.md)) and scope tightly (`verify`). Every new permanent dependency must earn its place over `status quo` with a verified license, **rollback path**, and **re-entry trigger** if deferred. If all options die, loop to Phase 2.
+You can still remove a proven defect, or stop a patch that keeps failing, while you search.
 
-Done when: `check_pathfind.py <workdir> --phase 3` passes, bounds and single-owner boundaries are explicit, and every option is go/dead.
+## 3. Compare approaches that really differ
 
-## Phase 4: Overturn Check, Slice Decomposition, & Approval
+1. **Set the bar before you list options:** what must be true, what would rule an option out, what is good enough, and the most you will spend. Add rough numbers for cost, latency, memory, and storage. A bar written afterwards tends to fit the favorite.
+2. **List two to five options that work in different ways,** not one idea with different settings. Always include doing nothing. Set the obvious patch aside for a moment and make sure at least one option removes the cause.
+3. **Make every new permanent dependency earn its place** over doing nothing. Check its license, and how you would back out.
+4. **Run the cheapest check that could change your pick** before committing to it. Stop when no cheap check could change it.
 
-1. **Fast-track restores:** restores and cheap reversible fixes settled by listed tests ship immediately; record `Fast-track: <tests>` and check with `--fast-track`.
-2. **Overturn (`## Overturn`):** price and run the cheapest real check that could flip the pick; stop once none can. Quantify live breakage (human min/item, observe-only false-fire rate).
-3. **Issue -> small verifiable slice handoff:** inline `## Handoff` or sibling `design.md` (`references/handoff.md`) decomposing the issue into **small, independently verifiable vertical slices** with `Decision:`, `Constraints:` (evidence or `untested`/`unknown`), `First build slice:`, and a live `Acceptance check:`.
-4. **Stop rule:** per `principles` Owner authority, approve with a note if decisions are yours; else send open owner decisions with one pick and continue independent work.
+For boundaries, schemas, or a new system, use [principal-architect](../principal-architect/SKILL.md). If you are deep into one approach and the gains are flattening, use the [route check](../experiment/references/route-choice.md).
 
-Done when: `check_pathfind.py <workdir> --phase 4` passes and design is decomposed into verifiable slices and approved or handed off.
+## 4. Agree, then hand over
+
+- **Split the open questions.** What evidence can settle, settle yourself and report. Taste, goals, and money are the user's to choose; [Act vs. ask](../principles/SKILL.md) has the full list.
+- **Do not ask again for what is already decided.** If the direction is agreed and the checks set in advance have passed, ship it. A fresh approval step or one more test at that point is delay, not care.
+- **Cut the build into slices** that each run end to end and can be checked on the real system.
+- **If someone else will build it, write down:** the decision and why it beat doing nothing; each constraint with its evidence, or "untested" and the cheapest check; the options rejected and what ruled them out; the first slice; how to tell on the running system that it works; how to undo it.
+- **If the plan starts a large batch or several long jobs,** it needs a small real trial first: see [execute-safely](../execute-safely/SKILL.md).
+
+## Two special cases
+
+- A goal like "feels good", "clean", or "enjoyable to read": [references/craft.md](references/craft.md).
+- Writing or updating a project's charter (`VISION.md`, or goals in `AGENTS.md`): [references/charter.md](references/charter.md).
+
+## Done when
+
+- You have stated the goal in the user's own words, the reading you are acting on, and any earlier plan you found.
+- Prior art was searched before you proposed anything, or you said why it was not needed.
+- The options work in different ways, include doing nothing, and were judged against a bar set first.
+- The direction is agreed, and the first slice has a check on the real system.
