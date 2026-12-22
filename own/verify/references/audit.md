@@ -20,7 +20,7 @@ Then follow the change where text search does not reach: data sent over the netw
 
 ## 3. Run it
 
-- Reproduce a bug in the untouched original, through its real entry point, before you call it reproduced. A path you traced in the source is a finding too, labeled as read and not run. If you saw the bug only in a copy, call it suspected.
+- Reproduce a bug in the untouched original, through its real entry point, before you call it reproduced. A path you traced in the source is a finding too, labeled as read and not run. An unchanged checkout of the affected version, run with its own separate data, counts as the original. An edited or cut-down copy does not: call that suspected.
 - Work out totals, rates, and limits again from the raw data. A share above 100%, or work finished faster than the disk can read, means something upstream is wrong.
 - Check that the tests test the real code: a known good case passes, a similar bad case fails, and the expected value does not come from the code under test.
 - When you compare two versions, count agreed, disagreed, and failed to run separately. A crash is not agreement.

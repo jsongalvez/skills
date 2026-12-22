@@ -9,7 +9,7 @@ Learn something true about a model, prompt, agent, or data set, and stop when yo
 
 Skip this for code that is simply right or wrong ([verify](../verify/SKILL.md)), for speed or cost ([optimize](../optimize/SKILL.md)), and for a concrete bug ([diagnose](../diagnose/SKILL.md)).
 
-## 1. Decide what would settle it, before you spend
+## 1. Decide what would settle it, before the main spend
 
 - **Write down** the claim, the smallest improvement that would matter, what must not get worse, and the baseline you will compare with.
 - **Keep the real goal next to the score.** If the score climbs while the goal stays flat, or each round gains less than the one before, do not start the next variant. Check [whether this is still the right route](references/route-choice.md) first.
@@ -30,13 +30,13 @@ A judge can agree with people 97% of the time and still miss every case of the o
 - Save every raw output with the code version that made it, so you can score it again for free.
 - When a score jumps suddenly, stop and look for leaked answers or a broken scorer before you celebrate.
 
-Splits, noise, cost, and more than two arms: [references/fair-tests.md](references/fair-tests.md).
+Splits, noise, cost, and comparing more than two versions: [references/fair-tests.md](references/fair-tests.md).
 
 ## 4. End with one of three verdicts
 
 **Stop spending.** When the stop rule trips, stop at once. Then read the raw outputs before you blame the idea. Did the change reach the model? Was the judge working? If the test was broken, run one clean retest or set it aside. If this setup has gone as far as it can, retire the setup and try another route. Stopping needs no proof, and it proves nothing about the idea.
 
-**Ship it.** The plan you fixed beforehand was met on unseen data, more than once, with a judge you checked. Nothing that had to hold got worse, and the full running cost is counted. Then make it the default, without inventing one more gate.
+**Ship it.** The plan you fixed beforehand was met on unseen data, more than once, with a judge you checked. Nothing that had to hold got worse, and the full running cost is counted. Then make it the default, without inventing one more gate. Changing something live or shared still follows [Act vs. ask](../principles/SKILL.md).
 
 **Rule it out.** This takes as much care as shipping. The change was properly delivered, there were enough independent cases, and the result was precise enough to have shown an effect worth having. It covers only the one thing you tested.
 

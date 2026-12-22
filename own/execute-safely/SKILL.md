@@ -36,7 +36,7 @@ If the trial goes wrong, stop, undo, and [find the cause](../diagnose/SKILL.md).
 
 ## 3. Split work across helpers
 
-Set the model and the effort level for every helper you start, because the default may be the most expensive one. Before you start more than one, or give one a long job, work through [references/workers.md](references/workers.md). It covers capacity, dividing the files, the brief, deadlines, and who receives the result.
+Helpers are other agents you start. Set the model and the effort level for every helper you start, because the default may be the most expensive one. Before you start more than one, or give one a long job, work through [references/workers.md](references/workers.md). It covers capacity, dividing the files, the brief, deadlines, and who receives the result.
 
 ## 4. Leave work that someone else can pick up
 
@@ -44,7 +44,7 @@ When you pause, run out of quota, or hand over, write a file on disk. A chat sum
 
 - **State:** what is finished and where it landed, and what is left, item by item.
 - **Next actions,** in order, starting with one that can be run as written.
-- **Traps you hit,** each as "if this, then that". Also put each one where the next person will meet it, such as the test setup or the script.
+- **Traps you hit,** each as "if this, then that". Also put each one [where the next person will meet it](../verify/SKILL.md).
 - **A first check:** a command showing that things are still as you describe. The next person runs it before continuing.
 
 Use paths, branches, and links the receiver can open. Your own temp folder is not one of them.

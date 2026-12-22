@@ -27,7 +27,7 @@ If one document has been patched again and again because people skip a step, do 
 1. List everything it tells someone to do: who, when, from what input, producing what, how they know it worked, and what happens if it does not.
 2. Walk every branch from its trigger to its end, including where it hands over to another document. For each step, ask what on this path produced its input. For each promise at the end, ask which step makes it true.
 3. Report each gap as a path: the trigger, the steps, and the step whose input nobody made. Describe what is missing by what it has to produce. If there are no gaps, say so and stop. Change the document only if you were asked to.
-4. Merge rules that appear twice. Turn a step people keep skipping into a check that blocks.
+4. When you are asked to fix it, merge rules that appear twice, and turn a step people keep skipping into a check that blocks.
 5. When you move a step somewhere else, run the old and the new version on the same real input before you delete the old one.
 
 ## Before it goes live

@@ -12,7 +12,7 @@ Skip this for a clear small change, or for a plan that is already approved. Just
 ## 1. Find the goal behind the request
 
 - **Look for an earlier plan first.** Search the project's docs, design notes, decision records, issues, and closed pull requests for this goal. If an approved plan exists, resume or update it. Starting over throws away reasons you cannot see from the code, and makes the user decide twice.
-- **Go one level up from what was asked.** Quote the user's words, then say what the request is for. Read the project's stated goal and what it says to avoid (`VISION.md`, `AGENTS.md`, README). Judge the request, and the work already queued, by that goal. Drop or reorder work that does not serve it.
+- **Go one level up from what was asked.** Quote the user's words, then say what the request is for. Read the project's stated goal and what it says to avoid (`VISION.md`, `AGENTS.md`, README). If it states none, work the goal out from what it does, and say that you did. Judge the request, and the work already queued, by that goal. Drop or reorder work that does not serve it.
 - **"Is there a plugin/flag/tool for X?" names a method, not a goal.** Answer the literal question, then ask what X is for and look for other ways to get there: the tool's own settings and profiles, separate config folders or environments, and the apps that wrap or manage the tool. Look these up rather than answering from memory. "No such plugin" is rarely the end of the answer.
 - **For an idea the user saw elsewhere, separate what makes it work from how it looks.** Test each part against this project's goal and avoid list, and say in one line what you dropped and why. A hand-operated menu for tagging a passage's mood is no use to a pipeline that must run without a person, though the mood tags may be. The same menu could be exactly right for staff working one-handed on a phone.
 - **If the problem has more than one plausible reading, settle that first.** Write two or three readings in plain words, each with a sign that would tell it apart, and say which one you believe. When the user sounds unsure ("idk", "maybe"), get the reading confirmed before spending research, helpers, or experiments on it, because a wrong reading wastes everything after it. If nobody is there to ask, take the cheapest step that would tell the readings apart, or get a second opinion from a fresh helper that sees only the user's exact words. Then say which reading you acted on.
@@ -40,7 +40,7 @@ For boundaries, schemas, or a new system, use [principal-architect](../principal
 
 ## 4. Agree, then hand over
 
-- **Split the open questions.** What evidence can settle, settle yourself and report. [Ask](../principles/SKILL.md) only about what the user alone can choose: taste, goals, money.
+- **Split the open questions.** What evidence can settle, settle yourself and report. Taste, goals, and money are the user's to choose; [Act vs. ask](../principles/SKILL.md) has the full list.
 - **Do not ask again for what is already decided.** If the direction is agreed and the checks set in advance have passed, ship it. A fresh approval step or one more test at that point is delay, not care.
 - **Cut the build into slices** that each run end to end and can be checked on the real system.
 - **If someone else will build it, write down:** the decision and why it beat doing nothing; each constraint with its evidence, or "untested" and the cheapest check; the options rejected and what ruled them out; the first slice; how to tell on the running system that it works; how to undo it.

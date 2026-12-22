@@ -26,7 +26,7 @@ Before you rename, delete, or change a shared value, path, format, or setting:
 
 - **Look past this file and this language:** scheduled jobs, hooks, scripts, docs, other repos, dashboards, and data already stored in the old shape. "Unused in this file" does not mean unused.
 - **Text search misses programs that load a different copy** because they start in another folder. When a value is read from a path, prove what each program really loads: [references/caller-reach.md](references/caller-reach.md).
-- **Keep one home.** Point everything at it and delete the copies in the same change. A replacement is not finished while the old version still runs: move every caller, then remove it.
+- **Keep one home.** Point everything at it and delete the copies in the same change. A replacement is not finished while the old version still runs: move every caller, then remove it. The exception is something you cannot move yourself, such as data still stored in the old shape or a released client outside your control. Keep one path for it, and write down what has to happen before that path can go.
 - **Leave nothing that exists only on one machine.** A scheduled job or a setting you changed by hand goes into the repo as a script or config. A trap you hit goes into the test setup, the script, or the docs, where the next person will meet it. A note in your reply disappears.
 
 ## 3. Prove it, and prove the proof can fail
@@ -36,7 +36,7 @@ Before you rename, delete, or change a shared value, path, format, or setting:
 - **State the rule before you write the test, and keep its wording.** If it cannot be met, say so. Do not quietly test something weaker.
 - **Say how strong each proof is:** read in the code, run on test data, run on the real system, or not checked. Never report one as another.
 - **If there is no source to read,** run your version and the original on the same input and compare the results. Keep what you observed apart from what you guessed.
-- **Match the effort to the risk.** Simple reads and writes need good types and one end-to-end run. State that changes over several steps needs generated sequences run against the real storage. Concurrency, money, and permissions may be worth a formal model: [references/formal-models.md](references/formal-models.md).
+- **Match the effort to the risk.** Simple reads and writes need good types and one end-to-end run. State that changes over several steps needs a test that generates many orders of those steps and runs them against the real storage. Concurrency, money, and permissions may be worth a formal model: [references/formal-models.md](references/formal-models.md).
 - **A proof belongs to the commit it ran on.** After a repair, check again only what that repair can affect. Rerunning a long unrelated suite proves nothing new.
 
 ## 4. Audit someone else's change or claim
@@ -56,5 +56,5 @@ For a large or risky change, a security or money rule, or a report you have to r
 ## Done when
 
 - Every item you kept names the outcome or promise it serves, and you have stopped adding.
-- Every real user of a shared thing was found, moved, and checked, and the old copies are gone.
+- Every real user of a shared thing was found, moved, and checked. The old copies are gone, or the one that had to stay is written down.
 - The check failed when you broke the thing, passes now, and is reported at its true strength.

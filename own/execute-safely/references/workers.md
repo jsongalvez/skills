@@ -1,5 +1,7 @@
 # Running several helpers at once
 
+If you cannot start other agents here, do the parts one after another yourself and skip this page.
+
 ## Before you start any
 
 - **Check the machine now, not after approval:** processor load, free memory, disk, and what else is running. Two heavy jobs on a small machine finish later together than one after the other.

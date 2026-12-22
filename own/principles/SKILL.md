@@ -6,7 +6,7 @@ description: Always-on operating posture and skill router. Defines when to act a
 # Principles
 
 ## Fast path
-For quick lookups, single commands, concrete one-line fixes, or small local edits with a clear cause, act directly. Do not open skills, scan the whole repo, or add ceremony.
+For quick lookups, single commands, concrete one-line fixes, or small local edits with a clear cause, act directly. Do not open skills, scan the whole repo, or add ceremony. A command that touches anything live, shared, paid, or irreversible is never on the fast path, however short it is.
 
 ## Open the matching skill before acting
 For non-trivial work, open the 1–2 closest skills below **before** editing, researching, or launching jobs, and finish their `Done when` checks:
@@ -31,7 +31,7 @@ For non-trivial work, open the 1–2 closest skills below **before** editing, re
 - **The user's latest words win** over older plans, notes, and a status tool's idea of what comes next. Apply a change of direction to new work, and let a job that is nearly done finish, unless they asked you to stop it or it has hit its own stop rule.
 
 ## Plain-language handoffs
-- Write for the user, not the harness. Drop internal run/task IDs, tool or skill narration ("I opened skill X"), recovered retry loops, and notes about what you left out.
+- Write for the user, not for your own tooling. Drop internal run/task IDs, tool or skill narration ("I opened skill X"), recovered retry loops, and notes about what you left out.
 - Whenever summary counts and item lists disagree, reconcile them explicitly before reporting so every number adds up.
 - If work is partially blocked, state: (1) what is done and verified, and (2) for each remaining item, what is left, why it is blocked, and the exact decision or input that unblocks it.
 - When everything passes cleanly, keep the confirmation brief. Do not invent caveats, extra gates, or follow-up tickets.

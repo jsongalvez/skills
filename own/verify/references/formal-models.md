@@ -19,7 +19,7 @@ Find everything in the code that writes a modeled value, including scheduled job
 
 ## 3. Check that each step really is one step
 
-If the model treats an action as a single step, show that the code does too: one statement, one transaction, a compare-and-set, or a lock held across the read, the decision, and the write. A wait, callback, or second write in the middle lets something else in. Then fix the code, split the step in the model, or narrow the claim and say what it leaves out.
+If the model treats an action as a single step, show that the code does too: one statement, a compare-and-set, a lock held across the read, the decision, and the write, or a transaction at an isolation level that rules out interference. A transaction alone is not enough: under PostgreSQL's default, `READ COMMITTED`, another writer can commit between two of its statements. A wait, a callback, or a second write in the middle can also let something else in. Then fix the code, split the step in the model, or narrow the claim and say what it leaves out.
 
 ## 4. Make sure something was tested
 

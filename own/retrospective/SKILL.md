@@ -11,7 +11,7 @@ To write or restructure a skill, an `AGENTS.md`, or a workflow, or to use an ide
 
 ## 1. Get the facts
 
-Run `skills-digest`. It reads the last day of Claude Code, pi, and Antigravity sessions on this machine and prints spending, failures, the user's own messages, and how often each skill was opened, with the log line behind each. `skills-digest --days 7` covers a week, and `--help` lists the rest, including other log locations. If the command is missing, run `digest.py` in the `scripts` folder next to this file. If there are no logs you can read, work from what you can see and say so.
+Run `skills-digest`. It reads the last day of Claude Code, pi, and Antigravity sessions on this machine and prints spending, failures, the user's own messages, and how often each skill was opened, with the log line behind each. `skills-digest --days 7` covers a week, and `--help` lists the rest, including other log locations. If the command is missing, run `digest.py` in the `scripts` folder next to this file. If you cannot run commands, read the newest log files directly. If there are no logs you can read, work from what you can see and say so.
 
 It counts and does not judge. Read the log lines before you decide what a number means. Digests quote the user, so keep them out of every repo.
 
@@ -40,10 +40,10 @@ With the user present, make the changes that can be undone and [ask about the re
 
 ## When a new model arrives, or every few months
 
-Read each skill as if for the first time. Delete rules the current model follows without being told, and skills whose moment never came. Keep safety rules, and facts nobody could guess. Search for whatever links to a rule before you remove it. Finding nothing to delete is a fine result. Git keeps the old text.
+Read each skill as if for the first time. Delete rules the current model follows without being told, and skills whose moment never came. Keep safety rules, decisions the user made, and facts nobody could guess. Search for whatever links to a rule before you remove it. Finding nothing to delete is a fine result. Git keeps the old text.
 
 ## Done when
 
-- The expensive, failed, and stopped sessions each have a cost, a result, and the log line behind it.
-- Every miss is handled as a first or a repeated one, and changed in one place.
+- The expensive, failed, and stopped sessions each have a cost, a result, and the log line behind it, or you said which logs you could not read.
+- Every miss is treated as a first or a repeated one, and is either fixed in one place or listed for someone who can.
 - Earlier fixes were checked, and nothing private was copied into a repo.

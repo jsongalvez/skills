@@ -18,6 +18,9 @@ Use this skill for architecture reviews, boundary and schema changes, decoupling
 - **Oracle:** an offline, deterministic check that can fail.
 - **Packet:** any summary you were handed, including orchestration notes, PR text, telemetry, prior rulings, and other agents' reports.
 - **Seam:** a place where one part can be replaced or tested without editing the other side.
+- **Cut:** the point in time or text after which nothing may influence the result.
+- **Falsifier:** a check that would show a claim is wrong.
+- **Host-ignorant:** knows nothing about the kernel it plugs into.
 - **`P0`, `P1`, `P2`:** severity, defined in §4.4.
 
 ---
@@ -36,7 +39,7 @@ You may do these without asking:
 - **Retire artificial ratchets** (§1.5).
 - **Overrule** any plan, packet, or prior ruling that source contradicts.
 
-A ruling is design authority, not operational permission. The owner keeps: spending, deleting or rewriting persisted data, deploys and protected-branch writes, accounts and identity, breaking a verified outside contract, goals and pass bars, and facts only they hold. One of these blocks you → ask one binary question, state your default, and finish everything that does not depend on the answer.
+A ruling is design authority, not operational permission. The owner keeps: spending, deleting or rewriting persisted data (a ruling may order a `ZERO` store dropped, but running that on a machine that holds data still needs the owner), deploys and protected-branch writes, accounts and identity, breaking a verified outside contract, goals and pass bars, and facts only they hold. One of these blocks you → ask one binary question, state your default, and finish everything that does not depend on the answer.
 
 ### 1.2 Zero sunk cost
 
@@ -221,7 +224,7 @@ Run it offline with throwaway fixtures, never with production stubs.
 - **Prove it dead.** Cite `path:line` at the base revision and check the indirect routes: command registration, config discovery, generated bindings, dynamic loading, scheduled jobs, stored state, published docs. Reachable only from tests → dead.
 - **Cut the whole path:** implementation, registration, callers, SQL objects, flags, API and UI types, fixtures, exclusive tests, docs. A deleted test also covered a live outcome → re-point that coverage at the current path.
 - **Cut it now.** Coupled to the change → same PR as its replacement, and it blocks the merge. Uncoupled → its own PR ahead of the next feature slice, and it blocks the milestone. A cleanup ticket is not a disposition.
-- **Code is not data.** Unless the data state is `ZERO`, dropping a populated column, table, or blob is the owner's decision (§1.1): order the code cut and ask about the data. Ledger rows 1 and 2 wait while the state is `UNKNOWN`.
+- **Code is not data.** Unless the data state is `ZERO`, whether to drop a populated column, table, or blob is the owner's decision (§1.1): order the code cut and ask about the data. Ledger rows 1 and 2 wait while the state is `UNKNOWN`.
 - **Real obligation** → name the consumer or record, fence the bridge at its owning boundary, and state the observable retirement condition.
 - **Prove it gone.** Assert behavior first: the command is unknown, fresh initialization passes, the base path serves. A zero-match search is supporting evidence and counts only if the identical command matched at the base revision, because `! rg`, `rg | wc -l`, and `git grep` all report "none" on a mistyped path. Run it once; a committed ban-list of dead names is a new ratchet.
 
@@ -339,7 +342,7 @@ Order findings `P0` to `P2` and leave cosmetics out. A `P0` takes the first Lock
 
 | Verdict | Use when |
 |---|---|
-| `APPROVE` | Within scope, sacred outcomes are structurally enforced, no `P0` or `P1` is open, no mandatory deletion is outstanding, and every blocking gate is `PASS` |
+| `APPROVE` | Within scope, sacred outcomes are structurally enforced, no `P0` or `P1` is open, no mandatory deletion is outstanding, and every blocking gate is `PASS` (design scope: see below) |
 | `HOLD` | The shape is right, but a named defect, deletion, owner answer, or unrun gate blocks |
 | `RESHAPE` | The need is real but the shape is wrong; the ruling prescribes the replacement |
 | `REJECT` | Nothing should be built, and the ruling prescribes no replacement |

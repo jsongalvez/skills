@@ -32,7 +32,7 @@ Before telling the user something is impossible, costs money, or needs their han
 - **Try every free route you are allowed to use.** If a site blocks this server, another machine you can reach may not be blocked. If there is no GPU here, there may be a free quota elsewhere. If the official service has no free tier, look for authorized third parties that do, and check that they cannot charge automatically. Never get round a login or a site's terms.
 - **"I could not check" is not "it is not there".** Report a failed lookup as unknown.
 - **If the user must give you a secret,** look on this machine for a command made for taking one, such as a one-time link or a password manager. Never ask for a key in the chat.
-- **Stop when you have tried each kind of route once.** Say "I found no free route", not "there is none", with what you tried and why each failed. Give the price, and [ask](../principles/SKILL.md). Do not go round the same failed routes again.
+- **Set a limit on the search, and stop there or when you have tried every route you found once.** Say "I found no free route", not "there is none", with what you tried and why each failed. Give the price, and [ask](../principles/SKILL.md). Do not go round the same failed routes again.
 
 ## 4. After a second failed fix, stop patching
 

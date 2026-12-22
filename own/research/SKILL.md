@@ -35,7 +35,7 @@ Do not rank anything yet, not even provisionally. A shortlist someone pasted, or
 
 1. **Fix the hard limits:** budget, compatibility, size, and how it will be used. Include keeping what you have as an option.
 2. **Get your criteria from people who live with these things:** repairers, independent labs, long-term owners, and operations write-ups. Ask what breaks, whether parts and service exist here, and how much of the advertised capacity is usable. Discount affiliate lists.
-3. **Screen the whole market inside the limits, not just the names you were given.** Drop anything that fails a deal-breaker (safety, license or data terms, reliability, service, compatibility) however well it scores elsewhere.
+3. **Screen the market, not just the names you were given.** Say what counts as the market (kind, region, price), cover as much of it as the budget allows, and list what you did not reach. Drop anything that fails a deal-breaker (safety, license or data terms, reliability, service, compatibility) however well it scores elsewhere.
 4. **Compare the survivors on whole-life cost,** against keeping what you have: buying, setting up, running, repairs and downtime, and leaving. Write "unknown" where you do not know.
 5. **Recommend one.** If only taste separates the last two or three, say what the difference is and leave that choice to the user. Say what happened to every option they named.
 
@@ -50,5 +50,5 @@ If a score or an AI judge decides the outcome, [check the judge first](../experi
 ## Done when
 
 - **Prior art:** both directions were searched, the ways found were checked in the original source, and coverage keeps "empty" apart from "not searched".
-- **Choosing:** the whole market was screened with versions and licenses recorded, and the survivors have whole-life costs next to keeping what you have.
+- **Choosing:** the market you defined was screened, what you did not reach is listed, versions and licenses are recorded, and the survivors have whole-life costs next to keeping what you have.
 - **Checking claims:** every claim has its passage or an `[EVIDENCE NEEDED]` mark.
