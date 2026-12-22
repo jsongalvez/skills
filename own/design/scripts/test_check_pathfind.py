@@ -268,6 +268,39 @@ class TestCheckPathfindPhasesAndCoverage(unittest.TestCase):
         self.assertEqual(cp.check("# Exit\nPast runs searched: none.\n", 5, 3, phase=4, exit_=True)[0], [])
         self.assertEqual(cp.check("# Restore\nPast runs searched: none.\nFast-track: `python3 -m unittest tests.py`\n", 5, 3, phase=4, fast_track=True)[0], [])
 
+    def test_cli_default_has_no_min_rows_quota_but_keeps_min_families(self):
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "check_pathfind.py")
+        three_families = (
+            BASE_HEADER
+            + _row("A", "medicine", "fda", "https://fda.gov/a", "best fit")
+            + _row("A", "aerospace", "nasa", "https://nasa.gov/b")
+            + _row("A", "software", "sre", "https://sre.google/c")
+            + "\nCoverage boundary: searched-hits medicine, aerospace, SRE; unindexed none.\n"
+        )
+        two_families = (
+            BASE_HEADER
+            + _row("A", "medicine", "fda", "https://fda.gov/a", "best fit")
+            + _row("A", "medicine", "cdc", "https://cdc.gov/b")
+            + _row("A", "aerospace", "nasa", "https://nasa.gov/c")
+            + "\nCoverage boundary: searched-hits medicine, aerospace; unindexed none.\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "pathfinder.md")
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write(three_families)
+            ok = subprocess.run([sys.executable, script, p, "--phase", "2"], capture_output=True, text=True)
+            self.assertEqual(ok.returncode, 1)  # missing First Principle, NOT min-rows
+            self.assertNotIn("needs at least", ok.stdout)
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write(three_families + FIRST_PRINCIPLE)
+            ok2 = subprocess.run([sys.executable, script, p, "--phase", "2"], capture_output=True, text=True)
+            self.assertEqual(ok2.returncode, 0, ok2.stdout)
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write(two_families + FIRST_PRINCIPLE)
+            bad = subprocess.run([sys.executable, script, p, "--phase", "2"], capture_output=True, text=True)
+            self.assertEqual(bad.returncode, 1)
+            self.assertIn("2 families, needs at least 3", bad.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

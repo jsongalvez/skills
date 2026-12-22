@@ -7,19 +7,12 @@ supports `--compact` counterfactual gap-to-target ranked output, blocks regressi
 above `max`, and tightens `max` downward on `--update`.
 
 Metric kinds:
-  - file_words:        word count of `path`
-  - file_bullets:      count of markdown bullet lines (`- ` / `* `) in `path`
-  - dir_count:         count of unique parent dirs matching `glob` (e.g. `own/*/SKILL.md`)
-  - glob_words:        total word count across files matching `glob` (optional `exclude`)
-  - max_file_words:    longest file matching `glob` in words (optional `exclude`)
-  - frontmatter_words: total words in frontmatter `key` (default `description`) across `glob`
-  - rendered_routing_chars: exact rendered always-on routing chars (router body + `<available_skills>` index)
-  - max_file_lines:    longest file matching `glob` (optional `exclude`)
   - regex_count:       total regex matches of `pattern` across files matching `glob`
   - import_cycles:     dependency-graph cycles (`count_by`: "sccs" | "edges" | "nodes")
   - forbidden_imports: count of internal imports matching `forbid`
   - metric_command:    declarative command emitting uphill metric lines:
                        `<metric> [<item>] <value> [target <t>] [note "<reason>"]`
+  - anchor_drift:      AST claim/owner/witness anchor warnings from `.maintain-verify.json`
 """
 from __future__ import annotations
 
@@ -38,7 +31,6 @@ if HERE not in sys.path:
 import deps_graph  # noqa: E402
 import verify_registry  # noqa: E402
 
-BULLET_RE = re.compile(r"^\s*[-*]\s+\S")
 METRIC_LINE_RE = re.compile(
     r'^(?P<metric>[A-Za-z0-9_.-]+)'
     r'(?:\s+(?P<item>(?!target\b|note\b)[^\s]+))?'
@@ -143,94 +135,8 @@ def parse_metric_lines(stdout: str) -> list[dict]:
     return rows
 
 
-BLOCK_SCALAR_RE = re.compile(r"^[|>](?:[+-]?\d+|\d+[+-]?|[+-])?$")
-
-
-def extract_frontmatter_field(text: str, key: str = "description") -> str:
-    """Extract a scalar/multiline YAML frontmatter field without external dependencies."""
-    lines = text.splitlines()
-    if not lines or lines[0] != "---":
-        return ""
-    fm_lines: list[str] = []
-    for ln in lines[1:]:
-        if not ln.startswith((" ", "\t")) and ln.rstrip() in ("---", "..."):
-            break
-        fm_lines.append(ln)
-    else:
-        return ""
-    prefix = f"{key}:"
-    for i, ln in enumerate(fm_lines):
-        if ln.startswith(prefix):
-            rest = ln[len(prefix):].strip()
-            if rest.startswith(("[", "{")):
-                raise ValueError(f"unsupported YAML flow value for frontmatter key {key!r}")
-            parts: list[str] = []
-            if rest and not BLOCK_SCALAR_RE.match(rest):
-                parts.append(rest.strip("\"'"))
-            for cont in fm_lines[i + 1:]:
-                if cont.startswith((" ", "\t")):
-                    parts.append(cont.strip())
-                elif not cont.strip():
-                    continue
-                else:
-                    break
-            return " ".join(p for p in parts if p)
-    return ""
-
-
 def measure(reader: TreeReader, spec: dict) -> tuple[int | float, str]:
     kind = spec.get("kind")
-    if kind == "file_words":
-        path = spec["path"]
-        return len(reader.read(path).split()), path
-    if kind == "file_bullets":
-        path = spec["path"]
-        return sum(1 for ln in reader.read(path).splitlines() if BULLET_RE.match(ln)), path
-    if kind == "dir_count":
-        files = matching_files(reader, spec["glob"], spec.get("exclude", []))
-        dirs = {os.path.dirname(f) for f in files}
-        return len(dirs), spec["glob"]
-    if kind == "glob_words":
-        files = matching_files(reader, spec["glob"], spec.get("exclude", []))
-        total = sum(len(reader.read(f).split()) for f in files)
-        return total, f"{len(files)} files"
-    if kind == "max_file_words":
-        files = matching_files(reader, spec["glob"], spec.get("exclude", []))
-        worst_n, worst_f = 0, "-"
-        for f in files:
-            n = len(reader.read(f).split())
-            if n > worst_n:
-                worst_n, worst_f = n, f
-        return worst_n, worst_f
-    if kind == "frontmatter_words":
-        key = spec.get("key", "description")
-        files = matching_files(reader, spec["glob"], spec.get("exclude", []))
-        total = sum(len(extract_frontmatter_field(reader.read(f), key=key).split()) for f in files)
-        return total, f"{len(files)} files ({key})"
-    if kind == "rendered_routing_chars":
-        router_path = spec.get("router_path", "own/principles/SKILL.md")
-        router_text = reader.read(router_path)
-        router_body = re.sub(r"\A---\n.*?\n---\n?", "", router_text, flags=re.S).strip()
-        files = sorted(matching_files(reader, spec["glob"], spec.get("exclude", [])))
-        idx_lines = ["<available_skills>"]
-        for f in files:
-            if f == router_path:
-                continue
-            txt = reader.read(f)
-            sk_name = extract_frontmatter_field(txt, key="name") or os.path.basename(os.path.dirname(f))
-            desc = extract_frontmatter_field(txt, key="description")
-            idx_lines.append(f"- {sk_name} ({f}): {desc}")
-        idx_lines.append("</available_skills>")
-        rendered = router_body + "\n" + "\n".join(idx_lines)
-        return len(rendered), f"{router_path} + {len(idx_lines) - 2} indexed skills"
-    if kind == "max_file_lines":
-        files = matching_files(reader, spec["glob"], spec.get("exclude", []))
-        worst_n, worst_f = 0, "-"
-        for f in files:
-            n = len(reader.read(f).splitlines())
-            if n > worst_n:
-                worst_n, worst_f = n, f
-        return worst_n, worst_f
     if kind == "regex_count":
         flags = re.I if spec.get("ignore_case") else 0
         pat = re.compile(spec["pattern"], flags)

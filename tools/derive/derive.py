@@ -128,18 +128,6 @@ def render_tokens_block(src: TreeSource) -> str:
     p_file_words = len(p_text.split())
     p_body_tok = _round_tok(len(p_body), 50)
 
-    ratchet_note = ""
-    ratchet_raw = src.read_text(".maintain-ratchet.json")
-    if ratchet_raw:
-        try:
-            metrics = json.loads(ratchet_raw).get("metrics", {})
-            w_max = metrics.get("principles_words", {}).get("max")
-            b_max = metrics.get("principles_bullets", {}).get("max")
-            if w_max and b_max:
-                ratchet_note = f" (ratchet cap ≤{w_max} file words / ≤{b_max} bullets)"
-        except json.JSONDecodeError:
-            pass
-
     fm_chars = 0
     non_router_body_chars: list[int] = []
     all_body_chars = len(p_body)
@@ -167,7 +155,7 @@ def render_tokens_block(src: TreeSource) -> str:
     lines = [
         "| Layer | What loads | Size (~chars / 4 est., body-only) |",
         "|---|---|---|",
-        f"| **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | {p_body_words} body words / {p_file_words} file words ({_fmt_tok(p_body_tok)} tokens){ratchet_note} |",
+        f"| **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | {p_body_words} body words / {p_file_words} file words ({_fmt_tok(p_body_tok)} tokens) |",
         f"| **Skill index** | YAML frontmatter across {len(names)} `own/` skills (sent in system prompt) | {_fmt_tok(idx_tok)} tokens (~{avg_fm} tokens/skill) |",
         f"| **On-demand skill** | Single `SKILL.md` read only when a gate fires | median {_fmt_tok(med_tok)} tokens (range {_fmt_tok(lo_tok)}–{_fmt_tok(hi_tok)}) |",
         f"| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all {len(names)} bodies ({_fmt_tok(full_tok)} tokens) | {_fmt_tok(startup_tok)} tokens (~{saved_pct}% saved) |",

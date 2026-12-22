@@ -47,6 +47,6 @@ Left out: #19 deepen was folded into `own/formulate/SKILL.md` on 2026-11-27 (for
 
 - Add a line after a second recorded miss of the same moment (k=2), naming the moment as the agent sees it, and a row here with the ids.
 - Retire a line that no review has tied to a catch or a miss for a month, or that misfires; note why here.
-- Keep it near 300 words. Past about 15 lines, split into a short always-on gate plus a loaded list (option C in `~/Work/tries/principles/options.md`).
+- When the always-on list grows hard to scan, split into a short always-on gate plus a loaded list (option C in `~/Work/tries/principles/options.md`).
 - Skill `description:` lines name the same moments; when a moment changes here, check the skill's description says the same.
 - **Natural-trigger test before narrowing or removing a cue:** whenever a routing cue is narrowed, moved to a caller, or removed, test it on realistic natural requests that **do not name the skill** plus nearby clean controls — never on explicit skill-name prompts alone. Do not waive a routing loss with a higher aggregate pass rate.

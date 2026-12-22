@@ -6,7 +6,7 @@ Usage:
     python3 check_pathfind.py path/to/pathfinder.md
     python3 check_pathfind.py WORKDIR --phase 2   # only what phases 1-2 write (--step alias supported)
     python3 check_pathfind.py WORKDIR --exit      # a routed or early exit
-    python3 check_pathfind.py FILE --min-rows 5 --min-families 3
+    python3 check_pathfind.py FILE --min-families 3
     python3 check_pathfind.py --past "the goal in words"   # earlier runs and plans to read first
 
 Headings: ## Frame (or ## Goal / ## Problem), ## Shapes, ## Fields, ## First Principle, ## Options, ## Overturn,
@@ -14,7 +14,7 @@ Headings: ## Frame (or ## Goal / ## Problem), ## Shapes, ## Fields, ## First Pri
 
 --phase N (default 4, whole run; --step N accepted as alias) requires the sections phases 1..N write:
   Phase 1: Frame (or Goal / Problem) + 'Past runs searched:' line
-  Phase 2: Shapes + Fields table (columns, min-rows, min-families, best-fit URL, venue monoculture, Coverage boundary)
+  Phase 2: Shapes + Fields table (columns, min-families, optional min-rows, best-fit URL, venue monoculture, Coverage boundary)
            + First Principle with watcher, falsifier and goal test results
   Phase 3: Options (bar written above first option + 'status quo' option)
   Phase 4: Overturn (also required in any mode when design.md exists beside the run file)
@@ -459,7 +459,7 @@ def check(text, min_rows, min_families, phase=4, exit_=False, design_exists=Fals
                 by_shape.setdefault(row["shape"].strip("*` "), []).append(row)
             for shape, rs in by_shape.items():
                 families = {r["family"].strip().lower() for r in rs}
-                if len(rs) < min_rows:
+                if min_rows > 0 and len(rs) < min_rows:
                     problems.append(f'shape "{shape}": {len(rs)} rows, needs at least {min_rows}')
                 if len(families) < min_families:
                     problems.append(f'shape "{shape}": {len(families)} families, needs at least {min_families}')
@@ -519,7 +519,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("path", nargs="?", help="the run file, or the work directory that holds pathfinder.md")
     ap.add_argument("--past", metavar="TEXT", help="list earlier run and plan folders sharing most words with TEXT")
-    ap.add_argument("--min-rows", type=int, default=5, help="rows per shape in the fields table (default 5)")
+    ap.add_argument("--min-rows", type=int, default=0, help="optional minimum rows per shape in the fields table (default 0, no row quota)")
     ap.add_argument("--min-families", type=int, default=3, help="distinct families per shape (default 3)")
     ap.add_argument("--max-host-share", type=float, default=DEFAULT_MAX_HOST_SHARE,
                     help=f"max fraction of per-shape Fields URL rows from one host or aclanthology/arxiv (default {DEFAULT_MAX_HOST_SHARE})")

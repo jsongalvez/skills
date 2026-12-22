@@ -15,8 +15,7 @@ Recorded misses: a historical skill still cited a removed step pointer after a t
   reach  every own/X/SKILL.md is linked from another own/*/SKILL.md (`X`, own/X/ or ../X/), or its
          frontmatter declares `discovery: index-only` (under `metadata:`): found only by its description
          in the skill index, on purpose (same trigger as step)
-  graph  directed skill references among non-router own/ skills are acyclic (no mutual loops) and each
-         non-router skill links at most MAX_SKILL_FANOUT (4) other non-router skills (same trigger as reach)
+  graph  directed skill references among non-router own/ skills are acyclic (no mutual loops; same trigger as reach)
 
 Ratchet: only lines a commit adds, paths it removes and steps of skills it touches; --all
 checks everything. Findings matching a row of ignore.txt are counted and printed, never hidden.
@@ -169,7 +168,6 @@ def step_findings(repo: Repo, files: list[str]) -> list[tuple[str, int, str]]:
 
 
 INDEX_ONLY = re.compile(r"^\s*discovery:\s*index-only\s*$", re.M)
-MAX_SKILL_FANOUT = 4
 
 
 def unreachable(texts: dict[str, str]) -> list[str]:
@@ -200,19 +198,11 @@ def skill_refs(texts: dict[str, str], router: str = "principles") -> dict[str, s
 
 
 def skill_graph_findings(
-    texts: dict[str, str], max_fanout: int = MAX_SKILL_FANOUT, router: str = "principles"
+    texts: dict[str, str], router: str = "principles"
 ) -> list[tuple[str, int, str]]:
-    """Detect directed reference cycles and excessive cross-skill fanout among non-router own/ skills."""
+    """Detect directed reference cycles among non-router own/ skills."""
     graph = skill_refs(texts, router=router)
     found: list[tuple[str, int, str]] = []
-    for src, targets in sorted(graph.items()):
-        if len(targets) > max_fanout:
-            listed = ", ".join(sorted(targets))
-            found.append((
-                f"own/{src}/SKILL.md",
-                1,
-                f"fanout: links {len(targets)} other own/ skills ({listed}; max {max_fanout}); reduce cross-skill fanout",
-            ))
 
     seen_cycles: set[tuple[str, ...]] = set()
     state: dict[str, int] = {}

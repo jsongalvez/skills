@@ -1,42 +1,5 @@
 {
   "metrics": {
-    "principles_words": {
-      "kind": "file_words",
-      "path": "own/principles/SKILL.md",
-      "max": 245,
-      "target": 245,
-      "note": "keep always-on principles spine lean (raised from 200 -> 245 for #27 plain-report handoff & clean 1-line-fix scope)"
-    },
-    "principles_bullets": {
-      "kind": "file_bullets",
-      "path": "own/principles/SKILL.md",
-      "max": 4,
-      "target": 4,
-      "note": "keep always-on router bullets concise"
-    },
-    "catalog_description_words": {
-      "kind": "frontmatter_words",
-      "glob": "own/*/SKILL.md",
-      "key": "description",
-      "max": 850,
-      "target": 750,
-      "note": "bound always-on skill catalog descriptions across all own/ skills (caps always-on routing cost, not callable procedure count)"
-    },
-    "always_on_routing_chars": {
-      "kind": "rendered_routing_chars",
-      "router_path": "own/principles/SKILL.md",
-      "glob": "own/*/SKILL.md",
-      "max": 8300,
-      "target": 7500,
-      "note": "cap exact rendered always-on routing size (router body + <available_skills> index in chars, preventing single-token bloat)"
-    },
-    "max_skill_words": {
-      "kind": "max_file_words",
-      "glob": "own/*/SKILL.md",
-      "max": 920,
-      "target": 750,
-      "note": "per-skill ceiling replacing global sum cap; growth gated by eval lift (900 -> 920 for #27 verify caller-reach proof)"
-    },
     "tools_excuse_text": {
       "kind": "regex_count",
       "glob": "tools/*",

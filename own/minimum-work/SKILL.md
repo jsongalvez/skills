@@ -1,6 +1,6 @@
 ---
 name: minimum-work
-description: Use when scoping or reviewing code, guards, tests, refactors, cleanup, reviewer findings, or targeted post-repair rechecks. Applies the deletion test, enforces file/LOC caps and structural simplification, prunes dead paths, and rechecks only affected claims.
+description: Use when scoping or reviewing code, guards, tests, refactors, cleanup, reviewer findings, or targeted post-repair rechecks. Applies the deletion test and structural simplification, prunes dead paths, and rechecks only affected claims.
 ---
 
 # Minimum Work
@@ -18,11 +18,11 @@ halt ; report
 
 *Provisional loop fuse:* when a review loop repeats, stop at 3 rounds (provisional, unmeasured — never treat as universal without local measurement) and report open items; reject claims raised in round `n+1` that were already visible in round `n`.
 
-## 1. Bind Contract, Preserved Guarantees, & Caps First
+## 1. Bind Contract & Preserved Guarantees First
 - Derive the requested outcome, preserved guarantees, and smallest acceptance proof directly from the request **before** weighing any proposed fix or refactor.
-- **Respect repo file/LOC caps:** enforce active file-count, LOC, and ratchet budgets; omit mechanisms not required by the contract. Check every cap, threshold, or pass mark against limit authority (cite owner quote, contract, policy, or local measurement — otherwise omit).
+- **Omit unneeded mechanisms:** drop anything not required by the contract. Check every cap, threshold, or pass mark against limit authority (cite owner quote, contract, policy, or local measurement — otherwise omit).
 
-Done when: requested outcome, preserved guarantees, active file/LOC caps, and smallest proof are written independently of any proposed mechanism.
+Done when: requested outcome, preserved guarantees, and smallest proof are written independently of any proposed mechanism.
 
 ## 2. Apply the Deletion Test to Every Claim & Finding
 Test each planned edit, guard, test, shim, dependency, or reviewer finding: *does deleting it leave the contract or a preserved guarantee broken or unproven on actual inputs?*

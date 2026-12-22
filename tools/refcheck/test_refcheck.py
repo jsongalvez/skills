@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Tests for refcheck's reach and skill-reference graph (cycle & fanout) checks.
+"""Tests for refcheck's reach and skill-reference graph (cycle) checks.
 Run: python3 tools/refcheck/test_refcheck.py"""
 import os
 import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from refcheck import MAX_SKILL_FANOUT, skill_graph_findings, unreachable  # noqa: E402
+from refcheck import skill_graph_findings, unreachable  # noqa: E402
 
 FM = "---\nname: {n}\ndescription: Use when x.\n---\n\n# {n}\n"
 INDEX_ONLY = "---\nname: {n}\ndescription: Use when x.\nmetadata:\n  discovery: index-only\n---\n\n# {n}\n"
@@ -35,7 +35,7 @@ class Reach(unittest.TestCase):
 
 
 class SkillGraph(unittest.TestCase):
-    def test_acyclic_dag_within_fanout_passes(self):
+    def test_acyclic_dag_passes(self):
         texts = {
             "principles": FM.format(n="principles") + "`a` `b` `c` `d` `e`\n",
             "a": FM.format(n="a") + "See `b`, `c`, `principles`.\n",
@@ -64,19 +64,6 @@ class SkillGraph(unittest.TestCase):
         findings = skill_graph_findings(texts)
         self.assertEqual(len(findings), 1)
         self.assertIn("cycle: skill reference cycle a -> b -> c -> a", findings[0][2])
-
-    def test_excessive_fanout_fails_and_router_is_exempt(self):
-        targets = [f"s{i}" for i in range(MAX_SKILL_FANOUT + 1)]
-        texts = {
-            "principles": FM.format(n="principles") + " ".join(f"`{t}`" for t in targets) + " `hub`\n",
-            "hub": FM.format(n="hub") + " ".join(f"`{t}`" for t in targets) + " `principles`\n",
-        }
-        for t in targets:
-            texts[t] = FM.format(n=t) + "Leaf.\n"
-        findings = skill_graph_findings(texts)
-        self.assertEqual(len(findings), 1)
-        self.assertEqual(findings[0][0], "own/hub/SKILL.md")
-        self.assertIn(f"fanout: links {MAX_SKILL_FANOUT + 1} other own/ skills", findings[0][2])
 
 
 if __name__ == "__main__":

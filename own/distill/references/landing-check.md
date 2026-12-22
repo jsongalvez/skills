@@ -9,7 +9,7 @@ Before turning any distilled rule, hook, or check into a blocking gate:
 
 ## 2. Post-Landing Wiring & Caller Verification
 After landing a new skill, reference, hook, or pointer change:
-1. Run static, structural/AST anchor, and derived sync checks (`derive.py`, `refcheck.py`, `owners.py`, `ratchet.py`, unit tests) and prune stale suppression markers.
+1. Run static, structural/AST anchor, and derived sync checks (`derive.py`, `refcheck.py`, `owners.py`, unit tests) and prune stale suppression markers.
 2. Verify **install / relink** (`install.sh` / symlinks / plugin manifests) so target harnesses actually load the landed artifact.
 3. Verify **every rewired caller** (both the new home and every host whose pointer changed) resolves its link cleanly and suffers zero behavioral regressions.
 

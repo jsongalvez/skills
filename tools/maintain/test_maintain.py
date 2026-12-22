@@ -155,22 +155,24 @@ class GuardDiffTests(unittest.TestCase):
 
 
 class RatchetTests(unittest.TestCase):
-    def test_corpus_ratchets_metric_command_and_compact_gap_ranking(self) -> None:
+    def test_metric_command_regex_count_and_compact_gap_ranking(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             init_repo(td)
-            os.makedirs(os.path.join(td, "own", "a"))
-            os.makedirs(os.path.join(td, "own", "b"))
-            with open(os.path.join(td, "own", "a", "SKILL.md"), "w", encoding="utf-8") as fh:
-                fh.write("one two three four five\n")
-            with open(os.path.join(td, "own", "b", "SKILL.md"), "w", encoding="utf-8") as fh:
-                fh.write("six seven eight\n")
+            os.makedirs(os.path.join(td, "src"))
+            with open(os.path.join(td, "src", "app.py"), "w", encoding="utf-8") as fh:
+                fh.write("# fallback\n# workaround\n")
             cfg = os.path.join(td, ".maintain-ratchet.json")
             with open(cfg, "w", encoding="utf-8") as fh:
                 json.dump(
                     {
                         "metrics": {
-                            "total_own_skills": {"kind": "dir_count", "glob": "own/*/SKILL.md", "max": 2, "target": 1},
-                            "total_own_words": {"kind": "glob_words", "glob": "own/*/SKILL.md", "max": 10, "target": 4},
+                            "excuse_text": {
+                                "kind": "regex_count",
+                                "glob": "src/*.py",
+                                "pattern": "\\b(fallback|workaround)\\b",
+                                "max": 2,
+                                "target": 0,
+                            },
                             "custom_latency": {
                                 "kind": "metric_command",
                                 "command": [sys.executable, "-c", 'print("latency api 12 target 5 note \\"p50 ms\\"")'],
@@ -192,86 +194,16 @@ class RatchetTests(unittest.TestCase):
             lines = out.getvalue().strip().splitlines()
             self.assertIn("baseline", lines[0])
             self.assertIn("target", lines[0])
-            # Largest gap-to-target (custom_latency: +7) ranks before total_own_words (+4) and total_own_skills (+1)
+            # Largest gap-to-target (custom_latency: +7) ranks before excuse_text (+2)
             self.assertTrue(lines[1].startswith("custom_latency"))
-            self.assertTrue(lines[2].startswith("total_own_words"))
-            self.assertTrue(lines[3].startswith("total_own_skills"))
+            self.assertTrue(lines[2].startswith("excuse_text"))
 
-            # Exceeding corpus skill ceiling blocks
-            os.makedirs(os.path.join(td, "own", "c"))
-            with open(os.path.join(td, "own", "c", "SKILL.md"), "w", encoding="utf-8") as fh:
-                fh.write("nine\n")
-            git(td, "add", "own/c/SKILL.md")
-            self.assertEqual(ratchet.main(["--root", td]), 1)
-
-    def test_max_file_words_and_frontmatter_words(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            init_repo(td)
-            os.makedirs(os.path.join(td, "own", "a"))
-            os.makedirs(os.path.join(td, "own", "b"))
-            with open(os.path.join(td, "own", "a", "SKILL.md"), "w", encoding="utf-8") as fh:
-                fh.write("---\nname: a\ndescription: alpha beta\n  gamma\n---\nbody words here\n")
-            with open(os.path.join(td, "own", "b", "SKILL.md"), "w", encoding="utf-8") as fh:
-                fh.write("---\nname: b\ndescription: >+\n  delta\n  ---\n  epsilon\n---\nonly one\n")
-            cfg = os.path.join(td, ".maintain-ratchet.json")
+            # Exceeding regex_count ceiling blocks even if workdir config is relaxed unstaged
+            with open(os.path.join(td, "src", "app.py"), "w", encoding="utf-8") as fh:
+                fh.write("# fallback\n# workaround\n# fallback again\n")
+            git(td, "add", "src/app.py")
             with open(cfg, "w", encoding="utf-8") as fh:
-                json.dump(
-                    {
-                        "metrics": {
-                            "max_skill_words": {"kind": "max_file_words", "glob": "own/*/SKILL.md", "max": 14, "target": 10},
-                            "catalog_desc": {"kind": "frontmatter_words", "glob": "own/*/SKILL.md", "key": "description", "max": 6, "target": 6},
-                        }
-                    },
-                    fh,
-                )
-            git(td, "add", ".")
-            git(td, "commit", "-q", "-m", "init")
-            self.assertEqual(ratchet.main(["--root", td]), 0)
-            # Multiline plain scalar growth breaches catalog_desc even if workdir config is relaxed unstaged
-            with open(os.path.join(td, "own", "a", "SKILL.md"), "w", encoding="utf-8") as fh:
-                fh.write("---\nname: a\ndescription: alpha beta\n  gamma extra\n---\nbody words here\n")
-            git(td, "add", "own/a/SKILL.md")
-            with open(cfg, "w", encoding="utf-8") as fh:
-                json.dump({"metrics": {"catalog_desc": {"kind": "frontmatter_words", "glob": "own/*/SKILL.md", "key": "description", "max": 999}}}, fh)
-            self.assertEqual(ratchet.main(["--root", td]), 1)
-            # Restoring description and exceeding max_skill_words blocks
-            with open(os.path.join(td, "own", "a", "SKILL.md"), "w", encoding="utf-8") as fh:
-                fh.write("---\nname: a\ndescription: alpha beta\n  gamma\n---\n" + "word " * 20 + "\n")
-            git(td, "add", "own/a/SKILL.md")
-            self.assertEqual(ratchet.main(["--root", td]), 1)
-
-    def test_rendered_routing_chars_catches_single_long_token(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            init_repo(td)
-            os.makedirs(os.path.join(td, "own", "principles"))
-            os.makedirs(os.path.join(td, "own", "a"))
-            with open(os.path.join(td, "own", "principles", "SKILL.md"), "w", encoding="utf-8") as fh:
-                fh.write("---\nname: principles\ndescription: router\n---\n# Router\nShort.\n")
-            with open(os.path.join(td, "own", "a", "SKILL.md"), "w", encoding="utf-8") as fh:
-                fh.write("---\nname: a\ndescription: short\n---\nBody.\n")
-            cfg = os.path.join(td, ".maintain-ratchet.json")
-            with open(cfg, "w", encoding="utf-8") as fh:
-                json.dump(
-                    {
-                        "metrics": {
-                            "routing_chars": {
-                                "kind": "rendered_routing_chars",
-                                "router_path": "own/principles/SKILL.md",
-                                "glob": "own/*/SKILL.md",
-                                "max": 200,
-                                "target": 150,
-                            }
-                        }
-                    },
-                    fh,
-                )
-            git(td, "add", ".")
-            git(td, "commit", "-q", "-m", "init")
-            self.assertEqual(ratchet.main(["--root", td]), 0)
-            # A 1-word 500-char description breaches rendered_routing_chars even though word count stays 1
-            with open(os.path.join(td, "own", "a", "SKILL.md"), "w", encoding="utf-8") as fh:
-                fh.write(f"---\nname: a\ndescription: {'x' * 500}\n---\nBody.\n")
-            git(td, "add", "own/a/SKILL.md")
+                json.dump({"metrics": {"excuse_text": {"kind": "regex_count", "glob": "src/*.py", "pattern": "fallback", "max": 999}}}, fh)
             self.assertEqual(ratchet.main(["--root", td]), 1)
 
 
@@ -1122,7 +1054,7 @@ class DepsGraphTests(unittest.TestCase):
 
             # Existing .maintain-ratchet.json is never overwritten on rerun
             with open(cfg_path, "w", encoding="utf-8") as fh:
-                json.dump({"metrics": {"custom": {"kind": "file_words", "path": "src/demo/b.py", "max": 99}}}, fh)
+                json.dump({"metrics": {"custom": {"kind": "regex_count", "glob": "src/demo/*.py", "pattern": "TODO", "max": 99}}}, fh)
             self.assertEqual(maintain.main(["install-hooks", td]), 0)
             with open(cfg_path, encoding="utf-8") as fh:
                 self.assertIn("custom", json.load(fh)["metrics"])

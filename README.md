@@ -55,7 +55,7 @@ This repository is designed as a **closed loop** where users talk naturally, pro
    - [own/design/SKILL.md](own/design/SKILL.md) handles open plain-words complaints and architecture from scratch across 4 phases (past plans, rival shapes + `move-37` high-prior ban + `research` prior art, pre-set bar + mechanism options including `status quo`, and overturn check).
 3. **Evolve the system (`distill`):** [own/distill/SKILL.md](own/distill/SKILL.md) treats any concrete seed (post, pain, external skill, tool, maxim) as raw evidence, audits existing ownership, applies core agent-writing rules, and picks the strongest operational form (do nothing → derive → hook/CLI → edit existing skill → reference → tool → index-only skill → routed skill) gated on baseline-vs-candidate proof.
 4. **Deterministic scripts & closed feedback (`skills-maintain` + `charter` + `retrospective` + `evals/`):**
-   - Checkable maintainability guarantees live in [tools/maintain/maintain.py](tools/maintain/maintain.py) (`skills-maintain`, linked automatically by `install.sh`) rather than prompt prose: commit-time safeguard-weakening guards (`guard`), monotonic ceilings on word/file/regex/import-cycle/layer drift (`ratchet`), polyglot dependency-graph inspection (`graph`), interleaved A/A benchmarking (`compare`), `skills-maintain loose-ends`, `experiment-check`, and one-command repo setup (`install-hooks`).
+   - Checkable maintainability guarantees live in [tools/maintain/maintain.py](tools/maintain/maintain.py) (`skills-maintain`, linked automatically by `install.sh`) rather than prompt prose: commit-time safeguard-weakening guards (`guard`), monotonic ceilings on regex/import-cycle/layer/anchor drift (`ratchet`), polyglot dependency-graph inspection (`graph`), interleaved A/A benchmarking (`compare`), `skills-maintain loose-ends`, `experiment-check`, and one-command repo setup (`install-hooks`).
    - [own/charter/SKILL.md](own/charter/SKILL.md) mines real repo history and stress-tests edge cases to produce one concise accept/resist project charter (also linked from [frame](own/frame/SKILL.md)).
    - [own/retrospective/SKILL.md](own/retrospective/SKILL.md) reviews session logs for spend-vs-value waste and verifies whether installed skills fired at their moments (strike 1 records; strike 2 routes a fix). Optional unattended daily setup via systemd user timer and host config lives in [own/retrospective/README.md](own/retrospective/README.md).
    - Every `own/` skill edit is gated by recorded replay cases in [evals/README.md](evals/README.md).
@@ -69,10 +69,10 @@ Numbers below are derived automatically from staged `own/*/SKILL.md` files on ev
 <!-- derive:tokens:start -->
 | Layer | What loads | Size (~chars / 4 est., body-only) |
 |---|---|---|
-| **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 227 body words / 242 file words (~500 tokens) (ratchet cap ≤245 file words / ≤4 bullets) |
-| **Skill index** | YAML frontmatter across 16 `own/` skills (sent in system prompt) | ~1,200 tokens (~74 tokens/skill) |
-| **On-demand skill** | Single `SKILL.md` read only when a gate fires | median ~1,400 tokens (range ~800–~1,800) |
-| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 16 bodies (~20,600 tokens) | ~1,700 tokens (~92% saved) |
+| **Always-on router** | [own/principles/SKILL.md](own/principles/SKILL.md) body synced into global context (sent every turn) | 227 body words / 242 file words (~500 tokens) |
+| **Skill index** | YAML frontmatter across 17 `own/` skills (sent in system prompt) | ~1,250 tokens (~75 tokens/skill) |
+| **On-demand skill** | Single `SKILL.md` read only when a gate fires | median ~1,400 tokens (range ~800–~9,700) |
+| **Baseline context vs. full corpus** | Router + `own/` index vs. loading all 17 bodies (~30,200 tokens) | ~1,750 tokens (~94% saved) |
 <!-- derive:tokens:end -->
 
 - **Zero vendored skill bloat:** Core agent-writing rules live directly in [own/distill/SKILL.md](own/distill/SKILL.md); upstream skill repositories are tracked via [upstreams.tsv](upstreams.tsv) + [tools/vendor-watch/vendor_watch.py](tools/vendor-watch/vendor_watch.py) with zero local vendored copies.
@@ -128,7 +128,7 @@ If you are an AI agent inspecting or installing this repository:
 <!-- derive:skills:start -->
 - **Always-on router (1):** [principles](own/principles/SKILL.md)
 - **Routed via `principles` (11):** [design](own/design/SKILL.md), [diagnose](own/diagnose/SKILL.md), [execute-safely](own/execute-safely/SKILL.md), [experiment](own/experiment/SKILL.md), [explicit-states](own/explicit-states/SKILL.md), [frame](own/frame/SKILL.md), [minimum-work](own/minimum-work/SKILL.md), [observability](own/observability/SKILL.md), [optimize](own/optimize/SKILL.md), [research](own/research/SKILL.md), [verify](own/verify/SKILL.md).
-- **Discovered via skill index, not in always-on router (4):** [charter](own/charter/SKILL.md) (also linked from [frame](own/frame/SKILL.md)), [distill](own/distill/SKILL.md) (also linked from [retrospective](own/retrospective/SKILL.md)), [reconstruct](own/reconstruct/SKILL.md) (also linked from [frame](own/frame/SKILL.md)), [retrospective](own/retrospective/SKILL.md).
+- **Discovered via skill index, not in always-on router (5):** [charter](own/charter/SKILL.md) (also linked from [frame](own/frame/SKILL.md)), [distill](own/distill/SKILL.md) (also linked from [retrospective](own/retrospective/SKILL.md)), [principal-architect](own/principal-architect/SKILL.md), [reconstruct](own/reconstruct/SKILL.md) (also linked from [frame](own/frame/SKILL.md)), [retrospective](own/retrospective/SKILL.md).
 <!-- derive:skills:end -->
 
 - **Add a skill:** Create `own/<name>/SKILL.md` with `name:` and `description:` frontmatter, run `python3 tools/derive/derive.py all --write`, add eval cases, and rerun `./install.sh`.
