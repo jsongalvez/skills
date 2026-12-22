@@ -6,7 +6,7 @@ For goals such as "feels good", "clean", "punchy", or "enjoyable to read".
 
 2. **Keep the feeling as the goal, not as the instruction.** Split it into craft and taste. Craft is what most skilled people would agree on: text you can read, input that is never dropped. Taste belongs to the user. Do not turn a preference they mentioned once into a rule.
 
-3. **Name the craft.** Practitioners have words for what works, and the words carry known techniques. For each one you use, say what it means in plain words and what it would change here. Some to jog your memory:
+3. **Name the craft.** Practitioners have words for what works, and the words carry known techniques. For each one you use, say what it means in plain words and what it would change here. Some to jog your memory (look up any you do not know):
    - Interfaces: optical alignment, tabular numerals, layout shift, touch-target slop, hysteresis, gesture disambiguation, interruptible animation, optimistic update, undo instead of confirm.
    - Games: coyote time, input buffering, hit stop, corner correction, telegraphing.
    - Prose: register, rhythm, calque (wording carried over from the source language), information density, narrative distance.

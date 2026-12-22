@@ -1,6 +1,6 @@
 ---
 name: explicit-states
-description: Use for flags, statuses, nulls, timers, retries, leases, rate limits, quota exhaustion, or any multi-step lifecycle where different conditions could collapse into one default. Names each real state, puts every allowed change in one table, and proves that bad combinations and late events are refused on the real system.
+description: Use for flags, statuses, nulls, timers, retries, leases, rate limits, quota exhaustion, or any multi-step lifecycle where different conditions could collapse into one default. Names each real state, puts every allowed change in one table, and proves on the real system that bad combinations are refused and late events change nothing.
 ---
 
 # Explicit states
@@ -11,7 +11,7 @@ Skip this for a plain calculation with nothing to remember, such as a rolling av
 
 ## 1. List everything that stands in for state
 
-Include flags, status columns, nullable fields, counters, timestamps, exit codes, and signals made of nothing: silence, an empty list, no error. For each one, list everything that reads it and everything that writes it, including scheduled jobs, cleanup scripts, and migrations. One forgotten writer defeats the whole model.
+Include flags, status columns, nullable fields, counters, timestamps, leases (a claim on a job that runs out), exit codes, and signals made of nothing: silence, an empty list, no error. For each one, list everything that reads it and everything that writes it, including scheduled jobs, cleanup scripts, and migrations. One forgotten writer defeats the whole model.
 
 ## 2. Name the states that matter
 
@@ -46,12 +46,12 @@ Limit the retries, and say which state comes after the last one.
 
 ## 5. Prove it on the real system
 
-- Try to store a bad combination, and send a late event, through the real database and code path. Both must be refused.
-- Where two workers can act at once, or a crash can leave things half done, run a small test over every order of events. It should show both that a good path reaches the end and that the bad moves are refused.
+- Use the real storage and code path. Try to store a bad combination: it must be refused. Send a late event: the final state must stay as it was.
+- Where two workers can act at once, or a crash can leave things half done, test every order of a short list of events, including one repeat and one late arrival. It should show both that a good path reaches the end and that nothing else changes the state.
 - Build dashboards and status pages from the same states. A page that works the state out again from raw fields will eventually disagree with it.
 
 ## Done when
 
 - Every condition that leads to a different action has its own name, and unknown never reads as zero, clean, or done.
 - One table covers every event in every state, including repeated, late, and unrecognized ones.
-- A bad combination and a late event were both refused on the real system.
+- On the real system, a bad combination was refused and a late event changed nothing.

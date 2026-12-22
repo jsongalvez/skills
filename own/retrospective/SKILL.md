@@ -27,7 +27,7 @@ For each skill whose moment came up, was it opened and followed, opened with a s
 
 ## 4. Two strikes before you change a skill
 
-- **First time:** fix the cause in the project where it happened, in code, types, tests, or a hook. Note it in that project's own notes, never in the public skills repo. Do not edit a skill. Rules added for one-off events pile up, and every later reader pays for them.
+- **First time:** fix the cause in the project where it happened, in code, types, tests, or a hook. Note it in that project, not in the repo these skills come from, which is public. Do not edit a skill. Rules added for one-off events pile up, and every later reader pays for them.
 - **Same kind again:** find out why it repeated.
   - **The skill was not opened:** sharpen its row in the [router](../principles/SKILL.md) and its `description`, using words that fit the moment it was needed.
   - **It was opened but unclear, or lacked the rule:** edit that one skill. If a machine could check the rule, [enforce it](../diagnose/SKILL.md) in code instead.
@@ -36,7 +36,7 @@ Say in the commit message what kind of failure it was and why the rule changed. 
 
 ## 5. Act, or leave it ready
 
-With the user present, make the changes that can be undone and [ask about the rest](../principles/SKILL.md). In a scheduled run with nobody there, change nothing: write the report and list the fixes. When you find a report nobody has worked through, close every item in it as done, dropped with a reason, or needing the user.
+With the user present, make the changes that can be undone and [ask about the rest](../principles/SKILL.md). In a scheduled run with nobody there, change nothing, because nobody would see the change before other agents rely on it. Write the report and list the fixes. When you find a report nobody has worked through, close every item in it as done, dropped with a reason, or needing the user.
 
 ## When a new model arrives, or every few months
 

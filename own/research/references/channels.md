@@ -11,7 +11,7 @@ Use whatever search tools and research models you have here, and more than one i
 | Standards and registers | ISO, IEEE, NIST, IETF, regulators' guidance, patents | Good for definitions and settled practice. |
 | Informal | Forums, wikis, blogs, social posts | Leads only. Confirm in code, a paper, or a test of your own. |
 
-**Sites behind a login.** Do not scrape them while logged in; that breaks their terms and can cost the user their account. Look for an API you are allowed to use, including third parties with a free tier. If there is none, record the site as one you could not search.
+**Sites behind a login.** Do not scrape them while logged in; that can cost the user their account. Look for [a route you are allowed to use](../../diagnose/SKILL.md). If there is none, record the site as one you could not search.
 
 ## Following a lead
 

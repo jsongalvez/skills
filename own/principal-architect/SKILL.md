@@ -17,6 +17,8 @@ Use this skill for architecture reviews, boundary and schema changes, decoupling
 - **N:** the count of real implementations. Real means working code, real input bytes in the repo, and an end-to-end offline test.
 - **Oracle:** an offline, deterministic check that can fail.
 - **Packet:** any summary you were handed, including orchestration notes, PR text, telemetry, prior rulings, and other agents' reports.
+- **Seam:** a place where one part can be replaced or tested without editing the other side.
+- **`P0`, `P1`, `P2`:** severity, defined in §4.4.
 
 ---
 
@@ -185,7 +187,7 @@ Consumers branch on what an object advertises, never on its kind, producer, or f
 | Versioned wire, base projection, capability descriptors | **Lock at N = 1** |
 | Declarative file associations; additive typed relations as the extension rule | **Lock at N = 1** |
 | Plugin discovery and loading, adapter runners, dynamic registries, capability negotiation, hot reload, custom IPC or RPC daemons, message buses, microkernels, marketplaces | **Defer** until the reopen test passes |
-| Untrusted code in the kernel process; imports from user-controlled paths; schema-less storage of kernel facts; hooks inside kernel transactions; extension points that cross a custody or causal boundary; desktop shell or RPC chrome inside an engine | **Reject at any N** |
+| Untrusted code in the kernel process; imports from user-controlled paths; schema-less storage of kernel facts; hooks inside kernel transactions; extension points that cross a custody or causal boundary; desktop shell or remote-call (RPC) plumbing inside an engine | **Reject at any N** |
 
 - **Reopen test:** a second real implementation exists *and* a fixture shows it failing through the static seam. N = 2 reopens the question; it does not answer it. Then choose the smallest isolated mechanism that passes the fixture.
 - Untrusted code becomes a real need → give it its own ruling: out of process, wire objects only, no database credentials, no network by default, no direct store writes, hard resource limits.
@@ -404,7 +406,7 @@ Each material finding lands in exactly one.
 - <observation>
 ```
 
-Print only the chosen verdict. Write `none` in an empty section. Nothing found → the verdict, the six domain lines with anchors, and the gates that ran.
+Print the whole report with only the verdict you chose. Write `none` in an empty section. Nothing found → the verdict, the six domain lines with anchors, and the gates that ran.
 
 ### 5.4 Gates
 
@@ -446,6 +448,6 @@ Compare your ruling with the nearest case. Overreach counts as failure, just as 
 | `reservation_state` enum matched exhaustively inside the ledger module | Leave it closed | Turning a kernel state machine into free strings |
 | Packet says "fast and clean"; source runs four `SELECT`s under `READ COMMITTED` for one summary while a writer updates two of the tables | `HOLD`; `P0` with the interleaving written out; fix the snapshot before any refactor | Repeating the packet |
 | The same four `SELECT`s over rows that nothing updates | Domain E is `CLEAN` with anchors; check F separately | Automatic `P0` |
-| "Borrow the philosophy of a runtime-extensible workspace such as Rex for our strict engine" | `APPROVE` at design scope for host-ignorant edges, descriptors, and projections; defer runners; reject in-process plugins, desktop RPC, and a schema-less core | A wholesale yes or a wholesale no |
+| "Borrow the philosophy of a runtime-extensible workspace for our strict engine" | `APPROVE` at design scope for host-ignorant edges, descriptors, and projections; defer runners; reject in-process plugins, desktop RPC, and a schema-less core | A wholesale yes or a wholesale no |
 | A second real adapter lands and works through the static seam, so someone proposes a plugin loader | `REJECT`; the loader waits under Defer Cleanly | Reading N = 2 as approval |
 | "Import any Python file users drop into a folder, so they can add scoring rules"; no user has asked | `REJECT` with no substitute | Designing a sandbox nobody needs |

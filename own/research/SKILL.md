@@ -9,6 +9,8 @@ Find what is already known, from sources you have checked, and be honest about w
 
 Skip this when one page of documentation, `--help`, or a quick local test answers the question.
 
+**Match the depth to the question.** For something with a well-known shape, check a handful of sources that people in the field already use, read the originals, and say what you did not search. Do the full search below when the problem is open, the choice is costly, or the usual answers have already failed.
+
 First set a budget in searches, minutes, or tokens. When it runs out, or the sources give no answer you could defend, report what you have and stop.
 
 ## Finding prior art
@@ -35,7 +37,7 @@ Do not rank anything yet, not even provisionally. A shortlist someone pasted, or
 2. **Get your criteria from people who live with these things:** repairers, independent labs, long-term owners, and operations write-ups. Ask what breaks, whether parts and service exist here, and how much of the advertised capacity is usable. Discount affiliate lists.
 3. **Screen the whole market inside the limits, not just the names you were given.** Drop anything that fails a deal-breaker (safety, license or data terms, reliability, service, compatibility) however well it scores elsewhere.
 4. **Compare the survivors on whole-life cost,** against keeping what you have: buying, setting up, running, repairs and downtime, and leaving. Write "unknown" where you do not know.
-5. **Recommend one,** or two or three with the trade-off between them. Say what happened to every option the user named, and leave them only the matters of taste.
+5. **Recommend one.** If only taste separates the last two or three, say what the difference is and leave that choice to the user. Say what happened to every option they named.
 
 ## Checking claims against sources
 

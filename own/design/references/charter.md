@@ -8,7 +8,7 @@ Use this when asked to write or check a charter, or when direction matters in a 
 
 Use what exists, in this order: `VISION.md`; a vision or charter section in `STRATEGY.md`; `Goal:` and `Avoid:` lines in `AGENTS.md`. If there is none, propose the place the project's agents already read.
 
-If an approved charter exists, propose line edits based on what has happened since its approval date. Do not rewrite it. Approval looks like `<!-- charter: author-approved YYYY-MM-DD -->`; older files say `vision:` instead. Link rules that already live elsewhere instead of copying them.
+If an approved charter exists, propose line edits based on what has happened since its approval date. Do not rewrite it. Approval looks like `<!-- charter: author-approved YYYY-MM-DD -->`, or `<!-- vision: author-approved YYYY-MM-DD -->` in older files. Link rules that already live elsewhere instead of copying them.
 
 ## 2. Read what the project has actually valued
 

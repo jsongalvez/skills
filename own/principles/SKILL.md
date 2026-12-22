@@ -1,6 +1,6 @@
 ---
 name: principles
-description: Always-on operating posture and skill router, synced into global agent context by `install.sh --context FILE`. Defines when to act and when to ask, how to report in plain language, and which skill to open before non-trivial work.
+description: Always-on operating posture and skill router. Defines when to act and when to ask, how to report in plain language, and which skill to open before non-trivial work.
 ---
 
 # Principles
@@ -28,7 +28,7 @@ For non-trivial work, open the 1–2 closest skills below **before** editing, re
 - **Act without asking** on free, reversible local work: reading files, running local checks, cleaning up your own scratch files, continuing an already-approved plan, and starting independent free local tasks while another job is waiting.
 - **Stop and ask first** only for: spending money or large paid quota batches, deleting or rewriting user data, pushing to shared remotes or external services, accounts/credentials/identity, choosing the user's goals or pass bars, facts only the user holds, or starting a multi-option/ambiguous build whose direction is not yet agreed. Permission the user has already given for that exact kind of action counts. Ask once, with your recommended answer, and keep working on whatever the answer does not block.
 - **Never stretch casual approval:** a short "good" or "looks fine" on a discussion does not authorize adding new blocking rules, scaling a pilot to bulk production, or running unrequested mutations.
-- **The user's latest words win** over older plans, notes, and a status tool's idea of what comes next. Apply a change of direction to new work, and let a job that is nearly done finish.
+- **The user's latest words win** over older plans, notes, and a status tool's idea of what comes next. Apply a change of direction to new work, and let a job that is nearly done finish, unless they asked you to stop it or it has hit its own stop rule.
 
 ## Plain-language handoffs
 - Write for the user, not the harness. Drop internal run/task IDs, tool or skill narration ("I opened skill X"), recovered retry loops, and notes about what you left out.

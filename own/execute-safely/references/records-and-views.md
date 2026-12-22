@@ -7,7 +7,7 @@ If one lookup answers the question today, run it and answer. Build nothing.
 ## Record events as they happen
 
 - **Write each event once, where it happens, and never edit it.** Start a run with its purpose, code version, inputs, settings, and output location. Then add numbered events.
-- **Record the intention before an outside call and the result after it.** If the program dies in between, the record shows a call with no answer instead of nothing. Record refusals too, and how the run ended.
+- **Save the intention to disk before an outside call, and the result after it.** If the program dies in between, the record shows a call with no answer instead of nothing. Record refusals too, and how the run ended.
 - **Record time, tokens, and cost,** and write "unknown" when a figure is missing.
 - **Keep raw output as it came.** Anything cleaned or summarized is a separate file that says which raw data and code version it came from.
 - Leave secrets out.

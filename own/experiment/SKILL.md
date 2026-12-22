@@ -14,19 +14,19 @@ Skip this for code that is simply right or wrong ([verify](../verify/SKILL.md)),
 - **Write down** the claim, the smallest improvement that would matter, what must not get worse, and the baseline you will compare with.
 - **Keep the real goal next to the score.** If the score climbs while the goal stays flat, or each round gains less than the one before, do not start the next variant. Check [whether this is still the right route](references/route-choice.md) first.
 - **Run the whole evaluation once on a tiny clean slice.** That shows it works and what one run costs. Set the budget and the stop rule from that measured cost.
-- **Fence off what may change** (the prompt, the settings) from what may not (the test data, the grader, the code that decides pass or fail). A tuning loop will find any gap in the fence.
+- **Fence off what may change** (the prompt, the settings) from what may not (the test data, the grader, the code that decides pass or fail). A tuning loop (hillclimbing) will find any gap in the fence.
 - "Change nothing" is a valid result. Say so at the start, so nobody has to find a winner.
 
 ## 2. Check the judge before you believe the score
 
-A judge can agree with people 97% of the time and still miss every case of the one defect you care about. Before a score decides anything, test the judge on failures you already know and on similar clean cases: [references/judges.md](references/judges.md).
+A judge can agree with people 97% of the time and still miss every case of the one defect you care about. Before a score decides anything, [check the judge](references/judges.md).
 
 ## 3. Compare fairly
 
 - Change one thing at a time. If several changed together, you have learned about the bundle and not about any one of them.
-- Keep every run you started in the count, including those that failed, timed out, or got the wrong setup.
+- Keep every run you assigned in the count, including those that never started, failed, timed out, or got the wrong setup.
 - Count independent cases. Ten questions asked five times are ten cases, not fifty.
-- Once an item has been used for tuning, it is no longer unseen. Keep a list.
+- Keep some data unseen for the final check (a holdout). Once an item has been used for tuning, it no longer counts as unseen, so keep a list.
 - Save every raw output with the code version that made it, so you can score it again for free.
 - When a score jumps suddenly, stop and look for leaked answers or a broken scorer before you celebrate.
 

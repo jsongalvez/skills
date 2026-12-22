@@ -8,7 +8,7 @@
 
 ## Dividing the work
 
-- Give each helper its own copy of the repo or its own branch, and files that no other helper edits.
+- Give each helper its own copy of the repo, and files that no other helper edits. A branch alone does not separate the files on disk.
 - One writer owns shared lists, ledgers, and numbering. Helpers hand in their entries, and that writer adds them at the end. Three helpers each taking "the next number" will collide.
 - Keep wide reading out of your own context. Send a read-only helper to read many files or pages and return a short summary.
 - Plan a review after the parts come together.
@@ -22,7 +22,7 @@ If the `worker-dispatch` command is installed, `worker-dispatch preflight --json
 ]}]}
 ```
 
-Roles and limits come from `~/.config/worker-dispatch/config.json`, with built-in defaults. `worker-dispatch run --help` shows how to start one.
+A role sets the model and what the helper may do. Built in are `grunt` (simple work on a free model), `engineer`, `fix`, `research`, and `review`; change them in `~/.config/worker-dispatch/config.json`. `worker-dispatch run --help` shows how to start one.
 
 ## Writing the brief
 

@@ -36,7 +36,7 @@ If the trial goes wrong, stop, undo, and [find the cause](../diagnose/SKILL.md).
 
 ## 3. Split work across helpers
 
-Set the model and the effort level for every helper you start, because the default may be the most expensive one. Before you start more than one, check that the machine and the shared quota can carry them, give each its own workspace and its own files, name who receives the result, and set a deadline. Details: [references/workers.md](references/workers.md).
+Set the model and the effort level for every helper you start, because the default may be the most expensive one. Before you start more than one, or give one a long job, work through [references/workers.md](references/workers.md). It covers capacity, dividing the files, the brief, deadlines, and who receives the result.
 
 ## 4. Leave work that someone else can pick up
 
@@ -51,7 +51,7 @@ Use paths, branches, and links the receiver can open. Your own temp folder is no
 
 ## 5. Give the user something they can open
 
-A finished document, a report, a key's expiry date, or the state of several jobs belongs where the user already looks: a page, a link, or a status line. A file path or a command to remember is not that. Do it when the work is done, without being asked. How to record events and build pages from them: [references/records-and-views.md](references/records-and-views.md).
+A finished document, a report, a key's expiry date, or the state of several jobs belongs where the user already looks: a page, a link, or a status line. A file path or a command to remember is not that. If there is no such place, hand over a file that opens by itself, such as an HTML page or a PDF. Do it when the work is done, without being asked. How to record events and build pages from them: [references/records-and-views.md](references/records-and-views.md).
 
 ## 6. Close out from evidence
 

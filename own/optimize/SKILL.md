@@ -19,7 +19,7 @@ If something is broken rather than slow, use [diagnose](../diagnose/SKILL.md). T
 
 - Measure what this machine can really do: bandwidth, compute, disk, round-trip time. Spec sheets are optimistic.
 - Find which one runs out first. Improving any other changes nothing.
-- Divide the work that has to be done by that capacity. The answer is the best result physics allows. Say how close you are now. If the target lies beyond it, say so before anyone spends more time.
+- Divide the work that has to be done by that capacity, and add the waits that cannot overlap, such as one round trip after another. That is the best time this machine can reach. Say how close you are now. If the target lies beyond it, say so before anyone spends more time.
 
 ## 3. Cut waste, then fix the expensive case
 

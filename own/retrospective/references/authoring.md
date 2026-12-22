@@ -33,5 +33,5 @@ If one document has been patched again and again because people skip a step, do 
 ## Before it goes live
 
 - Read it against the case that prompted it. Would someone who followed it have avoided the mistake? Then read it against a similar case where it should stay out of the way.
-- Confirm that the installed copy changed and that every link to anything you moved still works.
+- If agents read an installed copy, confirm that it changed. Check that every link to anything you moved still works.
 - Report what is live, and keep it apart from what is only proposed.

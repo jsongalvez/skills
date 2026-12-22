@@ -31,8 +31,8 @@ Before telling the user something is impossible, costs money, or needs their han
 - **Check what is here:** installed commands and their `--help`, the tool's own settings, other machines and devices you can already reach, and accounts and quotas with a live status call. Memory is out of date.
 - **Try every free route you are allowed to use.** If a site blocks this server, another machine you can reach may not be blocked. If there is no GPU here, there may be a free quota elsewhere. If the official service has no free tier, look for authorized third parties that do, and check that they cannot charge automatically. Never get round a login or a site's terms.
 - **"I could not check" is not "it is not there".** Report a failed lookup as unknown.
-- **If the user must give you a secret,** use this machine's own tool for taking secrets if it has one. Never ask for a key in the chat.
-- **When the free routes really are exhausted,** say which you tried and why each failed, give the price, and ask once with your recommendation. Do not go round the same failed routes again.
+- **If the user must give you a secret,** look on this machine for a command made for taking one, such as a one-time link or a password manager. Never ask for a key in the chat.
+- **Stop when you have tried each kind of route once.** Say "I found no free route", not "there is none", with what you tried and why each failed. Give the price, and [ask](../principles/SKILL.md). Do not go round the same failed routes again.
 
 ## 4. After a second failed fix, stop patching
 
@@ -53,11 +53,10 @@ Use the highest rung that can actually see the error:
 - Put the rule in the part that owns the data or the action. A check in a wrapper only covers the callers that go through the wrapper.
 - Use a signal that already exists before adding one. If the failure leaves no trace, first add the smallest record that would show it.
 - Show that the rule catches a real bad case and lets a similar good one through, and say what it costs in time and false blocks.
-- Limit only the case that misbehaves. Lowering a limit for everyone breaks the callers that were fine.
 
 ## 6. Never hide a failure
 
-Do not swallow the error, retry until it passes, swap in a mock, fall back silently to something weaker, or record an unknown as zero or success. Each one turns a loud problem into a quiet one that surfaces later, further from its cause. If you find such a fallback behind the failure, remove it and make the missing piece required, along with the comment that justified it. Patching the fallback keeps the real defect.
+Do not swallow the error, retry until it passes, swap in a mock, or fall back silently to something weaker. Each one turns a loud problem into a quiet one that surfaces later, further from its cause. If you find such a fallback behind the failure, remove it and make the missing piece required, along with the comment that justified it. Patching the fallback keeps the real defect.
 
 ## Done when
 

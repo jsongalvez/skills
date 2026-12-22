@@ -13,7 +13,7 @@ Skip this for a small local edit that nothing else uses. Make it, run its check,
 
 Write down the outcome asked for, what must not break, and the smallest check that would show both. Then test every planned edit, guard, test, option, and review comment with one question: **if I leave this out, is the outcome or a promise broken or unproven, on input that really occurs?**
 
-- **No:** drop it in one line, with no follow-up ticket. That covers "in case we need it later", nearby refactors, and tests for input an earlier check already rejects.
+- **No:** drop it in one line, with no follow-up ticket. That covers "in case we need it later", nearby refactors, and tests for input an earlier check already rejects. (In an [architecture review](../principal-architect/SKILL.md), looking for things to delete is the job itself.)
 - **Yes:** do it, even if the reviewer called it a nit. The label does not decide; the broken promise does.
 
 A one-line fix stays one line. Add a permanent test only for a failure that would cost something and that the design cannot rule out.
@@ -36,7 +36,7 @@ Before you rename, delete, or change a shared value, path, format, or setting:
 - **State the rule before you write the test, and keep its wording.** If it cannot be met, say so. Do not quietly test something weaker.
 - **Say how strong each proof is:** read in the code, run on test data, run on the real system, or not checked. Never report one as another.
 - **If there is no source to read,** run your version and the original on the same input and compare the results. Keep what you observed apart from what you guessed.
-- **Match the effort to the risk.** Simple reads and writes need good types and one end-to-end run. State that changes over several steps needs generated sequences run against a real database. Concurrency, money, and permissions may be worth a formal model: [references/formal-models.md](references/formal-models.md).
+- **Match the effort to the risk.** Simple reads and writes need good types and one end-to-end run. State that changes over several steps needs generated sequences run against the real storage. Concurrency, money, and permissions may be worth a formal model: [references/formal-models.md](references/formal-models.md).
 - **A proof belongs to the commit it ran on.** After a repair, check again only what that repair can affect. Rerunning a long unrelated suite proves nothing new.
 
 ## 4. Audit someone else's change or claim

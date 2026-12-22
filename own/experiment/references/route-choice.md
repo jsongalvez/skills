@@ -8,4 +8,4 @@ Use this before putting heavy effort into one approach, or when effort has stopp
 
 3. **Before you continue, write in the project's plan:** what result would make you stop, when you will look, and your decision to continue, switch, or compare. You may switch routes yourself. Changing the goal is the user's call.
 
-4. **When the stop rule trips,** stop. Check that the runs were sound, note what would make this route worth reopening, and start the next one.
+4. **When the stop rule trips,** stop. Check that the runs were sound, record the [verdict](../SKILL.md), and take the next route if the budget covers it. If not, propose it.
