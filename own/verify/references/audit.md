@@ -1,40 +1,38 @@
-# Auditing a change, a claim, or a report
+# Blast-Radius & Zero-Trust Audit Protocol
 
-Use this for a risky change that crosses boundaries, for a report you have to rely on, or when someone says "that part already handles it". Do not write an audit for a small local edit.
+Open on demand from [verify](../SKILL.md) for risky cross-boundary diffs, untrusted claims/reports, security/custody/money changes, or brief assertions ("Y already handles Z"). Skip for trivial isolated local edits—no ceremonial report.
 
-## 1. Break it into claims
+## 1. Anti-Anchoring & Atomic Claim Extraction
+- **Independent verdict before prior chains:** read primary code, diffs, logs, and outputs first and **record your independent verdict before reading author narratives, PR summaries, or prior review threads**. Count one review chain as **one witness** regardless of reply count, and disclose any prior exposure.
+- **Exact-head receipt:** start with `Reviewed SHA: <full head>` (`git rev-parse HEAD`), base SHA, and clean/dirty tree status; read back `HEAD` after auditing. Post-check edits void the receipt.
+- **Atomic claims & omitted paths:** decompose the change or report into discrete falsifiable claims (who/what/input/revision/observable effect), explicitly adding required contract paths the author omitted. Classify each claim:
+  - **`verified`** — backed by primary evidence at the declared tier;
+  - **`disproven`** — falsified by a concrete counterexample or log;
+  - **`unsupported`** — inspected scope lacked proof, or boundary remained unchecked (never fold into verified or disproven).
 
-List each thing the change or report says or implies: what happened, on which input, at which version, with what effect. Add what it should have covered and did not mention. Give each claim one result:
+## 2. Isolate Load-Bearing Safety Fact & Trace Non-Grep Boundaries
+Name the **one load-bearing safety fact** whose truth clears most risk, and attack it first. Then trace beyond symbol grep at exact `file:line`:
+- Wire, HTTP, JSON, cookie, header, Redis/cache, TTL, and queue serialization contracts (including other languages/services reading the same keys/bytes).
+- DB schemas, constraints, migrations, roles/RLS, and feature flags.
+- Middleware, async/microtask, retry, and shutdown ordering.
+- Installed/pinned third-party library source and 2–3-hop consumers.
 
-- **Verified:** you saw the evidence yourself.
-- **Disproven:** you have a counterexample.
-- **Unsupported:** nobody has shown it either way. Never fold this into the other two.
+## 3. Executable Replay, Sanity Bounds, & Outcome Taxonomy
+- **Untouched-tree native replay:** invoke the actual consumer module/handler/CLI on a real serialized fixture payload in an untouched checkout (with isolated scratch data). Classify bug outcomes strictly:
+  - **`bug confirmed`** — reproduced natively on the untouched original tree through its real entrypoint with legal caller input;
+  - **`bug suspected`** — reproduced only on an extracted/cut-down copy, or replay unavailable/missing detector (in unattended sweeps, omit unresolved leads rather than emitting a suspected list);
+  - **`spurious`** — concrete proof the witness is impossible on source (never on a single flaky miss);
+  - **`no counterexample found (not a search)`** — bounded/manual check that ran no exhaustive search.
+- **Independent sanity bounds:** recompute totals, rates, numerators/denominators, duplicate IDs, and physical/I/O ceilings from raw data; reject any report violating conservation or physics.
+- **Test-integrity & paired differential audit:** verify assertions test real production logic with a known-good case, an adjacent failing control, and an independent oracle (reject substituted clients or self-computed expected values). For paired runs, report `agreed`, `disagreed`, and `failed-to-run` separately—crashes and dropped outputs are `NOT RUN`, never agreement.
+- **Weakened-promise check:** block and list every raised limit, removed test/role, skipped check, bypassed layer, or `MUST` → `may` softening. Leave product code untouched during audits unless asked.
 
-Record the exact commit you reviewed and whether the tree was clean. If the code changes afterwards, the audit is out of date.
+## 4. Five-Part Audit Report & Fail-Closed Review Gate
+Tag every witness by true evidence tier (`static < synthetic-real-path < authorized-deployed`; unverified = `missing`):
+1. **Behavioral delta:** explicit and implicit changes (including what the author omitted).
+2. **Load-bearing safety fact + evidence tier** (or explicit `unproven`).
+3. **Verified findings & runnable commands:** copy-pasteable repros, `file:line`, observed vs. intended output, and harm (mark unexecutable sandbox repros `cited/walked — unexecuted`).
+4. **Affected vs. cleared paths + dismissed claims** (separating `disproven` vs. `unsupported`).
+5. **Cheapest remaining pre-merge check & residual uncertainty.**
 
-## 2. Find the one fact the safety rests on
-
-Most risky changes are safe only if one particular thing is true, such as "every service that reads this session accepts a list of roles". Name it and attack it first.
-
-Then follow the change where text search does not reach: data sent over the network, cookies, caches, queues, and database rows read by other services or other languages; the order of middleware, retries, and shutdown; what the installed version of a library really does; and two or three callers further out.
-
-## 3. Run it
-
-- Reproduce a bug in the untouched original, through its real entry point, before you call it reproduced. A path you traced in the source is a finding too, labeled as read and not run. An unchanged checkout of the affected version, run with its own separate data, counts as the original. An edited or cut-down copy does not: call that suspected.
-- Work out totals, rates, and limits again from the raw data. A share above 100%, or work finished faster than the disk can read, means something upstream is wrong.
-- Check that the tests test the real code: a known good case passes, a similar bad case fails, and the expected value does not come from the code under test.
-- When you compare two versions, count agreed, disagreed, and failed to run separately. A crash is not agreement.
-- Look for shared state: a test that touched live data, or a second run that gives a different answer.
-- Drop any worry that has no real code path behind it, and say why you dropped it.
-
-Do not change the product code during an audit unless you were asked to.
-
-## 4. Report
-
-1. What changed, including what the author did not say.
-2. The fact the safety rests on, and how strongly it is proven.
-3. What you ran, with commands that can be pasted, and what you found at which file and line.
-4. What is affected, what you checked and cleared, and what you dropped and why.
-5. The cheapest check left to run before merging.
-
-A change to security, custody of data, spending, or data integrity needs a reviewer who did not write it. If nobody suitable is available, it stays blocked. Do not wave it through or approve your own work.
+**Fail-closed independent review gate:** changes modifying security, custody, spend-authority, or data-integrity invariants require an uninvolved independent reviewer/verifier at exact `HEAD`. If unavailable or conflicted, the change stays **blocked / unverified**—never waive or self-approve.

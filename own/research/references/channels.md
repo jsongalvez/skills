@@ -1,33 +1,32 @@
-# Where to search, and how to follow a lead
+# Search Channels, Chaining Tactics, & Coverage Log
 
-Use whatever search tools and research models you have here, and more than one if you can. A single search engine has a single set of blind spots.
+Use multiple search tools/backends where available; a single index has a single set of blind spots.
 
-## Channels
+## 1. Actor & Per-Actor Job Decomposition (Before Searching)
+- Record verbatim actor + complaint before abstracting.
+- Decompose 3–8 solution-neutral verb-object-constraint jobs per actor (asker, builder, operator, and **maintainer**—most often missed).
+- After mapping prior art, explicitly list any actor job that no retrieved field answered so blind spots never vanish silently.
 
-| Kind | Where | How far to trust it |
-|---|---|---|
-| People doing the job | Working systems, command-line tools, reference implementations, issue trackers, release notes, migration write-ups, postmortems, package registries | Good for what really breaks. Check claims in the code. |
-| Published work | Journals and conferences in neighboring fields, not only your own; textbooks from before the current approach | Good for mechanisms. Check the conditions. |
-| Standards and registers | ISO, IEEE, NIST, IETF, regulators' guidance, patents | Good for definitions and settled practice. |
-| Informal | Forums, wikis, blogs, social posts | Leads only. Confirm in code, a paper, or a test of your own. |
+## 2. Dual-Track Custodian Roster
+- **Track 1 — Direct in-field practitioners (mandatory):** active production pipelines, domain CLI/library tools, canonical benchmarks, public issue trackers, release notes, migration write-ups, postmortems, and reference implementations solving the target job directly.
+- **Track 2 — Orthogonal tiers (mandatory):**
+  - *Peer-reviewed & classical:* journals/conferences across sibling disciplines plus pre-current-era textbooks/monographs.
+  - *Standards & institutional:* ISO, IEEE, NIST, IETF RFCs, regulatory guidance, patent classifications, package registries.
+  - *Informal leads (verify before trusting):* forums, wikis, blogs, social threads—treat strictly as leads to confirm in code, primary papers, or local tests.
+- **Sites behind a login:** never scrape behind logged-in cookies/sessions (ToS/account risk). Check for authorized non-first-party APIs via [diagnose](../../diagnose/SKILL.md); if none exist, log the channel as `unindexed`.
 
-**Sites behind a login.** Do not scrape them while logged in; that can cost the user their account. Look for [a route you are allowed to use](../../diagnose/SKILL.md). If there is none, record the site as one you could not search.
+## 3. Chaining Tactics
+- **Backward:** trace references/related work to the original formalism, theorem, or dataset.
+- **Forward:** search exact titles in citation indexes and code search for critiques, benchmarks, and implementations.
+- **Sideways (bridge terms):** when a source mentions a distinctive structural term in passing, pair that term with formal or unrelated fields rather than your original task name.
 
-## Following a lead
+## 4. Split Coverage Log (Discovery vs. Verification Depth)
+Keep what was searched strictly separate from what was verified in the original witness:
 
-- **Backward:** open the source's references to find where the idea comes from.
-- **Forward:** search the exact title in a citation index and in code search, for critiques and implementations.
-- **Sideways:** when a source mentions an odd term in passing, search that term together with a different field, not with your own problem's name.
+| Track / Field | Channel & Exact Query Scope | Discovery (`searched-hits` / `searched-empty` / `not-searched` / `unindexed`) | Verification Depth (`primary-confirmed` / `second-hand` / `work-found-only` / `unchecked`) | Unchecked / Cap Note |
+|---|---|---|---|---|
 
-## Keep a coverage table
-
-| Field or channel | Exact query | Result: found, empty, not searched, cannot search | Checked in the original? |
-|---|---|---|---|
-
-At the end, list any job from your first step that nothing answered. Otherwise the gap disappears without anyone deciding to accept it.
-
-## Before you rely on a source
-
-- Record the exact version, commit, or edition, and the section, table, or line.
-- Look for a license file. A badge or a line in the README is not a license, so do not adopt the code until you find one.
-- Drop any section or page number you did not see yourself.
+## 5. Original-Witness & Metadata Hygiene
+- Record exact repo/paper identifier, commit SHA or release version, exact section/table/line, **verified standalone license file** (never trust a README badge or missing license—mark `unverified-license` and block adoption), and operational maturity (**maintenance cadence, OS/arch support, and transitive dependencies**).
+- Verify every metric, numerator/denominator, and qualifier in the original paper, harness, or code.
+- Drop any guessed section, page, or theorem number not directly confirmed in source.

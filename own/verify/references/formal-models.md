@@ -1,34 +1,36 @@
-# When a model or generated test stands in for the real code
+# Proof Binding for Stateful & Formal Models (Tier 2/3)
 
-Use this when a model checker (such as TLA+), a proof assistant (such as Lean), a solver, or a test that generates sequences is offered as evidence about real code. A green model proves the model. It says something about the code only as far as the two match.
+Open from [verify](../SKILL.md) when a stateful property test or formal model (TLA+/TLC, SMT, Alloy, Lean) is offered as evidence about real code. Skip for Tier 1 CRUD and copy edits.
 
-## 1. Freeze the statement
+A green model proves the model; it proves the code only as far as this binding holds.
 
-Write two to five rules about the whole system before any proof: it always finishes, money is never created, a finished job never restarts. Keep them where the proof work cannot edit them, and record a hash. Otherwise a proof that will not go through tends to get easier. Check that no rule is true for an empty reason, such as an assumption nothing satisfies.
+## 1. Freeze Statement & Build Directional Binding Table
+Pin 2–5 high-leverage global/relational laws *before* proving, isolate the spec from the prover's editable surface, and record its pre-proof SHA-256 hash (`spec_sha256`). Audit statements for vacuous hypotheses (`exfalso`), encoding truncation (`Nat` underflow, div/mod by zero), and checker escapes on the executed boundary.
 
-## 2. Tie the model to the code
+Map every modeled variable, state, and atomic action—and **every writer** in the codebase (including crons, admin paths, and migrations)—to exact `file:line` with a **directional correspondence class**:
+- **`exact`:** faithfully reproduces source semantics on the admitted domain.
+- **`over`:** over-approximates behaviors (green carries over; counterexamples may be spurious and must be replayed).
+- **`under`:** restricts domains, paths, or weak-memory schedules (green downgrades to *"no bug found in the model, under assumptions"*).
+- **`divergent`:** differs in both directions (forces **inconclusive** on source until fixed or proven unreachable).
 
-Make a table with one row for each variable, state, and action in the model: the file and line it stands for, and how they compare.
+## 2. Prove Atomicity Correspondence
+For each modeled atomic action, show the code runs it as one indivisible step against every other modeled actor (one statement, CAS, held exclusive lock, or transaction at an isolation level preventing interference—note PostgreSQL's default `READ COMMITTED` allows concurrent commits between statements inside one transaction; an `await`, callback, retry, or second persistence call splits the step unless isolated). If a step is split, either:
+1. Fix the code to be atomic and re-bind;
+2. Refine the model into the real sub-steps and re-check; or
+3. Narrow the claim explicitly to exclude the split window and list it as uncovered.
 
-- **Same:** the model does what the code does.
-- **Looser:** the model allows more. A pass carries over. A failure may not be real, so replay it on the code.
-- **Tighter:** the model allows less. A pass means only "no bug found in what the model covers".
-- **Different both ways:** the result says nothing about the code until you fix the model.
+When a verifier lacks full runtime concurrency/weak-memory semantics, isolate shared objects behind minimal APIs, pin the weakest boundary guarantee (atomicity, sequential consistency, or linearizability) inside the frozen spec, prove sequential units against it, and list the missing discharge semantics in §4.
 
-Find everything in the code that writes a modeled value, including scheduled jobs, admin tools, and migrations. One missing writer breaks the proof while the model stays green.
+## 3. Three-Part Non-Vacuity Gate & Trust-Boundary Disclosure
+Before any Tier 2/3 "no bug found" headline, require all three gates:
+1. **Safety companion** on the exact same `Pre` (no stuck state, crash, or UB);
+2. **Reached-call / terminal witness** (a checked run reaching and returning from the target path);
+3. **Domain coverage witness** proving `Pre` covers real caller inputs, not a degenerate point.
 
-## 3. Check that each step really is one step
+Disclose explicitly:
+- **TLA+/TLC:** distinct states generated, max depth, whether `Init`-only checks, `CONSTRAINT`/`ACTION_CONSTRAINT`, depth caps, or `-deadlock` truncated exploration, and confirmation that every modeled transition fired (`action coverage > 0`).
+- **Lean / proof assistants:** run `#print axioms <theorem>` on the compiled artifact and fail/disclose any `sorry`, `admit`, custom `axiom`, `unsafe`, `implemented_by`, or `native_decide` trust-boundary escape. A proof with `sorry` or unchecked axioms is **`unsupported`**, never proven.
+- **Broken-model check & replay:** inject a scratch break into the model/guard and confirm the checker reports the *predicted* invariant violation; replay every counterexample directly on real code; prefer checking recorded real runtime/DB traces (`S ∩ T ≠ ∅`).
 
-If the model treats an action as a single step, show that the code does too: one statement, a compare-and-set, a lock held across the read, the decision, and the write, or a transaction at an isolation level that rules out interference. A transaction alone is not enough: under PostgreSQL's default, `READ COMMITTED`, another writer can commit between two of its statements. A wait, a callback, or a second write in the middle can also let something else in. Then fix the code, split the step in the model, or narrow the claim and say what it leaves out.
-
-## 4. Make sure something was tested
-
-- The interesting states were reached: every action fired at least once, and the run did not stop early at a limit.
-- Break a rule or a guard on purpose, and the checker reports that rule.
-- Replay every counterexample on the real code.
-- Better still, record real runs and check that the model accepts them.
-- In a proof assistant, list the assumptions and shortcuts the finished proof depends on. A proof with a hole in it is not a proof.
-
-## 5. State the claim with its limits
-
-Give the assumptions (fairness, clocks, isolation level), the sizes you checked and why a bug would show up at that size, what is not covered, the exact command, and the commit. When code tied to the model changes, the claim lapses until you check again.
+## 4. Bounded Claim Record & Living Sync
+Publish: **assumptions** (fairness, clocks, isolation level), **finite bounds** and why bugs manifest there, **uncovered scope**, **exact verifier command** (never a placeholder), **frozen `spec_sha256`**, **broken-model output**, and **exact sync commit** (`git rev-parse HEAD`). Any later commit touching bound files voids the claim until classified (`no-effect / drift / intended / bug`), updated from code first, and re-proven non-vacuous.

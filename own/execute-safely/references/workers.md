@@ -1,46 +1,29 @@
-# Running several helpers at once
+# Parallel Workers, Verified Briefs, & Timeout Recovery
 
-If you cannot start other agents here, do the parts one after another yourself and skip this page.
+If you cannot launch helper agents in this environment, execute the slices serially yourself and skip worker dispatch.
 
-## Before you start any
+## 1. Pre-Approval Capacity, Shared Quota, & Prompt-Cache Continuity
+- **Measure live headroom before approval (never defer to "after go"):** check CPU load, cgroup-aware RAM (`min(host_avail, cgroup_avail)`, excluding swap), free disk, competing processes, and shared quota windows. If `worker-dispatch` is installed, run `worker-dispatch preflight --json` and `worker-dispatch plan --file plan.json`. Without shell access, flag preflight as an **unverified pre-approval blocker**.
+- **One shared call-boundary quota ledger:** count every nested worker and judge call inside one shared permit/cap (3 helpers × 300 calls = 900); leave headroom for the user's own sessions.
+- **Preserve prompt cache:** batch similar waves on one warm model/prefix rather than cold-swapping models mid-wave on rate limits (pause inside the shared cap instead).
 
-- **Check the machine now, not after approval:** processor load, free memory, disk, and what else is running. Two heavy jobs on a small machine finish later together than one after the other.
-- **Check the shared quota, and count every call.** Three helpers that each make 300 calls make 900. Put one limit at the point where the calls are made, shared by all of them, instead of trusting each to pace itself. Leave room for the user's own work. Start what fits and queue the rest.
-- **On a series of similar jobs, stay with one model.** Switching throws away the prompt cache.
+## 2. Compartmented Waves & Disjoint Ownership
+- **Wave 0 (read-only scouting):** offload >5-file or wide web scans to a read-only helper returning a compact summary out of main context; only the orchestrator writes final shared reports.
+- **Disjoint worktrees & file ownership:** give each parallel author its own isolated repo clone/worktree and non-overlapping owned files (a branch alone does not isolate working-tree files).
+- **Serialized shared-file collector + review wave:** route shared registries, ledgers, and sequential IDs through one serialized collector step, followed by a downstream review wave.
 
-## Dividing the work
+## 3. Live-Verified Scoped Briefs
+- Set explicit **model and effort level** on every helper (never inherit an unexpectedly expensive default).
+- Bind a **5-field scoped task card**: (1) exact allowed paths, (2) preserved invariants, (3) permitted verification tier, (4) explicit stop boundary, and (5) cheapest falsifier—plus the receiver and what completion unlocks.
+- Point to files by path (do not paste raw chat transcripts); verify every path, CLI flag, and role live (`ls`, `--help`); resolve contradictions before launch (e.g., read-only helper cannot push or spawn writers).
+- Enforce read-only modes and permission narrowing **outside the model** and log refusals.
 
-- Give each helper its own copy of the repo, and files that no other helper edits. A branch alone does not separate the files on disk.
-- One writer owns shared lists, ledgers, and numbering. Helpers hand in their entries, and that writer adds them at the end. Three helpers each taking "the next number" will collide.
-- Keep wide reading out of your own context. Send a read-only helper to read many files or pages and return a short summary.
-- Plan a review after the parts come together.
+## 4. Stop-Scopes, Deadlines, & Timeout Triage (No Blind Restarts)
+- Classify every child job `attached` or `detached-with-deadline`. Bind detached grandchildren (`nohup`/`setsid`) under an explicit stop-scope and external deadline (~1.5× expected runtime) with exit-event reporting. Never poll in sleep loops.
+- When a deadline fires, **read durable progress first** (logs, stdout/stderr tail, partial outputs, clone diff, checkpoint) and classify into one closed state ([explicit-states](../../explicit-states/SKILL.md)):
+  - **`slow`:** genuinely advancing on real work (growing verified output, no stall/loop) → allow at most one justified extension/resume with stated progress evidence.
+  - **`dead`:** crashed, OOMed, killed, or stalled with zero durable progress → **never blind-restart**; find the cause via [diagnose](../../diagnose/SKILL.md), fix the brief/env/bug, or reassign.
+  - **`blocked`:** waiting on input, quota, permissions, or broken dependency → record blocker, resolve or escalate per [principles](../../principles/SKILL.md), and pause/reassign cleanly.
 
-If the `worker-dispatch` command is installed, `worker-dispatch preflight --json` reports disk, memory, and quota, and `worker-dispatch plan --file plan.json` refuses a split in which two helpers would edit the same files:
-
-```json
-{"waves": [{"tasks": [
-  {"id": "api", "role": "grunt", "own": ["src/api/**"]},
-  {"id": "ui", "role": "grunt", "own": ["src/ui/**"]}
-]}]}
-```
-
-A role sets the model and what the helper may do. Built in are `grunt` (simple work on a free model), `engineer`, `fix`, `research`, and `review`; change them in `~/.config/worker-dispatch/config.json`. `worker-dispatch run --help` shows how to start one.
-
-## Writing the brief
-
-- State the goal, the files it may change, what must stay true, how to check the result, when to stop, and what its result is for. Point to files by path. Do not paste a whole conversation.
-- Check every path and option you mention by looking. Resolve contradictions first: a read-only helper cannot start other helpers, and "confirm the remote build passes" conflicts with "push nothing".
-- If it must only read, start it in a mode that cannot write. The words "read-only" in a brief do not stop anything.
-
-## While they run
-
-- Say who receives each result and what they do with it. Otherwise a finished job sits unseen.
-- Give every job a deadline of about one and a half times its expected length, enforced by something other than the job itself, such as `timeout` or a scheduled check. Do not wait in a sleep loop, and do not count on the user to notice silence.
-- When a deadline passes, look at how far the job got before you act:
-  - **Slow:** output is still growing. Give it one extension.
-  - **Dead:** nothing is happening. Find out why before you start it again; the same brief usually fails the same way.
-  - **Blocked:** it needs input, quota, or permission. Get that, or move the work.
-
-## When results conflict
-
-Someone who produced neither result decides, on evidence such as a failing input or a check's output. If the evidence holds, withdraw the bad result and mark whatever was built on it. If there is none, close the complaint and say what would reopen it.
+## 5. Cold Handoff Resolvability
+Verify every path, diff, branch, and checkpoint referenced in a handoff resolves cleanly from the receiver's normal locator (repo path, pushed branch, shared workspace—never an unshared `/tmp` dir), and run the receiver startup check to prove the first queued action still matches live state (`HEAD`, branch, locks, prerequisites).

@@ -1,60 +1,51 @@
 ---
 name: verify
-description: Use to prove that a fix or invariant really holds; to find every real caller before changing or deleting something shared; to audit a diff, claim, or agent report; to triage review comments; and to clean up code, docs, or config without deleting what matters. Keeps the work to what the request needs and the proof to what the change can affect.
+description: Use for golden-path verification, proving invariants, real-CWD caller reach before changing/deleting shared code, non-grep blast-radius audits, or zero-trust audits. Enforces the Proof Ladder, canonical evidence tiers (static < synthetic-real-path < authorized-deployed), 3-tier verification + formal models, non-vacuous negative controls, anti-bypass guards, and fail-closed review gates.
 ---
 
 # Verify
 
-Prove that the change works for everything that really uses it, with no more work than that takes.
+Prove that a change satisfies its contract for every real caller, at its true evidence tier, with zero silent weakening.
 
-Skip this for a small local edit that nothing else uses. Make it, run its check, and stop.
+**Skip when:** an isolated trivial local edit with zero cross-boundary callers (handle directly via [minimum-work](../minimum-work/SKILL.md)). Scoping work, deletion tests, review-comment triage, or targeted post-repair rechecks → [minimum-work](../minimum-work/SKILL.md); empirical judge/rubric calibration → [judges](../experiment/references/judges.md); opaque artefacts with no readable source → [reconstruct](../reconstruct/SKILL.md).
 
-## 1. Decide what must be true before you look at fixes
+**Proof Ladder & Evidence Tiers:** Enforce guarantees on the highest feasible rung: **(1) Derive** impossible states away → **(2) Block** at the true owner boundary (schema, DB, dispatch, client, CI) → **(3) Warn** on heuristic sensors (never proof) → **(4) Prose** only when unenforceable. Tag every verification claim with its exact **evidence tier**—`static` < `synthetic-real-path` < `authorized-deployed`, or `missing`—and **never launder synthetic/mock runs into production claims**.
 
-Write down the outcome asked for, what must not break, and the smallest check that would show both. Then test every planned edit, guard, test, option, and review comment with one question: **if I leave this out, is the outcome or a promise broken or unproven, on input that really occurs?**
+## 1. Single Source & Real-CWD Caller Reach
 
-- **No:** drop it in one line, with no follow-up ticket. That covers "in case we need it later", nearby refactors, and tests for input an earlier check already rejects. (In an [architecture review](../principal-architect/SKILL.md), looking for things to delete is the job itself.)
-- **Yes:** do it, even if the reviewer called it a nit. The label does not decide; the broken promise does.
+Before renaming, editing, or deleting a shared rule, config, price table, constant, path, or schema:
+- **Look beyond symbol grep and one language:** check systemd units, crons, CLIs, web servers, hooks, scripts, docs, other repos, dashboards, and stored old-shape records.
+- **Prove real-CWD caller reach ([references/caller-reach.md](references/caller-reach.md)):** text search, `python3 -c` probes, `/tmp` copies, and invented `--dry-run` flags miss CWD-relative and shadow copies. Run every production entrypoint in its real working directory (safely isolating live writes/creds) before and after repointing to confirm both path resolution and loaded value/version.
+- **Keep one home & delete copies now:** point all callers at one root-anchored loader, delete shadow/fallback copies and sole-support fixtures in the same change, and keep nothing machine-only (commit scripts, hooks, and traps where the next person meets them). Keep cleanup scoped through [minimum-work](../minimum-work/SKILL.md).
 
-A one-line fix stays one line. Add a permanent test only for a failure that would cost something and that the design cannot rule out.
+## 2. Closed States
 
-Before you finish, look for three kinds of tangle in what you touched: special cases bolted onto a shared path, wrappers that only pass a call along, and one logical change spread over places that can end up half done.
+Whenever flags, statuses, nulls, timers, retries, or lifecycles govern behavior (or distinct conditions collapse into one default), open [explicit-states](../explicit-states/SKILL.md) to inventory hidden readers/writers, merge action-equivalent modes, and enforce one total transition table.
 
-## 2. Find everything that uses a shared thing
+## 3. Law-Before-Proof, Non-Vacuous Controls, & 3-Tier Ladder
 
-Before you rename, delete, or change a shared value, path, format, or setting:
+- **Law-before-proof & spec isolation:** pin 2–5 high-leverage global/relational laws *before* writing proofs or tests and keep the stated invariant verbatim (escalate impossibility instead of silently weakening it). Isolate specs from the prover's editable surface and pin a pre-proof hash so specs cannot soften mid-debug.
+- **Anti-bypass integrity:** protect guard/lint/hook configs from silent weakening; **block skipped tests** (`pytest.mark.skip`, `.skip(`) and `--no-verify` bypasses; require **fix-in-error-message** denials.
+- **Red is a colour, not a measurement:** break the fix, formal model, or guard on purpose in a scratch copy (and test a disabled-guard negative control) to prove the check fails for the *predicted* invariant violation, then restore cleanly. Replay every formal/model-checker counterexample on real code. A mock tests only its caller, never the replaced effect.
+- **3-Tier Verification Ladder:**
+  - **Tier 1 (linear/CRUD):** illegal-states-unrepresentable types + seeded E2E.
+  - **Tier 2 (multi-step stateful):** stateful/property-based tests against recorded real DB/state writes.
+  - **Tier 3 (concurrency/distributed/billing/auth):** formal model (e.g., TLA+/TLC or proof assistant) + trace-to-spec conformance on real runtime/DB writes ([references/formal-models.md](references/formal-models.md)).
+- **Living sync:** evidence belongs strictly to the checked commit SHA (`git rev-parse HEAD`). After a repair, recheck *only* affected claims per [minimum-work](../minimum-work/SKILL.md).
 
-- **Look past this file and this language:** scheduled jobs, hooks, scripts, docs, other repos, dashboards, and data already stored in the old shape. "Unused in this file" does not mean unused.
-- **Text search misses programs that load a different copy** because they start in another folder. When a value is read from a path, prove what each program really loads: [references/caller-reach.md](references/caller-reach.md).
-- **Keep one home.** Point everything at it and delete the copies in the same change. A replacement is not finished while the old version still runs: move every caller, then remove it. The exception is something you cannot move yourself, such as data still stored in the old shape or a released client outside your control. Keep one path for it, and write down what has to happen before that path can go.
-- **Leave nothing that exists only on one machine.** A scheduled job or a setting you changed by hand goes into the repo as a script or config. A trap you hit goes into the test setup, the script, or the docs, where the next person will meet it. A note in your reply disappears.
+## 4. Non-Grep Blast-Radius & Zero-Trust Audit
 
-## 3. Prove it, and prove the proof can fail
+For risky cross-boundary diffs, untrusted claims, security/custody/money changes, or brief assertions ("Y already handles Z"), open [references/audit.md](references/audit.md):
+- Read primary diffs, code, logs, and outputs **before** author narratives or prior review threads, and record your independent verdict first (counting one review chain as one witness regardless of reply count).
+- Flag every **weakened promise** (raised limit, removed role/test case, skipped check, bypassed layer, `MUST` → `may`) and block.
+- Enforce **fail-closed independent review gates** on security, custody, spend-authority, and data-integrity edits. Leave product code untouched during audits unless asked.
 
-- **Use the real path.** Exit code 0, a 200 response, and green tests show only what they check. A mock shows something about the code that calls it, and nothing about what it replaced.
-- **Break it on purpose.** Remove the fix or the guard in a scratch copy and watch the check fail for the reason you expected, then put it back. A check that cannot fail proves nothing.
-- **State the rule before you write the test, and keep its wording.** If it cannot be met, say so. Do not quietly test something weaker.
-- **Say how strong each proof is:** read in the code, run on test data, run on the real system, or not checked. Never report one as another.
-- **If there is no source to read,** run your version and the original on the same input and compare the results. Keep what you observed apart from what you guessed.
-- **Match the effort to the risk.** Simple reads and writes need good types and one end-to-end run. State that changes over several steps needs a test that generates many orders of those steps and runs them against the real storage. Concurrency, money, and permissions may be worth a formal model: [references/formal-models.md](references/formal-models.md).
-- **A proof belongs to the commit it ran on.** After a repair, check again only what that repair can affect. Rerunning a long unrelated suite proves nothing new.
+## 5. Safe Cleanup Without Losing Decisions
 
-## 4. Audit someone else's change or claim
-
-Read the diff, logs, and output before the author's explanation or earlier reviews, and write down your own verdict first. Once you have read a good story it is hard to see the gap.
-
-**Look for weakened promises:** a raised limit, a removed test case or role, a skipped check, a bypassed layer, or a "must" that became "may". Green tests and a tidy commit message do not excuse any of them. Block the change and list every one.
-
-For a large or risky change, a security or money rule, or a report you have to rely on: [references/audit.md](references/audit.md).
-
-## 5. Clean up without losing what matters
-
-- **Check each statement against how things are now.** Fix or remove what is false: a moved path, a retired tool, a setting nothing reads, a rule the user has since changed. Correct the file itself, not only your own use of it, or the next reader is misled again.
-- **Never tidy away** a decision the user made, a safety or billing limit, or the reason something is the way it is. "Nobody has mentioned it lately" is not evidence that it is out of date.
-- **Put a new rule where everyone it applies to will meet it.** If a machine can check it, [enforce it there](../diagnose/SKILL.md) instead of writing it down.
+- Verify every statement against live reality; fix or delete false paths, retired tools, unread settings, and superseded rules in the source file itself.
+- **Never tidy away** an owner decision, a safety/billing limit, or the rationale explaining why a constraint exists ("nobody mentioned it lately" is not obsolescence).
 
 ## Done when
-
-- Every item you kept names the outcome or promise it serves, and you have stopped adding.
-- Every real user of a shared thing was found, moved, and checked. The old copies are gone, or the one that had to stay is written down.
-- The check failed when you broke the thing, passes now, and is reported at its true strength.
+- Shared paths have one owner with real-CWD caller reach proven before/after and dead copies removed (scoped via `minimum-work`).
+- State-bearing flows clear `explicit-states`, non-vacuous red-then-green controls ran on the real path (with anti-bypass integrity intact), and Tier 2/3 claims carry binding tables and living-sync SHAs.
+- Claims carry true evidence tiers (`static` / `synthetic-real-path` / `authorized-deployed` / `missing`), and risky audits followed `references/audit.md`.

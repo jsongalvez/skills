@@ -1,44 +1,43 @@
 ---
 name: optimize
-description: Use to improve or vet speed, latency, memory use, out-of-memory crashes, token or model-routing cost, and limits that trade one against another, or to check a performance benchmark. Finds the real bottleneck and the physical limit first, fixes the expensive case without squeezing everyone else, and proves a gain is larger than the noise.
+description: Use for speed, latency, memory/OOM crashes, token or model-routing cost, cap trade-offs, or vetting performance benchmarks. Pins hardware recipes, measures live capacities and physical ceilings, isolates expensive sub-cases without shrinking global caps, verifies timed-work completion via A/A + interleaved A/B, and discloses tail support, error bounds, and per-backend inference metrics.
 ---
 
 # Optimize
 
-Make it faster or cheaper where that matters, and prove that it happened.
+Make the system faster or cheaper where it actually moves the goal, and prove the gain beats measurement noise.
 
-If something is broken rather than slow, use [diagnose](../diagnose/SKILL.md). To check someone else's benchmark, use steps 1, 2, and 4.
+**Skip when:** functional bugs ([diagnose](../diagnose/SKILL.md)) or scope trimming. **Benchmark-vet fast path:** Steps 1, 2, and 4 only.
 
-## 1. Say what better means
+## 1. Pin Target, Guardrails, Hardware Recipe, & Gap Priority
 
-- Name the measure, a realistic workload (the real mix of requests, not a toy loop), and what must not get worse: correct output, the slowest requests, memory, cost.
-- Record the exact setup: hardware, operating system, drivers, runtime, model and precision, and whether caches were warm. Keep settings that carry over to other machines apart from those that suit only this one.
-- Work on the biggest gap to the target, not on the part that is easiest to polish.
+- Name the primary metric, a **realistic workload** (representative request mix, never toy micro-loops alone), hard **guardrails** (correctness, output equivalence, tail latency, memory/cost caps), and operating regime.
+- **Hardware-pinned recipe card:** record exact OS, CPU/GPU, driver/runtime, model, quantization/precision, cache state (warm/cold), and profile—explicitly separating **portable defaults** from **host/stack-specific flags**.
+- Prioritize levers by **gap-to-target (`headroom × leverage`)** rather than polishing already-fast paths.
 
-## 2. Find the bottleneck and the limit
+## 2. Measure Live Capacities & Physical Ceiling
 
-- Measure what this machine can really do: bandwidth, compute, disk, round-trip time. Spec sheets are optimistic.
-- Find which one runs out first. Improving any other changes nothing.
-- Divide the work that has to be done by that capacity, and add the waits that cannot overlap, such as one round trip after another. No version can be faster than that on this machine, and a real workload may not get close to it. Say where you are now. If the target lies beyond it, say so before anyone spends more time.
+- Measure real capacities directly on this machine (memory/network bandwidth, compute, disk IOPS, RTT, cycle rate)—never trust spec sheets.
+- Locate the **binding resource** ([diagnose](../diagnose/SKILL.md) if unknown); skip slack resources.
+- Compute the physical ceiling (`essential work ÷ binding capacity` plus irreducible serial waits) and current % of ceiling. Report immediately if the target lies beyond physics before spending more effort.
 
-## 3. Cut waste, then fix the expensive case
+## 3. Clear Waste, Price Sub-Cases & Routing Mix, & Lock Regimes
 
-- **Remove before you tune.** Drop work nobody uses, batch, cache, fix the data layout, and remove waits. Only then look at small pieces of code.
-- **When one kind of request drives the cost or the crashes,** such as a huge input or a cache miss, handle that one: separate it, meter it, cache it, or limit it. Do not lower the timeout, context size, or memory limit for everyone. That breaks requests that were fine.
-- **Price model routing with the real router on the real mix,** including wrong turns, escalations, and retries. If you do not know the mix, call the figure an estimate. Do what is certain in code, send narrow yes-or-no questions to a small model you have checked, and pass its unsure answers up to a strong one. For a small one-off job, skip the tiers and make one strong call.
-- **When a long history is sent again on every call,** store the shared part once and refer to it, provided the exact request can still be rebuilt. Do not merge real retries.
-- **If that is not enough,** give up some generality or quality on purpose, and write down where it will break.
+- **Lossless first:** delete unobserved work, reshape data layouts/caching/batching, and eliminate sync stalls before micro-tuning.
+- **Differential cost pricing (never shrink global caps):** when one expensive sub-case (tail route, giant input, uncached OCR, cache miss) drives cost or OOMs, **reject cutting global timeouts, context limits, or memory caps** across healthy callers. Isolate (separate pool/queue), meter, cache, or gate *only* that sub-case.
+- **Workload-mix-weighted routing cost:** price multi-tier/routed architectures using the **actual selector** over a declared workload mix, counting misroutes, escalations, retries, and fallbacks in the denominator. An unknown mix yields a **conditional estimate only**; **an unexplained cost drop is never proof of the claimed mechanism until route distribution and output equivalence are verified**.
+- **Lossless trace deduplication & proportionate tiering:** when replayed multi-turn histories inflate cost, factor repeated prefix events into one stored copy with ordered per-call references guaranteeing **exact request reconstruction** while keeping real retries as distinct events. Keep deterministic validation in code, send narrow binary flags to a calibrated low-cost classifier (escalating uncertain cases), and reserve frontier models for retrieved cited slices—skipping multi-tier plumbing on small one-off high-stakes jobs.
+- **Regime-locked hyperoptimization (only after lossless plateaus):** bind static invariants, collapse layers, or spend a deliberate fidelity budget, recording the exact break boundary.
 
-## 4. Prove the gain
+## 4. A/A Stability, Interleaved A/B, Timed-Work Proof, & Full Disclosure
 
-- **Measure the noise first** by comparing the current version with itself. Then alternate old, new, old on a quiet machine, with one change at a time.
-- **Check that the output is still right,** and that the timer stops after the work is finished, not when it was queued, created lazily, or handed to a GPU that has not caught up.
-- **Suspect a big win.** It usually means skipped work, a swallowed error, or a cached answer. Compare it with the limit from step 2. If parts you did not touch changed too, the machine was busy.
-- **For the slowest 1% or 5%,** say how many separate requests are behind the figure. A few repeats of one request do not make a tail. For model serving, report the time to first token both warm and cold, the generation speed, and the memory, each on its own.
-- **Keep only what beats the noise,** and revert the rest. When several changes in a row land inside the noise, or the room left is not worth the complexity, stop and check [whether this is still the right route](../experiment/references/route-choice.md).
+- **Matched-regime diff:** isolate host contention ([execute-safely](../execute-safely/SKILL.md)); diff **commit, config, schema, and warm/cold state** before running so exactly one change varies in a matched regime.
+- **A/A noise floor + interleaved A/B:** measure an A/A baseline (current vs. itself) first, then run interleaved trials (`control → candidate → control`) with **output-equivalence verification**.
+- **Timed-work completion & suspect big wins:** prove work is **actually consumed and completed inside the timer** (never stop the clock at async enqueue, lazy handle creation, or unflushed GPU streams). Treat large speedups as probable defects until full work, zero hidden errors/skips, valid outputs, and green guardrails are proven; check shared-host contention if untouched routes regress and bound claims against Step 2's ceiling.
+- **Inference & tail-latency disclosure:** report **warm and cold TTFT, decode throughput, memory footprint, and error bounds** separately **across backends** (CUDA, Vulkan, unified memory). For tail latency (`p95`/`p99`), disclose **tail support**—separating distinct request/task count from within-task repeats, **host jitter, and external stalls**.
+- **Keep or pivot:** keep only changes clearing A/A noise with green guardrails; revert the rest. When consecutive levers land inside noise or remaining ceiling headroom cannot repay complexity, stop immediately, report the ceiling, and pivot via [route choice](../experiment/references/route-choice.md).
 
 ## Done when
-
-- The bottleneck, the physical limit, and how close you are have been measured, not guessed.
-- Each kept change beats the noise with correct output and finished work, and nothing you protected got worse.
-- Requests that were fine before are still fine.
+- Primary metric, realistic workload, guardrails, hardware-pinned recipe card, live capacities, binding resource, physical ceiling, and % of ceiling are recorded.
+- Expensive sub-cases are isolated without shrinking global caps, and routing claims verify actual route distribution and output equivalence.
+- Every kept change clears A/A noise in a commit/config/schema/warm-cold-matched interleaved A/B trial proving timed completion, output equivalence, error bounds, backend separation, and tail support.

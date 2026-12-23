@@ -20,6 +20,6 @@ From [facebookresearch/code-proof](https://github.com/facebookresearch/code-proo
 
 ## Ideas from MIT-licensed projects
 
-- [mattpocock/skills](https://github.com/mattpocock/skills): how to write skills, in [own/retrospective/references/authoring.md](own/retrospective/references/authoring.md).
+- [mattpocock/skills](https://github.com/mattpocock/skills): how to write and land skills, in [own/distill/references/landing-check.md](own/distill/references/landing-check.md).
 - [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude): parts of [own/verify/SKILL.md](own/verify/SKILL.md), [own/explicit-states/SKILL.md](own/explicit-states/SKILL.md), and [own/design/SKILL.md](own/design/SKILL.md).
 - [sybil-solutions/inference-optimisation-skill](https://github.com/sybil-solutions/inference-optimisation-skill): parts of [own/optimize/SKILL.md](own/optimize/SKILL.md).

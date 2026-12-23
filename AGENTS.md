@@ -14,7 +14,7 @@ Sessions often start here while the work happens in another repo. Read that repo
 
 ## Changing this repo
 
-- The skills in `own/` are read by agents in other projects that know nothing about this repo. How to write one: [own/retrospective/references/authoring.md](own/retrospective/references/authoring.md).
+- The skills in `own/` are read by agents in other projects that know nothing about this repo. How to land a skill change: [own/distill/references/landing-check.md](own/distill/references/landing-check.md).
 - Every skill must be linked from [own/principles/SKILL.md](own/principles/SKILL.md). That is the only text agents always see.
 - This repo is public. Never commit private paths, project names, session text, chat ids, or keys. If something private gets in, tell the owner. Do not rewrite history.
 - After changing a skill's name or description, run `python3 tools/derive/derive.py all --write`. Never edit the skill table in the README or the plugin manifests by hand.

@@ -1,59 +1,44 @@
 ---
 name: design
-description: Use for vague, subjective, or method-framed requests ("is there a plugin for X?"), plain-words complaints, ideas borrowed from elsewhere, features or systems with more than one reasonable answer, and project charters (VISION.md, AGENTS.md goals). Finds the real goal, checks earlier plans and outside prior art, compares approaches that really differ, and agrees a direction before building.
+description: Use for plain-words complaints, unresearched fixes, borrowed ideas/demos, or multi-option feature/system direction. Checks past plans, searches outside prior art before proposing mechanisms, defines rival shapes and boundary collapse, compares mechanism-distinct options against a pre-set bar, and hands off verifiable vertical slices.
 ---
 
 # Design
 
-Work out what the user needs and agree on a direction before building. Two mistakes cost the most here: building the wrong thing well, and proposing a fix from memory before seeing how others solved it.
+Prevent **premature travel**: building before proving the direction fits, or proposing a fix from memory before checking how others solved the problem.
 
-Skip this for a clear small change, or for a plan that is already approved. Just do the work.
+**Skip when:** a single lookup or clear small fix settles it, or a plan is already approved. For initial intake, method-framed asks, subjective craft, or task cards → [frame](../frame/SKILL.md); standing repo policy → [charter](../charter/SKILL.md); boundaries, schemas, or pre-milestone architecture reviews → [principal-architect](../principal-architect/SKILL.md).
 
-## 1. Find the goal behind the request
+## 1. Anchor to Past Plans & Problem Shape
 
-- **Look for an earlier plan first.** Search the project's docs, design notes, decision records, issues, and closed pull requests for this goal. If an approved plan exists, resume or update it. Starting over throws away reasons you cannot see from the code, and makes the user decide twice.
-- **Go one level up from what was asked.** Quote the user's words, then say what the request is for. Read the project's stated goal and what it says to avoid (`VISION.md`, `AGENTS.md`, README). If it states none, work the goal out from what it does, and say that you did. Judge the request, and the work already queued, by that goal. Drop or reorder work that does not serve it.
-- **"Is there a plugin/flag/tool for X?" names a method, not a goal.** Answer the literal question, then ask what X is for and look for other ways to get there: the tool's own settings and profiles, separate config folders or environments, and the apps that wrap or manage the tool. Look these up rather than answering from memory. "No such plugin" is rarely the end of the answer.
-- **For an idea the user saw elsewhere, separate what makes it work from how it looks.** Test each part against this project's goal and avoid list, and say in one line what you dropped and why. A hand-operated menu for tagging a passage's mood is no use to a pipeline that must run without a person, though the mood tags may be. The same menu could be exactly right for staff working one-handed on a phone.
-- **If the problem has more than one plausible reading, settle that first.** Write two or three readings in plain words, each with a sign that would tell it apart, and say which one you believe. When the user sounds unsure ("idk", "maybe"), get the reading confirmed before spending research, helpers, or experiments on it, because a wrong reading wastes everything after it. If nobody is there to ask, take the cheapest step that would tell the readings apart, or get a second opinion from a fresh helper that sees only the user's exact words. Then say which reading you acted on.
-- **Name the project's phase.** Is it still finding out what works, or producing at volume? Plan for the phase it is in. A long-term goal of high output does not mean the project is ready for it.
-- **Say where each limit comes from.** For every cap, threshold, or pass mark, name the user, contract, or measurement behind it. If there is none, it is your guess: label it or leave it out.
+- **Check earlier plans first:** search `docs/`, `ROUTE.md`, `design.md`, decision records, issues, closed PRs, and any approved project charter ([charter](../charter/SKILL.md)). Resume approved plans and honor committed refusals; record which past plans were searched.
+- **Quote complaint verbatim & separate taste from mechanism:** re-derive facts/numbers from raw sources; check earlier fixes ran on the real path. On borrowed ideas or outside demos, drop ruled-out UI/media in one line and keep only the transferable mechanism.
+- **Gate:** pathfind only when (a) no single lookup/run settles it and (b) >=2 rival readings imply different actions. If unsure which problem reading applies, confirm it with the user (or a blind second opinion seeing only the verbatim complaint and readings) **before** launching scouts.
 
-If the user asked only for a better prompt or brief, deliver that and stop.
+## 2. Rival Shapes, High-Prior Ban, & Outside Prior Art
 
-## 2. Look outside before proposing a fix
+- **No speculative mechanism before prior art:** halt active unresearched build/patch runs; never propose or build a new replacement mechanism from memory before searching outside sources. (You may immediately reject a repeated symptom patch and remove a proven local defect while searching.)
+- **2–3 domain-free rival shapes:** describe who suffers, what fails, and when—without product nouns. Shapes implying one artefact are one shape.
+- **Ban the obvious incremental patch first** so >=1 shape attacks the root cause. When state crosses lossy presentation relays (Markdown tables → regex scraper → HTML → alerts), include **boundary collapse / raw-stream ownership**: producers append canonical structured records directly and consumers derive views and alerts from that stream ([observability](../observability/SKILL.md)).
+- **Search outside prior art ([research](../research/SKILL.md) Mode A):** run dual-track prior art per sub-problem, keeping dead rows and split coverage logs.
+- **One first principle:** spell kept mechanisms as concrete steps, ask "why?" to one first principle, and check: (1) removes manual watching? (2) falsifier? (3) serves the goal?
 
-Do not propose or build a new mechanism yet, not even as a "likely fix". The first idea from memory is usually the standard patch, and it anchors everyone. Say how you understand the problem, then use [research](../research/SKILL.md) to find how other people, tools, and fields deal with it.
+## 3. Pre-Set Bar, Bounds, & Mechanism-Distinct Options
 
-Describe the problem two or three ways without product names: who is affected, what goes wrong, when. Different descriptions lead to different fields. A complaint or an open problem needs this most. A feature with a well-known shape needs only a quick look.
+1. **Bar and back-of-envelope bounds above option 1:** write criteria, sourced pass marks, mandatory gates, **kill signs**, good-enough rule, spend cap, and rough bounds (latency, memory, storage, cost, concurrency) *before* listing options.
+2. **2–5 mechanism-distinct options + `status quo`:** options must differ in mechanism, not parameters. Enforce **one accountable owner per boundary** (no split authority) and **decouple contributor/artifact acceptance contracts from harness prompt loaders** (interoperability targets equivalent admissible artifacts, not identical prompt wrappers). For stateful lifecycles, open [explicit-states](../explicit-states/SKILL.md).
+3. **Earn every permanent dependency:** cite prior art by URL (or query/scope), check verified license, **rollback path**, and **re-entry trigger** if deferred. If all options fail the bar, loop back to Step 2.
 
-You can still remove a proven defect, or stop a patch that keeps failing, while you search.
+## 4. Overturn Check, Slice Decomposition, & Handoff
 
-## 3. Compare approaches that really differ
+- **Fast-track restores:** restores and cheap reversible fixes settled by listed tests ship immediately.
+- **Cheapest overturn check:** price and run the cheapest real check that could flip the pick; stop once none can. Quantify live breakage (human min/item, observe-only false-fire rate).
+- **Small verifiable vertical slices:** decompose into independently verifiable end-to-end slices recording: `Decision` (and why it beat `status quo`), `Constraints` (evidence or `untested` + cheapest check), `Rejected alternatives` (with kill evidence), `First build slice`, live `Acceptance check`, and rollback path. When build diverges from design, reconcile promised vs. executed checks from real run artifacts before closeout.
+- **Stop rule:** settle means on evidence; send only owner-reserved choices ([principles](../principles/SKILL.md)) with one pick and keep independent work moving. Never re-interview already-approved work.
 
-1. **Set the bar before you list options:** what must be true, what would rule an option out, what is good enough, and the most you will spend. Add rough numbers for cost, latency, memory, and storage. A bar written afterwards tends to fit the favorite.
-2. **List two to five options that work in different ways,** not one idea with different settings. Always include doing nothing. Set the obvious patch aside for a moment and make sure at least one option removes the cause.
-3. **Make every new permanent dependency earn its place** over doing nothing. Check its license, and how you would back out.
-4. **Run the cheapest check that could change your pick** before committing to it. Stop when no cheap check could change it.
-
-For boundaries, schemas, or a new system, use [principal-architect](../principal-architect/SKILL.md). If you are deep into one approach and the gains are flattening, use the [route check](../experiment/references/route-choice.md).
-
-## 4. Agree, then hand over
-
-- **Split the open questions.** What evidence can settle, settle yourself and report. Taste, goals, and money are the user's to choose; [Act vs. ask](../principles/SKILL.md) has the full list.
-- **Do not ask again for what is already decided.** If the direction is agreed and the checks set in advance have passed, ship it. A fresh approval step or one more test at that point is delay, not care.
-- **Cut the build into slices** that each run end to end and can be checked on the real system.
-- **If someone else will build it, write down:** the decision and why it beat doing nothing; each constraint with its evidence, or "untested" and the cheapest check; the options rejected and what ruled them out; the first slice; how to tell on the running system that it works; how to undo it.
-- **If the plan starts a large batch or several long jobs,** it needs a small real trial first: see [execute-safely](../execute-safely/SKILL.md).
-
-## Two special cases
-
-- A goal like "feels good", "clean", or "enjoyable to read": [references/craft.md](references/craft.md).
-- Writing or updating a project's charter (`VISION.md`, or goals in `AGENTS.md`): [references/charter.md](references/charter.md).
+When deep in one approach and gains flatten, open [route choice](../experiment/references/route-choice.md).
 
 ## Done when
-
-- You have stated the goal in the user's own words, the reading you are acting on, and any earlier plan you found.
-- Prior art was searched before you proposed anything, or you said why it was not needed.
-- The options work in different ways, include doing nothing, and were judged against a bar set first.
-- The direction is agreed, and the first slice has a check on the real system.
+- Past plans, verbatim complaint, active reading, and any borrowed-idea mechanism split are recorded.
+- Outside prior art ran before proposing any new replacement mechanism, and the first principle passes watcher/falsifier/goal checks.
+- Mechanism-distinct options (including `status quo`) clear a pre-set bar with bounds, single-owner boundaries, and earned dependencies, ending in vertical slices with live acceptance checks and overturn results.
