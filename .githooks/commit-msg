@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Blocks silent safeguard weakening (test skips, silent except: pass, blanket suppressions,
+# unacknowledged assertion deletions) unless justified with a Bypass: or Cuts: commit trailer.
+# Wired by install.sh (git config core.hooksPath .githooks).
+set -euo pipefail
+python3 tools/guard_diff.py --msg-file "$1"

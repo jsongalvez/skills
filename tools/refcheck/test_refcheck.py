@@ -42,34 +42,56 @@ class RefcheckTests(unittest.TestCase):
     def test_a_sound_tree_passes(self):
         self.assertEqual(self.found(), [])
 
-    def test_deleting_a_file_exposes_every_pointer_to_it(self):
+    def test_deleting_a_file_or_entire_top_level_dir_exposes_every_pointer_to_it(self):
         self.assertFlags({"tools/run.py": None, "tools/keep.py": ""}, "README.md:1: `tools/run.py`")
         self.assertFlags({"own/verify/references/audit.md": None}, "own/verify/SKILL.md:7: link to references/audit.md")
+        # Deleting the sole file in a top-level dir (`tools/`) must still expose `tools/run.py` in README.md.
+        files = dict(GOOD)
+        del files["tools/run.py"]
+        found = refcheck.check(files, removed=["tools/run.py"])
+        self.assertTrue(any("tools/run.py" in line for line in found), found)
 
-    def test_an_unrouted_skill_is_flagged(self):
+    def test_an_unrouted_or_commented_skill_is_flagged(self):
         self.assertFlags({"own/lonely/SKILL.md": skill("lonely")}, "not linked from own/principles/SKILL.md")
         self.assertFlags({"own/principles/SKILL.md": skill("principles", "use `verify`")}, "own/verify/SKILL.md: not linked")
+        self.assertFlags(
+            {"own/principles/SKILL.md": skill("principles", "<!-- [verify](../verify/SKILL.md) -->")},
+            "own/verify/SKILL.md: not linked",
+        )
 
     def test_frontmatter_every_harness_can_load(self):
+        folded_over = "---\nname: verify\ndescription: >\n  " + ("word " * 220) + "\n---\n# verify\n"
+        folded_ok = "---\nname: verify\ndescription: >\n  Use when: checking folded YAML.\n---\n# verify\n"
         for text, needle in (
             ("# no frontmatter\n", "does not start with frontmatter"),
             (skill("other"), "name must equal the folder name"),
             (skill("verify", desc=""), "1 to 1024 characters"),
             (skill("verify", desc="x" * 1025), "has 1025"),
+            (folded_over, "1 to 1024 characters"),
             (skill("verify", desc="Use when: always"), "quote the description"),
         ):
             with self.subTest(needle=needle):
                 self.assertFlags({"own/verify/SKILL.md": text}, needle)
         self.assertEqual(self.found(files={"own/verify/SKILL.md": skill("verify", desc='"Use when: always"')}), [])
         self.assertEqual(self.found(files={"own/verify/SKILL.md": skill("verify", desc="x" * 1024)}), [])
+        self.assertEqual(self.found(files={"own/verify/SKILL.md": folded_ok}), [])
 
     def test_a_folder_without_a_skill_file_is_flagged(self):
         self.assertFlags({"own/empty/notes.md": "hi\n"}, "own/empty/SKILL.md: missing")
 
-    def test_repo_relative_commands_are_flagged_only_in_skills(self):
-        for cmd in ("python3 tools/x.py", "python scripts/x.py --y", "bash ./scripts/x.sh", "`node tools/x.mjs`"):
+    def test_repo_relative_commands_and_own_backticks_are_flagged_in_skills(self):
+        for cmd in (
+            "python3 tools/x.py",
+            "python scripts/x.py --y",
+            "bash ./scripts/x.sh",
+            "`node tools/x.mjs`",
+            "uv run tools/derive/derive.py",
+            "python3 own/retrospective/scripts/digest.py",
+            "bash ./install.sh",
+        ):
             with self.subTest(cmd=cmd):
                 self.assertFlags({"own/verify/SKILL.md": skill("verify", cmd)}, "repo-relative path")
+        self.assertFlags({"own/verify/SKILL.md": skill("verify", "See `own/missing/SKILL.md`.")}, "own/missing/SKILL.md")
         self.assertEqual(self.found(files={"README.md": "python3 tools/run.py\n"}), [])
         self.assertEqual(self.found(files={"own/verify/SKILL.md": skill("verify", "Run `skills-digest --days 7`.")}), [])
 

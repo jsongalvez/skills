@@ -89,24 +89,16 @@ The reason for each change is in its commit message. `git log -p own/verify/SKIL
 | [tools/check_public.py](tools/check_public.py) | private paths and names |
 | [tools/refcheck/refcheck.py](tools/refcheck/refcheck.py) | dead links, skills the router does not reach, descriptions a tool cannot load, commands that work only inside this repo |
 | [tools/derive/derive.py](tools/derive/derive.py) | an out-of-date table or manifest |
+| [tools/guard_diff.py](tools/guard_diff.py) | unconditional test skips, silent `except: pass`, blanket suppressions, or unacknowledged assertion deletions |
 | the tests, when code changes | broken tools, including an upgrade from the previous release |
 
 To have your own private names checked as well, list them, one pattern per line, in `~/.config/skills/private-terms.txt`. The list stays on your machine.
 
 ## Upgrading from before 22 December 2026
 
-All seventeen skills (`charter`, `design`, `diagnose`, `distill`, `execute-safely`, `experiment`, `explicit-states`, `frame`, `minimum-work`, `observability`, `optimize`, `principal-architect`, `principles`, `reconstruct`, `research`, `retrospective`, and `verify`) are standalone and linked directly from `principles`. `install.sh` updates the links.
+All seventeen skills (`charter`, `design`, `diagnose`, `distill`, `execute-safely`, `experiment`, `explicit-states`, `frame`, `minimum-work`, `observability`, `optimize`, `principal-architect`, `principles`, `reconstruct`, `research`, `retrospective`, and `verify`) are standalone and linked directly from `principles`. `install.sh` updates the links, removes dead command symlinks pointing into this repo from `~/.local/bin`, and prunes retired `pi` extensions from `~/.pi/agent/settings.json`.
 
-Some of your settings may still name files that no longer do anything. They are kept as empty stand-ins, so nothing breaks if you leave them. Remove them from your settings when it suits you:
-
-| File | Where it may be named |
-|---|---|
-| `tools/intake-gate/intake_gate.py` | Claude Code hooks |
-| `tools/plain-guard/plain_guard.py` | Antigravity hooks |
-| `tools/intake-gate/pi-intake-gate.ts`, `tools/plain-guard/pi-egress.ts` | pi extensions |
-| `hooks/session-start/pi-bootstrap.ts` | pi extensions; `install.sh` removes this one |
-| `tools/maintain/maintain.py` | the `skills-maintain` command, and git hooks in other repos that call it |
-| `tools/vendor-watch/vendor_watch.py` | your crontab |
+Retired hooks and commands from earlier releases (`policy_engine`, `intake-gate`, `plain-guard`, `session-start`, `skills-maintain`, `skills-handoff`, `vendor-watch`) have been removed cleanly with zero no-op shims. If an older machine's Claude Code settings, Antigravity hooks, git hooks, or crontab still invoke one of those paths, remove that entry when upgrading.
 
 ## What is known, and what is not
 

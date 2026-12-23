@@ -90,7 +90,13 @@ class DeriveTests(unittest.TestCase):
         out = self.settings({
             "theme": "día",
             "skills": ["/opt/other-skill", f"{own}/alpha", f"{own}/gone", f"{self.root}/vendor/gone", "!/opt/hidden"],
-            "extensions": ["/opt/user.ts", f"{self.root}/hooks/session-start/pi-bootstrap.ts"],
+            "extensions": [
+                "/opt/user.ts",
+                f"{self.root}/hooks/session-start/pi-bootstrap.ts",
+                f"{self.root}/runtime/adapters/pi-policy.ts",
+                f"{self.root}/tools/intake-gate/pi-intake-gate.ts",
+                f"{self.root}/tools/plain-guard/pi-egress.ts",
+            ],
         })
         self.assertEqual(out["skills"], ["/opt/other-skill", f"{own}/alpha", "!/opt/hidden", f"{own}/principles"])
         self.assertEqual(out["extensions"], ["/opt/user.ts"])
@@ -107,10 +113,22 @@ class DeriveTests(unittest.TestCase):
     def test_pi_settings_hides_only_our_links_in_the_shared_folder(self):
         shared = os.path.join(self.root, "..", "shared")
         os.makedirs(os.path.join(shared, "theirs"))
-        for name in ("principles", "alpha"):
-            os.symlink(os.path.join(self.root, "own", name), os.path.join(shared, name))
-        out = self.settings({"skills": [f"!{shared}/{{old,older}}", f"!{shared}/mine"]})["skills"]
-        self.assertEqual([e for e in out if e.startswith("!")], [f"!{shared}/mine", f"!{shared}/{{alpha,principles}}"])
+        # Single link is hidden too, and replaced cleanly when a second link arrives.
+        os.symlink(os.path.join(self.root, "own", "alpha"), os.path.join(shared, "alpha"))
+        out1 = self.settings({"skills": [f"!{shared}/mine"]})["skills"]
+        self.assertEqual([e for e in out1 if e.startswith("!")], [f"!{shared}/mine", f"!{shared}/alpha"])
+        os.symlink(os.path.join(self.root, "own", "principles"), os.path.join(shared, "principles"))
+        out2 = self.settings({"skills": [f"!{shared}/{{old,older}}", f"!{shared}/alpha", f"!{shared}/mine"]})["skills"]
+        self.assertEqual([e for e in out2 if e.startswith("!")], [f"!{shared}/mine", f"!{shared}/{{alpha,principles}}"])
+
+    def test_extract_description_frontmatter_only_and_quotes(self):
+        self.skill("single", desc="'Quoted: single'")
+        self.write("own/folded/SKILL.md", "---\nname: folded\ndescription: >\n  Line one\n  line two.\n---\n\ndescription: body noise\n")
+        derive.write_all()
+        readme = self.read("README.md")
+        self.assertIn("| [single](own/single/SKILL.md) | Quoted: single |", readme)
+        self.assertIn("| [folded](own/folded/SKILL.md) | Line one line two. |", readme)
+        self.assertNotIn("body noise", readme)
 
     def test_no_pi_means_no_settings_file(self):
         path = os.path.join(self.root, "..", "absent.json")

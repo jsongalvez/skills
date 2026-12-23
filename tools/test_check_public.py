@@ -72,14 +72,15 @@ class CheckPublicTests(unittest.TestCase):
     def test_private_names_come_from_a_list_outside_the_repo(self):
         terms = os.path.join(self.home, "terms.txt")
         with open(terms, "w", encoding="utf-8") as fh:
-            fh.write("# my hosts\n\nsecret[-_]?host\n")
-        self.write("a.md", "ssh Secret-Host\n")
+            fh.write("# my hosts\n  # indented comment must be ignored\n\nsecret[-_]?host\n")
+        self.write("a.md", "ssh Secret-Host\n  # indented comment must be ignored\n")
         self.write("docs/secret_host.md", "clean text, private name\n")
         self.git("add", "-A")
         p = self.run_check(terms=terms)
         self.assertEqual(p.returncode, 1)
-        self.assertIn("a.md:1: private-terms line 3", p.stderr)
+        self.assertIn("a.md:1: private-terms line 4", p.stderr)
         self.assertIn("docs/secret_host.md:file name", p.stderr)
+        self.assertNotIn("private-terms line 2", p.stderr)
 
     def test_a_named_list_that_cannot_be_read_fails(self):
         self.assertNotEqual(self.run_check(terms=os.path.join(self.home, "absent.txt")).returncode, 0)

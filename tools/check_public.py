@@ -23,8 +23,36 @@ SHAPES = [
 ]
 
 
-def git(*args):
-    return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, check=True).stdout.decode("utf-8", "replace")
+def read_staged_texts(root=ROOT):
+    """Read every staged tracked blob in two git calls instead of one fork per file."""
+    raw = subprocess.run(["git", "-C", root, "ls-files", "-s", "-z"], capture_output=True, check=True).stdout
+    entries = []
+    for rec in raw.split(b"\0"):
+        if not rec:
+            continue
+        meta, path_b = rec.split(b"\t", 1)
+        parts = meta.decode("ascii").split()
+        if len(parts) < 2 or parts[0] == "160000":
+            continue
+        entries.append((parts[1], path_b.decode("utf-8", "replace")))
+    if not entries:
+        return {}
+    req = "".join(f"{oid}\n" for oid, _ in entries).encode("ascii")
+    out = subprocess.run(["git", "-C", root, "cat-file", "--batch"], input=req, capture_output=True, check=True).stdout
+    texts = {}
+    pos = 0
+    for oid, path in entries:
+        nl = out.index(b"\n", pos)
+        header = out[pos:nl].decode("ascii").split()
+        pos = nl + 1
+        if len(header) >= 3 and header[1] != "missing":
+            size = int(header[2])
+            body = out[pos:pos + size]
+            pos += size + 1  # trailing LF after each object
+            texts[path] = body.decode("utf-8", "replace")
+        else:
+            texts[path] = ""
+    return texts
 
 
 def load_patterns():
@@ -36,8 +64,9 @@ def load_patterns():
         return out
     with open(path, encoding="utf-8") as fh:  # a list you named but that cannot be read must fail, not pass
         for n, line in enumerate(fh, 1):
-            if line.strip() and not line.startswith("#"):
-                out.append((f"private-terms line {n}", re.compile(line.strip(), re.I)))
+            stripped = line.strip()
+            if stripped and not stripped.startswith("#"):
+                out.append((f"private-terms line {n}", re.compile(stripped, re.I)))
     return out
 
 
@@ -52,7 +81,7 @@ def main(argv):
     if argv:
         texts = {p: open(p, encoding="utf-8", errors="replace").read() for p in argv}
     else:
-        texts = {p: git("show", f":{p}") for p in git("ls-files", "-z").split("\0") if p}
+        texts = read_staged_texts(ROOT)
     found = [hit for name, text in texts.items() for hit in find(name, text, patterns)]
     if found:
         print("check_public: private text; reword it (there are no exemptions):\n  " + "\n  ".join(found), file=sys.stderr)

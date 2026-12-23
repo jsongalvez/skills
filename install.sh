@@ -137,7 +137,7 @@ done
 while IFS= read -r f; do
   [ -n "$f" ] || continue
   python3 - "$ROOT/own" "$f" $CONTEXT_SKILLS <<'PY'
-import re, sys, os
+import re, sys, os, tempfile
 own, target, names = sys.argv[1], sys.argv[2], sys.argv[3:]
 old = open(target, encoding="utf-8", newline="").read() if os.path.exists(target) else ""
 new = old
@@ -156,7 +156,19 @@ for name in names:
     pat = re.compile(rf"<!-- {re.escape(name)}:start.*?<!-- {re.escape(name)}:end -->", re.S)
     new = pat.sub(lambda m: block, new) if pat.search(new) else (new.rstrip("\n") + "\n\n" + block + "\n").lstrip("\n")
 if new != old:
-    os.makedirs(os.path.dirname(target), exist_ok=True); open(target, "w", encoding="utf-8", newline="").write(new)
+    target_dir = os.path.dirname(os.path.abspath(target))
+    os.makedirs(target_dir, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=target_dir, prefix=".tmp-")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+            fh.write(new)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, target)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
 print(f"{' '.join(names)} -> {target}" + ("" if new != old else " (unchanged)"))
 PY
 done < "$CTX_LIST"
