@@ -28,7 +28,7 @@ It needs Node.js 22.18 or newer. Use the full path to your clone.
 
 **pi,** in the `extensions` list of `~/.pi/agent/settings.json`: `/path/to/skills/tools/guard/guard.ts`
 
-**Antigravity,** in `hooks.json`. Try it in one workspace first, in `<workspace>/.agents/hooks.json`, because a crash in some of its hooks blocks every command:
+**Antigravity,** in `hooks.json`. Try it in one workspace first, in `<workspace>/.agents/hooks.json`, because a crash in some of its hooks blocks every command (note: in Antigravity, `{}` counts as deny, so `hook.mjs` prints empty stdout for no opinion):
 
 ```json
 {"guard": {"PreToolUse": [{"matcher": "run_command", "hooks": [
@@ -36,7 +36,7 @@ It needs Node.js 22.18 or newer. Use the full path to your clone.
 ]}]}}
 ```
 
-Then start a new session and check both ways: `sleep 45` should be refused, and `echo ok` should run. If you move or delete `hook.mjs`, the protection stops and nothing tells you.
+Then start a new session and check both ways: a denied command (e.g., `rm -rf <protected-path>/sentinel-absent` or `while true; do sleep 1; done`; note Claude Code's built-in sleep check can intercept bare `sleep 30` before the hook logs) should be refused, and `echo ok` should run. If you move or delete `hook.mjs`, the protection stops and nothing tells you.
 
 ## Settings
 

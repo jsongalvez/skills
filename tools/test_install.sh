@@ -97,18 +97,18 @@ check "  and byte-identical" cmp "$T/1" "$T/2"
 echo "-- upgrading from the previous release"
 if git -C "$R" cat-file -e "$OLD^{commit}" 2>/dev/null; then
   D="$T/d"; mkdir -p "$D/.pi/agent" "$D/.gemini"
-  echo '{"theme": "dark", "skills": ["/opt/other"], "extensions": ["/opt/x.ts"]}' > "$D/.pi/agent/settings.json"
+  printf '{"theme": "dark", "skills": ["/opt/other"], "extensions": ["/opt/x.ts", "%s/tools/intake-gate/pi-intake-gate.ts", "%s/tools/plain-guard/pi-egress.ts"]}\n' "$R" "$R" > "$D/.pi/agent/settings.json"
   printf '# my rules\n' > "$D/AGENTS.md"
-  at "$OLD"; run "$D" --context "$D/AGENTS.md" > /dev/null
-  check "before: the old release installed" test -L "$D/.claude/skills/frame" -a -L "$D/.local/bin/skills-handoff"
+  at "$OLD"; run "$D" --context "$D/AGENTS.md" --hooks pi > /dev/null
+  check "before: the old release installed" test -L "$D/.claude/skills/frame" -a -L "$D/.local/bin/skills-handoff" -a -L "$D/.local/bin/skills-maintain"
   at "$NEW"
   check "upgrade succeeds" run "$D"
   check "exactly the $n current skills remain" links_all "$D/.claude/skills"
   check "no dead links in any folder" no_dead_links "$D/.claude/skills" "$D/.agents/skills" "$D/.local/bin"
-  check "git hooks that still call skills-maintain keep working" "$D/.local/bin/skills-maintain" ratchet
+  check "retired skills-maintain & skills-handoff links removed" test ! -L "$D/.local/bin/skills-maintain" -a ! -L "$D/.local/bin/skills-handoff"
   check "the context copy is the new router" routes_everything "$D/AGENTS.md"
   check "the user's context line survives" grep -qx "# my rules" "$D/AGENTS.md"
-  check "pi settings list the current skills and nothing retired" python3 -c '
+  check "pi settings list the current skills and prune all retired extensions" python3 -c '
 import json, os, sys; d, home, names = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3:]
 ours = [os.path.basename(s) for s in d["skills"] if not s.startswith("!") and s != "/opt/other"]
 assert sorted(ours) == sorted(names) and "/opt/other" in d["skills"], ours

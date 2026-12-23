@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks what is about to be committed. install.sh turns this on (git config core.hooksPath .githooks).
 set -euo pipefail
+shopt -s nullglob
 GITLEAKS="$(command -v gitleaks || echo "$HOME/.local/bin/gitleaks")"
 [ -x "$GITLEAKS" ] || { echo "pre-commit: gitleaks not found; install v8.30+ (https://github.com/gitleaks/gitleaks)" >&2; exit 1; }
 "$GITLEAKS" git --staged --no-banner --redact --log-level warn \
@@ -11,12 +12,16 @@ python3 tools/derive/derive.py all --check
 
 # When code changes, run every suite, not just the nearest one: deleting a file here has broken imports in
 # folders the commit never touched.
-if git diff --cached --name-only | grep -qv '\.md$'; then
+staged="$(git diff --cached --name-only)"
+if grep -v '\.md$' <<<"$staged" | grep -q '.'; then
   unset $(git rev-parse --local-env-vars)  # tests build throwaway repos; git's hook variables would aim them here
   run() { "$@" >/dev/null 2>&1 || { echo "pre-commit: failed, run it to see why: $*" >&2; exit 1; }; }
   for t in tests/test_*.py tools/test_*.py tools/*/test_*.py own/*/scripts/test_*.py; do run python3 "$t"; done
   if command -v node >/dev/null; then
     for t in cases hook-cases prop.test; do run node "tools/guard/$t.mjs"; done
+  elif grep -q '^tools/guard/' <<<"$staged"; then
+    echo "pre-commit: node is required to test staged changes under tools/guard/" >&2
+    exit 1
   else
     echo "pre-commit: node not found, skipped the tools/guard tests" >&2
   fi
