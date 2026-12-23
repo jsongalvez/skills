@@ -1,28 +1,22 @@
-# Proving what each program really loads
+# Single-Source Real-CWD Caller-Reach Proof
 
-Use this when several programs read the same rule, setting, price table, schema, or path and you are about to change it. A file can look like the single source while one of the programs quietly loads an old copy.
+Open when verifying, renaming, or changing a shared rule, config, pricing/rate table, constant, path, or schema relied on by multiple entrypoints. Single source of truth requires **reach**: proving what every real caller actually loads from its real starting directory.
 
-If one home already exists, every program is known to load it, and there are no other copies, just make the change.
+If one canonical root-anchored home already exists, zero shadow copies exist, and real-CWD startup checks already confirm every entrypoint loads it, apply the update directly without extra refactoring.
 
-## 1. List how each program really starts
+## 1. Enumerate Every Real Entrypoint & Starting Directory
+List every production entrypoint—systemd units, cron jobs, CLIs, web servers, scripts, hooks, other repos—with its **exact production working directory, user/env, and command**.
 
-Include services, scheduled jobs, command-line tools, web servers, and hooks. For each, write down the exact command, the folder it starts in, the user, and the environment. The starting folder matters because relative paths, search paths, and module paths all depend on it.
+## 2. Observe Each Entrypoint From Its Real CWD (Before Editing)
+- Run **each exact production entrypoint command in its exact production working directory** (e.g., `cd <app-dir> && strace -f -e trace=openat <real-cmd>` on Linux, `fs_usage` on macOS, or printing resolved realpath + loaded value).
+- Isolate live side effects by tracing an already-authorized run or stripping live DB/write credentials toward a scratch DB while preserving exact real-CWD path resolution. **Never** rely on bare `timeout` to stop a write-capable job; if neither safe option is available, mark that caller `unverified`.
+- **Rejected substitutes (not proof):** grep alone, file counts, `python3 -c "import ..."`, `/tmp` copies, or invented flags like `--dry-run`.
+- Opening a file proves path resolution, not accepted content (a parser can fail and fall back silently)—confirm the loaded value/version as well.
 
-## 2. Watch each one load the value
+## 3. Establish One Root-Anchored Home & Delete Copies
+- Pick the owning layer reachable by every caller; dismiss shadow, archived, scratch, or CWD-only copies as homes or fallbacks ([diagnose](../../diagnose/SKILL.md)).
+- Compute the path in **one** shared loader anchored to the loader's own location (`Path(__file__).resolve()...`)—never duplicate the path formula across scripts. For cross-language callers, generate the copy from the home or query a single command.
+- Repoint all callers, delete shadow copies, fallback search paths, and sole-support fixtures in the same change (or quarantine archives outside every search path), and check all writers + existing stored records for schema drift.
 
-- Run the real command in its real folder and see which file it opens, for example `cd <its folder> && strace -f -e trace=openat <its command>` on Linux. On macOS use `fs_usage`. Anywhere, you can have the program print the full path it resolved.
-- Opening a file is not using it. A program can fail to parse a file and fall back to a default, so confirm the value or version it ended up with as well.
-- If a program writes to live data or spends money, trace a run that is already authorized, or point it at a scratch database with no live credentials while keeping its real folder. A timeout is not a safe way to stop a job that writes.
-- These do not count as proof: importing the module in a one-liner, running a copy from a temp folder, or a dry-run flag you assume exists.
-- If you cannot observe a program safely, list it as not verified.
-
-## 3. Choose one home and move everyone
-
-- Pick the place that owns the subject and that every program can reach. An archive, a scratch copy, or a file found only from one folder is not a home.
-- Put the path in one shared loader, worked out from the loader's own location and not from the starting folder. Every program that can import it does. For one in another language, generate its copy from the home, or have it ask a command for the value. Do not repeat the path in each script.
-- Delete the other copies, the fallback search paths, and the tests that existed only for them. If a copy must be kept, move it out of every search path.
-- For a format or schema, also check everything that writes it and the records already stored in the old shape.
-
-## 4. Watch them all again
-
-Run every program once more, with its real command in its real folder, and confirm that it loads the new home and the new value. Report where the single source lives, what you moved or removed, and what each program loaded.
+## 4. Re-Verify Every Entrypoint From Its Real CWD (After Editing)
+Re-run every exact production entrypoint in its exact original working directory (preserving each service's real CWD via package install / `PYTHONPATH`) and confirm every caller resolves and loads the canonical home and updated value. Report where the single source lives, what moved/deleted, and each caller's post-edit load proof.

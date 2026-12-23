@@ -1,65 +1,66 @@
 ---
 name: diagnose
-description: Use for unknown root causes, repeated failed fixes, flaky or polluted state, failing CI, and deciding where to enforce a rule, or before telling the user something is impossible, paid-only, or needs them to do it by hand. Reproduces on clean state, isolates the cause, stops symptom patching, and fixes the whole class of failure where it can be enforced.
+description: Use for unknown root causes, systemic or repeated failures, DB/state pollution, failing CI, choosing where to enforce a rule, or before telling the user something is impossible, paid-only, or needs their hands. Reproduces on clean state, halts symptom patching on the first systemic failure, probes live routes with closed states, bans silent fallbacks, and enforces derive > block > warn > prose.
 ---
 
 # Diagnose
 
-Find the real cause, then fix the kind of failure rather than the one instance.
+Eliminate the **failure class** at its true owning layer on the **first concrete failure** with a plausible systemic mechanism (auto-triggered on any 2nd repeat; skip only for obvious 1-line local fixes with a directly visible cause).
 
-Skip this when the cause is in plain sight, such as an error naming a file that was just renamed. Fix it and run it.
+## 1. Isolate State, Reproduce Clean, & Capture Counterexample
 
-## 1. Reproduce it on clean state
+- **Rule out DB/state pollution first:** stale/shared DB rows, dirty scratch folders, lingering locks, leftover env vars, or competing jobs can cause or mask a failure. Reproduce in a clean, isolated scratch environment before patching product code.
+- **Minimal counterexample & first divergent event:** pin the smallest failing input and the earliest real trace event where observed state diverges from expected state. On failing CI jobs, pull the actual job log and extract the **first actionable error** before pushing fixes.
+- **Calibrate the probe:** prove your detector fires on a known bad control and stays quiet on a clean baseline (a noisy miss is inconclusive, never "absent").
+- **Captured-trace forensics vs. live measurement:** read crash dumps and captured traces strictly with the **exact build's symbols and commit**—never match by function name against a different checkout; missing build-to-symbol mapping stays a hypothesis.
 
-- **Rule out leftovers first.** Old database rows, temp folders, locks, environment variables, or another job on the same machine can cause a failure or hide one. Reproduce in a fresh, separate place.
-- **Find the first thing that went wrong.** Shrink to the smallest failing input, then find the earliest point where what happened differs from what should have. In CI, read the job log and take the first real error, not the last one.
-- **Test your detector.** It should fire on a known bad case and stay quiet on a good one. A noisy check that finds nothing has told you nothing. The same goes for a judge or metric you are about to blame something on.
-- **Read traces and crash dumps with the symbols and commit of the build that made them.** A function with the same name in your checkout may not be the same code.
+## 2. Narrow Causes Before Editing
 
-## 2. Narrow it down before you change anything
+- **Treat every suggested cause as one suspect**—including your own first guess.
+- **Map coarse mass first:** compare failing vs. healthy stages, machines, cohorts, or periods to clear barren regions; check for billing, volume, or load shifts.
+- **Keep >=2 rival explanations alive** and run the cheapest test that eliminates the most rivals; log what each probe ruled out.
+- **A restart destroys evidence:** if service must recover now, capture logs and state first and never call the restart a fix.
+- **Diffuse/coupled exit:** when calibrated probes prove no single isolable cause exists, log why local fixes cannot separate causes and pivot to [design](../design/SKILL.md).
 
-- **Treat every suggested cause as one suspect.** "Probably the database query", "that supplier has bad reviews", and "just restart it" are guesses, including when they are yours.
-- **Map roughly before you dig.** See where the failures, time, or cost pile up by stage, machine, group, or period, and compare a bad group with a good one. Check that the numbers themselves hold up: billing changes, volume changes, and other load can all look like the problem.
-- **Keep at least two explanations alive** and run the cheapest test that separates them. Write down what each test rules out. Do this before starting any long investigation of one of them.
-- **A restart destroys evidence.** If service must come back now, save the logs and state first, and do not call it the fix.
-- If good tests show the problem is spread out with no single cause, say so and go to [design](../design/SKILL.md).
+## 3. Probe Live Capabilities & Free Routes Before Claiming Impossible / Paid-Only
 
-## 3. Look before you say it cannot be done
+Before telling the user something is impossible, costs money, or requires manual hands:
+- **Probe live, never memory:** check installed commands (`--help`), native tool switches/settings, optional imports, other reachable machines/devices, and live account/quota status calls.
+- **Depleted provider/key/quota:** run live usage calls across remaining open-plan providers in the same turn and update affected plans/briefs.
+- **Try every authorized free route first:** free local CLIs, other reachable machines, and authorized third-party free-tier APIs (confirming no auto-charge and respecting ToS; never scrape behind login walls).
+- **Keep four probe states strictly separate ([explicit-states](../explicit-states/SKILL.md)):**
+  - `PRESENT` — verified live now.
+  - `EMPTY` / `ORPHANED` — layer probed cleanly and the item is absent.
+  - `UNKNOWN` — probe failed or timed out; retains last-known evidence and **proves nothing absent**.
+  - `UNOBSERVED` — outside probed scope; **proves nothing absent**.
+- **Secrets:** look for a local secret-intake helper (one-time link, password manager) rather than asking for keys in chat.
+- **Bounded stop:** set a probe limit, try each discovered route once, report "found no free route" (never "none exists") with what failed, give the price, and ask per [principles](../principles/SKILL.md).
 
-Before telling the user something is impossible, costs money, or needs their hands:
+## 4. Name the Failure Class & Halt Patching
 
-- **Check what is here:** installed commands and their `--help`, the tool's own settings, other machines and devices you can already reach, and accounts and quotas with a live status call. Memory is out of date.
-- **Try every free route you are allowed to use.** If a site blocks this server, another machine you can reach may not be blocked. If there is no GPU here, there may be a free quota elsewhere. If the official service has no free tier, look for authorized third parties that do, and check that they cannot charge automatically. Never get round a login or a site's terms.
-- **"I could not check" is not "it is not there".** Report a failed lookup as unknown.
-- **If the user must give you a secret,** look on this machine for a command made for taking one, such as a one-time link or a password manager. Never ask for a key in the chat.
-- **Set a limit on the search, and stop there or when you have tried every route you found once.** Say "I found no free route", not "there is none", with what you tried and why each failed. Give the price, and [ask](../principles/SKILL.md). Do not go round the same failed routes again.
+- **State mechanism with `file:line`/log**, separating **damage** from **cost**.
+- **Halt & propose removal now:** group recurring false alarms, retries, and raised limits into **one failure class**, stop active patch or limit-raise runs immediately, and propose removing it at its owning source in the same reply—even when wider redesign is also discussed.
+- **On a 2nd fix for one failure:** state the shared premise behind both failed fixes and run a crucial observation testing it before another edit. If repeats hit a written workflow or runbook, run a read-only branch-by-branch audit ([workflow-audit](../distill/references/workflow-audit.md)).
+- **Owning layer & outside prior art:** name the layer that owns the guarantee, check >=2 outside fields ([research](../research/SKILL.md)) for the structural move.
+- **Routing:** scattered flags/collapsed statuses → [explicit-states](../explicit-states/SKILL.md); opaque artefact with absent/untrusted source → [reconstruct](../reconstruct/SKILL.md).
 
-## 4. After a second failed fix, stop patching
+## 5. Proof Ladder (`derive > block > warn > text`) & Anti-Masking
 
-- Say what both fixes assumed, and test that assumption before writing a third.
-- Group repeated false alarms, retries, and raised limits into one class, and propose removing it at the source, in this reply.
-- Name the class in general terms and see how other fields prevent it, using [research](../research/SKILL.md).
-- If what keeps failing is a written workflow or instruction, another reminder will not help. Trace it step by step as described in [writing and maintaining instructions](../retrospective/references/authoring.md).
+Enforce on the highest machine-sensed rung at the **true owner boundary** (not outer wrapper theater; reuse existing signals, or emit the smallest reliable machine-readable signal before settling for prose):
+1. **Derive:** eliminate impossible states by construction (single source, generated artifact, unforgeable type, closed state model).
+2. **Block at owner boundary:** DB constraint/role/transaction, dispatcher permit, client constructor, schema check, CI, or commit hook.
+3. **Warn on heuristics:** non-blocking sensed flag or heuristic check—never treated as proof.
+4. **Text:** short judgment prose only when no machine can distinguish right from wrong.
 
-## 5. Fix it where it cannot come back
+- **Ban failure masking:** never hide failures with mocks, swallowed exceptions, silent retries, silent fallbacks, or **coercing uncertain spend/status to zero or green**. Delete silent fallbacks, require the dependency loudly, and strip excuse comments (`fallback`, `temporary`, `hack`, `workaround`).
+- **Differential gating:** isolate, meter, or gate the offending sub-case—**never shrink a global cap** (timeout, memory, context) in a way that breaks healthy callers.
+- **Cost & contrast guard:** state enforcement cost, scope permanent tests via [minimum-work](../minimum-work/SKILL.md), and prove detection catches a seeded bad event without blocking an adjacent valid event.
 
-Use the highest rung that can actually see the error:
+## 6. Prove the Class Gone
 
-1. **Make it impossible.** One source instead of two, a generated file instead of a hand-kept copy, a type that cannot hold the bad value.
-2. **Block it at the owner.** A database constraint, a transaction, the one client or dispatcher every call goes through, CI, or a commit hook.
-3. **Warn.** Use this when the check is a guess. A warning never counts as proof.
-4. **Write it down.** Use this only when no machine can tell right from wrong, because reminders get skipped.
-
-- Put the rule in the part that owns the data or the action. A check in a wrapper only covers the callers that go through the wrapper.
-- Use a signal that already exists before adding one. If the failure leaves no trace, first add the smallest record that would show it.
-- Show that the rule catches a real bad case and lets a similar good one through, and say what it costs in time and false blocks.
-
-## 6. Never hide a failure
-
-Do not swallow the error, retry until it passes, swap in a mock, or fall back silently to something weaker. Each one turns a loud problem into a quiet one that surfaces later, further from its cause. If you find such a fallback behind the failure, remove it and make the missing piece required, along with the comment that justified it. Patching the fallback keeps the real defect.
+Reproduce the original failure **plus one sibling member of the same class** on clean scratch state, apply the fix, and verify both pass (otherwise mark `not verified` with exact steps).
 
 ## Done when
-
-- The failure was reproduced on clean state, and evidence shows the cause.
-- The original failure and one similar case both pass on clean state, or you say "not verified" and give the exact steps.
-- The fix sits on the highest rung that works, and nothing hides a failure.
+- Clean-state reproduction, minimal counterexample / first divergent event (or CI first error), and ruled-out suspects are logged.
+- Live lookups used closed probe states (`PRESENT`/`EMPTY`/`UNKNOWN`/`UNOBSERVED`) and checked native switches + free routes before escalating.
+- Failure class, true owner, Proof Ladder rung, cost, and bad-vs-clean contrast guard are stated, failure-masking paths are deleted, and original + sibling pass on clean state (or unproven status is explicit).

@@ -1,49 +1,46 @@
 ---
 name: retrospective
-description: Use to review past sessions for waste and missed skills, to work through a review report nobody has acted on, to turn a repeated miss or an outside idea into code, a hook, or a skill edit, and to write, merge, or prune skills and agent instructions such as AGENTS.md. Reads session logs without changing them, and needs no separate records.
+description: Use on daily reviews, untriaged session reports, or after substantial work. Weighs spend vs value from session logs, audits skill health, ranks findings S1–S3, enforces cross-project two-strike graduation, and routes rule changes or model-upgrade fossil audits to distill.
 ---
 
 # Retrospective
 
-Look at what agents really did, find the waste and the repeated misses, and fix each one where it will stop happening. Fix what let the agent go wrong. The next agent will not remember a scolding.
+Every process serves the goal; spend buying no value is **waste**. Ground truth is the log; fix what let the agent err, not the agent.
 
-To write or restructure a skill, an `AGENTS.md`, or a workflow, or to use an idea from outside, go straight to [references/authoring.md](references/authoring.md).
+To distill outside ideas into rules, audit workflows branch-by-branch, consolidate overlapping skills, author `SKILL.md` / `AGENTS.md`, or run inert-data model-upgrade fossil audits, open [distill](../distill/SKILL.md).
 
-## 1. Get the facts
+## 1. Get the Facts & Check Prior Fixes
 
-Run `skills-digest`. It reads the last day of Claude Code, pi, and Antigravity sessions on this machine and prints spending, failures, the user's own messages, and how often each skill was opened, with the log line behind each. `skills-digest --days 7` covers a week, and `--help` lists the rest, including other log locations. If the command is missing, run `digest.py` in the `scripts` folder next to this file. If you cannot run commands, read the newest log files directly. If there are no logs you can read, work from what you can see and say so.
+- Run `skills-digest` (or `skills-digest --days 7`; check `--help` for log paths; if unavailable, read the newest session logs directly, or state which logs could not be read). It counts and does not judge—read the underlying log lines before deciding what a number means.
+- **Privacy boundary:** digests quote the user and private paths; never copy raw logs or private details into a public repo.
+- If an earlier report exists, mark every prior finding **Resolved** (live and waste gone), **Recurring**, or **Unknown** (with what settles it).
 
-It counts and does not judge. Read the log lines before you decide what a number means. Digests quote the user, so keep them out of every repo.
+## 2. Weigh Spend vs. Value
 
-If there is an earlier report, first check each of its fixes: gone, back again, or cannot tell.
+For top spenders and every failed or stopped session, compare spend (tokens, quota, money, wall/blocked time, repeated user prompts) against goal value (accepted results, decisions, landed commits) citing `path:line`. Flag high spend / low value, cheaper unused routes, unread outputs, and unresumable stops.
 
-## 2. Weigh spending against results
+## 3. Audit Skills Health & Route Corrections
 
-Take the most expensive sessions and every one that failed or stopped. For each, set what it cost beside what came of it: an accepted result, a decision, a change that landed. Look for high cost with little to show, a cheaper way that was there, output nobody read, a stop nobody could resume, and the user having to say the same thing twice.
+- For each installed skill whose moment occurred, classify **`used`** (opened first and `Done when` met), **`ignored`** (opened, step skipped), **`missed`** (moment came, unopened), or **`idle`** (no moment), citing `path:line`. Zero opens can mean a skill is useless or undiscoverable—determine which.
+- **Owner corrections are signal, not the score:** turn uncovered corrections and verified negative runs into concrete regression checks or structured strike records rather than unverified prose tweaks.
 
-## 3. Check the skills
+## 4. Cross-Project Two-Strike Rule, Severity Ranking, & Model Upgrades
 
-For each skill whose moment came up, was it opened and followed, opened with a step skipped, or not opened? Zero opens can mean a skill is useless or that nobody could find it, so look for the moments it was meant for. A correction from the user points to a miss. It is not a grade.
+- **First sighting (Strike 1):** fix the cause in the project where it occurred (code, types, tests, or hook) and append a structured strike entry (`failure_class`, `skill`, `date`, `summary`) to a local machine-side ledger outside any public repo (e.g., `~/.local/state/skills/strikes.jsonl`) so repeats in *different* projects still trigger Strike 2. Do not edit a shared skill on a single isolated one-off unless it exposes a clear security/custody defect.
+- **Repeat sighting (Strike 2) or scattered obligations across skills:**
+  - If the skill was not opened → sharpen its row in [principles](../principles/SKILL.md) and its `description` using words from the triggering moment.
+  - If opened but unclear or missing a rule → route to [distill](../distill/SKILL.md) (preferring deterministic code/AST/hook enforcement via [diagnose](../diagnose/SKILL.md), or 4-step corpus consolidation when obligations scatter across multiple skills).
+- **Model-upgrade trigger:** whenever a frontier model upgrades, run the inert-data fossil & dead-scaffolding audit in [landing-check](../distill/references/landing-check.md) and flag older-model evidence for re-verification rather than patching blindly from stale reports.
+- **Targeted rechecks only ([minimum-work](../minimum-work/SKILL.md)):** after changing a skill or routing cue, recheck *only* the affected claims and adjacent clean contrast cases—no standing full-bank reruns and no mandatory boilerplate when clean.
+- **Severity ranking:** rank findings **`S1`** (user, commit, data, or money damage, or Recurring), **`S2`** (large spend or repeated user attention), **`S3`** (rest). Record one accountable row per important finding (`evidence | owner | next check`). Never change model defaults from a single run.
 
-## 4. Two strikes before you change a skill
+## 5. Apply, Queue, & Triage
 
-- **First time:** fix the cause in the project where it happened, in code, types, tests, or a hook. Note it in that project, not in the repo these skills come from, which is public. Do not edit a skill. Rules added for one-off events pile up, and every later reader pays for them.
-- **Same kind again:** find out why it repeated.
-  - **The skill was not opened:** sharpen its row in the [router](../principles/SKILL.md) and its `description`, using words that fit the moment it was needed.
-  - **It was opened but unclear, or lacked the rule:** edit that one skill. If a machine could check the rule, [enforce it](../diagnose/SKILL.md) in code instead.
-
-Say in the commit message what kind of failure it was and why the rule changed. `git log -p` on a skill's file is then its whole history, and no other ledger is needed.
-
-## 5. Act, or leave it ready
-
-With the user present, make the changes that can be undone and [ask about the rest](../principles/SKILL.md). In a scheduled run with nobody there, change nothing, because nobody would see the change before other agents rely on it. Write the report and list the fixes. When you find a report nobody has worked through, close every item in it as done, dropped with a reason, or needing the user.
-
-## When a new model arrives, or every few months
-
-Read each skill as if for the first time. Delete rules the current model follows without being told, and skills whose moment never came. Keep safety rules, decisions the user made, and facts nobody could guess. Search for whatever links to a rule before you remove it. Finding nothing to delete is a fine result. Git keeps the old text.
+- **Scheduled unattended run:** write the report and queue every fix; change nothing live while nobody is reviewing.
+- **Interactive run:** apply reversible local fixes via [diagnose](../diagnose/SKILL.md); queue owner-only asks per [principles](../principles/SKILL.md).
+- **Untriaged report:** close every queued class with evidence (`Applied | Closed | Owner`) and append a dated triage section ending with `Needs owner:`.
 
 ## Done when
-
-- The expensive, failed, and stopped sessions each have a cost, a result, and the log line behind it, or you said which logs you could not read.
-- Every miss is treated as a first or a repeated one, and is either fixed in one place or listed for someone who can.
-- Earlier fixes were checked, and nothing private was copied into a repo.
+- Prior fixes are classified, top spenders and failed/stopped sessions carry spend-vs-value lines with `path:line` (or unreadable logs are stated), and skills health is audited.
+- Findings are ranked `S1–S3` with accountable rows, misses follow cross-project Strike 1/Strike 2 routing (with model upgrades and scattered obligations routed to `distill`), and only affected claims are rechecked.
+- Interactive runs applied/triaged fixes cleanly (unattended runs changed nothing) and zero private details entered public repos.
