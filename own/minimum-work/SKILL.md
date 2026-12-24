@@ -7,7 +7,7 @@ description: Use when scoping or reviewing code, guards, tests, refactors, clean
 
 Admit every piece of necessary work and nothing beyond it. Every proposed edit, guard, test, shim, dependency, or reviewer finding enters as a **claim**, never as a verdict.
 
-**Skip when:** a concrete, unambiguous 1-line typo/constant edit or direct lookup—state the exact edit and targeted check immediately. *(In an [architecture review](../principal-architect/SKILL.md), proactive repo-wide deletion hunting is itself the mandate.)*
+**Skip when:** a concrete, unambiguous 1-line typo/constant edit or direct lookup—state the exact edit and targeted check immediately. *(In an [architecture review](../principal-architect/SKILL.md), proactive deletion hunting is itself the mandate—coupled cuts block the PR and uncoupled repo hygiene routes to a pre-milestone cleanup slice.)*
 
 ```text
 contract <- requested outcome + preserved guarantees + smallest acceptance proof (bound before viewing fixes)
