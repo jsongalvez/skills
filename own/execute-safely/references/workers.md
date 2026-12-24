@@ -1,6 +1,6 @@
 # Parallel Workers, Verified Briefs, & Timeout Recovery
 
-If you cannot launch helper agents in this environment, execute the slices serially yourself and skip worker dispatch.
+If you cannot launch helper agents in this environment and the assignment permits solo execution, execute the slices serially yourself and skip worker dispatch. For role-separated delivery, follow [dispatch](../../dispatch/SKILL.md).
 
 ## 1. Pre-Approval Capacity, Shared Quota, & Prompt-Cache Continuity
 - **Measure live headroom before approval (never defer to "after go"):** check CPU load, cgroup-aware RAM (`min(host_avail, cgroup_avail)`, excluding swap), free disk, competing processes, and shared quota windows. If `worker-dispatch` is installed, run `worker-dispatch preflight --json` and `worker-dispatch plan --file plan.json`. Without shell access, flag preflight as an **unverified pre-approval blocker**.
@@ -8,7 +8,7 @@ If you cannot launch helper agents in this environment, execute the slices seria
 - **Preserve prompt cache:** batch similar waves on one warm model/prefix rather than cold-swapping models mid-wave on rate limits (pause inside the shared cap instead).
 
 ## 2. Compartmented Waves & Disjoint Ownership
-- **Wave 0 (read-only scouting):** offload >5-file or wide web scans to a read-only helper returning a compact summary out of main context; only the orchestrator writes final shared reports.
+- **Wave 0 (read-only scouting):** offload >5-file or wide web scans to a read-only helper returning a compact summary out of main context; only the coordinator assembles shared delivery records (preserving specialist authorship of substantive findings and rulings).
 - **Disjoint worktrees & file ownership:** give each parallel author its own isolated repo clone/worktree and non-overlapping owned files (a branch alone does not isolate working-tree files).
 - **Serialized shared-file collector + review wave:** route shared registries, ledgers, and sequential IDs through one serialized collector step, followed by a downstream review wave.
 
