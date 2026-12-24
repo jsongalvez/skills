@@ -16,7 +16,7 @@ For non-trivial work, open the 1–2 closest skills below **before** editing, re
 | Substantive, vague, subjective ("feels good"), or method-framed ("is there a plugin/flag for X?") ask, or binding task cards before starting | [frame](../frame/SKILL.md) |
 | Creating, sharpening, or auditing a project charter (`VISION.md`, `STRATEGY.md`, `AGENTS.md` Goal/Avoid) | [charter](../charter/SKILL.md) |
 | Plain-words complaint, unresearched fix, borrowed idea/demo, or multi-option feature/system direction | [design](../design/SKILL.md) |
-| Architecture review, boundary or schema change, decoupling decision, new system design, or pre-milestone gate | [principal-architect](../principal-architect/SKILL.md) |
+| Architecture review, boundary or schema change, decoupling decision, new system design, systemic performance or verification-loop bottleneck, recurring substrate failure, or pre-milestone gate | [principal-architect](../principal-architect/SKILL.md) |
 | Outside prior art across fields, choosing an off-the-shelf tool/product/vendor, or cold claim-to-source audit | [research](../research/SKILL.md) |
 | Unknown root cause, systemic or repeated failures, DB/state pollution, failing CI, choosing an enforcement layer, or before claiming impossible/paid-only | [diagnose](../diagnose/SKILL.md) |
 | Proving a fix or invariant, real-CWD caller reach before changing/deleting shared code, or non-grep blast-radius / zero-trust audit | [verify](../verify/SKILL.md) |
