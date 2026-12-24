@@ -1,6 +1,6 @@
 {
   "name": "skills",
-  "description": "17 agent skills that work in any project: charter, design, diagnose, distill, execute-safely, experiment, explicit-states, frame, minimum-work, observability, optimize, principal-architect, principles, reconstruct, research, retrospective, verify.",
+  "description": "18 agent skills that work in any project: charter, design, diagnose, dispatch, distill, execute-safely, experiment, explicit-states, frame, minimum-work, observability, optimize, principal-architect, principles, reconstruct, research, retrospective, verify.",
   "license": "MIT",
   "author": {
     "name": "jsongalvez"

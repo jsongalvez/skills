@@ -1,6 +1,6 @@
 ---
 name: principles
-description: Always-on operating posture and router to all sixteen playbooks. Defines fast-path boundaries, read-only intake before substantive builds, when to act vs ask, and plain-language handoffs.
+description: Always-on operating posture and router to all playbooks. Defines fast-path boundaries, read-only intake before substantive builds, when to act vs ask, and plain-language handoffs.
 ---
 
 # Principles
@@ -14,6 +14,7 @@ For non-trivial work, open the 1–2 closest skills below **before** editing, re
 | Situation | Open |
 |---|---|
 | Substantive, vague, subjective ("feels good"), or method-framed ("is there a plugin/flag for X?") ask, or binding task cards before starting | [frame](../frame/SKILL.md) |
+| Coordinating specialist agents, delegating work, resuming a PR after review or HOLD, arranging fixups or sign-off, packaging Architect handoffs, or running blind panels | [dispatch](../dispatch/SKILL.md) |
 | Creating, sharpening, or auditing a project charter (`VISION.md`, `STRATEGY.md`, `AGENTS.md` Goal/Avoid) | [charter](../charter/SKILL.md) |
 | Plain-words complaint, unresearched fix, borrowed idea/demo, or multi-option feature/system direction | [design](../design/SKILL.md) |
 | Architecture review, boundary or schema change, decoupling decision, new system design, systemic performance or verification-loop bottleneck, recurring substrate failure, or pre-milestone gate | [principal-architect](../principal-architect/SKILL.md) |
