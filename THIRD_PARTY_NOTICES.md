@@ -18,8 +18,12 @@ From [transcendr/slopware-skills](https://github.com/transcendr/slopware-skills)
 
 From [facebookresearch/code-proof](https://github.com/facebookresearch/code-proof), under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). [own/verify/references/formal-models.md](own/verify/references/formal-models.md) and [own/verify/references/audit.md](own/verify/references/audit.md) restate its ideas in our own words: comparing a model with code by direction, checking that a proof covered something, and reproducing a bug in the untouched original.
 
+From [pbakaus/impeccable](https://github.com/pbakaus/impeccable), under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). UI craft ideas are restated in clean-room prose in [own/ui-craft/SKILL.md](own/ui-craft/SKILL.md) and its references; no source scripts or passages are incorporated.
+
 ## Ideas from MIT-licensed projects
 
 - [mattpocock/skills](https://github.com/mattpocock/skills): how to write and land skills, in [own/distill/references/landing-check.md](own/distill/references/landing-check.md).
 - [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude): parts of [own/verify/SKILL.md](own/verify/SKILL.md), [own/explicit-states/SKILL.md](own/explicit-states/SKILL.md), and [own/design/SKILL.md](own/design/SKILL.md).
 - [sybil-solutions/inference-optimisation-skill](https://github.com/sybil-solutions/inference-optimisation-skill): parts of [own/optimize/SKILL.md](own/optimize/SKILL.md).
+- [emilkowalski/skills](https://github.com/emilkowalski/skills): interaction and motion ideas, restated in clean-room prose in [own/ui-craft/SKILL.md](own/ui-craft/SKILL.md) and its references.
+- [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill): visual craft ideas, restated in clean-room prose in [own/ui-craft/SKILL.md](own/ui-craft/SKILL.md) and its references.

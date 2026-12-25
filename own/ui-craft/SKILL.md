@@ -1,0 +1,56 @@
+---
+name: ui-craft
+description: Use when designing, building, polishing, animating, hardening, or critiquing web/app UI, landing pages, dashboards, forms, components, onboarding, mobile web ergonomics, or UX copy. Enforces per-surface modes, brief-wins and refinement-vs-redesign bounds, craft floors, honest interactive states, frequency-gated interruptible motion, mobile-native/CLS/worst-case hardening, and rendered-surface critique. Skip for backend-only, CLI-only, or non-UI work.
+---
+
+# UI Craft
+
+Make the surface work for the person using it. Style is in service of that job.
+
+**Skip when:** backend-only, CLI-only, non-UI work, or a small, obvious local edit on the [principles fast path](../principles/SKILL.md). Opening this skill to critique a surface or explore a concept is not permission to implement it.
+
+**Sibling boundaries:**
+- Unagreed direction, intent, and separating taste from craft → [frame](../frame/SKILL.md).
+- Choosing the system or feature mechanism → [design](../design/SKILL.md).
+- Correcting an underlying state machine or lifecycle → [explicit-states](../explicit-states/SKILL.md).
+- Obtaining missing runtime facts or making them observable → [observability](../observability/SKILL.md).
+- Measuring and improving performance → [optimize](../optimize/SKILL.md).
+- Establishing proof and its limits → [verify](../verify/SKILL.md).
+- Keeping the fix to the actual obligation → [minimum-work](../minimum-work/SKILL.md).
+
+## 1. Choose the surface mode and change semantics
+
+Choose by the visitor's job **on this surface**, not by the product's category. A product can contain different modes.
+
+| Mode | The visitor needs |
+|---|---|
+| **Operate** | Execute tasks in apps, dashboards, and editors. Show the active scope and evidence beside decisions; favor familiar controls, productive density, and keyboard speed. |
+| **Read** | Understand docs, articles, and manuals. Offer a calm `60–75ch` reading measure and navigable landmarks; give wide code and tables room without widening the prose. |
+| **Decide** | Understand an offering, pricing, or enrollment within about three seconds; see real proof and terms at the decision point; complete the primary action. |
+| **Explore** | Discover work in a portfolio, gallery, or showcase. The artifact leads; chrome recedes without concealing navigation or controls. |
+
+**The Brief Wins.** Preserve the chosen aesthetic, palette, fonts, and constraints. If visual direction is open, derive it from the subject and its audience instead of dressing it in an unrelated theme.
+
+**Refinement preserves; redesign replaces.** On a polish request, retain the incumbent identity, layout, task order, useful density, shortcuts, and untouched regions. Ask before rewriting factual copy or adding claims. A redesign may replace the visual system as a whole, but must preserve product truth and native affordances.
+
+## 2. Meet the craft floor
+
+- Check actual composited backgrounds in every shipping theme and relevant state: body and placeholder text need contrast of at least `4.5:1`; large text, controls, and visible focus indicators need at least `3:1`. Pair semantic color with a non-color cue.
+- Use native controls and the project's existing primitives before new ones. Account for default, hover, focus-visible, active, disabled, loading, empty, and error states with truthful content and behavior. Match visual, DOM, and focus order; escape clipping containers with a portal or top-layer overlay.
+- Avoid unchosen generic treatments: cards inside cards, same-height icon-card grids for unlike content, gradient text, decorative glow or glass, emoji in place of icons, and modals for every interaction. They are not a replacement for a deliberate brief. Visible controls must work; never present unfinished controls, invented data, or a mock transaction as real.
+- For new builds, complete the primary task or signature interaction end-to-end with real content before adding peripheral chrome. Stress with representative domain data rather than lorem ipsum or hand-picked flattering examples.
+- Finish on the affected path: exercise the user's actual surface under its supported break conditions with safe data in an authorized preview. Close any temporary local server you started. Per [verify](../verify/SKILL.md), distinguish what was `rendered-browser`, `code-inferred`, or `needs real hardware`; inspection is not evidence of a run.
+
+## 3. Open the relevant reference
+
+| Work in front of you | Open |
+|---|---|
+| Hierarchy, layout, density, typography, color/dark mode, imagery, or a new visual direction | [references/composition.md](references/composition.md) |
+| Controls, forms, overlays/focus, async outcomes, onboarding, empty/error states, permissions, or UX copy | [references/interaction.md](references/interaction.md) |
+| Animation, transitions, springs, gestures, motion removal, frame work, or reduced motion | [references/motion.md](references/motion.md) |
+| Mobile-web feel, responsive or RTL reflow, layout shift, asset/list rendering, or extreme data/runtime conditions | [references/mobile-and-hardening.md](references/mobile-and-hardening.md) |
+| Unanchored critique, fresh-eyes review, polish triage, or browser and frame-sequence verification | [references/critique-and-verification.md](references/critique-and-verification.md) |
+
+## Done when
+
+The affected surface's mode, approved change semantics and scope are explicit; the craft floor holds on the changed path without disrupting sound incumbent work; each applicable reference's checks are satisfied there; and rendered, inferred, and device-dependent evidence is distinguished. A critique alone returns findings and what to preserve, not edits.
