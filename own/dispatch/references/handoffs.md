@@ -1,6 +1,6 @@
-# External Handoffs, Decision Continuity, & Sprint Maps
+# External Handoffs, Decision Continuity
 
-Open on demand from [dispatch](../SKILL.md) when packaging an external Architect or reviewer bundle, reconciling prior commitments across waves, or giving the owner a sprint map.
+Open on demand from [dispatch](../SKILL.md) when packaging an external Architect or reviewer bundle, reconciling prior commitments across waves.
 
 ---
 
@@ -21,7 +21,7 @@ Across multi-PR waves, agreed deletions, algorithmic replacements, linked issues
 When an external or upload-only specialist lacks live workspace access, assemble **one** self-executing artifact via the installed packager (raw primary evidence first, actionable brief last) so the owner drops one file and presses Enter—zero file gathering or manual prompt assembly. Keep source scope relevant to the decision boundary rather than bloating bundles with unrelated generated files.
 
 Include in order:
-1. **Governing skill:** Verbatim text of the governing skill (omitted only when a blind contract excludes it uniformly for all peers per [blind-gates](blind-gates.md)).
+1. **Governing skill:** Each governing skill's verbatim text and pin from [dispatch §2](../SKILL.md), one copy per skill; use the explicit exclusion record for an admitted blind omission ([blind-gates](blind-gates.md)), or the recorded no-seat marker for a lookup admitted under the same dispatch rule.
 2. **Metadata & revision scope:** Repository, base and exact `HEAD` SHA, branch or PR identifier, `DRAFT`/`READY` state, clean/dirty status, and compact diff stat.
 3. **Prior freeze, linked issues, & continuity discrepancies:** Active frozen spec or prior ruling, full verbatim body and material comments of governing issues and promised companion audits, plus any §1 continuity discrepancies.
 4. **Verbatim reviews & raw measurements:** Exact-head adversarial acceptance output, breadth leads explicitly labeled non-gating, and raw profiler or benchmark output—never paraphrased summaries.
@@ -46,20 +46,10 @@ Include in order:
 Inspect the **rendered final artifact**—not just the request inputs—before transferring it:
 
 - Built via the installed packager for the actual stage. If the packager lacks a required input type (such as linked issues), supply that material through a supported verified input and verify it appears in the rendered file. If a packager flag would advance the wrong delivery stage, stop or use a verified mode rather than mislabeling the stage or silently hand-rolling an incomplete substitute.
-- Governing skill, exact revision and digests, linked issues, prior freeze, and all promised companion audits are present and readable.
+- Inspect the rendered artifact against its admitted governing-skill policy: one verbatim copy matching each required pin, or the explicitly recorded uniform blind exclusion per [blind-gates](blind-gates.md) with **zero excluded skill bytes** rendered (not prose claiming omission), or the admitted lookup marker per [dispatch §2](../SKILL.md). Reject accidental omissions, unsealed exclusions and duplicate emitted text. Confirm exact revision and digests, linked issues, prior freeze, and all promised companion audits are present and readable.
 - Recurring footers and calibration notes have **one** producer—never paste into the request text what the packager already emits automatically.
 - Zero artificial word, line, byte, or token caps anywhere in the brief.
 - Separate artifact preparation from transport transfer and state advancement; verify the file arrived cleanly at the configured drop target. If requirements change before pickup, name the superseding artifact clearly.
-
----
-
-## 4. Plain-Language Sprint Map for the Owner
-
-Whenever multiple workstreams run concurrently—or whenever the owner asks where things stand—provide a concise map derived strictly from verified repository and gate records (never from memory):
-
-- **Landed:** plain name of each completed slice and what changed.
-- **In flight:** current stage, who holds the baton, and what advances automatically next.
-- **Waiting on the owner (if anything):** the single decision or transfer needed and what continues unblocked in parallel.
 
 ## Done when
 
