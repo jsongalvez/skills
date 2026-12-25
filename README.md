@@ -1,8 +1,8 @@
 # skills
 
-Seventeen skills that help coding agents pick up what you mean, do the work properly, and report back in plain words. They work in any project, with Claude Code, pi, Codex, Antigravity, and OpenCode.
+This library helps coding agents pick up what you mean, do the work properly, and report back in plain words. They work in any project, with Claude Code, pi, Codex, Antigravity, and OpenCode.
 
-You do not need to know their names. One of them, `principles`, is always loaded. It says when to act, when to ask, and which of the specialist playbooks to open. Small tasks open none.
+You do not need to memorize [the skill names](#the-skills). One of them, `principles`, is always loaded. It says when to act, when to ask, and which of the specialist playbooks to open. Small tasks open none.
 
 ## Install
 
@@ -46,6 +46,7 @@ You can also install it as a Claude Code or Codex plugin. That gives you the ski
 | [experiment](own/experiment/SKILL.md) | Use for empirical ML, prompt, agent, or eval programmes, judge calibration, holdout exposure ledgers, hillclimbing, score rising while goal stays flat, or stop/promote/rule-out calls. Enforces Step-0 runnable gates, qualified cross-family gauges, independent n (banning 1/sqrt(n*reps) inflation), raw per-item saving, and closed verdicts (stop_spend, change_default, rule_out, or exploratory). |
 | [explicit-states](own/explicit-states/SKILL.md) | Use for flags, statuses, nulls, timers, retries, leases, rate limits, quota exhaustion, or lifecycles where distinct conditions collapse into defaults. Inventories all readers/writers, enforces closed 1-to-1 state representations and one total transition table on the actual storage engine, proves invalid transitions fail on the real path, and runs bounded finite-state oracles on concurrent/crash seams. |
 | [frame](own/frame/SKILL.md) | Use before substantive, multi-step, ambiguous, subjective ("feels good"), or method-framed ("is there a plugin for X?") requests. Stays read-only until direction is agreed, audits intent and obligation softening, triages constraints, deepens vocabulary or operationalizes craft, binds 5-field scoped task cards and worker splits, and stops for go-ahead. |
+| [implementer](own/implementer/SKILL.md) | Use when assigned Step 1 feasibility or Step 3 implementation in a design-gated delivery. Challenge the pinned base read-only before a freeze; build and prove only the admitted scope afterward. |
 | [minimum-work](own/minimum-work/SKILL.md) | Use when scoping or reviewing code, guards, tests, refactors, cleanup, reviewer findings, or targeted post-repair rechecks. Applies the deletion test and structural simplification, prunes dead paths with testable re-entry triggers, rejects speculative extras/tickets, and stops at the fixed point with only affected claims rechecked. |
 | [observability](own/observability/SKILL.md) | Use when delivering user-openable reports/views, tracking status/expiry/usage/credits, or building replayable runtime visibility. Inventories blind spots, writes append-only immutable event logs with intent-before-call and omission counters, derives decision-first user views without hand-editing, verifies offline replay, and proves cold faults render visibly abnormal. |
 | [optimize](own/optimize/SKILL.md) | Use for speed, latency, memory/OOM crashes, token or model-routing cost, cap trade-offs, or vetting performance benchmarks. Pins hardware recipes, measures live capacities and physical ceilings, isolates expensive sub-cases without shrinking global caps, verifies timed-work completion via A/A + interleaved A/B, and discloses tail support, error bounds, and per-backend inference metrics. |
@@ -54,6 +55,7 @@ You can also install it as a Claude Code or Codex plugin. That gives you the ski
 | [reconstruct](own/reconstruct/SKILL.md) | Use when you must understand, interoperate with, alter, or recreate an opaque artefact or finished system whose source or blueprint is absent (compiled binaries, undocumented APIs, rendered videos, physical products, legacy black-box workflows). Measures ground-truth outer specs, perturbs live boundaries for causal necessity, separates observed from inferred and unobserved scope, and verifies differentially against the original oracle. |
 | [research](own/research/SKILL.md) | Use for dual-track (direct in-field practitioner + orthogonal cross-field) prior art, choosing an off-the-shelf tool/product/vendor, or cold claim-to-source audits. Logs separate discovery vs verification coverage, verifies original witnesses and standalone licenses, bans provisional ranking before full-market lifecycle TCO screening, and enforces clean-pass restraint. |
 | [retrospective](own/retrospective/SKILL.md) | Use on daily reviews, untriaged session reports, or after substantial work. Weighs spend vs value from session logs, audits skill health, ranks findings S1–S3, enforces cross-project two-strike graduation, and routes rule changes or model-upgrade fossil audits to distill. |
+| [reviewer](own/reviewer/SKILL.md) | Use when assigned independent adversarial acceptance of an exact candidate in a design-gated delivery. Challenge the frozen contract and return CLEAN or HOLD for Depth Architect adjudication. |
 | [verify](own/verify/SKILL.md) | Use for golden-path verification, proving invariants, real-CWD caller reach before changing/deleting shared code, non-grep blast-radius audits, or zero-trust audits. Enforces the Proof Ladder, canonical evidence tiers (static < synthetic-real-path < authorized-deployed), 3-tier verification + formal models, non-vacuous negative controls, anti-bypass guards, and fail-closed review gates. |
 <!-- derive:skills:end -->
 
@@ -97,7 +99,7 @@ To have your own private names checked as well, list them, one pattern per line,
 
 ## Upgrading from before 22 December 2026
 
-All seventeen skills (`charter`, `design`, `diagnose`, `distill`, `execute-safely`, `experiment`, `explicit-states`, `frame`, `minimum-work`, `observability`, `optimize`, `principal-architect`, `principles`, `reconstruct`, `research`, `retrospective`, and `verify`) are standalone and linked directly from `principles`. `install.sh` updates the links, removes dead command symlinks pointing into this repo from `~/.local/bin`, and prunes retired `pi` extensions from `~/.pi/agent/settings.json`.
+The [skill table](#the-skills) lists the current standalone skills. The `principles` router links directly to the others. `install.sh` updates the links, removes dead command symlinks pointing into this repo from `~/.local/bin`, and prunes retired `pi` extensions from `~/.pi/agent/settings.json`.
 
 Retired hooks and commands from earlier releases (`policy_engine`, `intake-gate`, `plain-guard`, `session-start`, `skills-maintain`, `skills-handoff`, `vendor-watch`) have been removed cleanly with zero no-op shims. If an older machine's Claude Code settings, Antigravity hooks, git hooks, or crontab still invoke one of those paths, remove that entry when upgrading.
 

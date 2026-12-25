@@ -11,13 +11,24 @@ For quick lookups, single commands, concrete one-line fixes, or small local edit
 ## Open the matching skill before acting
 For non-trivial work, open the 1–2 closest skills below **before** editing, researching, or launching jobs, and satisfy their `Done when` checks:
 
+For solo coding, use the Method Playbooks. Building or checking your own work does not make you an assigned Implementer or Reviewer.
+
+### Role Seats
+
+| Situation | Open |
+|---|---|
+| Architecture review, boundary or schema change, decoupling decision, new system design, systemic performance or verification-loop bottleneck, recurring substrate failure, or pre-milestone gate | [principal-architect](../principal-architect/SKILL.md) |
+| Coordinating specialist agents, delegating work, resuming a PR after review or HOLD, arranging fixups or sign-off, packaging Architect handoffs, or running blind panels | [dispatch](../dispatch/SKILL.md) |
+| Assigned Step 1 read-only feasibility or Step 3 implementation under an active freeze | [implementer](../implementer/SKILL.md) |
+| Assigned independent exact-head adversarial acceptance before Architect adjudication | [reviewer](../reviewer/SKILL.md) |
+
+### Method Playbooks
+
 | Situation | Open |
 |---|---|
 | Substantive, vague, subjective ("feels good"), or method-framed ("is there a plugin/flag for X?") ask, or binding task cards before starting | [frame](../frame/SKILL.md) |
-| Coordinating specialist agents, delegating work, resuming a PR after review or HOLD, arranging fixups or sign-off, packaging Architect handoffs, or running blind panels | [dispatch](../dispatch/SKILL.md) |
 | Creating, sharpening, or auditing a project charter (`VISION.md`, `STRATEGY.md`, `AGENTS.md` Goal/Avoid) | [charter](../charter/SKILL.md) |
 | Plain-words complaint, unresearched fix, borrowed idea/demo, or multi-option feature/system direction | [design](../design/SKILL.md) |
-| Architecture review, boundary or schema change, decoupling decision, new system design, systemic performance or verification-loop bottleneck, recurring substrate failure, or pre-milestone gate | [principal-architect](../principal-architect/SKILL.md) |
 | Outside prior art across fields, choosing an off-the-shelf tool/product/vendor, or cold claim-to-source audit | [research](../research/SKILL.md) |
 | Unknown root cause, systemic or repeated failures, DB/state pollution, failing CI, choosing an enforcement layer, or before claiming impossible/paid-only | [diagnose](../diagnose/SKILL.md) |
 | Proving a fix or invariant, real-CWD caller reach before changing/deleting shared code, or non-grep blast-radius / zero-trust audit | [verify](../verify/SKILL.md) |
