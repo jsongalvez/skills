@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "skills",
-      "description": "20 agent skills that work in any project: charter, design, diagnose, dispatch, distill, execute-safely, experiment, explicit-states, frame, implementer, minimum-work, observability, optimize, principal-architect, principles, reconstruct, research, retrospective, reviewer, verify.",
+      "description": "21 agent skills that work in any project: charter, design, diagnose, dispatch, distill, execute-safely, experiment, explicit-states, frame, implementer, minimum-work, observability, optimize, principal-architect, principles, reconstruct, research, retrospective, reviewer, ui-craft, verify.",
       "source": "./",
       "category": "productivity"
     }
