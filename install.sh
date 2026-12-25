@@ -118,7 +118,6 @@ link_bin() {
     echo "COLLISION $name: $bin_target differs from $src, left alone"
   fi
 }
-link_bin worker-dispatch "$ROOT/tools/worker-dispatch/worker_dispatch.py"
 link_bin skills-digest "$ROOT/own/retrospective/scripts/digest.py"
 if [ "$BIN_DEST" != "none" ]; then
   for t in "$BIN_DEST"/*; do  # commands this repo used to ship; a dead link of anyone else's is theirs to fix

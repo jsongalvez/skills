@@ -26,7 +26,7 @@ To update later, run `~/skills/install.sh`. It pulls, relinks, removes links to 
 What it touches:
 
 - `~/.claude/skills` and `~/.agents/skills` get one link per skill. If you already have something with the same name, it is left alone, and the script says so and exits with code 3.
-- `~/.local/bin` gets two commands, described below.
+- `~/.local/bin` gets one command, `skills-digest`.
 - pi's `settings.json`, if you have pi, gets this repo's skills. Your other entries stay.
 - For Antigravity, also add the path of the `own` folder to `~/.gemini/config/skills.json`.
 
@@ -76,8 +76,9 @@ The reason for each change is in its commit message. `git log -p own/verify/SKIL
 ## Commands
 
 - **`skills-digest`** summarizes your recent agent sessions: what they cost, what failed, and how often each skill was opened. It only reads. To run a review every day, see [own/retrospective/README.md](own/retrospective/README.md).
-- **`worker-dispatch`** runs helper agents in separate copies of a repo, with limits on quota, memory, and time. Set your own roles in `~/.config/worker-dispatch/config.json`.
 - **[tools/guard](tools/guard/README.md)** is an optional hook that refuses a few risky shell commands. It is off until you turn it on.
+
+Optional worker launchers are installed independently of this library.
 
 ## Changing a skill
 
