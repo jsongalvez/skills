@@ -18,10 +18,10 @@ For design-gated changes, preserve these decision boundaries in order:
 
 | Stage | Required Evidence to Enter | Specialist Output & Next Handoff |
 |---|---|---|
-| **Feasibility challenge (read-only)** | Agreed scope and pinned source | Prospective implementer surfaces obstacles, assumptions, and counterexamples without coding → route to Depth Architect for freeze. |
+| **Feasibility challenge (read-only)** | Agreed scope and pinned source | Prospective [Implementer](../../implementer/SKILL.md) surfaces obstacles, assumptions, and counterexamples without coding → route to Depth Architect for freeze. |
 | **Architectural freeze** | Feasibility return plus carried prior rulings | Depth Architect locks contract, per-store custody state, and required proof → admit implementation. |
-| **Implementation** | Positive admission, active freeze, and scoped brief | Implementer builds candidate + proof in isolated workspace with required Git author identity → verify target contract and dispatch independent acceptance. |
-| **Adversarial acceptance** | Verified remote candidate/base, required `DRAFT`/`READY` state, and freeze | Independent exact-head reviewer posts anchored verdict on canonical target record → route **both** clean passes and holds to Depth Architect adjudication. |
+| **Implementation** | Positive admission, active freeze, and scoped brief | [Implementer](../../implementer/SKILL.md) builds candidate + proof in isolated workspace with required Git author identity → verify target contract and dispatch independent acceptance. |
+| **Adversarial acceptance** | Verified remote candidate/base, required `DRAFT`/`READY` state, and freeze | Independent exact-head [Reviewer](../../reviewer/SKILL.md) posts anchored verdict on canonical target record → route **both** clean passes and holds to Depth Architect adjudication. |
 | **Architectural adjudication** | Verbatim exact-head acceptance return and current candidate | Depth Architect filters churn, catches substrate mismatches, and issues one closed verdict → route per §3. |
 
 - **Bounded-repair exception:** Implementation may re-enter under an existing freeze **only** when the Depth Architect's adjudication ruling explicitly authorizes a bounded repair on that exact reviewed candidate. A reviewer `HOLD`, a narrow diff, or urgency never authorizes skipping adjudication to patch inline or dispatch coding directly.
