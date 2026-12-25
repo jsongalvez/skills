@@ -11,6 +11,7 @@ ok() { echo "ok   $*"; }
 bad() { echo "FAIL $*"; fail=1; }
 check() { local what="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$what"; else bad "$what"; fi; }
 not() { ! "$@"; }
+no_entry() { [ ! -e "$1" ] && [ ! -L "$1" ]; }
 
 # A commit holding the current working tree, without moving any ref or the index of the real repo.
 cp "$(git -C "$SRC" rev-parse --absolute-git-dir)/index" "$T/index"
@@ -58,6 +59,8 @@ check "all $n skills linked for other agents" links_all "$A/.agents/skills"
 check "the router reaches every skill by absolute path" routes_everything "$A/.claude/CLAUDE.md"
 check "no pi settings invented" test ! -e "$A/.pi"
 check "no retired command linked" test ! -e "$A/.local/bin/skills-maintain"
+check "skills-digest is bundled" test -L "$A/.local/bin/skills-digest" -a -x "$A/.local/bin/skills-digest"
+check "no bundled worker-dispatch entry" no_entry "$A/.local/bin/worker-dispatch"
 snap "$A" > "$T/1"; run "$A" >/dev/null; snap "$A" > "$T/2"
 check "a second run changes nothing" cmp "$T/1" "$T/2"
 
@@ -65,19 +68,19 @@ echo "-- the linked commands, from an unrelated project"
 mkdir -p "$T/project"; git init -q "$T/project"
 from_project() { (cd "$T/project" && env -i PATH="$A/.local/bin:$PATH" HOME="$A" "$@"); }
 check "skills-digest" from_project skills-digest
-check "worker-dispatch" from_project worker-dispatch --help
+check "skills-digest --help" from_project skills-digest --help
 
 echo "-- a home with the user's own things"
 B="$T/b"; mkdir -p "$B/.claude/skills/mine" "$B/.local/bin" "$B/.pi/agent"
 echo "my own skill" > "$B/.claude/skills/mine/SKILL.md"
 printf '# my rules\r\nprivate line\r\n' > "$B/AGENTS.md"; cp "$B/AGENTS.md" "$T/agents.orig"
 echo '{"theme": "dark", "skills": ["/opt/other"], "extensions": ["/opt/x.ts"]}' > "$B/.pi/agent/settings.json"
-echo "my tool" > "$B/.local/bin/worker-dispatch"
+echo "my tool" > "$B/.local/bin/skills-digest"
 ln -s /opt/nowhere "$B/.local/bin/their-dead-link"
 ln -s "$R/tools/gone.py" "$B/.local/bin/our-dead-link"
 set +e; run "$B" --context "$B/AGENTS.md" > "$T/b.log" 2>&1; rc=$?; set -e
 check "a taken command name is reported (exit 3)" test "$rc" -eq 3
-check "  and left alone" grep -qx "my tool" "$B/.local/bin/worker-dispatch"
+check "  and left alone" grep -qx "my tool" "$B/.local/bin/skills-digest"
 check "own skill untouched" grep -qx "my own skill" "$B/.claude/skills/mine/SKILL.md"
 check "context lines kept byte for byte" cmp -n "$(wc -c < "$T/agents.orig")" "$T/agents.orig" "$B/AGENTS.md"
 check "pi settings keep the user's entries" python3 -c '
@@ -85,6 +88,66 @@ import json, sys; d = json.load(open(sys.argv[1]))
 assert d["theme"] == "dark" and "/opt/other" in d["skills"] and d["extensions"] == ["/opt/x.ts"]' "$B/.pi/agent/settings.json"
 check "someone else's dead link stays" test -L "$B/.local/bin/their-dead-link"
 check "our dead link is removed" test ! -L "$B/.local/bin/our-dead-link"
+
+echo "-- retired and independent worker-dispatch links"
+legacy="$T/legacy"; mkdir -p "$legacy/.local/bin"
+ln -s "$R/tools/worker-dispatch/worker_dispatch.py" "$legacy/.local/bin/worker-dispatch"
+check "legacy link points to a retired target" test -L "$legacy/.local/bin/worker-dispatch" -a ! -e "$legacy/.local/bin/worker-dispatch"
+check "relink with retired worker-dispatch succeeds" run "$legacy"
+check "legacy worker-dispatch link is removed" no_entry "$legacy/.local/bin/worker-dispatch"
+
+# Capture the link's identity as well as its target, and the live target's identity and bytes.
+foreign_snapshot() {
+  python3 - "$1" <<'PYLINK'
+import hashlib, os, sys
+p = sys.argv[1]
+def identity(st):
+    return (st.st_dev, st.st_ino, st.st_mode, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+print(identity(os.lstat(p)), os.readlink(p))
+if os.path.exists(p):
+    with open(p, "rb") as f:
+        print(identity(os.fstat(f.fileno())), hashlib.sha256(f.read()).hexdigest())
+PYLINK
+}
+same_foreign() {
+  local after
+  after="$(foreign_snapshot "$1")" && [ "$after" = "$2" ]
+}
+external="$T/external"; mkdir "$external"
+foreign_dead="$T/foreign-dead"; mkdir -p "$foreign_dead/.local/bin"
+ln -s "$external/absent" "$foreign_dead/.local/bin/worker-dispatch"
+before="$(foreign_snapshot "$foreign_dead/.local/bin/worker-dispatch")"
+check "relink with a foreign dead worker-dispatch succeeds" run "$foreign_dead"
+check "foreign dead worker-dispatch stays unchanged" same_foreign "$foreign_dead/.local/bin/worker-dispatch" "$before"
+
+# A stand-in executable owned by an independent installer; never launch a real worker.
+printf '#!/bin/sh\nprintf "external launcher\\n"\n' > "$external/worker-dispatch"
+chmod +x "$external/worker-dispatch"
+cp "$external/worker-dispatch" "$T/stub.orig"
+install_external() { mkdir -p "$1/.local/bin" && ln -s "$external/worker-dispatch" "$1/.local/bin/worker-dispatch"; }
+external_reachable() (
+  cd "$T/project"
+  cmp "$external/worker-dispatch" "$T/stub.orig" &&
+    env -i PATH="$1/.local/bin:$PATH" HOME="$1" bash -c '
+      link="$HOME/.local/bin/worker-dispatch"
+      [ "$(command -v worker-dispatch)" = "$link" ] &&
+      [ "$(readlink "$link")" = "$1" ] &&
+      [ "$(worker-dispatch)" = "external launcher" ]
+    ' _ "$external/worker-dispatch"
+)
+for order in skills-first external-first; do
+  H="$T/$order"; mkdir "$H"
+  if [ "$order" = skills-first ]; then
+    check "skills-first install succeeds" run "$H"
+    check "skills-first leaves the launcher name available" no_entry "$H/.local/bin/worker-dispatch"
+  fi
+  check "$order: independent launcher links" install_external "$H"
+  before="$(foreign_snapshot "$H/.local/bin/worker-dispatch")"
+  check "$order: external launcher reachable before skills relink" external_reachable "$H"
+  check "$order: skills relink succeeds with foreign live launcher" run "$H"
+  check "$order: foreign live launcher stays unchanged" same_foreign "$H/.local/bin/worker-dispatch" "$before"
+  check "$order: external launcher still reachable" external_reachable "$H"
+done
 
 echo "-- an edited copy of one of our skills"
 C="$T/c"; mkdir -p "$C/.claude/skills"; cp -r "$R/own/design" "$C/.claude/skills/design"
