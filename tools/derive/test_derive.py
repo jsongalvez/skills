@@ -285,7 +285,6 @@ class DeriveTests(unittest.TestCase):
         for changed, diagnostic in (
             ({"always": ["missing"]}, "restore own/missing/SKILL.md"),
             ({"always": ["alpha", "alpha"]}, "remove duplicate entries"),
-            ({"always": ["implementer"]}, "cannot reference its own role seat"),
             ({"by_stage": {"build": ["principles"]}}, "keep upload_base skills out"),
             ({"by_stage": {"build": ["alpha"]}}, "duplicate methods across"),
             ({"by_stage": {"build": ["design", "design"]}}, "remove duplicate entries"),
@@ -308,6 +307,63 @@ class DeriveTests(unittest.TestCase):
                 self.write(COMPOSITION, json.dumps({**data, "upload_base": base}))
                 with self.assertRaisesRegex(SystemExit, diagnostic):
                     derive.write_all()
+
+    def test_role_seats_cannot_be_methods(self):
+        data = self.composition()
+        cli = "tools/derive/derive.py"
+        with open(derive.__file__, encoding="utf-8") as source:
+            self.write(cli, source.read())
+
+        def run(mode):
+            return subprocess.run(
+                [sys.executable, os.path.join(self.root, cli), "all", mode],
+                cwd=os.path.dirname(self.root), capture_output=True, text=True,
+            )
+
+        result = run("--write")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("| Upload reference | [help](../principal-architect/references/help.md) |",
+                      self.read("own/principal-architect/SKILL.md"))
+        self.git("add", "-A")
+        result = run("--check")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+        reviewer = "own/reviewer/SKILL.md"
+        clean_readme, clean_reviewer = self.read("README.md"), self.read(reviewer)
+        outputs = ("README.md", *derive.manifests(()), *(f"own/{seat}/SKILL.md" for seat in SEATS))
+        for field, second in (("always", "implementer"), ("by_stage", "dispatch"),
+                              ("conditional", "principal-architect")):
+            for seat in ("reviewer", second):
+                wrong = copy.deepcopy(data)
+                role = wrong["roles"]["reviewer"]
+                role[field] = {
+                    "always": [*role["always"], seat],
+                    "by_stage": {"build": [seat]},
+                    "conditional": {"ui": seat},
+                }[field]
+                for mode in ("--write", "--check"):
+                    with self.subTest(field=field, seat=seat, mode=mode):
+                        self.write(COMPOSITION, json.dumps(wrong))
+                        if mode == "--write":
+                            self.write("README.md", README)  # Must not refresh even a stale output.
+                        else:
+                            # Stage the matching table: stale output alone must not explain rejection.
+                            entry = {**role, "upload_refs": [(path, ()) for path in role["upload_refs"]]}
+                            table = derive.composition_table(entry)
+                            self.write(reviewer, derive.COMPOSITION_REGION.sub(table, clean_reviewer))
+                            self.git("add", COMPOSITION, reviewer)
+                            self.write(COMPOSITION, json.dumps(data))  # Check must read the index.
+                            self.write(reviewer, clean_reviewer)
+                        before = {path: self.read(path) for path in outputs}
+                        result = run(mode)
+                        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                        self.assertIn("roles.reviewer:", result.stderr)
+                        self.assertIn("role seat", result.stderr)
+                        self.assertEqual({path: self.read(path) for path in outputs}, before)
+                    self.write("README.md", clean_readme)
+                    self.write(reviewer, clean_reviewer)
+                    self.write(COMPOSITION, json.dumps(data))
+                    self.git("add", COMPOSITION, reviewer)
 
     def test_composition_rejects_nonliteral_missing_duplicate_or_unbound_references(self):
         data = self.composition()

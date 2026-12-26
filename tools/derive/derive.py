@@ -206,8 +206,8 @@ def composition_roles(names, read):
             skill(name, f"{where}.conditional.{trigger}")
         triggered = distinct(list(conditional.values()), f"{where}.conditional")
         methods = always | stage_methods | triggered
-        if role in methods:
-            raise ValueError(f"{where}: a method cannot reference its own role seat")
+        if methods & ROLE_SEATS:
+            raise ValueError(f"{where}: keep role seats out of role methods")
         if base & methods:
             raise ValueError(f"{where}: keep upload_base skills out of role methods")
         if len(methods) != len(always) + len(stage_methods) + len(triggered):
