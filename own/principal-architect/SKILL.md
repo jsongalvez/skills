@@ -69,8 +69,29 @@ Before designing or ruling, pin these facts from primary source (log missing pro
 - **Canonical evidence & hard stop:** Anchor every finding, deletion, and `CLEAN` certification to `path:line` at exact `HEAD` (plus exact command + observed result when executed) using `verify`'s tiers (`static < synthetic-real-path < authorized-deployed`, or `missing`). Place all unverified claims, missing files, and agent-hour estimates below `--- EVIDENCE STOPS HERE ---`. An unresolved suspected `P0`/`P1` or `UNVERIFIED` material packet claim blocks `APPROVE`.
 - **Decisive ruling & owner clarity:** Issue exactly one closed verdict (`APPROVE | HOLD | RESHAPE | REJECT | BLOCKED_ON_SOURCE`), sort material items into `Lock Now`, `Delete Now` (coupled cuts block merge; uncoupled cuts go to an explicit pre-milestone slice), and `Defer Cleanly` (observable reopen trigger + locked seam + do-not-build list), pair every item with a truthful offline gate (deterministic red-then-green for correctness/structure; matched-regime repeated measurement for noisy performance), and close with plain-language `## For the Owner` ([references/ruling-and-owner-handoff.md](references/ruling-and-owner-handoff.md)).
 
+<!-- derive:composition:start -->
+## Method Skill Composition
+
+| When | Skill or upload reference |
+|---|---|
+| Always | [explicit-states](../explicit-states/SKILL.md), [minimum-work](../minimum-work/SKILL.md) |
+| Stage: `adjudicate`, `merge`, `milestone`, `release` | [verify](../verify/SKILL.md) |
+| Stage: `design`, `freeze`, `reshape` | [design](../design/SKILL.md) |
+| Trigger: `charter` | [charter](../charter/SKILL.md) |
+| Trigger: `diagnose` | [diagnose](../diagnose/SKILL.md) |
+| Trigger: `experiment` | [experiment](../experiment/SKILL.md) |
+| Trigger: `observability` | [observability](../observability/SKILL.md) |
+| Trigger: `perf` | [optimize](../optimize/SKILL.md) |
+| Trigger: `reconstruct` | [reconstruct](../reconstruct/SKILL.md) |
+| Trigger: `research` | [research](../research/SKILL.md) |
+| Trigger: `ui` | [ui-craft](../ui-craft/SKILL.md) |
+| Upload reference | [ruling-and-owner-handoff](../principal-architect/references/ruling-and-owner-handoff.md) |
+| Upload reference at stage: `adjudicate`, `merge` | [audit](../verify/references/audit.md) |
+<!-- derive:composition:end -->
+
 ## Done when
 - Exact revision, per-store data custody (`ZERO`/`LIVE`/`UNKNOWN` symmetrically verified), hard obligations, operating regime, live consumers, and project bindings are pinned from primary source.
 - Premise/complexity challenge and cold primary-source trace ran before opening checklists; narrow framings, packet claims, stale quantitative baselines, and hardware excuses were falsified against source and real measurements.
+- Always, active-stage and triggered [methods](#method-skill-composition) cleared their applicable `Done when` checks.
 - Applicable references were consulted, post-fix regressions and lifecycle invalidations were checked, and any substrate mismatch escalated to root-cause `RESHAPE` on first sighting.
 - One closed verdict, anchored findings with canonical evidence tiers, truthful offline gates, hard epistemic stop, reversal condition, and plain-language `## For the Owner` are complete.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate every second copy of the skill list, so nobody keeps one by hand.
 
-  derive.py all --write        rewrite the README skill table and the plugin manifests from own/*/SKILL.md
+  derive.py all --write        refresh the skill table, plugin manifests, and role composition tables
   derive.py all --check        exit 1 if the staged copies are out of date (pre-commit)
   derive.py pi-settings FILE   sync the entries in a pi settings.json that point into this repo (install.sh)
 """
@@ -15,6 +15,15 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TABLE = re.compile(r"(<!-- derive:skills:start -->\n).*?(<!-- derive:skills:end -->)", re.S)
+COMPOSITION = "own/dispatch/composition.json"
+ROLE_SEATS = {"dispatch", "implementer", "principal-architect", "reviewer"}
+COMPOSITION_START = "<!-- derive:composition:start -->"
+COMPOSITION_END = "<!-- derive:composition:end -->"
+COMPOSITION_REGION = re.compile(
+    rf"^{COMPOSITION_START}\n.*?^{COMPOSITION_END}$", re.M | re.S
+)
+ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+UPLOAD_REF = re.compile(rf"{ID.pattern}/references/[A-Za-z0-9][A-Za-z0-9_.-]*\.md")
 RETIRED_PI_EXTENSIONS = (
     "hooks/session-start/pi-bootstrap.ts",
     "runtime/adapters/pi-policy.ts",
@@ -126,12 +135,164 @@ def manifests(names):
     }
 
 
+def unique_object(pairs):
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"duplicate key {key!r}; keep one value")
+        fields[key] = value
+    return fields
+
+
+def exact_fields(value, fields, where):
+    if not isinstance(value, dict) or value.keys() != fields:
+        raise ValueError(f"{where} must have exactly these keys: {', '.join(sorted(fields))}")
+
+
+def identifier(value, where):
+    if not isinstance(value, str) or not ID.fullmatch(value):
+        raise ValueError(f"{where}: use a lowercase identifier with optional hyphens")
+
+
+def distinct(values, where):
+    if len(set(values)) != len(values):
+        raise ValueError(f"{where}: remove duplicate entries")
+    return set(values)
+
+
+def composition_roles(names, read):
+    """Validate the same schema against the working tree or staged index."""
+    text = read(COMPOSITION)
+    if text is None:
+        raise ValueError("restore the composition source")
+    data = json.loads(text, object_pairs_hook=unique_object)
+    exact_fields(data, {"schema_version", "upload_base", "roles"}, "root")
+    if type(data["schema_version"]) is not int or data["schema_version"] != 1:
+        raise ValueError("schema_version must be the integer 1")
+    exact_fields(data["roles"], ROLE_SEATS, "roles")
+
+    def skill(name, where):
+        identifier(name, where)
+        if name not in names:
+            raise ValueError(f"{where}: restore own/{name}/SKILL.md or fix the skill name")
+
+    def skills_in(entries, where):
+        if not isinstance(entries, list) or not entries:
+            raise ValueError(f"{where} must be a non-empty skill list")
+        for name in entries:
+            skill(name, where)
+        return distinct(entries, where)
+
+    base = skills_in(data["upload_base"], "upload_base")
+    if base & ROLE_SEATS:
+        raise ValueError("upload_base: keep role seats out of the base list")
+
+    roles = {}
+    for role, entry in sorted(data["roles"].items()):
+        where = f"roles.{role}"
+        skill(role, where)
+        exact_fields(entry, {"always", "by_stage", "conditional", "upload_refs"}, where)
+        always = skills_in(entry["always"], f"{where}.always")
+        by_stage, conditional = entry["by_stage"], entry["conditional"]
+        if not isinstance(by_stage, dict) or not isinstance(conditional, dict):
+            raise ValueError(f"{where}: by_stage and conditional must be objects")
+        stage_methods = set()
+        for stage, selected in sorted(by_stage.items()):
+            identifier(stage, f"{where}.by_stage key")
+            # Only one stage is active: the same skill can serve alternative stages.
+            stage_methods.update(skills_in(selected, f"{where}.by_stage.{stage}"))
+        for trigger, name in sorted(conditional.items()):
+            identifier(trigger, f"{where}.conditional trigger")
+            skill(name, f"{where}.conditional.{trigger}")
+        triggered = distinct(list(conditional.values()), f"{where}.conditional")
+        methods = always | stage_methods | triggered
+        if methods & ROLE_SEATS:
+            raise ValueError(f"{where}: keep role seats out of role methods")
+        if base & methods:
+            raise ValueError(f"{where}: keep upload_base skills out of role methods")
+        if len(methods) != len(always) + len(stage_methods) + len(triggered):
+            raise ValueError(f"{where}: remove duplicate methods across always, by_stage and conditional")
+
+        if not isinstance(entry["upload_refs"], list):
+            raise ValueError(f"{where}.upload_refs must be a list")
+        refs = []
+        for index, ref in enumerate(entry["upload_refs"]):
+            loc = f"{where}.upload_refs[{index}]"
+            if isinstance(ref, str):
+                path, stages = ref, ()
+            else:
+                exact_fields(ref, {"path", "stages"}, loc)
+                path, stages = ref["path"], ref["stages"]
+                if not isinstance(stages, list) or not stages:
+                    raise ValueError(f"{loc}.stages must be a non-empty stage list")
+                for stage in stages:
+                    identifier(stage, f"{loc}.stages")
+                unknown = distinct(stages, f"{loc}.stages") - by_stage.keys()
+                if unknown:
+                    raise ValueError(f"{loc}.stages: use declared stages, not {', '.join(sorted(unknown))}")
+            if not isinstance(path, str) or not UPLOAD_REF.fullmatch(path):
+                raise ValueError(f"{loc}: use a literal <skill>/references/<file>.md path")
+            skill(path.split("/")[0], loc)
+            if read(f"own/{path}") is None:
+                raise ValueError(f"{loc}: restore own/{path} or fix the reference path")
+            refs.append((path, tuple(sorted(stages))))
+        distinct([path for path, _ in refs], f"{where}.upload_refs")
+        roles[role] = {**entry, "upload_refs": sorted(refs)}
+    return roles
+
+
+def composition_table(entry):
+    def links(names):
+        return ", ".join(f"[{name}](../{name}/SKILL.md)" for name in sorted(names))
+
+    def labels(ids):
+        return ", ".join(f"`{name}`" for name in ids)
+
+    rows = [
+        COMPOSITION_START,
+        "## Method Skill Composition",
+        "",
+        "| When | Skill or upload reference |",
+        "|---|---|",
+        f"| Always | {links(entry['always'])} |",
+    ]
+    stage_groups = {}
+    for stage, selected in sorted(entry["by_stage"].items()):
+        stage_groups.setdefault(tuple(sorted(selected)), []).append(stage)
+    for selected, stages in stage_groups.items():
+        rows.append(f"| Stage: {labels(stages)} | {links(selected)} |")
+    for trigger, name in sorted(entry["conditional"].items()):
+        rows.append(f"| Trigger: {labels([trigger])} | {links([name])} |")
+    for path, stages in entry["upload_refs"]:
+        when = f"Upload reference at stage: {labels(stages)}" if stages else "Upload reference"
+        rows.append(f"| {when} | [{os.path.basename(path)[:-3]}](../{path}) |")
+    return "\n".join([*rows, COMPOSITION_END])
+
+
+def composition_documents(names, read):
+    try:
+        roles = composition_roles(set(names), read)
+    except ValueError as exc:
+        sys.exit(f"derive: {COMPOSITION}: {exc}")
+
+    out = {}
+    for role, entry in roles.items():
+        path = f"own/{role}/SKILL.md"
+        text = read(path) or ""
+        match = COMPOSITION_REGION.search(text)
+        if not match or text.count(COMPOSITION_START) != 1 or text.count(COMPOSITION_END) != 1:
+            sys.exit(f"derive: {path}: restore exactly one ordered {COMPOSITION_START} / {COMPOSITION_END} region")
+        out[path] = text[:match.start()] + composition_table(entry) + text[match.end():]
+    return out
+
+
 def wanted(names, read):
     out = {path: json.dumps(data, indent=2) + "\n" for path, data in manifests(names).items()}
     readme = read("README.md") or ""
     if not TABLE.search(readme):
         sys.exit("derive: README.md has lost its <!-- derive:skills:start --> / <!-- derive:skills:end --> markers")
     out["README.md"] = TABLE.sub(lambda m: m.group(1) + table(names, read) + m.group(2), readme)
+    out.update(composition_documents(names, read))
     return out
 
 
