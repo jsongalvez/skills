@@ -76,6 +76,7 @@ Bind concrete models, thinking efforts, context windows, and pools from local pr
 | Trigger: `diagnose` | [diagnose](../diagnose/SKILL.md) |
 | Trigger: `intake` | [frame](../frame/SKILL.md) |
 | Trigger: `observability` | [observability](../observability/SKILL.md) |
+| Trigger: `perf` | [optimize](../optimize/SKILL.md) |
 | Trigger: `retro` | [retrospective](../retrospective/SKILL.md) |
 | Trigger: `scope` | [minimum-work](../minimum-work/SKILL.md) |
 <!-- derive:composition:end -->

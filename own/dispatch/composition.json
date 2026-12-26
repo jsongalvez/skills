@@ -9,6 +9,7 @@
         "diagnose": "diagnose",
         "intake": "frame",
         "observability": "observability",
+        "perf": "optimize",
         "retro": "retrospective",
         "scope": "minimum-work"
       },
