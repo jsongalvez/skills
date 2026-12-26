@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "upload_base": ["principles"],
+  "roles": {
+    "dispatch": {
+      "always": ["execute-safely", "explicit-states"],
+      "by_stage": {},
+      "conditional": {
+        "diagnose": "diagnose",
+        "intake": "frame",
+        "observability": "observability",
+        "retro": "retrospective",
+        "scope": "minimum-work"
+      },
+      "upload_refs": []
+    },
+    "implementer": {
+      "always": ["verify", "minimum-work"],
+      "by_stage": {},
+      "conditional": {
+        "diagnose": "diagnose",
+        "live-ops": "execute-safely",
+        "observability": "observability",
+        "perf": "optimize",
+        "reconstruct": "reconstruct",
+        "states": "explicit-states",
+        "ui": "ui-craft"
+      },
+      "upload_refs": []
+    },
+    "principal-architect": {
+      "always": ["explicit-states", "minimum-work"],
+      "by_stage": {
+        "adjudicate": ["verify"],
+        "design": ["design"],
+        "freeze": ["design"],
+        "merge": ["verify"],
+        "milestone": ["verify"],
+        "release": ["verify"],
+        "reshape": ["design"]
+      },
+      "conditional": {
+        "charter": "charter",
+        "diagnose": "diagnose",
+        "experiment": "experiment",
+        "observability": "observability",
+        "perf": "optimize",
+        "reconstruct": "reconstruct",
+        "research": "research",
+        "ui": "ui-craft"
+      },
+      "upload_refs": [
+        "principal-architect/references/ruling-and-owner-handoff.md",
+        {"path": "verify/references/audit.md", "stages": ["adjudicate", "merge"]}
+      ]
+    },
+    "reviewer": {
+      "always": ["verify", "minimum-work"],
+      "by_stage": {},
+      "conditional": {
+        "diagnose": "diagnose",
+        "experiment": "experiment",
+        "observability": "observability",
+        "perf": "optimize",
+        "research": "research",
+        "states": "explicit-states",
+        "ui": "ui-craft"
+      },
+      "upload_refs": ["verify/references/audit.md"]
+    }
+  }
+}

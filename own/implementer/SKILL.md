@@ -13,5 +13,21 @@ Check the agreed scope and pinned base against current source and real callers. 
 2. Work in an isolated workspace. Set and verify the required Git author name and email before committing. Stay inside the frozen contract, file scope, and data-custody rules; take any necessary expansion back to the Depth Architect for a ruling.
 3. Run the frozen local checks offline at the exact candidate head using [verify](../verify/SKILL.md). Return the candidate SHA, check results, and any unrun proof for independent acceptance. Publish a draft only when authorized; never accept or merge your own work.
 
+<!-- derive:composition:start -->
+## Method Skill Composition
+
+| When | Skill or upload reference |
+|---|---|
+| Always | [minimum-work](../minimum-work/SKILL.md), [verify](../verify/SKILL.md) |
+| Trigger: `diagnose` | [diagnose](../diagnose/SKILL.md) |
+| Trigger: `live-ops` | [execute-safely](../execute-safely/SKILL.md) |
+| Trigger: `observability` | [observability](../observability/SKILL.md) |
+| Trigger: `perf` | [optimize](../optimize/SKILL.md) |
+| Trigger: `reconstruct` | [reconstruct](../reconstruct/SKILL.md) |
+| Trigger: `states` | [explicit-states](../explicit-states/SKILL.md) |
+| Trigger: `ui` | [ui-craft](../ui-craft/SKILL.md) |
+<!-- derive:composition:end -->
+
 ## Done when
-The Architect has a read-only feasibility return or the coordinator has an exact candidate and its proof limits, without expanding the assigned stage.
+- The Architect has a read-only feasibility return or the coordinator has an exact candidate and its proof limits, without expanding the assigned stage.
+- Always, active-stage and triggered [methods](#method-skill-composition) cleared their applicable `Done when` checks.

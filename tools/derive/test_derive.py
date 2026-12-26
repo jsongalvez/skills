@@ -1,4 +1,5 @@
 """Tests for derive.py. Run: python3 tools/derive/test_derive.py"""
+import copy
 import json
 import os
 import subprocess
@@ -11,6 +12,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import derive  # noqa: E402
 
 README = "# x\n\n<!-- derive:skills:start -->\nstale\n<!-- derive:skills:end -->\n\nkeep me\n"
+
+COMPOSITION = "own/dispatch/composition.json"
+SEATS = ("dispatch", "implementer", "principal-architect", "reviewer")
+REGION = "<!-- derive:composition:start -->\nstale\n<!-- derive:composition:end -->\n"
 
 
 class DeriveTests(unittest.TestCase):
@@ -44,6 +49,32 @@ class DeriveTests(unittest.TestCase):
     def skill(self, name, desc="Use when a | b."):
         self.write(f"own/{name}/SKILL.md", f"---\nname: {name}\ndescription: {desc}\n---\n# {name}\n")
 
+    def composition(self):
+        for name in ("design", "diagnose", "minimum-work", "ui-craft", "verify", *SEATS):
+            self.skill(name)
+        for seat in SEATS:
+            path = f"own/{seat}/SKILL.md"
+            self.write(path, self.read(path) + f"\n{REGION}\n## Done when\nKeep this.\n")
+        self.write("own/principal-architect/references/help.md", "# Handoff\n")
+        self.write("own/verify/references/review.md", "# Review\n")
+        roles = {
+            seat: {"always": ["alpha"], "by_stage": {}, "conditional": {}, "upload_refs": []}
+            for seat in SEATS
+        }
+        roles["principal-architect"] = {
+            "always": ["minimum-work", "alpha"],
+            "by_stage": {"review": ["verify"], "freeze": ["design"], "merge": ["verify"], "design": ["design"]},
+            "conditional": {"ui": "ui-craft", "diagnose": "diagnose"},
+            "upload_refs": [
+                {"path": "verify/references/review.md", "stages": ["review", "merge"]},
+                "principal-architect/references/help.md",
+            ],
+        }
+        roles["reviewer"]["upload_refs"] = ["verify/references/review.md"]
+        data = {"schema_version": 1, "upload_base": ["principles"], "roles": roles}
+        self.write(COMPOSITION, json.dumps(data))
+        return data
+
     def settings(self, data):
         self.write("../settings.json", json.dumps(data))
         path = os.path.join(self.root, "..", "settings.json")
@@ -55,15 +86,17 @@ class DeriveTests(unittest.TestCase):
             return json.load(fh)
 
     def test_write_then_check_agree(self):
+        self.composition()
         derive.write_all()
         self.git("add", "-A")
         self.assertEqual(derive.check_all(), 0)
         readme = self.read("README.md")
         self.assertIn("| [alpha](own/alpha/SKILL.md) | Use when a \\| b. |", readme)
         self.assertTrue(readme.endswith("keep me\n"))
-        self.assertIn("2 agent skills", json.loads(self.read(".claude-plugin/plugin.json"))["description"])
+        self.assertIn("11 agent skills", json.loads(self.read(".claude-plugin/plugin.json"))["description"])
 
     def test_check_judges_what_is_staged(self):
+        self.composition()
         derive.write_all()
         self.git("add", "-A")
         self.skill("beta")
@@ -76,6 +109,7 @@ class DeriveTests(unittest.TestCase):
         self.assertEqual(derive.check_all(), 0)
 
     def test_claude_manifest_sets_no_version_to_bump(self):
+        self.composition()
         derive.write_all()
         self.assertNotIn("version", json.loads(self.read(".claude-plugin/plugin.json")))
         self.assertIn("version", json.loads(self.read(".codex-plugin/plugin.json")))
@@ -122,6 +156,7 @@ class DeriveTests(unittest.TestCase):
         self.assertEqual([e for e in out2 if e.startswith("!")], [f"!{shared}/mine", f"!{shared}/{{alpha,principles}}"])
 
     def test_extract_description_frontmatter_only_and_quotes(self):
+        self.composition()
         self.skill("single", desc="'Quoted: single'")
         self.write("own/folded/SKILL.md", "---\nname: folded\ndescription: >\n  Line one\n  line two.\n---\n\ndescription: body noise\n")
         derive.write_all()
@@ -129,6 +164,179 @@ class DeriveTests(unittest.TestCase):
         self.assertIn("| [single](own/single/SKILL.md) | Quoted: single |", readme)
         self.assertIn("| [folded](own/folded/SKILL.md) | Line one line two. |", readme)
         self.assertNotIn("body noise", readme)
+
+    def test_composition_renders_grouped_stage_methods_and_scoped_references(self):
+        self.composition()
+        path = "own/principal-architect/SKILL.md"
+        before = self.read(path)
+        derive.write_all()
+        doc = self.read(path)
+        self.assertEqual(doc.split("<!-- derive:composition:start -->")[0], before.split(REGION)[0])
+        self.assertTrue(doc.endswith("<!-- derive:composition:end -->\n\n## Done when\nKeep this.\n"))
+        self.assertIn("## Method Skill Composition\n", doc)
+        expected_rows = [
+            "| Always | [alpha](../alpha/SKILL.md), [minimum-work](../minimum-work/SKILL.md) |",
+            "| Stage: `design`, `freeze` | [design](../design/SKILL.md) |",
+            "| Stage: `merge`, `review` | [verify](../verify/SKILL.md) |",
+            "| Trigger: `diagnose` | [diagnose](../diagnose/SKILL.md) |",
+            "| Trigger: `ui` | [ui-craft](../ui-craft/SKILL.md) |",
+            "| Upload reference | [help](../principal-architect/references/help.md) |",
+            "| Upload reference at stage: `merge`, `review` | [review](../verify/references/review.md) |",
+        ]
+        self.assertEqual([ln for ln in doc.splitlines() if ln.startswith(
+            ("| Always", "| Stage:", "| Trigger:", "| Upload"))], expected_rows)
+        for seat in SEATS:
+            self.assertNotIn("../principles/SKILL.md", self.read(f"own/{seat}/SKILL.md"))
+        self.assertIn("| Upload reference | [review](../verify/references/review.md) |",
+                      self.read("own/reviewer/SKILL.md"))
+
+    def test_composition_emits_identical_bytes_for_reordered_inputs(self):
+        data = self.composition()
+        derive.write_all()
+        paths = [f"own/{seat}/SKILL.md" for seat in SEATS]
+        expected = {path: self.read(path) for path in paths}
+
+        def reverse(value):
+            if isinstance(value, dict):
+                return {key: reverse(value[key]) for key in reversed(value)}
+            if isinstance(value, list):
+                return [reverse(item) for item in reversed(value)]
+            return value
+
+        self.write(COMPOSITION, json.dumps(reverse(data)))
+        self.git("add", "-A")
+        self.assertEqual(derive.check_all(), 0)
+        self.assertEqual(derive.write_all(), 0)
+        self.assertEqual({path: self.read(path) for path in paths}, expected)
+
+    def test_staged_rule_change_requires_regenerated_staged_table(self):
+        data = self.composition()
+        derive.write_all()
+        self.git("add", "-A")
+        data["roles"]["implementer"]["conditional"]["ui"] = "ui-craft"
+        self.write(COMPOSITION, json.dumps(data))
+        self.assertEqual(derive.check_all(), 0)
+        self.git("add", COMPOSITION)
+        self.assertEqual(derive.check_all(), 1)
+        derive.write_all()
+        self.assertEqual(derive.check_all(), 1)
+        self.git("add", "own/implementer/SKILL.md")
+        self.assertEqual(derive.check_all(), 0)
+        self.assertIn("| Trigger: `ui` | [ui-craft](../ui-craft/SKILL.md) |",
+                      self.read("own/implementer/SKILL.md"))
+        self.assertNotIn("| Trigger: `ui`", self.read("own/dispatch/SKILL.md"))
+
+    def test_check_requires_staged_skill_and_upload_reference_targets(self):
+        self.composition()
+        derive.write_all()
+        self.git("add", "-A")
+        for path in ("own/verify/references/review.md", "own/ui-craft/SKILL.md"):
+            with self.subTest(path=path):
+                self.git("rm", "--cached", path)
+                self.assertTrue(os.path.isfile(os.path.join(self.root, path)))
+                with self.assertRaisesRegex(SystemExit, "restore " + path):
+                    derive.check_all()
+                self.assertEqual(derive.write_all(), 0)
+                self.git("add", path)
+                self.assertEqual(derive.check_all(), 0)
+
+    def test_composition_rejects_missing_bad_or_unversioned_source_without_writes(self):
+        data = self.composition()
+        os.remove(os.path.join(self.root, COMPOSITION))
+        with self.assertRaisesRegex(SystemExit, "restore the composition source"):
+            derive.write_all()
+        self.write(COMPOSITION, "{")
+        with self.assertRaisesRegex(SystemExit, "composition.json"):
+            derive.write_all()
+        for version in (None, True, 1.0, "1", 2):
+            with self.subTest(version=version):
+                self.write(COMPOSITION, json.dumps({**data, "schema_version": version}))
+                with self.assertRaisesRegex(SystemExit, "integer 1"):
+                    derive.write_all()
+        self.assertEqual(self.read("README.md"), README)
+
+    def test_composition_requires_exact_fields_and_seats(self):
+        data = self.composition()
+        roles = data["roles"]
+        for wrong, diagnostic in (
+            ({**data, "extra": {}}, "root must have exactly"),
+            ({**data, "roles": {**roles, "unbound": {}}}, "roles must have exactly"),
+            ({**data, "roles": {k: v for k, v in roles.items() if k != "reviewer"}}, "roles must have exactly"),
+            ({**data, "roles": {**roles, "reviewer": {}}}, "roles.reviewer must have exactly"),
+            ({**data, "roles": {**roles, "reviewer": {**roles["reviewer"], "conditional": []}}},
+             "by_stage and conditional must be objects"),
+        ):
+            with self.subTest(diagnostic=diagnostic):
+                self.write(COMPOSITION, json.dumps(wrong))
+                with self.assertRaisesRegex(SystemExit, diagnostic):
+                    derive.write_all()
+
+    def test_composition_rejects_duplicate_trigger_keys_before_json_can_overwrite(self):
+        data = self.composition()
+        text = json.dumps(data)
+        original = '"ui": "ui-craft"'
+        self.assertEqual(text.count(original), 1)
+        self.write(COMPOSITION, text.replace(original, original + ', "ui": "alpha"'))
+        with self.assertRaisesRegex(SystemExit, "duplicate key 'ui'"):
+            derive.write_all()
+
+    def test_composition_rejects_missing_and_overlapping_skill_entries(self):
+        data = self.composition()
+        for changed, diagnostic in (
+            ({"always": ["missing"]}, "restore own/missing/SKILL.md"),
+            ({"always": ["alpha", "alpha"]}, "remove duplicate entries"),
+            ({"always": ["implementer"]}, "cannot reference its own role seat"),
+            ({"by_stage": {"build": ["principles"]}}, "keep upload_base skills out"),
+            ({"by_stage": {"build": ["alpha"]}}, "duplicate methods across"),
+            ({"by_stage": {"build": ["design", "design"]}}, "remove duplicate entries"),
+            ({"conditional": {"ui": "alpha"}}, "duplicate methods across"),
+            ({"conditional": {"ui": "design", "architecture": "design"}}, "remove duplicate entries"),
+            ({"conditional": {"UI|perf": "design"}}, "use a lowercase identifier"),
+        ):
+            with self.subTest(changed=changed):
+                wrong = copy.deepcopy(data)
+                wrong["roles"]["implementer"].update(changed)
+                self.write(COMPOSITION, json.dumps(wrong))
+                with self.assertRaisesRegex(SystemExit, diagnostic):
+                    derive.write_all()
+        for base, diagnostic in (
+            (["principles", "principles"], "upload_base: remove duplicate entries"),
+            (["missing"], "restore own/missing/SKILL.md"),
+            (["implementer"], "keep role seats out"),
+        ):
+            with self.subTest(upload_base=base):
+                self.write(COMPOSITION, json.dumps({**data, "upload_base": base}))
+                with self.assertRaisesRegex(SystemExit, diagnostic):
+                    derive.write_all()
+
+    def test_composition_rejects_nonliteral_missing_duplicate_or_unbound_references(self):
+        data = self.composition()
+        for refs, diagnostic in (
+            (["verify/references/*.md"], "use a literal"),
+            (["verify/references/a?dit.md"], "use a literal"),
+            (["verify/references/[ab].md"], "use a literal"),
+            (["verify/references/sub/review.md"], "use a literal"),
+            (["verify/references/missing.md"], "restore own/verify/references/missing.md"),
+            (["verify/references/review.md", "verify/references/review.md"], "remove duplicate entries"),
+            ([{"path": "verify/references/review.md", "stages": ["draft"]}], "use declared stages, not draft"),
+            ([{"path": "verify/references/review.md", "stages": ["merge", "merge"]}], "remove duplicate entries"),
+            ([{"path": "verify/references/review.md", "stages": []}], "non-empty stage list"),
+        ):
+            with self.subTest(refs=refs):
+                data["roles"]["principal-architect"]["upload_refs"] = refs
+                self.write(COMPOSITION, json.dumps(data))
+                with self.assertRaisesRegex(SystemExit, diagnostic):
+                    derive.write_all()
+
+    def test_each_role_needs_one_ordered_marker_pair(self):
+        self.composition()
+        path = "own/reviewer/SKILL.md"
+        original = self.read(path)
+        for region in ("", REGION * 2, "\n".join(reversed(REGION.splitlines()))):
+            with self.subTest(region=region):
+                self.write(path, original.replace(REGION, region))
+                with self.assertRaisesRegex(SystemExit, "reviewer/SKILL.md: restore exactly one ordered"):
+                    derive.write_all()
 
     def test_no_pi_means_no_settings_file(self):
         path = os.path.join(self.root, "..", "absent.json")
