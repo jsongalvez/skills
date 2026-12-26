@@ -32,6 +32,7 @@ Close blind spots: **record raw immutable events at source**, keep noisy raw out
   4. Budget, deadline, and spend per stage;
   5. What changed since the last visit.
   Auto-index routes so pages never drop off.
+- **Observable PR changes:** Follow the [PR evidence contract](references/pr-evidence.md) for before/after proof.
 - **Offline replay verifier:** provide an offline command checking payload hashes and ending in one closed state: `whole | record gap | no terminal event`.
 - **Written record:** concise ADR/pointer where future readers start.
 
