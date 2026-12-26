@@ -74,7 +74,7 @@ Include only sections that carry signal (omit `Packet Falsification` if no packe
 - <machinery> | reopens when <observable trigger> | locked seam: <contract> | do not build: <forbidden scaffolding>
 
 ## Done when
-- [ ] L1 | <frozen setup → action/interleaving/workload/fault → exact expected state, absent forbidden effect, positive control> | `<offline command>` | red-at-base / enforcer-disabled: <failure mode> | <PASS | FAIL | NOT RUN>
+- [ ] L1 | <stage/owner> | <evidence tier> | <substrate & isolation, or none: reason> | <frozen setup → action/interleaving/workload/fault → exact expected state, absent forbidden effect, positive control> | `<offline command>` | red-at-base / enforcer-disabled: <failure mode> | <PASS | FAIL | NOT RUN>
 
 --- EVIDENCE STOPS HERE ---
 
@@ -98,7 +98,8 @@ Include only sections that carry signal (omit `Packet Falsification` if no packe
 
 ## 4. Offline Gate Standards
 
-Every `Lock Now` and `Delete Now` item needs a `Done when` gate:
+Every `Lock Now` and `Delete Now` item needs a `Done when` gate; bind the executing stage/owner (producer Step 3 or explicitly freeze-preassigned independent Step 4, coordinator/shared-infrastructure, or final acceptance), required evidence tier, and mandatory local executable substrate and isolation boundary (or `none: reason` for pure-logic work).
+- **Offline means zero external network egress during verification commands.** Permitted local loopback services and isolated scratch instances of required real engines are mandatory for Step 3 unless explicitly pre-assigned to a later stage in the freeze. Never retrospectively reassign producer checks after failure. Where a shared measured regime is genuinely unavailable to Step 3, freeze the later owner and Step 3's bounded structural/correctness claim; no unmeasured speed or deployment claims until that gate runs.
 - **Correctness & structural gates (deterministic offline):** Frozen inputs, injected clock, scratch instance of the real storage engine; mock external transport only, never the enforcer under test. Assert expected output, persisted state, absent forbidden side effects, and a positive control.
   - **Red-then-green honesty:** Defect repairs require **red at base `HEAD`** (reproducing the actual bug before fixing it); "enforcer disabled" is reserved for pre-existing invariants or new preventive boundaries.
 - **Performance & contention gates (two-part):** Pair deterministic structural work witnesses (bounded SQL/sync exchanges, plan/buffer checks, surviving prepared statements, zero unintended blob opens) with matched-regime A/A + interleaved A/B timing under stated load, sample count, and measured boundary ([optimize](../../optimize/SKILL.md)).
