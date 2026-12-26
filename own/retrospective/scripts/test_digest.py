@@ -532,6 +532,63 @@ class DigestTests(unittest.TestCase):
         self.assertIn("| principles | 0 | 0 | - |", day)  # never opened still shows, as zero
 
 
+
+class WorkerHistoryTests(unittest.TestCase):
+    def setUp(self):
+        from pathlib import Path
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        self.bin = self.home / "skills-digest"
+        self.bin.symlink_to(Path(__file__).resolve().with_name("digest.py"))
+        self.history = self.home / ".local/state/worker-dispatch/history.jsonl"
+        self.history.parent.mkdir(parents=True)
+
+    def render(self, *args):
+        import subprocess
+        env = dict(os.environ, HOME=str(self.home))
+        env.pop("RETRO_WORKER_HISTORY", None)
+        return subprocess.run([sys.executable, str(self.bin), "--since", "2026-12-25T00:00:00Z",
+                               "--until", "2026-12-27T00:00:00Z", *args], cwd=self.home,
+                              env=env, capture_output=True, text=True, check=True).stdout
+
+    def write_rows(self, *rows):
+        self.history.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+
+    def test_worker_history_reports_exact_totals_and_uses_the_digest_window(self):
+        run = {"provider": "deepseek", "model": "deepseek-v4.1-flash", "effort": "high",
+               "service": "deepseek-free", "started_at": "2026-12-25T10:00:00Z", "exit_code": 0}
+        self.write_rows(
+            dict(run, run_id="a", status="running_detached", tokens=None, finished_at=None),
+            dict(run, run_id="a", status="orca_exited", tokens={"input": 2_000_000, "cache_read": 14_000_000,
+                 "output": 1_000_000, "total": 17_000_000}, finished_at="2026-12-25T10:30:00Z"),
+            dict(run, run_id="b", tokens={"total": 720_000}, exit_code=7, finished_at="2026-12-26T01:00:00Z"),
+            dict(run, run_id="early", tokens={"total": 123}, finished_at="2026-12-24T23:59:59Z"),
+            dict(run, run_id="late", tokens={"total": 456}, finished_at="2026-12-27T00:00:00Z"))
+        out = self.render()
+        self.assertIn("2 runs; 17,720,000 reported tokens from 2 runs; 0 token totals unavailable.", out)
+        self.assertIn("| deepseek/deepseek-v4.1-flash | high | deepseek-free | 17,000,000 | 0 | "
+                      "2026-12-25T10:00:00Z | 2026-12-25T10:30:00Z | 2 |", out)
+        self.assertIn("| 720,000 | 7 | 2026-12-25T10:00:00Z | 2026-12-26T01:00:00Z | 3 |", out)
+        self.assertNotIn("2026-12-24T23:59:59Z", out)
+
+    def test_worker_history_missing_or_empty_is_distinct_from_usage(self):
+        alternate = self.home / "alternate.jsonl"
+        self.assertIn("History file not found.", self.render("--worker-history", str(alternate)))
+        alternate.touch()
+        self.assertIn("No worker-dispatch runs in this window.", self.render("--worker-history", str(alternate)))
+
+    def test_worker_history_null_is_unavailable_not_zero(self):
+        run = {"started_at": "2026-12-25T09:00:00Z", "provider": "offline", "model": "fixture"}
+        self.write_rows(dict(run, run_id="legacy", tokens=None))
+        out = self.render()
+        self.assertIn("1 run; no token totals reported; 1 token total unavailable.", out)
+        self.assertIn("| offline/fixture | — | — | unavailable | unavailable |", out)
+        self.write_rows(dict(run, run_id="legacy", tokens=None),
+                        dict(run, run_id="zero", tokens={"total": 0}, exit_code=0))
+        self.assertIn("2 runs; 0 reported tokens from 1 run; 1 token total unavailable.", self.render())
+
+
 class OwnerTurnsAndSkillReadsTests(unittest.TestCase):
     """Protects review-record completeness: one digest listed 1 of 68 owner turns, no codemode SKILL.md
     reads, and a phantom '{charter,...}' skill. testdata/am4 keeps that window's shape with every text

@@ -28,6 +28,7 @@ import argparse
 import collections
 import datetime as dt
 import glob
+import html
 import json
 import os
 import sys
@@ -42,6 +43,96 @@ from digest_logs import SECRET, dedupe_users, join_bg_exits, owner_store, reconc
 
 LOGS = ["~/.claude/projects/**/*.jsonl", "~/.pi/agent/sessions/**/*.jsonl",
         "~/.gemini/antigravity-cli/brain/*/.system_generated/logs/transcript_full.jsonl"]
+
+
+WORKER_HISTORY = "~/.local/state/worker-dispatch/history.jsonl"
+
+
+def worker_history_section(path, since, until, budget):
+    """Report worker receipts separately: their usage may already be in session logs."""
+    heading = ["### Worker-dispatch history", ""]
+    runs, invalid = {}, 0
+
+    def read_time(value):
+        t = ts_of(value) if isinstance(value, str) else None
+        return t.replace(tzinfo=t.tzinfo or dt.timezone.utc) if t is not None else None
+
+    try:
+        with open(os.path.expanduser(path), "rb") as history:
+            for line, raw in enumerate(history, 1):
+                if not raw.strip():
+                    continue
+                try:
+                    row = json.loads(raw)
+                except (ValueError, RecursionError):
+                    row = None
+                if not isinstance(row, dict):
+                    invalid += 1
+                    continue
+                start = read_time(row.get("started_at"))
+                finish = read_time(row.get("finished_at"))
+                observed = read_time(row.get("observed_closed_at"))
+                when = finish or observed or start
+                if when is None:
+                    invalid += 1
+                    continue
+                if since <= when < until:
+                    run_id = row.get("run_id")
+                    key = run_id if isinstance(run_id, str) and run_id else line
+                    tokens = row.get("tokens")
+                    count = tokens.get("total") if isinstance(tokens, dict) else None
+                    # A later in-window receipt supersedes the same run's launch receipt.
+                    runs[key] = (when, line, start, finish, observed, row,
+                                 count if type(count) is int and count >= 0 else None)
+    except FileNotFoundError:
+        return heading + ["History file not found."]
+    except OSError:
+        return heading + ["History file could not be read."]
+
+    if invalid:
+        heading += [f"{invalid:,} malformed or undated history rows ignored.", ""]
+    if not runs:
+        return heading + ["No worker-dispatch runs in this window."]
+
+    counts = [r[-1] for r in runs.values() if r[-1] is not None]
+    n, missing = len(runs), len(runs) - len(counts)
+    usage = (f"{sum(counts):,} reported tokens from {len(counts):,} run{'s' if len(counts) != 1 else ''}"
+             if counts else "no token totals reported")
+    heading += [f"{n:,} run{'s' if n != 1 else ''}; {usage}; "
+                f"{missing:,} token total{'s' if missing != 1 else ''} unavailable.",
+                "Cost not recorded. Separate from session/ledger totals, which may overlap.", "",
+                "| provider/model | effort | service | reported tokens | exit code | started (UTC) | finished (UTC) | line |",
+                "|---|---|---|---:|---:|---|---|---:|"]
+
+    escapes = str.maketrans({"|": "&#124;", "[": "&#91;", "]": "&#93;", "`": "&#96;", "\\": "&#92;"})
+
+    def cell(value):
+        if not isinstance(value, str) or not value.strip():
+            return "—"
+        return html.escape(R.scrub(value, len(value)), quote=False).translate(escapes)
+
+    def date(t):
+        return t.astimezone(dt.timezone.utc).isoformat().replace("+00:00", "Z") if t else "—"
+
+    remaining = budget
+    for i, (_, line, start, finish, observed, row, count) in enumerate(
+            sorted(runs.values(), key=lambda r: r[:2], reverse=True)):
+        reported = "unavailable" if count is None else f"{count:,}"
+        if count is not None and row.get("usage_coverage") == "partial":
+            reported += " (partial)"
+        rc = row.get("exit_code")
+        exit_code = str(rc) if type(rc) is int else "unavailable"
+        if row.get("status") == "running_detached":
+            exit_code += " (launch only)"
+        end = f"{date(observed)} (closure observed)" if not finish and observed else date(finish)
+        text = (f"| {cell(row.get('provider'))}/{cell(row.get('model'))} | {cell(row.get('effort'))} | "
+                f"{cell(row.get('service'))} | {reported} | {exit_code} | {date(start)} | {end} | {line} |")
+        remaining -= len(text) + 1
+        if remaining < 0:
+            heading += ["", f"… {n - i:,} worker-dispatch rows cut to fit the digest; totals above include them."]
+            break
+        heading.append(text)
+    return heading
 
 
 def load_records(globs, since):
@@ -71,6 +162,8 @@ def main():
     ap.add_argument("--until", help="ISO time; default: now")
     ap.add_argument("--records", action="append", default=[], help="glob of helper-run JSON records")
     ap.add_argument("--usage", action="append", default=[], help="glob of usage ledgers (one row per model call)")
+    ap.add_argument("--worker-history", default=os.environ.get("RETRO_WORKER_HISTORY", WORKER_HISTORY),
+                    help=f"worker-dispatch history JSONL (default: {WORKER_HISTORY}; env: RETRO_WORKER_HISTORY)")
     ap.add_argument("--quota", help="plan quota readings JSONL (quota-ntfy)")
     ap.add_argument("--lake", help="optional value lake dir (records/jobs, runs) for value records")
     ap.add_argument("--value-cmd", default=os.environ.get("RETRO_VALUE_CMD", ""),
@@ -156,6 +249,7 @@ def main():
             "tokens, largest first; under 0.5% of the window and finished cleanly = one line. Joins and counts "
             "are mechanical; judge them.", ""]
     head += R.spend_section(procs, rows, ufiles, names) + R.child_lines(procs, names) + [""]
+    head += worker_history_section(a.worker_history, since, until, a.max_chars // 6) + [""]
     agy_globs = [g for g in a.globs if "transcript_full.jsonl" in g or "antigravity" in g]
     if a.usage or agy_globs:
         head += T.render_section(a.usage, agy_globs, until) + [""]

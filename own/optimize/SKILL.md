@@ -1,6 +1,6 @@
 ---
 name: optimize
-description: Use for speed, latency, memory/OOM crashes, token or model-routing cost, cap trade-offs, or vetting performance benchmarks. Pins hardware recipes, measures live capacities and physical ceilings, isolates expensive sub-cases without shrinking global caps, verifies timed-work completion via A/A + interleaved A/B, and discloses tail support, error bounds, and per-backend inference metrics.
+description: Use for slow test, pre-commit, dev-loop, speed, latency, memory/OOM crashes, token or model-routing cost, cap trade-offs, or vetting performance benchmarks. Pins hardware recipes, measures live capacities and physical ceilings, isolates expensive sub-cases without shrinking global caps, verifies timed-work completion via A/A + interleaved A/B, and discloses tail support, error bounds, and per-backend inference metrics.
 ---
 
 # Optimize
