@@ -48,6 +48,17 @@ LOGS = ["~/.claude/projects/**/*.jsonl", "~/.pi/agent/sessions/**/*.jsonl",
 WORKER_HISTORY = "~/.local/state/worker-dispatch/history.jsonl"
 
 
+def _worker_token_total(tokens):
+    if not isinstance(tokens, dict):
+        return None
+    total = tokens.get("total")
+    if type(total) is int and total >= 0:
+        return total
+    components = (tokens.get(key) for key in ("input", "output", "reasoning", "cache_read", "cache_write"))
+    measured = [count for count in components if type(count) is int and count >= 0]
+    return sum(measured) if measured else None
+
+
 def worker_history_section(path, since, until, budget):
     """Report worker receipts separately: their usage may already be in session logs."""
     heading = ["### Worker-dispatch history", ""]
@@ -79,11 +90,8 @@ def worker_history_section(path, since, until, budget):
                 if since <= when < until:
                     run_id = row.get("run_id")
                     key = run_id if isinstance(run_id, str) and run_id else line
-                    tokens = row.get("tokens")
-                    count = tokens.get("total") if isinstance(tokens, dict) else None
                     # A later in-window receipt supersedes the same run's launch receipt.
-                    runs[key] = (when, line, start, finish, observed, row,
-                                 count if type(count) is int and count >= 0 else None)
+                    runs[key] = (when, line, start, finish, observed, row, _worker_token_total(row.get("tokens")))
     except FileNotFoundError:
         return heading + ["History file not found."]
     except OSError:
@@ -122,7 +130,7 @@ def worker_history_section(path, since, until, budget):
             reported += " (partial)"
         rc = row.get("exit_code")
         exit_code = str(rc) if type(rc) is int else "unavailable"
-        if row.get("status") == "running_detached":
+        if row.get("status") in ("running_detached", "running_orca_tab", "launching_orca_tab"):
             exit_code += " (launch only)"
         end = f"{date(observed)} (closure observed)" if not finish and observed else date(finish)
         text = (f"| {cell(row.get('provider'))}/{cell(row.get('model'))} | {cell(row.get('effort'))} | "

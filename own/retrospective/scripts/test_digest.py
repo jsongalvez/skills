@@ -589,6 +589,44 @@ class WorkerHistoryTests(unittest.TestCase):
         self.assertIn("2 runs; 0 reported tokens from 1 run; 1 token total unavailable.", self.render())
 
 
+    def test_worker_history_falls_back_to_valid_token_components(self):
+        run = {"started_at": "2026-12-25T09:00:00Z", "provider": "offline"}
+        cases = (
+            ("components", {"input": 11, "output": 13, "reasoning": 17, "cache_read": 19, "cache_write": 23},
+             "complete", "83"),
+            ("partial", {"total": None, "input": True, "output": 7, "reasoning": -4,
+                         "cache_read": "5", "cache_write": 4.5}, "partial", "7 (partial)"),
+            ("invalid-total", {"total": False, "input": 2}, "complete", "2"),
+            ("explicit-total", {"total": 3, "input": 100}, "complete", "3"),
+            ("explicit-zero", {"total": 0, "input": 100}, "complete", "0"),
+            ("component-zero", {"input": 0}, "complete", "0"),
+            ("empty", {}, "complete", "unavailable"),
+            ("missing", None, "complete", "unavailable"),
+            ("invalid", {"total": -1, "output": False, "input": "9", "reasoning": -1, "other": 4},
+             "complete", "unavailable"),
+        )
+        self.write_rows(*(dict(run, run_id=name, model=name, tokens=tokens, usage_coverage=coverage)
+                          for name, tokens, coverage, _ in cases))
+        out = self.render()
+        for name, _, _, expected in cases:
+            with self.subTest(case=name):
+                self.assertIn(f"| offline/{name} | — | — | {expected} |", out)
+        self.assertIn("9 runs; 95 reported tokens from 6 runs; 3 token totals unavailable.", out)
+
+    def test_worker_history_distinguishes_launch_exit_from_worker_exit(self):
+        run = {"started_at": "2026-12-25T09:00:00Z", "provider": "offline", "exit_code": 0}
+        active = ("running_detached", "running_orca_tab", "launching_orca_tab")
+        self.write_rows(*(dict(run, run_id=status, model=status, status=status, finished_at=None)
+                          for status in active),
+                        dict(run, run_id="done", model="done", status="orca_exited",
+                             finished_at="2026-12-25T10:00:00Z"))
+        out = self.render()
+        for status in active:
+            with self.subTest(status=status):
+                self.assertIn(f"| offline/{status} | — | — | unavailable | 0 (launch only) |", out)
+        self.assertIn("| offline/done | — | — | unavailable | 0 |", out)
+
+
 class OwnerTurnsAndSkillReadsTests(unittest.TestCase):
     """Protects review-record completeness: one digest listed 1 of 68 owner turns, no codemode SKILL.md
     reads, and a phantom '{charter,...}' skill. testdata/am4 keeps that window's shape with every text
