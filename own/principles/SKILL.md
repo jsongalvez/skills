@@ -39,7 +39,7 @@ For solo coding, use the Method Playbooks. Building or checking your own work do
 | User-openable reports/views, tracking status/expiry/usage, immutable event logs, or replayable runtime visibility | [observability](../observability/SKILL.md) |
 | Designing, building, polishing, animating, hardening, or critiquing graphical/web UI, landing pages, dashboards, forms, mobile web feel, or UX copy | [ui-craft](../ui-craft/SKILL.md) |
 | ML, prompt, or eval experiments, judge calibration, holdout exposure tracking, hillclimbing, or stop/promote/rule-out verdicts | [experiment](../experiment/SKILL.md) |
-| Speed, latency, memory/OOM, token/routing cost, cap trade-offs, or benchmark vetting | [optimize](../optimize/SKILL.md) |
+| Speed, slow test, pre-commit, dev-loop, latency, memory/OOM, token/routing cost, cap trade-offs, or benchmark vetting | [optimize](../optimize/SKILL.md) |
 | Distilling outside ideas into rules, branch-by-branch workflow audits, consolidating overlapping skills/policies, or authoring skills and `AGENTS.md` | [distill](../distill/SKILL.md) |
 | Daily reviews, untriaged session reports, weighing spend vs value from logs, auditing skill health, or routing repeated misses | [retrospective](../retrospective/SKILL.md) |
 
