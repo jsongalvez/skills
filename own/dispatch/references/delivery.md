@@ -47,6 +47,7 @@ Never launder conditional language, a clean breadth sweep, or an unresolved mate
 - **Commit authorship:** Include the repository's mandatory Git author identity (`user.name` and `user.email`) in every external implementer brief, and verify `git log` commit authorship on returned commits before marking a change ready or merging (use the authorized repair path on mismatch—never force-rewrite shared history without permission).
 - **Pre-wake target check:** Before waking an external reviewer, verify remote `HEAD` and base match the assignment, the change's `DRAFT` vs. `READY` state satisfies the reviewer's preflight contract, and pinned inputs resolve cleanly.
 - **Canonical record vs. side board:** Substantive reviews, verdicts, and ablation evidence belong directly on the canonical target record (such as the target PR) anchored to the exact full commit SHA. Side coordination boards carry lightweight pointers and receipts only.
+- **Observable PR changes:** Keep [before/after evidence](../../observability/references/pr-evidence.md) on the target PR, never in off-PR phone/chat drops or orphan asset branches.
 - **Verified wake receipt:** When pickup relies on a separate notification or wake trigger, persist the assignment, post the wake on the **verified live** surface (never an archived repository or wrong issue/PR comment surface), and read back the remote receipt. If delivery status is uncertain, check existing receipts before retrying so you never double-wake.
 
 ## Done when
