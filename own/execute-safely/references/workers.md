@@ -14,8 +14,8 @@ If you cannot launch helper agents in this environment and the assignment permit
 
 ## 3. Live-Verified Scoped Briefs
 - Set explicit **model and effort level** on every helper (never inherit an unexpectedly expensive default).
-- Bind a **5-field scoped task card**: (1) exact allowed paths, (2) preserved invariants, (3) permitted verification tier, (4) explicit stop boundary, and (5) cheapest falsifier—plus the receiver and what completion unlocks.
-- Point to files by path (do not paste raw chat transcripts); verify every path, CLI flag, and role live (`ls`, `--help`); resolve contradictions before launch (e.g., read-only helper cannot push or spawn writers).
+- Bind the **5-field scoped task card** owned by [frame](../../frame/SKILL.md), naming the receiver and what completion unlocks. For upload-only/no-workspace receivers, deliver the resolved card values inline and verify they are present, not merely an unreadable link.
+- Point to files by path (do not paste raw chat transcripts); verify every path, CLI flag, role, required local executable substrate, and effective scratch permissions live before launch (`ls`, `--help` where applicable); resolve contradictions before launch (e.g., read-only helper cannot push or spawn writers).
 - Enforce read-only modes and permission narrowing **outside the model** and log refusals.
 
 ## 4. Stop-Scopes, Deadlines, & Timeout Triage (No Blind Restarts)

@@ -20,11 +20,33 @@ For design-gated changes, preserve these decision boundaries in order:
 |---|---|---|
 | **Feasibility challenge (read-only)** | Agreed scope and pinned source | Prospective [Implementer](../../implementer/SKILL.md) surfaces obstacles, assumptions, and counterexamples without coding → route to Depth Architect for freeze. |
 | **Architectural freeze** | Feasibility return plus carried prior rulings | Depth Architect locks contract, per-store custody state, and required proof → admit implementation. |
-| **Implementation** | Positive admission, active freeze, and scoped brief | [Implementer](../../implementer/SKILL.md) builds candidate + proof in isolated workspace with required Git author identity → verify target contract and dispatch independent acceptance. |
-| **Adversarial acceptance** | Verified remote candidate/base, required `DRAFT`/`READY` state, and freeze | Independent exact-head [Reviewer](../../reviewer/SKILL.md) posts anchored verdict on canonical target record → route **both** clean passes and holds to Depth Architect adjudication. |
+| **Implementation** | Positive admission, active freeze, and scoped brief | [Implementer](../../implementer/SKILL.md) builds candidate + proof in isolated workspace with required Git author identity → pass the Implementation Return Gate before apply, publication/marking ready, downstream benchmarks, or dispatching independent acceptance. |
+| **Adversarial acceptance** | Implementation Return Gate clear, verified remote candidate/base, required `DRAFT`/`READY` state, and freeze | Independent exact-head [Reviewer](../../reviewer/SKILL.md) posts anchored verdict on canonical target record → route **both** clean passes and holds to Depth Architect adjudication. |
 | **Architectural adjudication** | Verbatim exact-head acceptance return and current candidate | Depth Architect filters churn, catches substrate mismatches, and issues one closed verdict → route per §3. |
 
 - **Bounded-repair exception:** Implementation may re-enter under an existing freeze **only** when the Depth Architect's adjudication ruling explicitly authorizes a bounded repair on that exact reviewed candidate. A reviewer `HOLD`, a narrow diff, or urgency never authorizes skipping adjudication to patch inline or dispatch coding directly.
+
+### Implementation Return Gate
+
+After verifying subject, active freeze, and exact revision, inspect the **full durable Step 3 return** and its check receipts before any coordinator patch apply, publication/marking ready, `submit_acceptance`, downstream benchmark spend, Step 4 wake, or Step 5 adjudication. Launcher exit 0/`status="ok"`, a truncated answer excerpt, patch-file presence, or substring grep is not proof. Admit only when all are true:
+
+1. Closed disposition explicitly `READY_FOR_ACCEPTANCE` (reject `BLOCKED`, missing/malformed disposition, or a Step 3 self-reported `HOLD`).
+2. Candidate SHA, base SHA, target/PR/branch state and Git authorship match the active assignment (§4); stale, duplicate and wrong-head returns do not advance or double-wake.
+3. Every Step 3 producer-owned `Lock Now` and coupled `Delete Now` item in the active freeze is accounted for as `LANDED` (implemented and locally proven at the exact candidate `HEAD`) at its required tier and mandatory local substrate. No withheld lever, unapproved `DROPPED`/`HELD`, retrospective `NOT RUN`/`N/A`, or mock in place of a real-engine check.
+4. All applicable Step 3 always, active-stage, and triggered method `Done when` checks cleared at the exact candidate `HEAD` (including [optimize](../../optimize/SKILL.md) live matched-regime A/A + interleaved A/B for producer-owned performance gates, and [PR evidence](../../observability/references/pr-evidence.md) read-back for observable changes).
+5. Explicitly freeze-preassigned later-stage gates (independent Step 4, coordinator/shared-infrastructure/deployed gates) remain pending their assigned owners, never demanded of Step 3 to self-certify or silently waived. When the coordinator owns publication, verify the authorized local-only target state and complete its publication-dependent receipts before downstream advancement.
+
+Route every return by the first applicable blocking condition (revision freshness first), not by launcher status:
+
+| Return event | Gate state | Required action | Forbidden action |
+|---|---|---|---|
+| Stale, duplicate, wrong-head | No state change | Ignore/reject with exact revision mismatch or duplicate receipt | Advance, overwrite newer state, double-wake |
+| Post-local-proof publication or PR-evidence read-back failed/uncertain | Stay `FROZEN_IMPL`; keep `DRAFT` | Read back actual remote SHA and existing receipts before retry; resolve handoff | Claim zero push, blindly re-push, double-wake, dispatch Step 4 on unverified state |
+| Packaging/receipt omission on an actually proven exact `HEAD` (not missing proof) | Stay `FROZEN_IMPL` | Reject to Implementer for exact-head receipt repair | Apply, publish, benchmark, wake Reviewer, Step 5 |
+| `BLOCKED` or rejected partial/self-`HOLD` (missing substrate, permission, conflicting invariant, withheld lever); any other malformed/incomplete proof | Stay `FROZEN_IMPL`; record blocked receipt on canonical record | Route scope/invariant conflicts to Depth Architect, missing environment to substrate owner, and other proof gaps to their owner with exact unblocking action | Fake `submit_acceptance`, cancel for pause, create side ledger, apply, publish, benchmark, Step 4/5 |
+| Valid `READY_FOR_ACCEPTANCE`, all checks clear | Advance to independent acceptance (§2/§4) | Apply/publish if coordinator-owned, read back required receipts and target, submit exact-head acceptance, wake independent Step 4 Reviewer | Self-accept, skip Step 4, waive pre-assigned later gates |
+
+The Step 3 restriction does not ban legitimate Step 4 Reviewer `HOLD` → Architect adjudication (§2/§3), Architect `HOLD` and explicitly authorized bounded repair/containment, or pure-logic slices with substrate `none`. This gate is **procedural coordinator enforcement**; launcher success or write admission (`FROZEN_IMPL`) does not prove return completeness unless the installed rail enforces typed return receipts.
 
 ---
 
@@ -53,4 +75,5 @@ Never launder conditional language, a clean breadth sweep, or an unresolved mate
 ## Done when
 
 - Live target revision, `DRAFT`/`READY` state, commit authorship, and gate record agree with zero fail-open bypasses or skipped adjudication.
+- Every implementation return admitted to apply, publication, benchmark spend, acceptance wake, or adjudication cleared the Implementation Return Gate first; rejected returns did not advance.
 - Every Architect verdict routed to its exact legal successor, any remote wake was read back on the verified live surface, and canonical review evidence sits on the target record.
