@@ -9,7 +9,9 @@ Prove that a change satisfies its contract for every real caller, at its true ev
 
 **Skip when:** an isolated trivial local edit with zero cross-boundary callers (handle directly via [minimum-work](../minimum-work/SKILL.md)). Scoping work, deletion tests, review-comment triage, or targeted post-repair rechecks → [minimum-work](../minimum-work/SKILL.md); empirical judge/rubric calibration → [judges](../experiment/references/judges.md); opaque artefacts with no readable source → [reconstruct](../reconstruct/SKILL.md).
 
-**Proof Ladder & Evidence Tiers:** Enforce guarantees on the highest feasible rung: **(1) Derive** impossible states away → **(2) Block** at the true owner boundary (schema, DB, dispatch, client, CI) → **(3) Warn** on heuristic sensors (never proof) → **(4) Prose** only when unenforceable. Tag every verification claim with its exact **evidence tier**—`static` < `synthetic-real-path` < `authorized-deployed`, or `missing`—and **never launder synthetic/mock runs into production claims**.
+Choose the highest feasible rung of the [Proof Ladder](../diagnose/SKILL.md#5-proof-ladder-derive--block--warn--prose--anti-masking).
+
+**Evidence Tiers:** Tag every verification claim with its exact **evidence tier**—`static` < `synthetic-real-path` < `authorized-deployed`, or `missing`—and **never launder synthetic/mock runs into production claims**.
 
 ## 1. Single Source & Real-CWD Caller Reach
 
@@ -38,7 +40,7 @@ Whenever flags, statuses, nulls, timers, retries, or lifecycles govern behavior 
 For risky cross-boundary diffs, untrusted claims, security/custody/money changes, or brief assertions ("Y already handles Z"), open [references/audit.md](references/audit.md):
 - Read primary diffs, code, logs, and outputs **before** author narratives or prior review threads, and record your independent verdict first (counting one review chain as one witness regardless of reply count).
 - Flag every **weakened promise** (raised limit, removed role/test case, skipped check, bypassed layer, `MUST` → `may`) and block.
-- Enforce **fail-closed independent review gates** on security, custody, spend-authority, and data-integrity edits. Leave product code untouched during audits unless asked.
+- Apply the [fail-closed independent review gate](references/audit.md#4-five-part-audit-report--fail-closed-review-gate); leave product code untouched during audits unless asked.
 
 ## 5. Safe Cleanup Without Losing Decisions
 

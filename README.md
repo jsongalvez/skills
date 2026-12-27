@@ -26,7 +26,7 @@ To update later, run `~/skills/install.sh`. It pulls, relinks, removes links to 
 What it touches:
 
 - `~/.claude/skills` and `~/.agents/skills` get one link per skill. If you already have something with the same name, it is left alone, and the script says so and exits with code 3.
-- `~/.local/bin` gets one command, `skills-digest`.
+- `~/.local/bin` gets `skills-digest` and `skills-check-public`.
 - pi's `settings.json`, if you have pi, gets this repo's skills. Your other entries stay.
 - For Antigravity, also add the path of the `own` folder to `~/.gemini/config/skills.json`.
 
@@ -53,8 +53,9 @@ You can also install it as a Claude Code or Codex plugin. That gives you the ski
 | [principal-architect](own/principal-architect/SKILL.md) | Use for architecture reviews, boundary or schema changes, decoupling decisions, new system designs, systemic performance or verification-loop bottlenecks, recurring substrate failures, and pre-milestone gates. Challenges premises and complexity budgets, hunts raw source cold before checklists, enforces physical isolation and work-first contention resilience, escalates substrate mismatches to structural redesigns, and issues one anchored verdict with offline falsifiers and a plain-language owner handoff. |
 | [principles](own/principles/SKILL.md) | Always-on operating posture and router to all playbooks. Defines fast-path boundaries, read-only intake before substantive builds, when to act vs ask, and plain-language handoffs. |
 | [reconstruct](own/reconstruct/SKILL.md) | Use when you must understand, interoperate with, alter, or recreate an opaque artefact or finished system whose source or blueprint is absent (compiled binaries, undocumented APIs, rendered videos, physical products, legacy black-box workflows). Measures ground-truth outer specs, perturbs live boundaries for causal necessity, separates observed from inferred and unobserved scope, and verifies differentially against the original oracle. |
+| [report-skill-issue](own/report-skill-issue/SKILL.md) | Use mid-project when a shared skill was ignored, missed, missing, or failed to prevent a concrete incident. Capture a sanitized seed, deduplicate it, and return to project work without editing the skill. |
 | [research](own/research/SKILL.md) | Use for dual-track (direct in-field practitioner + orthogonal cross-field) prior art, choosing an off-the-shelf tool/product/vendor, or cold claim-to-source audits. Logs separate discovery vs verification coverage, verifies original witnesses and standalone licenses, bans provisional ranking before full-market lifecycle TCO screening, and enforces clean-pass restraint. |
-| [retrospective](own/retrospective/SKILL.md) | Use on daily reviews, untriaged session reports, or after substantial work. Weighs spend vs value from session logs, audits skill health, ranks findings S1–S3, enforces cross-project two-strike graduation, and routes rule changes or model-upgrade fossil audits to distill. |
+| [retrospective](own/retrospective/SKILL.md) | Use on daily reviews, untriaged session reports, or after substantial work. Weighs spend vs value from session logs, audits skill health, ranks findings S1–S3, and routes shared-skill failures and model-upgrade audits to their owners. |
 | [reviewer](own/reviewer/SKILL.md) | Use when assigned independent adversarial acceptance of an exact candidate in a design-gated delivery. Challenge the frozen contract and return CLEAN or HOLD for Depth Architect adjudication. |
 | [ui-craft](own/ui-craft/SKILL.md) | Use when designing, building, polishing, animating, hardening, or critiquing web/app UI, landing pages, dashboards, forms, components, onboarding, mobile web ergonomics, or UX copy. Enforces per-surface modes, brief-wins and refinement-vs-redesign bounds, craft floors, honest interactive states, frequency-gated interruptible motion, mobile-native/CLS/worst-case hardening, and rendered-surface critique. Skip for backend-only, CLI-only, or non-UI work. |
 | [verify](own/verify/SKILL.md) | Use for golden-path verification, proving invariants, real-CWD caller reach before changing/deleting shared code, non-grep blast-radius audits, or zero-trust audits. Enforces the Proof Ladder, canonical evidence tiers (static < synthetic-real-path < authorized-deployed), 3-tier verification + formal models, non-vacuous negative controls, anti-bypass guards, and fail-closed review gates. |
@@ -68,22 +69,23 @@ An agent sees the router and one line about each skill, and nothing else until i
 
 Claude Code, pi, and Antigravity already log every session on your machine. The `retrospective` skill reads those logs, and nothing needs to be kept up by hand.
 
-- The first time something goes wrong, it gets fixed in the project where it happened.
-- If the same kind of thing happens again, the one skill that should have prevented it changes. If a machine can check it, it becomes code instead.
-- When a new model arrives, rules it no longer needs are deleted.
+- Fix the local cause in its own project. If a shared skill failed, [capture a screened seed](own/report-skill-issue/SKILL.md) rather than editing the skill mid-project. A repeat adds a witness to the existing issue.
+- The Principal Architect [reconciles the related seeds across the library](own/distill/SKILL.md#whole-corpus-check), putting each rule or code check in one home and deleting superseded rules.
+- When a new model arrives, [check whether old rules still earn their place](own/distill/references/landing-check.md).
 
 The reason for each change is in its commit message. `git log -p own/verify/SKILL.md` shows the history of that skill.
 
 ## Commands
 
 - **`skills-digest`** summarizes your recent agent sessions: what they cost, what failed, and how often each skill was opened. It only reads. To run a review every day, see [own/retrospective/README.md](own/retrospective/README.md).
+- **`skills-check-public <draft>`** screens a draft for private details from any project. For public skill seeds, follow the [full privacy gate](own/report-skill-issue/SKILL.md), not just the general-shapes scan.
 - **[tools/guard](tools/guard/README.md)** is an optional hook that refuses a few risky shell commands. It is off until you turn it on.
 
 Optional worker launchers are installed independently of this library.
 
 ## Changing a skill
 
-1. Edit `SKILL.md` in the skill's folder under `own/`. [How to land a skill change](own/distill/references/landing-check.md) covers what works.
+1. Use the [whole-corpus check](own/distill/SKILL.md#whole-corpus-check) to admit the change. Edit the governing `SKILL.md` under `own/` and follow the [landing checks](own/distill/references/landing-check.md).
 2. To add a skill, create the folder and link it from [own/principles/SKILL.md](own/principles/SKILL.md). To remove one, delete the folder and its link.
 3. Run `python3 tools/derive/derive.py all --write` to refresh the table above and the plugin manifests.
 4. Commit. The hook that `install.sh` turned on checks everything:

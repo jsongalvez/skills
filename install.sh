@@ -119,6 +119,7 @@ link_bin() {
   fi
 }
 link_bin skills-digest "$ROOT/own/retrospective/scripts/digest.py"
+link_bin skills-check-public "$ROOT/tools/check_public.py"
 if [ "$BIN_DEST" != "none" ]; then
   for t in "$BIN_DEST"/*; do  # commands this repo used to ship; a dead link of anyone else's is theirs to fix
     [ -L "$t" ] && [ ! -e "$t" ] || continue

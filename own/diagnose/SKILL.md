@@ -43,17 +43,18 @@ Before telling the user something is impossible, costs money, or requires manual
 - **On a 2nd fix for one failure:** state the shared premise behind both failed fixes and run a crucial observation testing it before another edit. If repeats hit a written workflow or runbook, run a read-only branch-by-branch audit ([workflow-audit](../distill/references/workflow-audit.md)).
 - **Owning layer & outside prior art:** name the layer that owns the guarantee, check >=2 outside fields ([research](../research/SKILL.md)) for the structural move.
 - **Routing:** scattered flags/collapsed statuses → [explicit-states](../explicit-states/SKILL.md); opaque artefact with absent/untrusted source → [reconstruct](../reconstruct/SKILL.md).
+- **RESHAPE:** If the substrate or boundary makes the failure class inherent, take it to the [Principal Architect](../principal-architect/SKILL.md#4-standing-architectural-laws).
 
-## 5. Proof Ladder (`derive > block > warn > text`) & Anti-Masking
+## 5. Proof Ladder (`derive > block > warn > prose`) & Anti-Masking
 
 Enforce on the highest machine-sensed rung at the **true owner boundary** (not outer wrapper theater; reuse existing signals, or emit the smallest reliable machine-readable signal before settling for prose):
 1. **Derive:** eliminate impossible states by construction (single source, generated artifact, unforgeable type, closed state model).
 2. **Block at owner boundary:** DB constraint/role/transaction, dispatcher permit, client constructor, schema check, CI, or commit hook.
 3. **Warn on heuristics:** non-blocking sensed flag or heuristic check—never treated as proof.
-4. **Text:** short judgment prose only when no machine can distinguish right from wrong.
+4. **Prose:** short judgment only when no machine can distinguish right from wrong.
 
-- **Ban failure masking:** never hide failures with mocks, swallowed exceptions, silent retries, silent fallbacks, or **coercing uncertain spend/status to zero or green**. Delete silent fallbacks, require the dependency loudly, and strip excuse comments (`fallback`, `temporary`, `hack`, `workaround`).
-- **Differential gating:** isolate, meter, or gate the offending sub-case—**never shrink a global cap** (timeout, memory, context) in a way that breaks healthy callers.
+- **Ban failure masking:** never hide failures with mocks, swallowed exceptions, silent retries, or silent fallbacks. Require dependencies loudly and strip excuse comments. Keep [unknown distinct from zero or green](../explicit-states/SKILL.md).
+- **Differential gating:** route cap/trade-off fixes to [optimize](../optimize/SKILL.md).
 - **Cost & contrast guard:** state enforcement cost, scope permanent tests via [minimum-work](../minimum-work/SKILL.md), and prove detection catches a seeded bad event without blocking an adjacent valid event.
 
 ## 6. Prove the Class Gone

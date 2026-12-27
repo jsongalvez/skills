@@ -43,6 +43,7 @@
       "conditional": {
         "charter": "charter",
         "diagnose": "diagnose",
+        "distill": "distill",
         "experiment": "experiment",
         "observability": "observability",
         "perf": "optimize",

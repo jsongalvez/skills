@@ -76,13 +76,16 @@ def find(name, text, patterns):
     return [f"{name}:{n or 'file name'}: {what}" for n, line in lines for what, rx in patterns if rx.search(line)]
 
 
+def read_drafts(paths):
+    for path in paths:
+        with open(path, encoding="utf-8", errors="replace") as draft:
+            yield os.path.basename(path), draft.read()
+
+
 def main(argv):
     patterns = load_patterns()
-    if argv:
-        texts = {p: open(p, encoding="utf-8", errors="replace").read() for p in argv}
-    else:
-        texts = read_staged_texts(ROOT)
-    found = [hit for name, text in texts.items() for hit in find(name, text, patterns)]
+    texts = read_drafts(argv) if argv else read_staged_texts(ROOT).items()
+    found = [hit for name, text in texts for hit in find(name, text, patterns)]
     if found:
         print("check_public: private text; reword it (there are no exemptions):\n  " + "\n  ".join(found), file=sys.stderr)
     return 1 if found else 0
