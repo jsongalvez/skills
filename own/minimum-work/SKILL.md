@@ -16,12 +16,12 @@ while exists claim c: deleting c leaves contract or preserved guarantee broken o
 halt ; report
 ```
 
-*Provisional review-loop fuse:* when a review loop repeats without new evidence, stop at 3 rounds (provisional, unmeasured—never treat as universal without local measurement) and report open items; reject claims raised in round `n+1` that were already visible in round `n`.
+**Evidence fixed point:** Recover valid acceptance on unchanged `HEAD`; stop redundant review circulation once no new material evidence, changed authority, or unverified defect remains. Route genuine new contrary evidence or missing/stale/malformed proof to the Architect on managed delivery, including real `P0`/`P1` defects missed by an earlier pass. Preserve independent acceptance and all bound exact-head gates; use evidence, not a round count, to decide when to stop.
 
 ## 1. Bind Contract & Preserved Guarantees First
 
 - Derive the requested outcome, preserved guarantees, and smallest acceptance proof directly from the request **before** weighing any proposed fix, refactor, or review comment.
-- **Omit unneeded mechanisms:** drop anything not required by the contract. Check every cap, threshold, or pass mark against limit authority (cite owner quote, contract, policy, or local measurement—otherwise omit).
+- **Omit unneeded mechanisms:** drop anything not required by the contract. Check every cap, threshold, or pass mark against limit authority (cite owner quote, contract, policy, or local measurement—otherwise omit invented limits). Preserve hard outcome invariants, real physical/runtime limits and explicit authorization/safety/format bounds (exact authorized paths, data custody/isolation, spend caps, external formats, real SLOs). Classify arbitrary structural ratchets as Inherited and challenge them through the [Artificial Ratchet Retirement Test (§4)](../principal-architect/references/boundaries-and-deletions.md); keep working indirect guards until a direct outcome oracle is proven, and keep bound constraints until an authorized controlling ruling changes them.
 
 ## 2. Apply the Deletion Test to Every Claim & Finding
 

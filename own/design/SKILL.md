@@ -25,7 +25,7 @@ Prevent **premature travel**: building before proving the direction fits, or pro
 
 ## 3. Pre-Set Bar, Bounds, & Mechanism-Distinct Options
 
-1. **Bar and back-of-envelope bounds above option 1:** write criteria, sourced pass marks, mandatory gates, **kill signs**, good-enough rule, spend cap, and rough bounds (latency, memory, storage, cost, concurrency) *before* listing options.
+1. **Bar and back-of-envelope bounds above option 1:** write criteria, sourced pass marks, mandatory gates, **kill signs**, good-enough rule, spend cap, and rough bounds (latency, memory, storage, cost, concurrency) *before* listing options. Bind mandatory gates to hard outcome invariants, explicit authorization/safety/spend/format bounds (including custody and exact authorized paths), or real physical/runtime bounds. Treat arbitrary structural ratchets as Inherited and route to the [Artificial Ratchet Retirement Test (§4)](../principal-architect/references/boundaries-and-deletions.md); preserve working indirect guards until a direct outcome oracle is proven and keep binding constraints until an authorized ruling changes them.
 2. **2–5 mechanism-distinct options + `status quo`:** options must differ in mechanism, not parameters. Enforce **one accountable owner per boundary** (no split authority) and **decouple contributor/artifact acceptance contracts from harness prompt loaders** (interoperability targets equivalent admissible artifacts, not identical prompt wrappers). For stateful lifecycles, open [explicit-states](../explicit-states/SKILL.md).
 3. **Earn every permanent dependency:** cite prior art by URL (or query/scope), check verified license, **rollback path**, and **re-entry trigger** if deferred. If all options fail the bar, loop back to Step 2.
 

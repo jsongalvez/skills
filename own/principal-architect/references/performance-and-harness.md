@@ -30,9 +30,9 @@ Asymptotic flatness (`O(1)` queries) is necessary for scaling and **never** suff
   - Do **not** subtract independent marginal percentiles (`p95(A+B) - p95(A)` is not `p95(B)`).
   - Do **not** subtract aggregate CPU from elapsed wall time and label the remainder "DB time" (parallel workers, sleeps, I/O, and scheduler waits overlap).
   - Label source-derived operation counts as **counts**, never as elapsed wall time.
-- **Sufficiency check before locking a plan:** Estimate what fraction of the end-to-end gap a proposed intervention can plausibly remove, stating assumptions explicitly. If removing the targeted work still leaves the objective out of reach, reopen the diagnosis instead of locking an insufficient recipe.
+- **Live Bucket-Ceiling Gate:** Before locking multi-lever optimization, measure the essential-work floor and a defensible removable upper bound on the real substrate in the same metric, regime, and completed-work boundary as the required cut. For wall time, account for critical path and concurrency overlap rather than summing parallel CPU or subtracting marginal percentiles. If the measured removable bound cannot close the gap, stop micro-optimization and reframe architecture/cadence; if uncertain, run the cheapest real measurement first.
 - **Work elimination before capacity (No-Hardware-Excuse Law):** Compare mechanisms that remove work (narrowing projections, pipelining or consolidating read exchanges, set-oriented batching, avoiding plan/pool churn, decoupling fixture setup) against scheduling or parallelism changes.
-  - A quieter host or isolated run is a valid **diagnostic control** when documented—never architectural closure for a contention-sensitive requirement.
+  - An isolated matched runner may be the frozen representative regime for a verification-loop gate. A quieter host is only a documented diagnostic control for a contention-sensitive production requirement, never architectural closure.
   - Only when measured essential work genuinely exceeds physical hardware ceilings ([optimize](../../optimize/SKILL.md)) should you escalate capacity, admission control, or service-level targets transparently to the owner.
 
 ---
@@ -40,6 +40,7 @@ Asymptotic flatness (`O(1)` queries) is necessary for scaling and **never** suff
 ## 4. Verification & Feedback-Loop Architecture
 
 Treat test suites, fixtures, and pre-commit/CI loops as first-class engineered systems:
+- **Premise & cadence:** Audit whether local hooks absorb missing CI responsibilities. Replace artificial total-suite ceilings via an authorized ruling with per-operation scaling invariants (bounded SQL/sync counts, per-endpoint latency, zero leaks), slim local hooks, and full-suite execution at an appropriate authorized cadence/runner preserving correctness, coverage, and real spend limits. Neither bumping a static global cap nor shifting the same host bottleneck to pre-push resolves its cause.
 - **Separate proving a mechanism from manufacturing fixture state:** Audit slowest tests for setup/call/teardown splits. Hunt fixtures that repeatedly execute full production pipelines, sleep loops, or per-item serial lease/reap transactions solely to synthesize preconditions for unrelated downstream assertions (e.g., statistical scoring or reporting tests).
 - **Safe fixture decoupling:** Build bulk fixture state at the nearest trustworthy seam on the real scratch store using valid constraints, roles, and clocks, **while retaining** a real-path end-to-end control for the upstream mechanism itself. Prove differential equivalence (identical stored state, seals, and verdicts between old and new setup) before swapping.
 - **Zero weakened oracles:** Never delete real isolation/drift/fresh-schema tests, replace real enforcers with mocks, add test-only production bypass flags (`fsync=False`, skip-auth env vars), or use approximate/asynchronous DB statistics views for exact dirty-state detection.
@@ -48,6 +49,6 @@ Treat test suites, fixtures, and pre-commit/CI loops as first-class engineered s
 
 ## 5. Two-Part Performance Verification
 
-Never force noisy elapsed-time claims into a brittle single-run determinism check, and never let structural counters replace end-to-end timing:
+Never force noisy elapsed-time claims into a brittle single-run determinism check, and never let structural counters replace end-to-end timing. For verification loops, an isolated matched runner may be the frozen representative regime; for contention-sensitive production SLOs, measure the actual required contention regime:
 1. **Deterministic offline structural witness:** Assert exact outputs, preserved safety/snapshot semantics (re-homing any concurrency barrier if SQL shape changed), bounded SQL/sync-exchange counts, zero unintended blob opens, and surviving prepared-plan reuse across clean/dirty transitions.
 2. **Matched-regime empirical timing ([optimize](../../optimize/SKILL.md)):** Run A/A baseline stability and interleaved baseline/candidate trials (`control → candidate → control`) on equivalent completed work, reporting load regime, sample count, measured boundary, tail support, and every known failing run.

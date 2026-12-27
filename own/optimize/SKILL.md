@@ -11,7 +11,7 @@ Make the system faster or cheaper where it actually moves the goal, and prove th
 
 ## 1. Pin Target, Guardrails, Hardware Recipe, & Gap Priority
 
-- Name the primary metric, a **realistic workload** (representative request mix, never toy micro-loops alone), hard **guardrails** (correctness, output equivalence, tail latency, memory/cost caps), and operating regime.
+- Name the primary metric, a **realistic workload** (representative request mix, never toy micro-loops alone), hard **guardrails** (correctness, output equivalence, tail latency, memory/cost caps), and operating regime. Verify target authority: distinguish real SLOs/guardrails and representative completed-work budgets from artificial suite/cadence ratchets; route a suspect premise to [design](../design/SKILL.md) or [principal-architect](../principal-architect/SKILL.md).
 - **Hardware-pinned recipe card:** record exact OS, CPU/GPU, driver/runtime, model, quantization/precision, cache state (warm/cold), and profile—explicitly separating **portable defaults** from **host/stack-specific flags**.
 - Prioritize levers by **gap-to-target (`headroom × leverage`)** rather than polishing already-fast paths.
 
@@ -19,12 +19,12 @@ Make the system faster or cheaper where it actually moves the goal, and prove th
 
 - Measure real capacities directly on this machine (memory/network bandwidth, compute, disk IOPS, RTT, cycle rate)—never trust spec sheets.
 - Locate the **binding resource** ([diagnose](../diagnose/SKILL.md) if unknown); skip slack resources.
-- Compute the physical ceiling (`essential work ÷ binding capacity` plus irreducible serial waits) and current % of ceiling. Report immediately if the target lies beyond physics before spending more effort.
+- Compute the physical ceiling (`essential work ÷ binding capacity` plus irreducible serial waits) and current % of ceiling. Before locking multiple levers, measure the live essential-work floor and defensible removable upper bound in the target's metric, regime, and completed-work boundary; account for critical path and concurrency overlap for wall time. If uncertain, measure the cheapest decisive real contrast. If the ceiling or removable bound cannot meet the target, report immediately and route to [design](../design/SKILL.md)/[principal-architect](../principal-architect/SKILL.md) for architecture/cadence reframing rather than tuning an insufficient bucket or bumping an artificial ratchet.
 
 ## 3. Clear Waste, Price Sub-Cases & Routing Mix, & Lock Regimes
 
 - **Lossless first:** delete unobserved work, reshape data layouts/caching/batching, and eliminate sync stalls before micro-tuning.
-- **Differential cost pricing (never shrink global caps):** when one expensive sub-case (tail route, giant input, uncached OCR, cache miss) drives cost or OOMs, **reject cutting global timeouts, context limits, or memory caps** across healthy callers. Isolate (separate pool/queue), meter, cache, or gate *only* that sub-case.
+- **Differential cost pricing (preserve healthy-caller runtime guardrails):** when one expensive sub-case (tail route, giant input, uncached OCR, cache miss) drives cost or OOMs, **reject cutting runtime timeouts, context limits, or memory/cost caps** across healthy callers. Isolate (separate pool/queue), meter, cache, or gate *only* that sub-case. This protects actual runtime guardrails, not artificial global suite/cadence ratchets.
 - **Workload-mix-weighted routing cost:** price multi-tier/routed architectures using the **actual selector** over a declared workload mix, counting misroutes, escalations, retries, and fallbacks in the denominator. An unknown mix yields a **conditional estimate only**; **an unexplained cost drop is never proof of the claimed mechanism until route distribution and output equivalence are verified**.
 - **Lossless trace deduplication & proportionate tiering:** when replayed multi-turn histories inflate cost, factor repeated prefix events into one stored copy with ordered per-call references guaranteeing **exact request reconstruction** while keeping real retries as distinct events. Keep deterministic validation in code, send narrow binary flags to a calibrated low-cost classifier (escalating uncertain cases), and reserve frontier models for retrieved cited slices—skipping multi-tier plumbing on small one-off high-stakes jobs.
 - **Regime-locked hyperoptimization (only after lossless plateaus):** bind static invariants, collapse layers, or spend a deliberate fidelity budget, recording the exact break boundary.
@@ -39,5 +39,5 @@ Make the system faster or cheaper where it actually moves the goal, and prove th
 
 ## Done when
 - Primary metric, realistic workload, guardrails, hardware-pinned recipe card, live capacities, binding resource, physical ceiling, and % of ceiling are recorded.
-- Expensive sub-cases are isolated without shrinking global caps, and routing claims verify actual route distribution and output equivalence.
+- Expensive sub-cases are isolated without shrinking actual healthy-caller runtime guardrails (timeouts, context limits, memory/cost caps, not artificial suite/cadence ratchets), and routing claims verify actual route distribution and output equivalence.
 - Every kept change clears A/A noise in a commit/config/schema/warm-cold-matched interleaved A/B trial proving timed completion, output equivalence, error bounds, backend separation, and tail support.
