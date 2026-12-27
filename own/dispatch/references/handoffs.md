@@ -21,14 +21,14 @@ Across multi-PR waves, agreed deletions, algorithmic replacements, linked issues
 When an external or upload-only specialist lacks live workspace access, assemble **one** self-executing artifact via the installed packager (raw primary evidence first, actionable brief last) so the owner drops one file and presses Enter—zero file gathering or manual prompt assembly. Keep source scope relevant to the decision boundary rather than bloating bundles with unrelated generated files.
 
 Include in order:
-1. **Section 0: Governing material.** Resolve the composed role set, applicable `upload_base` and `upload_refs` under [dispatch §2](../SKILL.md). Include their verbatim text and pins once each, or the admitted exclusion or no-seat record. Select this section independently of the primary-source file list below.
+1. **Section 0: Governing material.** Follow [skill delivery](skill-delivery.md) for composition, exact pins and embedded material or admitted exception; choose governing material independently of the raw primary-source list.
 2. **Metadata & revision scope:** Repository, base and exact `HEAD` SHA, branch or PR identifier, `DRAFT`/`READY` state, clean/dirty status, and compact diff stat.
 3. **Prior freeze, linked issues, & continuity discrepancies:** Active frozen spec or prior ruling, full verbatim body and material comments of governing issues and promised companion audits, plus any §1 continuity discrepancies.
 4. **Verbatim reviews & raw measurements:** Exact-head adversarial acceptance output, breadth leads explicitly labeled non-gating, and raw profiler or benchmark output—never paraphrased summaries.
 5. **Verbatim numbered primary source:** Exact-head line-numbered files with `sha256` digests whenever the receiver cannot directly read full repository files (a metadata-only connector or file list is not source access).
 6. **Executable brief & return contract:**
    - Exact decision requested (`design` | `merge` | `milestone` | `release`) and verified per-store Data Custody State from its authoritative record—explicitly stating clean-slate deletion freedom only for verified `ZERO` stores (never auto-defaulting `LIVE` or `UNKNOWN` stores).
-   - Applicable reviewer or adversarial-input calibration notes (single-sourced, attached only when that input class is present).
+   - Applicable calibration from [skill delivery](skill-delivery.md), only for the input class present.
    - Output destination, plain-language owner handoff requirement ([ruling-and-owner-handoff](../../principal-architect/references/ruling-and-owner-handoff.md)), and any interrupted-session or tool-limit continuation instruction required by the external interface.
    - Ready closing relay block whenever manual transfer is used:
 
@@ -46,9 +46,8 @@ Include in order:
 Inspect the **rendered final artifact**—not just the request inputs—before transferring it:
 
 - Built via the installed packager for the actual stage. If the packager lacks a required input type (such as linked issues), supply that material through a supported verified input and verify it appears in the rendered file. If a packager flag would advance the wrong delivery stage, stop or use a verified mode rather than mislabeling the stage or silently hand-rolling an incomplete substitute.
-- Inspect the rendered artifact against [dispatch §2](../SKILL.md): each required Section 0 pin is present verbatim once, or the admitted record is present and the exclusion holds in the effective payload. The primary-source file list must neither omit required Section 0 material nor re-emit it or reintroduce excluded bytes. Confirm exact revision and digests, linked issues, prior freeze, and all promised companion audits are present and readable.
-- Recurring footers and calibration notes have **one** producer—never paste into the request text what the packager already emits automatically.
-- Zero artificial word, line, byte, or token caps anywhere in the brief.
+- Verify final governing material and effective exclusions per [skill delivery](skill-delivery.md); verify raw source, exact revisions and digests, linked issues, prior freeze and promised audits are complete/readable. Do not duplicate governing bytes or reintroduce excluded bytes as instructions; an identical pinned source file explicitly scoped as inert evidence follows [blind-gates](blind-gates.md).
+- Reuse the packager’s recurring footers and calibration; never paste a second copy into the request; scrub artificial caps via [frame](../../frame/SKILL.md), preserving historical evidence intact.
 - Separate artifact preparation from transport transfer and state advancement; verify the file arrived cleanly at the configured drop target. If requirements change before pickup, name the superseding artifact clearly.
 
 ## Done when
