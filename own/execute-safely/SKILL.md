@@ -7,15 +7,13 @@ description: Use for multi-step plans, parallel workers, live, shared, paid, or 
 
 Carry out work that could touch something live or shared, spend money/quota, run in parallel, or be interrupted halfway.
 
-**Skip when:** a solo, reversible, 1–2 file local edit with zero live, shared, credential, paid, or parallel exposure (mark `solo` in one line and just do it). *(For local status pages, expiry trackers, or event logs without live/parallel risk, go directly to [observability](../observability/SKILL.md).)*
+**Skip when:** solo reversible local work qualifies for the [principles](../principles/SKILL.md) fast path (obvious cause, no cross-boundary callers, zero live, shared, credential, paid or parallel exposure); mark `solo` and act. For local status pages or event logs with no such risk, use [observability](../observability/SKILL.md).
 
 ## 1. Authority, Reserve-Before-Spend Permits, & Pre-Approval Capacity
 
 - **No authority by implication:** never treat silence, prior read access, or an adjacent approval as permission for mutations, spend, or external pushes ([principles](../principles/SKILL.md)).
 - **Forbid self-authorizing agents & untrusted privileged fork runs:** an agent may never widen its own permissions or approve its own invariant edits; never execute untrusted external PR/fork code in a privileged context carrying secrets or write tokens (e.g., `pull_request_target` running candidate code).
-- **Reserve-before-spend & shared nested quota:** issue an explicit **scoped permit** inside one shared call-boundary quota ledger before any metered or mutating dispatch—including nested helper and judge loops.
-- **Measure live headroom at plan time (before approval):** check live CPU, cgroup-aware RAM, disk, load, and shared quota windows before asking for go-ahead (via `worker-dispatch preflight --json` / `worker-dispatch plan` if installed). Without shell access, flag preflight as an **unverified pre-approval blocker**—never defer it to "after go."
-- **Prompt-cache continuity:** batch waves on one warm model/prefix to preserve cache TTL; never cold-swap models mid-wave on rate limits (pause inside the shared cap instead).
+- **Permits, capacity and prompt-cache continuity:** For metered or mutating dispatch, reserve an explicit scoped permit in one shared call-boundary quota ledger; follow [workers](references/workers.md) §1 for nested calls, pre-approval live headroom on parallel/live/paid/substrate-bearing work (no invented host preflight for pure-logic/no-substrate work), and warm-prefix batching.
 
 ## 2. Point-of-Work Isolation, Inert External Inputs, & Verified Rollback
 
@@ -26,17 +24,13 @@ Carry out work that could touch something live or shared, spend money/quota, run
 
 ## 3. Compartmented Waves, Verified Briefs, & Stop-Scopes
 
-For parallel helpers or long-running jobs, follow [references/workers.md](references/workers.md):
-- Isolate broad read-only scouting (>5 files or wide web scans) into Wave 0 returning compact summaries out of main context.
-- Give parallel writers isolated repo copies/worktrees and **disjoint file ownership**; route shared registries, ledgers, and sequential IDs through one serialized collector, followed by a downstream review wave.
-- Set explicit model and effort on every helper; verify paths, flags, and permissions live (`ls`, `--help`); enforce read-only modes outside the model and log refusals.
-- Classify long/detached children as `attached` or `detached-with-deadline`; bind detached (`nohup`/`setsid`) grandchildren under an explicit stop-scope + deadline (~1.5× expected) with exit reporting and zero polling/sleep loops. On timeout, inspect durable progress first and classify `slow` / `dead` / `blocked`—never blind-restart.
+For parallel helpers or long-running jobs, follow [workers](references/workers.md) §§2–4 for Wave 0 scouting, isolated repo copies (clone or worktree per repo/host rules), disjoint ownership, live-verified briefs, serialized collectors, review and stop-scopes.
 
 ## 4. Observe-Only Shadow or Tiny Real-Path Sentinel
 
 - Before enabling a blocking rule or launching full paid/long batches, run **observe-only** or a **tiny real-path sentinel** (1–few real items) through the real launcher, real quota, and real exit path against pre-stated output, scale, and cost bounds. Never trust `--dry-run`, synthetic mocks, or bare HTTP 200 alone; scrutinize discrepancies even on exit 0 and fix dominant inner-loop bottlenecks first.
 - **Exercise the real user-facing surface end-to-end** and verify the saved record.
-- **Authorized stacked work & fail-closed invariant gates:** before advancing dependent stacked commits/PRs/deploys, verify both head and base and read back actual remote outcomes (`queued`/`pending`/`unknown` is not landed). Changes to security, custody, spend-authority, or data-integrity invariants enforce a **fail-closed independent review gate**—if no independent reviewer/verifier is available, halt and leave blocked rather than waiving review.
+- **Authorized stacked work & invariant gates:** Before advancing dependent stacked changes, verify head and base and read back actual remote outcomes (`queued`/`pending`/`unknown` is not landed); enforce the [fail-closed independent review gate](../verify/references/audit.md).
 - **Safety ≠ scale permission:** a clean sentinel proves safety, not permission to launch bulk production unless the owner already opened that phase. On any failure or leak, trigger Step 2's rollback immediately and hand the concrete counterexample to [diagnose](../diagnose/SKILL.md).
 
 ## 5. Independent Adjudication & Scoped Retraction
@@ -47,11 +41,11 @@ For parallel helpers or long-running jobs, follow [references/workers.md](refere
 
 ## 6. Durable Handoffs & Evidence-Derived Closeout
 
-- **Durable disk handoff:** on any pause, quota stop, cancellation, or transfer, write a checkpoint on disk resolvable from the receiver's normal locator (repo-relative path, pushed branch, or shared workspace—never an unshared `/tmp` folder) carrying: **State** (done vs. remaining with paths/commits), **Ordered action list** (first action verified against live state), **Traps & if/then contingencies**, and a **Receiver startup check** command.
+- **Durable disk handoff:** On pause, quota stop, cancellation or transfer, follow [workers](references/workers.md) §5 checkpoint and receiver startup verification.
 - **User-openable views & immutable logs:** for deliverables, expiry/credit trackers, multi-job statuses, or replayable event logs, follow [observability](../observability/SKILL.md).
 - **Evidence-derived closeout:** verify every promised step from real commits or artifacts (`LANDED`/`USED`, `DROPPED` with reason, `HELD` with date/why, or `OPEN` with owner + next concrete step); check uncommitted changes, stashes, dead helpers, and temp files; separate mechanical/formatting/generated noise from behavioral commits with risk-first review notes (never slip behavior edits into cleanup commits); report in plain language ([principles](../principles/SKILL.md)).
 
 ## Done when
-- Explicit scoped permits, live preflight headroom (or pre-approval blocker), target identity, scratch/inert-input isolation, detector positive control, and verified rollback hold before any live/paid step.
+- Explicit scoped permits and applicable live preflight headroom (or pre-approval blocker), target identity, scratch/inert-input isolation, detector positive control, and verified rollback hold before any live/paid step; required parallel or substrate-bearing preflight cleared before approval.
 - Observe-only or real-path sentinel cleared pre-stated bounds (and stacked remote state was read back), with fail-closed invariant review gates honored.
 - Any shared-artifact dispute was adjudicated independently on evidence, handoffs resolve on disk with live-verified first actions, and every promised item closed from artifact evidence with user-openable views.

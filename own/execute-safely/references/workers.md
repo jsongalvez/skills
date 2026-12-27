@@ -3,13 +3,13 @@
 If you cannot launch helper agents in this environment and the assignment permits solo execution, execute the slices serially yourself and skip worker dispatch. For role-separated delivery, follow [dispatch](../../dispatch/SKILL.md).
 
 ## 1. Pre-Approval Capacity, Shared Quota, & Prompt-Cache Continuity
-- **Measure live headroom before approval (never defer to "after go"):** check CPU load, cgroup-aware RAM (`min(host_avail, cgroup_avail)`, excluding swap), free disk, competing processes, and shared quota windows. If `worker-dispatch` is installed, run `worker-dispatch preflight --json` and `worker-dispatch plan --file plan.json`. Without shell access, flag preflight as an **unverified pre-approval blocker**.
-- **One shared call-boundary quota ledger:** count every nested worker and judge call inside one shared permit/cap (3 helpers × 300 calls = 900); leave headroom for the user's own sessions.
+- **Measure live headroom before approval (never defer to "after go"):** For parallel, live, paid or substrate-bearing dispatch, verify applicable live capacity and shared quota windows; for required host execution include CPU load, cgroup-aware RAM (`min(host_avail, cgroup_avail)`, excluding swap), free disk and competing processes. Discover installed launcher/preflight/plan capabilities with live `--help` and verify actual output. Missing required preflight evidence (including shell access when the check needs it) is an **unverified pre-approval blocker**. Pure-logic/no-substrate work needs no invented host check; its actual route capacity/quota and authorization still bind. The [principles](../../principles/SKILL.md) fast path governs obvious local work with no cross-boundary callers or external risk.
+- **One shared call-boundary quota ledger:** Before any metered or mutating dispatch issue an explicit scoped permit; count every nested worker and judge call against that permit/cap (3 helpers × 300 calls = 900) and leave headroom for the user's own sessions.
 - **Preserve prompt cache:** batch similar waves on one warm model/prefix rather than cold-swapping models mid-wave on rate limits (pause inside the shared cap instead).
 
 ## 2. Compartmented Waves & Disjoint Ownership
-- **Wave 0 (read-only scouting):** offload >5-file or wide web scans to a read-only helper returning a compact summary out of main context; only the coordinator assembles shared delivery records (preserving specialist authorship of substantive findings and rulings).
-- **Disjoint worktrees & file ownership:** give each parallel author its own isolated repo clone/worktree and non-overlapping owned files (a branch alone does not isolate working-tree files).
+- **Wave 0 (read-only scouting):** Offload broad cross-boundary source hunts or wide web scans whose independent evidence gathering and context cost justify a helper, not simple local lookups with an obvious answer and no cross-boundary callers. Return compact source-anchored summaries out of main context; only the coordinator assembles shared delivery records, preserving specialist authorship.
+- **Disjoint copies & file ownership:** Give each parallel author its own isolated repo copy (clone or worktree per repo/host rules) and non-overlapping owned files; a branch alone does not isolate working-tree files.
 - **Serialized shared-file collector + review wave:** route shared registries, ledgers, and sequential IDs through one serialized collector step, followed by a downstream review wave.
 
 ## 3. Live-Verified Scoped Briefs
@@ -26,4 +26,4 @@ If you cannot launch helper agents in this environment and the assignment permit
   - **`blocked`:** waiting on input, quota, permissions, or broken dependency → record blocker, resolve or escalate per [principles](../../principles/SKILL.md), and pause/reassign cleanly.
 
 ## 5. Cold Handoff Resolvability
-Verify every path, diff, branch, and checkpoint referenced in a handoff resolves cleanly from the receiver's normal locator (repo path, pushed branch, shared workspace—never an unshared `/tmp` dir), and run the receiver startup check to prove the first queued action still matches live state (`HEAD`, branch, locks, prerequisites).
+On pause, quota stop, cancellation or transfer, write a durable checkpoint from the receiver's normal locator (repo-relative path, pushed branch or shared workspace, never an unshared temporary folder): state (done vs remaining with paths/commits), ordered actions (first checked against live state), traps/if-then contingencies, and receiver startup-check command. Verify every path, diff, branch and checkpoint resolves there; run the startup check to prove the first queued action still matches live HEAD, branch, locks and prerequisites.
