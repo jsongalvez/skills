@@ -17,18 +17,14 @@ Learn something true about a model, prompt, agent, or dataset, and stop spending
 
 ## 2. Qualify the Gauge Before Trusting Scores
 
-An aggregate agreement rate of 96–98% can catch 0% of the motivating defect. Before any AI judge, rubric, classifier, or proxy gates a decision, qualify it via [references/judges.md](references/judges.md):
-- Prove recall on recorded real failures (by ID) and specificity on adjacent clean controls; declare blind spots (none on the motivating class).
-- **Cross-family & order-swap control:** never let one model family both generate and grade; swap A/B presentation order and report flips separately as instability (never recode flips as ties).
-- Calibrate cheap classifiers against a reference on identical frozen parts (agreement, FN/FP direction, abstain/escalate band); bridge rubric/grader changes without overwriting old scores or retroactively confirming prior claims; keep stress suites disjoint from unseen promotion slices.
+Before a judge, rubric, classifier, or proxy can gate a decision, clear [judge qualification](references/judges.md): per-class sensitivity, adjacent clean controls, cross-family order swaps, and disjoint unseen slices.
 
 ## 3. Fair Comparisons, Exposure Ledger, & Raw Retention
 
-- **Independent units (`n` vs. `reps`):** count `n` strictly in independent units (documents, tasks, source families), never nested clauses, execution retries, or repeated judge calls. **Ban `1/sqrt(n * reps)` effective-sample inflation** (repeats reduce within-case measurement noise, never across-case sampling error).
-- **Causal isolation & delivery accounting:** vary one factor per test; tag multi-lever bundles `isolates: package` (never credit or kill one lever inside a package without factorial contrast). Tag every assigned run `delivered`, `attempted`, `wrong_arm`, or `unknown`, keeping **all assigned runs in the primary denominator**. Measure pre-scoring build/index noise on unchanged builds; block/interleave arms by item.
+- **Fair comparison:** apply [matched-regime delivery accounting](references/fair-tests.md), keeping independent `n` separate from repeats, every assigned run in the denominator, and a package verdict separate from factorial attribution.
 - **Exposure ledger ("unseen to whom"):** log exposed item IDs across tuning and selection (spend/tokens alone do not track exposure); retire exposed items from unseen confirmation immediately.
 - **Raw per-item saving, substrate pinning, & leakage pause:** persist raw per-item outputs with commit-linked receipts (code SHA, runtime/scorer/dataset hash, logs, denominator-fixed full cost) for $0 offline re-scoring. **Substrate drift:** when a runtime, scorer, or measurement dependency changes, stop pooling pre/post runs, quarantine *only* dependent receipts since the last passing scaling check, and rerun a size ladder on the pinned build. **Auto-pause** on suspicious score jumps to audit leakage or broken scorers.
-- **Human rater budget:** price raters in measured active minutes inside daily fatigue limits; log skips/stop reasons honestly and keep adaptive diagnostic reads disjoint from confirmatory win-rate panels.
+- **Human panels:** apply the [rater budget](references/judges.md#5-human-rater-budget) and keep [diagnostic reads separate from confirmation](references/fair-tests.md#3-multi-arm--incomplete-block-design-3-arms).
 
 ## 4. Pre-Kill Audit & Closed Verdicts
 
