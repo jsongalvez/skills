@@ -22,6 +22,8 @@ Asymptotic flatness (`O(1)` queries) is necessary for scaling and **never** suff
 3. **Broken amortization & lifecycle churn:** Trace initialization, reuse, invalidation, and teardown across ordinary transitions. Verify whether caches and prepared statements actually survive the next operation (e.g., `ALTER`, DDL, or session-setting changes like replication-role toggles silently wiping `pg_prepared_statements`), and hunt per-request or per-test connection-pool, worker-thread, or schema-rebuild churn.
 4. **Asymptotic & multiplication traps:** Hunt `N+1` queries, `O(N^2)` nested scans/hashing/concatenation, serial per-item SQL loops inside transactions, per-item blob/file opens on metadata/inspect routes, and unbounded result materialization.
 
+**Why work remains:** When material work repeats or a reuse/optimization branch did not apply, inspect the deciding branch for `applied`, `refused` with the decisive guard or bound, or `unconsidered / unknown`. Prefer an existing on-demand decision trace to downstream counts or universal instrumentation. Check whether diagnostics change execution (for example, by skipping caching or memoization); diagnostic-mode results prove neither stock timing nor equivalence, and missing rows do not prove the work was absent.
+
 ---
 
 ## 3. Honest Statistical Attribution & Sufficiency

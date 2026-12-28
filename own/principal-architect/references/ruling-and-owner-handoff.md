@@ -25,6 +25,7 @@ Order verified findings strictly `P0 → P2`; omit cosmetics. One verified `P0` 
 **Verdict Rules:**
 - **Scope honesty:** Use `design` scope **only** when no implementing diff exists at the pinned revision. At `design` scope, due design/admission prerequisites must `PASS`; future implementation gates stay `NOT RUN`. A design approval **never** certifies implementation, merge, or release.
 - **No conditional approvals or option menus:** "Approve with follow-ups" = `HOLD`. When both `HOLD` and `RESHAPE` fit, `RESHAPE` governs the architecture while any `P0` keeps priority slot #1. A verified `P0` outranks missing files (`HOLD`/`RESHAPE`, listing unread files under `Unverified`).
+- **Bounded-repair ruling:** A `HOLD` that authorizes a bounded repair names the exact reviewed head, the invalidated claims and checks to rerun, and the unaffected proofs to carry forward by prior SHA and artifact digest. State the new `Owner Decision` or explicitly record `None`. The repair returns to exact-new-head acceptance and adjudication.
 - **Containment vs. reshape retirement:** When an active PR needs one bounded containment commit (`HOLD`) before a mandatory `RESHAPE` PR lands, tag the temporary workaround explicitly as `Delete Now (gated on Reshape PR)`—exempting it from blocking the containment commit while making its removal a hard gate on the reshape PR.
 
 ---
@@ -42,7 +43,7 @@ Place every material item in exactly one bucket:
 
 ## 3. Proportional Ruling Structure
 
-Include only sections that carry signal (omit `Packet Falsification` if no packet/summary/digest was supplied; omit `Owner Decision` if none exists; write `none` for empty mandatory disposition buckets). Use the caller's required format when explicitly specified.
+Include only sections that carry signal (omit `Packet Falsification` if no packet/summary/digest was supplied; omit `Owner Decision` if none exists, except that a bounded-repair ruling records `None` explicitly; write `none` for empty mandatory disposition buckets). Use the caller's required format when explicitly specified.
 
 ```markdown
 ## Verdict: APPROVE | HOLD | RESHAPE | REJECT | BLOCKED_ON_SOURCE
@@ -76,7 +77,7 @@ Include only sections that carry signal (omit `Packet Falsification` if no packe
 - <machinery> | reopens when <observable trigger> | locked seam: <contract> | do not build: <forbidden scaffolding>
 
 ## Done when
-- [ ] L1 | <stage/owner; pre-publication local or freeze-preassigned post-publication remote> | <evidence tier> | <mandatory substrate compatibility class & intersecting contracts (exact pin only when load-bearing), isolation, or none: reason> | <frozen setup → action/interleaving/workload/fault → exact expected state, absent forbidden effect, positive control> | `<offline command or freeze-preassigned remote receipt>` | red-at-base / enforcer-disabled: <failure mode> | <PASS | FAIL | NOT RUN>
+- [ ] L1 | <stage/owner + available runner; local pre-publication or freeze-preassigned remote; full / screened / hosted> | <evidence tier> | <mandatory substrate compatibility class & intersecting contracts (exact pin only when load-bearing), isolation, or none: reason> | <frozen setup → action/interleaving/workload/fault → exact expected state, absent forbidden effect, positive control> | `<offline command or freeze-preassigned remote receipt>` | red-at-base / enforcer-disabled: <failure mode> | <PASS | FAIL | NOT RUN>
 
 --- EVIDENCE STOPS HERE ---
 
@@ -86,7 +87,7 @@ Include only sections that carry signal (omit `Packet Falsification` if no packe
 ## Estimates (Agent-Hours — NOT Verified Facts)   *(include only when defensible and useful)*
 - <slice>: <low–high> focused agent-hours (serial/parallel) | oracle: <exists | build first> | waits: <external>
 
-## Owner Decision   *(omit if none)*
+## Owner Decision   *(omit if none, except record `None` on a bounded-repair ruling)*
 - <owner-reserved question per principles> | recommendation: <pick> | if unanswered: <this item waits; unblocked work continues>
 - <if user journey changes: explicit sign-off for the journey below; Step 3 waits for affirmative owner approval>
 
@@ -105,7 +106,7 @@ Include only sections that carry signal (omit `Packet Falsification` if no packe
 
 ## 4. Offline Gate Standards
 
-Every `Lock Now` and `Delete Now` item needs a `Done when` gate; bind the executing stage/owner (producer Step 3 or explicitly freeze-preassigned independent Step 4, coordinator/shared-infrastructure, or final acceptance), required evidence tier, mandatory local executable substrate specified by **compatibility class and intersecting repo/runner/freeze contracts** (pinning an exact engine or tool version only when genuinely load-bearing for the defect under test), and explicit isolation boundary (or `none: reason` for pure-logic work). Explicitly separate **pre-publication local producer checks** from **freeze-preassigned post-publication remote/hosted receipts**, naming exact owner and due stage (e.g., before Step 4 acceptance or merge) with zero retrospective reassignment and zero early-pass laundering.
+Every `Lock Now` and `Delete Now` item needs a `Done when` gate. At freeze time, bind each mandatory check to a concrete available runner, its coverage (`full`, `screened`, or `hosted`), and the executing stage/owner (producer Step 3 or explicitly freeze-preassigned independent Step 4, coordinator/shared-infrastructure, or final acceptance), required evidence tier, mandatory local executable substrate specified by **compatibility class and intersecting repo/runner/freeze contracts** (pinning an exact engine or tool version only when genuinely load-bearing for the defect under test), and explicit isolation boundary (or `none: reason` for pure-logic work). Explicitly separate **pre-publication local producer checks** from **freeze-preassigned post-publication remote/hosted receipts**, naming exact owner and due stage (e.g., before Step 4 acceptance or merge) with zero retrospective reassignment and zero early-pass laundering. For a screened check, name what is outside the screen and where any mandatory excluded proof runs.
 - **Offline means zero external network egress during verification commands.** Permitted local loopback services and isolated scratch instances of required real engines satisfying the compatibility contract are mandatory for Step 3 unless explicitly pre-assigned to a later stage in the freeze. Complete all assigned local proof before authorized draft publication; read back hosted receipts on their assigned exact revision at the bound stage, never retrospectively reassigning a failed producer check or counting a pending receipt as an earlier pass. Where a shared measured regime or hosted-runner gate is genuinely unavailable locally to Step 3, freeze the post-publication owner, due boundary, and Step 3's bounded local structural/correctness claim; no unmeasured speed, hosted-receipt, or deployment claims until that gate runs.
 - **Correctness & structural gates (deterministic offline):** Frozen inputs, injected clock, scratch instance of the real storage engine; mock external transport only, never the enforcer under test. Assert expected output, persisted state, absent forbidden side effects, and a positive control.
   - **Red-then-green honesty:** Defect repairs require **red at base `HEAD`** (reproducing the actual bug before fixing it); "enforcer disabled" is reserved for pre-existing invariants or new preventive boundaries.

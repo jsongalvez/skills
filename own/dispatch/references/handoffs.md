@@ -18,14 +18,14 @@ Across multi-PR waves, agreed deletions, algorithmic replacements, linked issues
 
 ## 2. Self-Contained Single-File Handoff Contract
 
-When an external or upload-only specialist lacks live workspace access, assemble **one** self-executing artifact via the installed packager (raw primary evidence first, actionable brief last) so the owner drops one file and presses Enter—zero file gathering or manual prompt assembly. Keep source scope relevant to the decision boundary rather than bloating bundles with unrelated generated files.
+When an external or upload-only specialist lacks live workspace access, assemble **one** self-executing artifact via the installed packager (raw primary evidence first, actionable brief last) so the owner drops one file and presses Enter—zero file gathering or manual prompt assembly. Keep source scope relevant to the decision boundary rather than bloating bundles with unrelated generated files. For a bounded repair, carry the changed source, invalidated claims, and exact-head delta review; keep governing Section 0 and exact-head receipts verbatim.
 
 Include in order:
 1. **Section 0: Governing material.** Follow [skill delivery](skill-delivery.md) for composition, exact pins and embedded material or admitted exception; choose governing material independently of the raw primary-source list.
 2. **Metadata & revision scope:** Repository, base and exact `HEAD` SHA, branch or PR identifier, `DRAFT`/`READY` state, clean/dirty status, and compact diff stat.
 3. **Prior freeze, linked issues, & continuity discrepancies:** Active frozen spec or prior ruling, full verbatim body and material comments of governing issues and promised companion audits, plus any §1 continuity discrepancies.
-4. **Verbatim reviews & raw measurements:** Exact-head adversarial acceptance output, breadth leads explicitly labeled non-gating, and raw profiler or benchmark output—never paraphrased summaries.
-5. **Verbatim numbered primary source:** Exact-head line-numbered files with `sha256` digests whenever the receiver cannot directly read full repository files (a metadata-only connector or file list is not source access).
+4. **Verbatim reviews & raw measurements:** Exact-head adversarial acceptance output, breadth leads explicitly labeled non-gating, and raw profiler or benchmark output—never paraphrased summaries. In a bounded-repair bundle, link unchanged proof by its prior SHA and artifact digest instead of repacking it.
+5. **Verbatim numbered primary source:** Exact-head line-numbered files with `sha256` digests whenever the receiver cannot directly read full repository files (a metadata-only connector or file list is not source access). For bounded repairs include the changed files and source needed to settle the invalidated claims.
 6. **Executable brief & return contract:**
    - Exact decision requested (`design` | `merge` | `milestone` | `release`) and verified per-store Data Custody State from its authoritative record—explicitly stating clean-slate deletion freedom only for verified `ZERO` stores (never auto-defaulting `LIVE` or `UNKNOWN` stores).
    - Applicable calibration from [skill delivery](skill-delivery.md), only for the input class present.

@@ -1,6 +1,6 @@
 ---
 name: ui-craft
-description: Use when designing, building, polishing, animating, hardening, or critiquing web/app UI, landing pages, dashboards, forms, components, onboarding, mobile web ergonomics, or UX copy. Enforces per-surface modes, brief-wins and refinement-vs-redesign bounds, craft floors, honest interactive states, frequency-gated interruptible motion, mobile-native/CLS/worst-case hardening, and rendered-surface critique. Skip for backend-only, CLI-only, or non-UI work.
+description: Use when choosing end-to-end user journeys or designing, building, polishing, animating, hardening, or critiquing web/app UI, landing pages, dashboards, forms, components, onboarding, mobile web ergonomics, or UX copy. Enforces per-surface modes, brief-wins and refinement-vs-redesign bounds, craft floors, honest interactive states, frequency-gated interruptible motion, mobile-native/CLS/worst-case hardening, and rendered-surface critique. Skip for backend-only, CLI-only, or non-UI work.
 ---
 
 # UI Craft
@@ -45,6 +45,7 @@ Choose by the visitor's job **on this surface**, not by the product's category. 
 
 | Work in front of you | Open |
 |---|---|
+| New core loop or a change to entry, target, handoff, recovery, or completion | [references/user-journey.md](references/user-journey.md) |
 | Hierarchy, layout, density, typography, color/dark mode, imagery, or a new visual direction | [references/composition.md](references/composition.md) |
 | Controls, forms, overlays/focus, async outcomes, onboarding, empty/error states, permissions, or UX copy | [references/interaction.md](references/interaction.md) |
 | Animation, transitions, springs, gestures, motion removal, frame work, or reduced motion | [references/motion.md](references/motion.md) |

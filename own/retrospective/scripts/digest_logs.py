@@ -7,6 +7,7 @@ import datetime as dt
 import json
 import os
 import re
+import shlex
 
 SECRET = re.compile(
     r"((?<![A-Za-z])sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,}|gh[ousr]_[A-Za-z0-9]{20,}|xox[abpr]-[A-Za-z0-9-]{10,}"
@@ -35,10 +36,39 @@ GAP_S = 120  # a pause between two log entries at least this long is listed
 # rejected or masked attempt prints no landing line, a commit run through another tool still does
 # (seen: a hook-rejected commit hidden by `|| echo` counted as one; a commit inside an MCP check runner
 # and `gh repo create --push` counted as zero).
-COMMIT_CMD = re.compile(r"\bgit\b(?:\s+-C\s+\S+|\s+-c\s+\S+|\s+--[\w-]+(?:=\S+)?)*\s+commit\b")
-_SEG = r"(?:[^;&|\n]|\\\n)*"  # rest of one shell command, across `\` line continuations
-PUSH_CMD = re.compile(r"\bgit\b(?:\s+-C\s+\S+|\s+-c\s+\S+|\s+--[\w-]+(?:=\S+)?)*\s+push\b(?!" + _SEG + r"--dry-run)"
-                      r"|\bgh\s+repo\s+create\b" + _SEG + r"--push")
+# Recognize literal command positions, not shell argument text. This is a log reader, not a
+# shell evaluator: substitutions, generated scripts and dynamic codemode calls are not evidence.
+_SHELL_SYNTAX = re.compile(
+    r"""(?P<literal>'[^']*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`)"""
+    r"|(?P<escape>\\.)|(?P<comment>(?<![^ \t\r\n;&|])#[^\n]*)"
+    r"|(?P<here>(?<!<)<<-?(?!<))|(?P<redirect>[<>]&|&>>?)"
+    r"|(?P<open>[$<>]?\(|\$\{)|(?P<close>\))|(?P<brace>\})|(?P<boundary>[;&|\n])"
+    r"""|(?P<unknown>['"`]|\\\Z)""", re.S,
+)
+_HERE_WORD = re.compile(r"""[ \t]*('[^'\n]*'|"[^"\n]*"|\\?[^\s;&|<>'"]+)(?=[ \t\r\n;&|]|$)""")
+_JS_LITERAL = r"""(?P<quote>['"`])(?P<body>(?:\\.|(?!(?P=quote))[^\\])*)(?P=quote)"""
+_CODEMODE_BASH = re.compile(
+    r"\btools\.bash\(\s*\{\s*(?:command|'command'|\"command\")\s*:\s*" + _JS_LITERAL
+    + r"""(?=\s*[,}])|//[^\n]*|/\*.*?\*/|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`""",
+    re.S,
+)
+_JS_ESCAPE = re.compile(r"\\(.)|(\$\{)", re.S)
+_JS_COOKED = {"n": "\n", "r": "\r", "t": "\t", "\n": "", **{c: c for c in "\\'\"`$"}}
+_ENV_ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+_ENV_ARG = {"-u", "--unset", "-C", "--chdir"}
+_ENV_FLAG = {"-i", "--ignore-environment", "-"}
+_GIT_ARG = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env"}
+_GIT_FLAG = {"-P", "-p", "--no-pager", "--paginate", "--bare", "--literal-pathspecs",
+             "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs", "--no-optional-locks"}
+_CLI_DIAGNOSTIC = re.compile(r"^[ \t]*(?:usage:[ \t]+([\w.-]+)(?=[ \t]|$)|([\w.-]+):[ \t]+error:)", re.M)
+_GIT_DIAGNOSTICS = {"git", "gh", "pre-commit", "commit-msg", "pre-push", "pre-receive",
+                    "refcheck", "derive", "check_public", "gitleaks"}
+_GIT_VERB_ARGS = {
+    "commit": {"-m", "--message", "-F", "--file", "-C", "--reuse-message", "-c", "--reedit-message",
+               "--fixup", "--squash", "--author", "--date", "--cleanup", "--trailer", "--pathspec-from-file"},
+    "push": {"-o", "--push-option", "--repo", "--receive-pack", "--exec"},
+}
+_EXIT_CODE = re.compile(r"(?:exited with code|exit (?:code|status)) (\d+)", re.I)
 COMMIT_OUT = re.compile(r"^\[[^\]\n]*?\b([0-9a-f]{7,40})\] ", re.M)  # `[main (root-commit) 010e9ce] msg`
 PUSH_TO = re.compile(r"^To (\S+)\s*$", re.M)
 PUSH_REF = re.compile(r"^ ?[ +*=-]?\s+(\[new (?:branch|tag)\]|[0-9a-f]{7,40}\.\.\.?[0-9a-f]{7,40})\s+\S+\s+->\s+(\S+)", re.M)
@@ -56,7 +86,7 @@ ERROR_KINDS = [
     ("commit refused", None),  # a commit ran, failed, and git printed no landed commit
     ("missing tool", re.compile(r"command not found|No module named|not installed|ModuleNotFoundError")),
     ("ENOENT", re.compile(r"No such file or directory|ENOENT|cannot access|does not exist")),
-    ("non-zero exit", re.compile(r"exited with code (\d+)|exit (?:code|status) (\d+)", re.I)),
+    ("non-zero exit", _EXIT_CODE),
 ]
 
 
@@ -86,18 +116,184 @@ def text_of(content):
     return "\n".join(c.get("text", "") for c in content or [] if isinstance(c, dict) and c.get("type") == "text")
 
 
-def error_kind(text, cmd):
-    writes = COMMIT_CMD.search(cmd) or PUSH_CMD.search(cmd)
+def _after_heredocs(src, pos, pending):
+    """Skip data lines, not commands, for the literal heredocs on the completed shell line."""
+    for marker, strip_tabs in pending:
+        while pos < len(src):
+            end = src.find("\n", pos)
+            if end < 0:
+                end = len(src)
+            line = src[pos:end]
+            pos = min(end + 1, len(src))
+            if (line.lstrip("\t") if strip_tabs else line) == marker:
+                break
+        else:
+            return len(src)
+    return pos
+
+
+def _literal_words(src):
+    try:
+        return shlex.split(src)
+    except ValueError:
+        return []  # incomplete log text, not a proven command
+
+
+def _shell_argv(src):
+    """Split at unquoted operators, then use shlex for argv. Leave opaque syntax unattributed."""
+    start = pos = 0
+    parts, pending, closers = [], [], []
+    opaque_start = None
+    while (m := _SHELL_SYNTAX.search(src, pos)) is not None:
+        pos = m.end()
+        if m["unknown"]:
+            return
+        if m["open"]:
+            if not closers:
+                opaque_start = m.start()
+            closers.append("}" if m["open"] == "${" else ")")
+        elif closers and m[0] == closers[-1]:
+            closers.pop()
+            if not closers:
+                parts.append(src[start:opaque_start] + "$substitution")
+                start = pos
+        elif m["here"]:
+            marker = _HERE_WORD.match(src, pos)
+            words = _literal_words(marker[1]) if marker else []
+            if len(words) != 1:
+                return
+            pending.append((words[0], m["here"] == "<<-"))
+            pos = marker.end()
+        elif m["boundary"]:
+            if not closers:
+                yield _literal_words("".join(parts) + src[start:m.start()])
+                parts.clear()
+            if m["boundary"] == "\n" and pending:
+                pos = _after_heredocs(src, pos, pending)
+                pending.clear()
+            if not closers:
+                start = pos
+        elif not closers:
+            if m["escape"] == "\\\n" or m["comment"]:
+                parts.append(src[start:m.start()])
+                start = pos
+            elif m["literal"] and m[0].startswith("`"):
+                parts.append(src[start:m.start()] + "$substitution")
+                start = pos
+    if not closers:
+        yield _literal_words("".join(parts) + src[start:])
+
+
+def _shell_scripts(src, codemode):
+    if not codemode:
+        yield src
+        return
+    for m in _CODEMODE_BASH.finditer(src):
+        if m["body"] is None:
+            continue
+        escapes = list(_JS_ESCAPE.finditer(m["body"]))
+        # Only static strings in the known shell-call field, never arbitrary strings or JS.
+        if any((e[2] and m["quote"] == "`") or (e[1] and e[1] not in _JS_COOKED) for e in escapes):
+            continue
+        yield _JS_ESCAPE.sub(lambda e: _JS_COOKED[e[1]] if e[1] else e[2], m["body"])
+
+
+def _command_argv(argv):
+    """Strip only known command-position prefixes; ordinary operands cannot start a command."""
+    i = 0
+    # These shell keywords leave the first simple command in the same segment.
+    while i < len(argv) and argv[i] in {"if", "then", "elif", "else", "do", "!"}:
+        i += 1
+    while i < len(argv) and _ENV_ASSIGN.match(argv[i]):
+        i += 1
+    if i < len(argv) and os.path.basename(argv[i]) == "env":
+        i += 1
+        while i < len(argv):
+            word = argv[i]
+            if word == "--":
+                i += 1
+                break
+            if word in _ENV_ARG:
+                i += 2
+            elif word in _ENV_FLAG or word.startswith(("--unset=", "--chdir=")) or _ENV_ASSIGN.match(word):
+                i += 1
+            else:
+                break
+        while i < len(argv) and _ENV_ASSIGN.match(argv[i]):
+            i += 1
+    if i < len(argv) and argv[i] == "command":
+        i += 1
+        if i < len(argv) and argv[i] in {"-p", "--"}:
+            i += 1
+    return argv[i:]
+
+
+def _git_write_options(verb, args):
+    values = _GIT_VERB_ARGS[verb]
+    words = iter(args)
+    for word in words:
+        if word == "--":
+            return
+        if word in values:
+            next(words, None)
+        elif word.startswith("-"):
+            yield word
+
+
+def _git_writes(cmd, codemode=False):
+    writes = set()
+    for src in _shell_scripts(cmd, codemode):
+        for argv in _shell_argv(src):
+            argv = _command_argv(argv)
+            if not argv:
+                continue
+            name = os.path.basename(argv[0])
+            args = argv[1:]
+            if name == "gh" and args[:2] == ["repo", "create"] and "--push" in args[2:]:
+                writes.add("push")
+            if name != "git":
+                continue
+            i = 0
+            while i < len(args):
+                word = args[i]
+                if word in _GIT_ARG:
+                    i += 2
+                elif word in _GIT_FLAG or ("=" in word and word.partition("=")[0] in _GIT_ARG):
+                    i += 1
+                else:
+                    break
+            verb, *opts = args[i:] or [""]
+            if verb in _GIT_VERB_ARGS:
+                non_writing = {"--dry-run", "--help", "-h"} | ({"-n"} if verb == "push" else set())
+                if non_writing.isdisjoint(_git_write_options(verb, opts)):
+                    writes.add(verb)
+    return writes
+
+
+def _non_git_diagnostic(text):
+    usage, errors = set(), set()
+    for program, term in _CLI_DIAGNOSTIC.findall(text):
+        (usage if program else errors).add(program or term)
+    # Named errors are explicit; bare usage can be successful help.
+    exit_code = _EXIT_CODE.search(text)
+    return bool(errors - _GIT_DIAGNOSTICS) or (
+        "card" in usage and exit_code is not None and exit_code[1] == "2"
+    )
+
+
+def error_kind(text, cmd, *, codemode=False):
+    if _non_git_diagnostic(text):
+        m = _EXIT_CODE.search(text)
+        return f"exit {m[1]}" if m and m[1] != "0" else "CLI diagnostic"
+    writes = _git_writes(cmd, codemode)
     for kind, rx in ERROR_KINDS:
         if kind == "commit refused":
-            if COMMIT_CMD.search(cmd) and not COMMIT_OUT.search(text) and "nothing to commit" not in text:
+            if "commit" in writes and not COMMIT_OUT.search(text) and "nothing to commit" not in text:
                 return kind
             continue
         m = rx.search(text)
         if m and (kind != "hook rejected" or writes):
-            if kind == "non-zero exit":
-                return f"exit {m.group(1) or m.group(2)}"
-            return kind
+            return f"exit {m[1]}" if kind == "non-zero exit" else kind
     return "other"
 
 
@@ -148,20 +344,22 @@ class Proc:
             self.mentions.setdefault(rid, t)
 
 
-def tool_result(p, n, cmd, text, t0=None, t1=None):
-    """Count what a git write visibly landed; keep an attempt with no visible landing for reconcile()."""
-    if COMMIT_CMD.search(cmd):
+def tool_result(p, n, cmd, text, t0=None, t1=None, *, codemode=False):
+    """Keep positive Git output; do not infer failed writes from a named CLI diagnostic."""
+    writes = _git_writes(cmd, codemode)
+    ambiguous = _non_git_diagnostic(text)
+    if "commit" in writes:
         shas = set(COMMIT_OUT.findall(text))
         p.commits += len(shas - p.landed)
         p.landed |= shas
-        if not shas:
+        if not shas and not ambiguous:
             p.unlanded.append((n, "commit", cmd, text, t0, t1))
-    if PUSH_CMD.search(cmd):
+    if "push" in writes:
         dest = PUSH_TO.search(text)
         refs = {(dest.group(1), ref, upd) for upd, ref in PUSH_REF.findall(text)} if dest else set()
         p.pushes += bool(refs - p.landed)
         p.landed |= refs
-        if not refs:
+        if not refs and not ambiguous:
             p.unlanded.append((n, "push", cmd, text, t0, t1))
 
 
@@ -304,9 +502,9 @@ def on_message(p, n, d, t, bg):
                 p.bg_value_calls.append((t0 or t, cmd))
         if m.get("isError"):
             p.errors += 1
-            p.errs.append((t, n, error_kind(text, cmd), cmd or name))
+            p.errs.append((t, n, error_kind(text, cmd, codemode=name == "codemode"), cmd or name))
         confirm_skill_reads(p, p.skill_calls.pop(m.get("toolCallId"), []), text, bool(m.get("isError")))
-        tool_result(p, n, cmd, text, t0, t)
+        tool_result(p, n, cmd, text, t0, t, codemode=name == "codemode")
         p.lastline = (n, f"{name} result: {text}")
     elif role == "user":
         text = text_of(m.get("content"))

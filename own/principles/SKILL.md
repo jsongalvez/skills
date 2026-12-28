@@ -37,7 +37,7 @@ For solo coding, use the Method Playbooks. Building or checking your own work do
 | Flags, statuses, nulls, timers, retries, leases, rate-limit/quota exhaustion, or lifecycles where distinct conditions collapse into defaults | [explicit-states](../explicit-states/SKILL.md) |
 | Multi-step plans, parallel workers, live/shared/paid/irreversible actions, pilot runs, large batches, independent disputes, or resumable handoffs | [execute-safely](../execute-safely/SKILL.md) |
 | User-openable reports/views, tracking status/expiry/usage, immutable event logs, or replayable runtime visibility | [observability](../observability/SKILL.md) |
-| Designing, building, polishing, animating, hardening, or critiquing graphical/web UI, landing pages, dashboards, forms, mobile web feel, or UX copy | [ui-craft](../ui-craft/SKILL.md) |
+| Designing, building, polishing, animating, hardening, or critiquing graphical/web UI, end-to-end user journeys, landing pages, dashboards, forms, mobile web feel, or UX copy | [ui-craft](../ui-craft/SKILL.md) |
 | ML, prompt, or eval experiments, judge calibration, holdout exposure tracking, hillclimbing, or stop/promote/rule-out verdicts | [experiment](../experiment/SKILL.md) |
 | Speed, slow test, pre-commit, dev-loop, latency, memory/OOM, token/routing cost, cap trade-offs, or benchmark vetting | [optimize](../optimize/SKILL.md) |
 | Distilling outside ideas into rules, branch-by-branch workflow audits, consolidating overlapping skills/policies, or authoring skills and `AGENTS.md` | [distill](../distill/SKILL.md) |
@@ -53,6 +53,7 @@ For solo coding, use the Method Playbooks. Building or checking your own work do
 
 ## Plain-language handoffs
 - Write for the user, not for your own tooling. Drop internal run/task IDs, tool or skill narration ("I opened skill X"), recovered retry loops, undecoded error codes, and meta-notes about what you left out.
+- **Show the decisive example:** If a subjective or visual verdict, ambiguous label, or next action depends on inspecting an example, put the smallest contestable primary witness in the first handoff (such as the actual input beside its predicted label). Routine deterministic results need only a concise result and exact evidence link. See [observability](../observability/SKILL.md) and [experiment](../experiment/SKILL.md).
 - Whenever summary counts and item lists disagree, reconcile them explicitly before reporting so every total adds up.
 - If work is partially blocked, state: (1) what is done and verified, and (2) for each remaining item, what is left, why it is blocked, and the exact decision or input that unblocks it.
 - **Clean-pass restraint:** when checks pass cleanly and nothing is blocked, keep the confirmation brief—invent zero caveats, extra gates, reruns, or speculative follow-up tickets.

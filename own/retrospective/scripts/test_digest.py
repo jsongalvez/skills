@@ -371,6 +371,61 @@ class DigestTests(unittest.TestCase):
         self.assertEqual([k for _, _, k, _ in p.errs], ["exit 1", "hook rejected", "commit refused"])
         self.assertEqual(L.error_kind("No such file or directory: reminder-hook", "for r in a b; do git -C $r log; done"), "ENOENT")
 
+    def test_git_write_attribution_on_paired_diagnostics(self):
+        card_exit = (
+            "usage: card [-h]\n"
+            "card: error: merged requires a verified merge SHA and remote reference\n"
+            "Command exited with code 2"
+        )
+        fixtures = (
+            ('card event merged --note "git commit pending"', card_exit, ("exit 2", [], 0)),
+            ('git commit -m "message"', "fatal: index update failed\nCommand exited with code 128",
+             ("commit refused", ["commit"], 0)),
+            ('card event merged --note "pending"', card_exit, ("exit 2", [], 0)),
+            ("card event --help && git commit -qm next",
+             "usage: card [-h]\nCommand exited with code 0", (None, ["commit"], 0)),
+            ("other-cli run && git commit -m later",
+             "usage: other-cli [-h]\nother-cli: error: expected an item\nCommand exited with code 2", ("exit 2", [], 0)),
+            ("other-cli run && git commit -m later",
+             "other-cli: error: expected an item\nCommand exited with code 2", ("exit 2", [], 0)),
+            ("git commit -m note", "refcheck: error: missing target\nCommand exited with code 1",
+             ("commit refused", ["commit"], 0)),
+            ("card event merged && git commit -m later && git push", card_exit, ("exit 2", [], 0)),
+            ("git commit -m first && card event merged", "[main 123abcd] first\n" + card_exit, ("exit 2", [], 1)),
+        )
+        for cmd, result, expected in fixtures:
+            with self.subTest(cmd=cmd):
+                p = self._agy([
+                    ("USER_INPUT", {"content": "<USER_REQUEST>check</USER_REQUEST>"}),
+                    ("PLANNER_RESPONSE", {"tool_calls": [
+                        {"name": "run_command", "args": {"CommandLine": cmd}},
+                    ]}),
+                    ("GENERIC", {"status": "DONE", "content": result}),
+                ])
+                self.assertEqual(([kind for _, _, kind, _ in p.errs],
+                                  [kind for _, kind, *_ in p.unlanded], p.commits),
+                                 ([expected[0]] if expected[0] else [], expected[1], expected[2]))
+
+    def test_shell_write_detection_keeps_arguments_and_operators_distinct(self):
+        fixtures = (
+            ("cd /example && env WORK_MODE=check git -C '/example repo' commit -m message", ["commit"]),
+            ("cd /example || git commit -m fallback; printf done | git push\n", ["commit", "push"]),
+            ("git push \\\n --dry-run origin main", []),
+            ("env -- WORK_MODE=check git commit -m '--dry-run'", ["commit"]),
+            ("git push -o '--dry-run' origin main", ["push"]),
+            ('repo=$(pwd); git -C "$repo" commit -qm note', ["commit"]),
+            ("printf '%s' >& git commit", []),
+            ("printf '%s' '&&' git commit", []),
+            (r"printf '%s' \; git push", []),
+            ("printf '%s' 'git commit && git push'; # git commit\nprintf done", []),
+            ("cat <<'END'\ngit commit -m note\nEND\ngit push", ["push"]),
+        )
+        for cmd, expected in fixtures:
+            with self.subTest(cmd=cmd):
+                p = L.Proc("example.jsonl", "log")
+                L.tool_result(p, 1, cmd, "No landing output")
+                self.assertEqual([kind for _, kind, *_ in p.unlanded], expected)
+
     def test_quiet_commit_and_push_landed_only_when_git_history_has_them(self):
         t0, t1 = L.ts_of("2026-11-26T10:00:00Z"), L.ts_of("2026-11-26T10:00:05Z")
         p = L.Proc("x.jsonl", "log")
