@@ -16,14 +16,14 @@ Order verified findings strictly `P0 → P2`; omit cosmetics. One verified `P0` 
 
 | Verdict | Use When |
 |---|---|
-| **`APPROVE`** | Hard outcomes structurally enforced, zero open `P0`/`P1`, zero unresolved suspected `P0`/`P1` or `UNVERIFIED` material packet claims, zero coupled `Delete Now` items (at `milestone`/`release` scope: zero uncoupled `Delete Now` items too), and all blocking gates `PASS`. |
+| **`APPROVE`** | Hard outcomes structurally enforced, zero open `P0`/`P1`, zero unresolved suspected `P0`/`P1` or `UNVERIFIED` material packet claims, zero coupled `Delete Now` items due at this scope (at `milestone`/`release` scope: zero uncoupled `Delete Now` items too), and all due blocking gates `PASS`. |
 | **`HOLD`** | Architecture/substrate is sound, but a verified defect, coupled deletion, owner-reserved decision, missing proof, or unrun/failing gate blocks advancement. |
 | **`RESHAPE`** | The need is real, but the boundary, ownership, or work model is wrong—or Substrate-Mismatch Escalation tripped (architectural/semantic mismatch—excluding proven, disclosed compatible local test-substrate equivalence). Prescribes the replacement design. |
 | **`REJECT`** | Proposal is unsafe or unnecessary and leaves no unmet live-consumer need; prescribes no substitute. |
 | **`BLOCKED_ON_SOURCE`** | Decisive source files or measurements are missing/unreadable; lists exact files/checks needed. |
 
 **Verdict Rules:**
-- **Scope honesty:** Use `design` scope **only** when no implementing diff exists at the pinned revision. A `design` approval specifies what to build and its required gates (`NOT RUN`); it **never** certifies implementation, merge, or release.
+- **Scope honesty:** Use `design` scope **only** when no implementing diff exists at the pinned revision. At `design` scope, due design/admission prerequisites must `PASS`; future implementation gates stay `NOT RUN`. A design approval **never** certifies implementation, merge, or release.
 - **No conditional approvals or option menus:** "Approve with follow-ups" = `HOLD`. When both `HOLD` and `RESHAPE` fit, `RESHAPE` governs the architecture while any `P0` keeps priority slot #1. A verified `P0` outranks missing files (`HOLD`/`RESHAPE`, listing unread files under `Unverified`).
 - **Containment vs. reshape retirement:** When an active PR needs one bounded containment commit (`HOLD`) before a mandatory `RESHAPE` PR lands, tag the temporary workaround explicitly as `Delete Now (gated on Reshape PR)`—exempting it from blocking the containment commit while making its removal a hard gate on the reshape PR.
 
@@ -35,6 +35,8 @@ Place every material item in exactly one bucket:
 - **`Lock Now`:** Durable boundary contracts, structural enforcers, root-cause reshapes, verified `P0`/`P1` repairs, and missing offline oracles (build the oracle first if none exists).
 - **`Delete Now`:** Verified dead surface, obsolete shims/stubs/enums/switches, artificial ratchets, and temporary workarounds retired by a reshape. Tag each cut as **`coupled`** (blocks this PR), **`pre-milestone`** (assigned explicit cleanup slice before next feature/milestone, never optional backlog), or **`gated on Reshape PR`** (temporary containment only).
 - **`Defer Cleanly`:** Unearned runtime machinery or future extensions. State: (1) observable reopen trigger, (2) locked seam admitting it with zero core DDL rewrites, and (3) explicit do-not-build list (zero stubs, flags, or placeholder columns).
+
+**User-facing changes:** If the freeze or a `Delete Now` item adds, removes, or substitutes an interaction, screen flow, or core capability, apply the [user-journey sign-off](#5-plain-language-explanation-for-the-owner). Do not bury the journey in disposition bullets.
 
 ---
 
@@ -86,12 +88,17 @@ Include only sections that carry signal (omit `Packet Falsification` if no packe
 
 ## Owner Decision   *(omit if none)*
 - <owner-reserved question per principles> | recommendation: <pick> | if unanswered: <this item waits; unblocked work continues>
+- <if user journey changes: explicit sign-off for the journey below; Step 3 waits for affirmative owner approval>
 
 ## Reverses This Ruling
 - <exact source or measurement observation that flips the verdict>
 
 ## For the Owner
 <Plain-language explanation per §5>
+
+### Before vs. After User Journey   *(required if the user journey changes)*
+- Before: 1. <first step the user takes> 2. <what happens next>
+- After: 1. <first step the user takes now> 2. <what happens next now>
 ```
 
 ---
@@ -115,5 +122,7 @@ The technical ruling serves the builder; the owner decides on it and may not rea
 2. **Parts involved:** Only components tied to the findings—what each does and what breaks if it fails. Give each a plain name (putting its real code/table/endpoint name in brackets on first mention so it matches the PR).
 3. **Each `P0`/`P1` problem (worst first):** Title states what goes wrong for the owner. Walk step by step through a concrete case until reaching the consequence they care about (money lost, secret exposed, wasted time, untrusted result). Distinguish **observed live** vs. **found statically** vs. **illustrative example** clearly. In a separate paragraph, explain what the fix/reshape changes, why it stops the whole class, and what the owner will notice afterward. (Group `P2` cleanups into one closing sentence.)
 4. **Your choice:** What fact the choice turns on, trade-offs, recommendation, and reversibility—or state "No choice needed." For owner-reserved choices, silence never ships a new business rule or unauthorized change: state clearly that the choice waits while unblocked work continues.
+
+**User-journey sign-off:** When a freeze or deletion adds, removes, or substitutes a user-facing interaction, screen flow, or core capability, include **Before vs. After User Journey** here in plain words, step by step: what the user does, what they see, and what they can no longer do (or can now do). Keep it out of the technical deletion bullets. Record an explicit entry in `## Owner Decision` and require affirmative owner sign-off before Step 3 starts. Internal dead-code removal with no journey change skips this gate.
 
 Omit `path:line` anchors here; keep every unverified fact explicitly labeled unverified.

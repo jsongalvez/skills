@@ -60,6 +60,8 @@ check "the router reaches every skill by absolute path" routes_everything "$A/.c
 check "no pi settings invented" test ! -e "$A/.pi"
 check "no retired command linked" test ! -e "$A/.local/bin/skills-maintain"
 check "skills-digest is bundled" test -L "$A/.local/bin/skills-digest" -a -x "$A/.local/bin/skills-digest"
+check "skills-check-public is bundled" test -L "$A/.local/bin/skills-check-public" -a -x "$A/.local/bin/skills-check-public"
+check "skills-check-public points at the bundled scanner" test "$(readlink "$A/.local/bin/skills-check-public")" = "$R/tools/check_public.py"
 check "no bundled worker-dispatch entry" no_entry "$A/.local/bin/worker-dispatch"
 snap "$A" > "$T/1"; run "$A" >/dev/null; snap "$A" > "$T/2"
 check "a second run changes nothing" cmp "$T/1" "$T/2"
@@ -69,6 +71,8 @@ mkdir -p "$T/project"; git init -q "$T/project"
 from_project() { (cd "$T/project" && env -i PATH="$A/.local/bin:$PATH" HOME="$A" "$@"); }
 check "skills-digest" from_project skills-digest
 check "skills-digest --help" from_project skills-digest --help
+printf 'A clean draft.\n' > "$T/project/draft.md"
+check "skills-check-public reads a draft from unrelated CWD" from_project skills-check-public draft.md
 
 echo "-- a home with the user's own things"
 B="$T/b"; mkdir -p "$B/.claude/skills/mine" "$B/.local/bin" "$B/.pi/agent"

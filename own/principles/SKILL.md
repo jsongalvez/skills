@@ -41,6 +41,7 @@ For solo coding, use the Method Playbooks. Building or checking your own work do
 | ML, prompt, or eval experiments, judge calibration, holdout exposure tracking, hillclimbing, or stop/promote/rule-out verdicts | [experiment](../experiment/SKILL.md) |
 | Speed, slow test, pre-commit, dev-loop, latency, memory/OOM, token/routing cost, cap trade-offs, or benchmark vetting | [optimize](../optimize/SKILL.md) |
 | Distilling outside ideas into rules, branch-by-branch workflow audits, consolidating overlapping skills/policies, or authoring skills and `AGENTS.md` | [distill](../distill/SKILL.md) |
+| Shared skill failed, was skipped, or was missing mid-project | [report-skill-issue](../report-skill-issue/SKILL.md) |
 | Daily reviews, untriaged session reports, weighing spend vs value from logs, auditing skill health, or routing repeated misses | [retrospective](../retrospective/SKILL.md) |
 
 ## Act vs. ask

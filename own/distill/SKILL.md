@@ -20,11 +20,17 @@ Turn raw observations, repeated misses, or outside ideas into the smallest durab
 - **Single-source compression & anchors:** keep every normative law in one canonical owner backed by exact-revision **`claim → owner → witness`** anchors. Never copy normative policy into harness wrappers or duplicate prose across sibling skills or prompts.
 - **Read-only branch-by-branch workflow audit:** when auditing any executable workflow, pipeline, brief, plan, or runbook, open [references/workflow-audit.md](references/workflow-audit.md) and leave the subject strictly read-only unless asked to edit.
 - **Placement:** keep short micro-clauses inline at one owner; extract a standalone skill or reference only when embedding compresses a multi-step discipline or couples unrelated callers.
-- **Four-step corpus consolidation (scattered or conflicting obligations):**
-  1. Audit with exact `file:line` citations and assign per-finding dispositions (**`keep` | `merge` | `split`**), escalating ambiguous policy choices to the owner ([principles](../principles/SKILL.md)).
-  2. Pre-register disguised positive cases (where the rule must fire) and adjacent clean contrast cases (where it must stay out of the way), confirming a demonstrated baseline miss on the unedited hosts before editing.
-  3. Consolidate onto one canonical owner (backed by code/hook when machine-sensed), delete every duplicate fragment in other hosts leaving at most a 1-line `trigger → target` pointer, and regenerate any derived tables/manifests.
-  4. Verify affected-skill regression checks and clean controls pass with zero host regressions before closing.
+
+### Whole-Corpus Check
+
+For `jsongalvez/skills`, the Principal Architect batches non-emergency seeds: the bundle must include **all related open seeds**, a deterministic map of the pinned tracked corpus (paths from the Git tree, obligations, and their current owners and links), and the `distill` composition trigger. A brief containing only seed-named files is not a corpus map; do not freeze a keyhole bundle.
+
+1. **Canonical owner:** Cite exact `file:line` and assign each obligation to one home (code when machine-sensed). Record `keep | merge | split` and escalate ambiguous policy to the owner.
+2. **Siblings and spine:** Trace each affected call and trigger through sibling skills and the role/orchestration spine. Leave at most a one-line trigger-to-owner pointer in each non-owner.
+3. **Same-wave deletion:** Remove superseded rules and their exclusive scaffolding in the same wave. Check only affected prose or enforcers via the [landing check](references/landing-check.md).
+4. **Composition and router parity:** Verify the trigger and owner agree in [composition.json](../dispatch/composition.json) and the [principles router](../principles/SKILL.md); regenerate derived outputs.
+
+The only emergency exception is an active live-delivery deadlock: trace the full affected spine even for a narrow unblocking repair, and carry the seed into the next corpus sweep.
 
 ## 3. Pick Strongest Enforcement Form & Graduate Repeated Flows to Code
 
@@ -46,8 +52,8 @@ Score rivals (including `status quo`) down the Proof Ladder ([diagnose](../diagn
 7. **Positive targets:** use clear domain terms; state what to do, pairing negations strictly with recurring traps and the replacement action.
 8. **Single source, no caches:** point to `--help`, configs, or canonical owners; zero repo-relative script paths or single-vendor assumptions.
 9. **No artificial length ratchets:** never impose word, line, or byte caps (they compress prose into unreadable density). Cut rules when they stop earning their place, and prune obsolete scaffolding on model jumps ([landing-check](references/landing-check.md)).
-10. **Contrast-case verification:** confirm candidate prose beats the baseline on concrete positive + clean contrast cases with zero host regressions; cut edits that tie baseline or over-trigger.
+10. **Static walkthrough:** check affected prose against the recorded incident and adjacent clean control per [landing-check](references/landing-check.md#1-pre-block-check-against-real-incidents--clean-controls).
 
 ## Done when
 - Domain-free outcome is proven distinct (or closed as covered), obligations map to one canonical owner with `claim → owner → witness` anchors, and workflow audits ran read-only where applicable.
-- Strongest enforcement rung was chosen (preferring deterministic drift checks and skill-to-code graduation), landing/pre-block checks and inert-data fossil audit rules cleared where triggered, and authored prose obeys all 10 writing rules.
+- Strongest enforcement rung was chosen; the Whole-Corpus Check, landing/pre-block checks, and inert-data fossil audit cleared wherever triggered. Authored prose follows the writing rules.

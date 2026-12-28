@@ -22,6 +22,7 @@ halt ; report
 
 - Derive the requested outcome, preserved guarantees, and smallest acceptance proof directly from the request **before** weighing any proposed fix, refactor, or review comment.
 - **Omit unneeded mechanisms:** drop anything not required by the contract. Check every cap, threshold, or pass mark against limit authority (cite owner quote, contract, policy, or local measurement—otherwise omit invented limits). Preserve **hard outcome invariants, real physical/runtime limits, and explicit authorization, safety, custody, spend, and format boundaries** (including exact authorized file/path scopes, data custody, explicit spend caps, external format limits, and real SLOs)—never unilaterally exempting a bound constraint mid-build without an authorized controlling ruling. Challenge **arbitrary structural ratchets** via the single canonical [Artificial Ratchet Retirement Test (§4)](../principal-architect/references/boundaries-and-deletions.md), retaining any working indirect guard protecting a genuine outcome until a direct outcome oracle is proven.
+- If a proposed cut changes the user journey, apply the [Architect user-journey sign-off](../principal-architect/references/ruling-and-owner-handoff.md#5-plain-language-explanation-for-the-owner).
 
 ## 2. Apply the Deletion Test to Every Claim & Finding
 

@@ -91,6 +91,36 @@ class CheckPublicTests(unittest.TestCase):
             fh.write(f"moved from {MOUNT}\n")
         self.assertEqual(self.run_check(body).returncode, 1)
 
+    def home_draft(self, text):
+        # A second slash preserves the absolute-home shape inside an isolated fixture.
+        relative = "ho" + "me/alice/draft.md"
+        self.write(relative, text)
+        return f"{self.repo}//{relative}"
+
+    def test_clean_home_draft_passes_without_scanning_parent_directories(self):
+        draft = self.home_draft("Plain draft.\n")
+        p = self.run_check(draft)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertNotIn(draft, p.stderr)
+
+    def test_dirty_home_draft_is_rejected_without_echoing_content_or_path(self):
+        private = "fixture-private-draft-term"
+        terms = self.write("terms.txt", private + "\n")
+        draft = self.home_draft(f"Plain draft.\n{private}\n")
+        p = self.run_check(draft, terms=terms)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("draft.md:2: private-terms line 1", p.stderr)
+        self.assertNotIn(draft, p.stderr)
+        self.assertNotIn(private, p.stderr)
+
+    def test_files_with_the_same_basename_are_all_checked(self):
+        dirty = self.write("first/draft.md", MOUNT)
+        clean = self.write("second/draft.md", "Plain draft.\n")
+        p = self.run_check(dirty, clean)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("draft.md:1: a mounted disk", p.stderr)
+        self.assertNotIn(MOUNT, p.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
