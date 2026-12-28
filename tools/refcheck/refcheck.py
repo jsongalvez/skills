@@ -13,6 +13,7 @@ No exemption list.
                from other projects, where that path does not exist
 """
 import argparse
+from bisect import bisect_right
 from collections import namedtuple
 import html
 import json
@@ -33,15 +34,17 @@ INLINE_TOKEN = re.compile(CODE.pattern + r"|<!--|`+")
 FENCE = re.compile(r"^\s*(?:>\s*)*(`{3,}|~{3,})(.*)$")
 HEADING = re.compile(r"^ {0,3}(?:>[ \t]*)*#{1,6}(?:[ \t]+|$)(.*)$")
 SETEXT = re.compile(r" {0,3}(?:=+|-+)[ \t]*")
+THEMATIC = re.compile(r" {0,3}(?:(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|(?:-[ \t]*){3,})")
 BLOCK = re.compile(r"^(?: {4}|\t|[ \t]*(?:>|\| |[-+*][ \t]|\d+[.)][ \t]|\[[^]]+\]:))")
 TAG = re.compile(r"""</?([a-z][\w:-]*)(?:\s+(?:"[^"]*"|'[^']*'|[^"'<>])*)?\s*/?>""", re.I)
 ATTRIBUTE = re.compile(r"""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))""")
 DEST = r"(?:(?:<(?P<angle>[^<>\n]+)>)|(?P<bare>(?:\\.|[^\s()<>\\]|\([^()\n]*\))+))"
-TITLE = r"""(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^\n)]*\)))?[ \t]*"""
+TITLE = r"""(?:[ \t\n]+(?:"[^"]*"|'[^']*'|\([^\n)]*\)))?[ \t\n]*"""
 LABEL = r"\[(?P<label>(?:\\.|[^\]\\\n])*)\]"
-LINK = re.compile(r"(?<!\\)(?P<image>!?)" + LABEL + r"\([ \t]*" + DEST + TITLE + r"\)")
+INLINE_DEST = re.compile(r"\([ \t\n]*" + DEST + TITLE + r"\)")
 DEFINITION = re.compile(r" {0,3}" + LABEL + r":[ \t]*" + DEST + TITLE)
-REFERENCE = re.compile(r"(?<!\\)(?P<image>!?)" + LABEL + r"(?:\[(?P<key>[^\]\\\n]*)\])?")
+REFERENCE_LABEL = re.compile(r"\[((?:\\.|[^\[\]\\\n])*)\]")
+BRACKETS = re.compile(r"\\[^\n]|!?\[|\]")
 EXTERNAL = re.compile(r"(?:[a-z][a-z0-9+.-]*:|//)", re.I)
 REFERENCE_PATH = re.compile(r"own/[^/]+/references/.+\.md")
 KEYWORDS = {term: re.compile(rf"(?<!\w){re.escape(term)}(?:s)?(?!\w)", re.I)
@@ -49,6 +52,7 @@ KEYWORDS = {term: re.compile(rf"(?<!\w){re.escape(term)}(?:s)?(?!\w)", re.I)
                          "proof ladder", "ratchet", "unknown", "whole-corpus")}
 Page = namedtuple("Page", "lines anchors links")
 Link = namedtuple("Link", "line target path anchor image")
+LinkSpan = namedtuple("LinkSpan", "start label_start label_end end target image")
 REPO_PATH = re.compile(r"`((?:\.\./|[\w.-]+/)[\w./-]*)`")
 PLACEHOLDER = re.compile(r"[*<>{}$|\\]|(^|/)[A-Z](/|$)")
 NAME = re.compile(r"[a-z0-9-]{1,64}")
@@ -157,6 +161,8 @@ def markdown_lines(text):
                 prose.append(" ")
             elif match[0] == "<!--":
                 commenting = True
+                visible.append(" ")
+                prose.append(" ")
             else:
                 if not HEADING.match(raw):
                     code_end = continued_code_end(raw_lines, i, match[0])
@@ -170,9 +176,57 @@ def markdown_lines(text):
         yield n, "".join(visible), "".join(prose)
 
 
-def plain_heading(text):
+def reference_key(label):
+    return " ".join(label.split()).casefold()
+
+
+def link_spans(text, definitions):
+    """Scan one prose paragraph; keep source offsets for graph edges and labels for headings."""
+    openers = []
+    pos = 0
+    last_link = -1
+    while token := BRACKETS.search(text, pos):
+        pos = token.end()
+        if token[0] in ("[", "!["):
+            openers.append(token)
+        elif token[0] == "]" and openers:
+            opening = openers.pop()
+            image = opening[0] == "!["
+            if not image and opening.start() < last_link:
+                continue  # Links may contain images, but may not contain another link.
+            suffix = INLINE_DEST.match(text, pos)
+            if suffix:
+                target = suffix["angle"] or suffix["bare"]
+            elif definitions:
+                suffix = REFERENCE_LABEL.match(text, pos)
+                label = suffix if suffix and suffix[1] else REFERENCE_LABEL.fullmatch(
+                    text, opening.end() - 1, pos)
+                target = definitions.get(reference_key(label[1])) if label else None
+            else:
+                target = None
+            if target is not None:
+                if suffix:
+                    pos = suffix.end()
+                if not image:
+                    last_link = opening.start()
+                yield LinkSpan(opening.start(), opening.end(), token.start(), pos, target, image)
+
+
+def plain_heading(text, definitions):
+    # Mask code at the same offsets, then keep only rendered label text for links.
+    masked = CODE.sub(lambda code: " " * len(code[0]), text)
+    markup = sorted(bounds for span in link_spans(masked, definitions) for bounds in (
+        (span.start, span.label_start), (span.label_end, span.end)))
+    parts = []
+    start = 0
+    for left, right in markup:
+        parts.append(text[start:left])
+        start = right
+    parts.append(text[start:])
+    text = "".join(parts)
+
     def inline_markup(part):
-        part = LINK.sub(r"\g<label>", TAG.sub("", part))
+        part = TAG.sub("", part)
         # Underscores in a word are literal; matched emphasis delimiters are not.
         part = re.sub(r"(?<!\w)(_+)(?=\S)(.+?)(?<=\S)\1(?!\w)", r"\2", part)
         return html.unescape(part).replace("*", "").replace("~", "")
@@ -186,7 +240,7 @@ def plain_heading(text):
     return "".join(parts)
 
 
-def heading_anchors(lines):
+def heading_anchors(lines, definitions):
     """GitHub heading slugs from rendered text, with per-document collision numbering."""
     used = set()
     next_suffix = {}
@@ -204,7 +258,7 @@ def heading_anchors(lines):
                 para.append(line.strip())
             continue
         para.clear()
-        plain = plain_heading(heading).strip().lower()
+        plain = plain_heading(heading, definitions).strip().lower()
         base = "".join("-" if c == " " else c for c in plain
                        if c in " -_" or unicodedata.category(c)[0] in "LMN")
         slug = base
@@ -242,30 +296,51 @@ def resolve_link(path, target):
     return target_file, unquote(anchor)
 
 
+def link_paragraphs(uses):
+    paragraph = []
+    for n, prose in uses:
+        block = (BLOCK.match(prose) or HEADING.match(prose) or SETEXT.fullmatch(prose)
+                 or THEMATIC.fullmatch(prose))
+        if paragraph and (block or n != paragraph[-1][0] + 1):
+            yield paragraph
+            paragraph = []
+        if block:
+            yield [(n, prose)]  # Still check single-line links in headings, lists and tables.
+        else:
+            paragraph.append((n, prose))
+    if paragraph:
+        yield paragraph
+
+
 def markdown(path, text):
     lines = list(markdown_lines(text))
     definitions = {}
     all_links = []
     uses = []
     for n, _, prose in lines:
-        if not prose:
+        if not prose or not prose.strip():
             continue
         match = DEFINITION.fullmatch(prose)
         if match:
-            definitions.setdefault(" ".join(match["label"].split()).casefold(), match["angle"] or match["bare"])
+            definitions.setdefault(reference_key(match["label"]), match["angle"] or match["bare"])
         else:
             uses.append((n, prose))
-    for n, prose in uses:
-        targets = [(m["angle"] or m["bare"], bool(m["image"])) for m in LINK.finditer(prose)]
-        for m in REFERENCE.finditer(LINK.sub(" ", prose)):
-            key = " ".join((m["key"] or m["label"]).split()).casefold()
-            if key in definitions:
-                targets.append((definitions[key], bool(m["image"])))
-        for target, image in targets:
-            resolved = resolve_link(path, target)
+    for paragraph in link_paragraphs(uses):
+        offsets = [0]
+        for _, prose in paragraph:
+            offsets.append(offsets[-1] + len(prose) + 1)
+        joined = "\n".join(prose for _, prose in paragraph)
+        image_end = 0
+        for span in sorted(link_spans(joined, definitions)):
+            if span.start < image_end:
+                continue  # Rendered image descriptions are not navigation.
+            if span.image:
+                image_end = span.end
+            resolved = resolve_link(path, span.target)
             if resolved is not None:
-                all_links.append(Link(n, target, *resolved, image))
-    return Page(lines, heading_anchors(lines), all_links)
+                n = paragraph[bisect_right(offsets, span.start) - 1][0]
+                all_links.append(Link(n, span.target, *resolved, span.image))
+    return Page(lines, heading_anchors(lines, definitions), all_links)
 
 
 def check_lines(path, page, pages, tree, check_tops, removed_exact):

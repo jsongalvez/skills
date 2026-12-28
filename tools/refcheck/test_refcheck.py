@@ -279,6 +279,79 @@ closes`` and [real](#below).
             subprocess.run(["git", "-C", tmp, "add", "tools/other.py"], check=True, env=env)
             self.assertEqual(len(refcheck.check(refcheck.staged(tmp))), 1)
 
+    def test_balanced_reference_labels_use_definitions(self):
+        ref = "own/verify/references/guide.md"
+        readme = f"[Guide [v2]][manual]\n\n[manual]: {ref}#fixed\n"
+        self.assertEqual(self.found(files={"README.md": readme, ref: "# Fixed\n"}), [])
+        self.assertFlags({"README.md": readme}, f"README.md:1: link to {ref}#fixed")
+
+
+class StagedMarkdownTests(unittest.TestCase):
+    ref = "own/verify/references/guide.md"
+
+    def assertStaged(self, readme, *, tracked=False, error=None):
+        with tempfile.TemporaryDirectory() as scratch:
+            repo = Path(scratch, "repo")
+            source = repo / "tools/refcheck/refcheck.py"
+            source.parent.mkdir(parents=True)
+            shutil.copyfile(refcheck.__file__, source)
+            files = {**GOOD, "README.md": readme}
+            if tracked:
+                files[self.ref] = "# Fixed\n"
+            for path, text in files.items():
+                dest = repo / path
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text(text, encoding="utf-8")
+            env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+            for args in (("init", "-q"), ("add", ".")):
+                subprocess.run(["git", *args], cwd=repo, env=env, check=True)
+            checked = subprocess.run([sys.executable, str(source)], cwd=scratch, env=env,
+                                     capture_output=True, text=True)
+            self.assertEqual(checked.returncode, 1 if error else 0, checked.stderr)
+            if error:
+                self.assertIn(error, checked.stderr)
+
+    def test_staged_heading_slugs_use_rendered_link_labels(self):
+        for label, definition in (
+            ("[Docs][reference]", "[reference]: https://example.org/docs"),
+            ("[Docs][]", "[Docs]: https://example.org/docs"),
+            ("[Docs]", "[Docs]: https://example.org/docs"),
+        ):
+            heading = f"## API {label}\n\n{definition}\n\n"
+            with self.subTest(label=label, anchor="api-docs"):
+                self.assertStaged(heading + "[ok](#api-docs)\n")
+            with self.subTest(label=label, anchor="api-docsreference"):
+                self.assertStaged(heading + "[bad](#api-docsreference)\n",
+                                  error="README.md:5: link to #api-docsreference has no anchor")
+
+        self.assertStaged("## API [Docs [v2]](https://example.org/docs)\n\n[ok](#api-docs-v2)\n")
+
+    def test_staged_balanced_wrapped_and_image_labels_resolve(self):
+        for form in (
+            "[Guide [v2]]({dest})",
+            "[Guide](\n{dest}\n)",
+            "[Multi\nLine]({dest})",
+            "[![badge](own/verify/references/audit.md)]({dest})",
+        ):
+            with self.subTest(form=form, target="tracked"):
+                self.assertStaged("Intro\n\n" + form.format(dest=f"{self.ref}#fixed") + "\n", tracked=True)
+            with self.subTest(form=form, target="missing"):
+                self.assertStaged("Intro\n\n" + form.format(dest="missing.md") + "\n",
+                                  error="README.md:3: link to missing.md does not resolve")
+
+    def test_staged_comments_and_block_boundaries_do_not_manufacture_edges(self):
+        for link in (
+            f"[Guide]<!-- note -->(<{self.ref}#fixed>)",
+            f"[Guide](\n\n{self.ref}#fixed\n)",
+            f"[Guide](\n~~~\n~~~\n{self.ref}#fixed\n)",
+        ):
+            with self.subTest(link=link):
+                self.assertStaged(link + "\n", tracked=True, error=f"{self.ref}: orphan reference")
+        self.assertStaged(f"[Guide <!-- note -->]({self.ref}#fixed)\n", tracked=True)
+        self.assertStaged("[Guide](\n***\n)\n")
+
+
+
 
 if __name__ == "__main__":
     unittest.main()
