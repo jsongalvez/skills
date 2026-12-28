@@ -15,12 +15,12 @@ Find what is already known from primary witnesses you checked yourself, and repo
 
 Always search **both** tracks so neither practitioner reality nor cross-field breakthroughs are missed:
 
-1. **Actors & solution-neutral jobs:** list asker, builder, operator, and **maintainer** (most often forgotten); turn complaints into 3–8 verb-object-constraint jobs without product nouns.
+1. **Actors & solution-neutral jobs:** decompose the complaint by [actor and job](references/channels.md#1-actor--per-actor-job-decomposition-before-searching), including the maintainer.
 2. **Record first guesses, then search both tracks:**
-   - **Track 1 — Direct in-field practitioners (mandatory):** active production pipelines, domain CLI/library tools, open-source reference implementations, canonical benchmarks, issue trackers, and postmortems solving this exact job in the wild.
+   - **Track 1 — Direct in-field practitioners (mandatory):** search the [in-field custodians](references/channels.md#2-dual-track-custodian-roster) solving this job in practice.
    - **Track 2 — Four orthogonal axes (mandatory):** (a) >=3 unrelated practitioner professions (medicine, aviation, manufacturing, law, logistics, libraries), with >=1 absent from your first guess; (b) sibling domains solving the same job under another name; (c) contrasting/older paradigms (classical, formal, symbolic); and (d) standards/grey-literature custodians ([references/channels.md](references/channels.md)).
    Never declare "no prior art" from one venue, one recent time window, or one track alone.
-3. **Original-witness verification & bidirectional chaining:** pin exact repo/paper, commit/release version, section/table/line, **verified standalone license file**, and operational maturity (maintenance cadence, OS/arch support, transitive dependencies). Check every metric, numerator/denominator, and qualifier in the **original witness**—summaries, star counts, and README speed claims are leads, never evidence. Chain backward (references), forward (citations/critiques/implementations), and sideways (bridge terms) until a round adds no new mechanism or cap hits; drop any unconfirmed sub-location.
+3. **Original witnesses & bidirectional chaining:** apply [chaining](references/channels.md#3-chaining-tactics) and [witness hygiene](references/channels.md#5-original-witness--metadata-hygiene), including the exact source revision, primary measurement and standalone license. Stop when a round adds no mechanism or the cap hits.
 4. **Devil's advocacy probe & split coverage log:** probe the strongest unsearched channel if budget allows. Report each mechanism with source, conditions, and break points, plus a per-field coverage table strictly separating **Discovery** (`searched-hits`, `searched-empty` + query/scope, `not-searched` + cap, `unindexed` + login/access wall) from **Verification Depth** (`primary-confirmed`, `second-hand`, `work-found-only`, `unchecked`), and list any unanswered actor job explicitly. Mode A ranks nothing; selection happens in [design](../design/SKILL.md).
 
 ## Mode B: Off-the-Shelf Tool, Product, or Vendor Selection

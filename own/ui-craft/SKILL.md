@@ -39,7 +39,7 @@ Choose by the visitor's job **on this surface**, not by the product's category. 
 - Use native controls and the project's existing primitives before new ones. Account for default, hover, focus-visible, active, disabled, loading, empty, and error states with truthful content and behavior. Match visual, DOM, and focus order; escape clipping containers with a portal or top-layer overlay.
 - Avoid unchosen generic treatments: cards inside cards, same-height icon-card grids for unlike content, gradient text, decorative glow or glass, emoji in place of icons, and modals for every interaction. They are not a replacement for a deliberate brief. Visible controls must work; never present unfinished controls, invented data, or a mock transaction as real.
 - For new builds, complete the primary task or signature interaction end-to-end with real content before adding peripheral chrome. Stress with representative domain data rather than lorem ipsum or hand-picked flattering examples.
-- Finish on the affected path: exercise the user's actual surface under its supported break conditions with safe data in an authorized preview. Close any temporary local server you started. Per [verify](../verify/SKILL.md), distinguish what was `rendered-browser`, `code-inferred`, or `needs real hardware`; inspection is not evidence of a run.
+- Finish on the affected path: exercise the user's actual surface under its supported break conditions with safe data in an authorized preview. Close any temporary local server you started. Pair the [canonical evidence tier](../verify/SKILL.md) with the medium or gap: `synthetic-real-path (rendered-browser)`, `static (code-inferred)`, or `missing (needs real hardware)`. Inspection is not evidence of a run.
 
 ## 3. Open the relevant reference
 
@@ -53,4 +53,4 @@ Choose by the visitor's job **on this surface**, not by the product's category. 
 
 ## Done when
 
-The affected surface's mode, approved change semantics and scope are explicit; the craft floor holds on the changed path without disrupting sound incumbent work; each applicable reference's checks are satisfied there; and rendered, inferred, and device-dependent evidence is distinguished. A critique alone returns findings and what to preserve, not edits.
+The affected surface's mode, approved change semantics and scope are explicit; the craft floor holds on the changed path without disrupting sound incumbent work; each applicable reference's checks are satisfied there; and every evidence claim gives both its canonical tier and observation medium or gap. A critique alone returns findings and what to preserve, not edits.

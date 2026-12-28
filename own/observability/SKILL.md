@@ -20,7 +20,7 @@ Close blind spots: **record raw immutable events at source**, keep noisy raw out
 - **Intent-before-call & refusal logging:** emit *intent* before each external call, *result* after, **refusals/blocks** whenever guards deny an action, and a terminal event—so interrupted calls show intent without result instead of silence.
 - **Separate raw outputs from sanitized/derived state:** store noisy raw capture/scout payloads in immutable raw artifacts and attach explicit **source-cut provenance** (source commit/hash, window/filter boundary, schema version) to every sanitized or derived record.
 - **Explicit unmatched/omission counters:** surface explicit counts of unmatched, filtered, truncated, or omitted items in every aggregation and view—**never** silently drop records.
-- **Complete fields & hygiene:** record stage, actor, tokens, duration, and cost (`"unknown"` when absent—never silent zero; [explicit-states](../explicit-states/SKILL.md)). **Hash large payloads once**; exclude secrets.
+- **Complete fields & hygiene:** record stage, actor, tokens, duration, and cost using [explicit-states](../explicit-states/SKILL.md) for missing values. **Hash large payloads once**; exclude secrets.
 - **Eliminate lossy relays:** if downstream consumers parse human-oriented Markdown tables, HTML, or chat text, switch the producer to append canonical structured events (e.g., JSONL) and derive views/alerts from that stream.
 
 ## 3. Derive Every View Strictly From Immutable Records (Never Hand-Edit)
