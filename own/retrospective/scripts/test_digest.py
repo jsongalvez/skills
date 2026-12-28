@@ -390,6 +390,24 @@ class DigestTests(unittest.TestCase):
              "other-cli: error: expected an item\nCommand exited with code 2", ("exit 2", [], 0)),
             ("git commit -m note", "refcheck: error: missing target\nCommand exited with code 1",
              ("commit refused", ["commit"], 0)),
+            ("git -C demo commit -m reviewed",
+             "pre-commit: error: expected a note\nfixture-lint: error: note required\nCommand exited with code 1",
+             ("hook rejected", ["commit"], 0)),
+            ("git -C demo commit -m reviewed",
+             "check_public.py: error: private term found\nCommand exited with code 1",
+             ("commit refused", ["commit"], 0)),
+            ("(cd demo && env MODE=check git -C . commit -m reviewed)",
+             "[main 681cadc] reviewed\nCommand exited with code 0", (None, [], 1)),
+            ("{ git commit -m reviewed; }",
+             "[main 681cadc] reviewed\nCommand exited with code 0", (None, [], 1)),
+            ("(cd demo && git commit -m reviewed) 2>&1",
+             "fixture-lint: error: note required\nCommand exited with code 1",
+             ("commit refused", ["commit"], 0)),
+            ("pytest && git commit -m ok",
+             "pre-commit: error: expected a note\nfixture-lint: error: note required\nCommand exited with code 1",
+             ("hook rejected", ["commit"], 0)),
+            ("card event merged && git commit -m later",
+             "card: error: hook flag invalid\nCommand exited with code 2", ("exit 2", [], 0)),
             ("card event merged && git commit -m later && git push", card_exit, ("exit 2", [], 0)),
             ("git commit -m first && card event merged", "[main 123abcd] first\n" + card_exit, ("exit 2", [], 1)),
         )
@@ -409,12 +427,19 @@ class DigestTests(unittest.TestCase):
     def test_shell_write_detection_keeps_arguments_and_operators_distinct(self):
         fixtures = (
             ("cd /example && env WORK_MODE=check git -C '/example repo' commit -m message", ["commit"]),
+            ("(cd demo && env MODE=check git -C . commit -m reviewed)", ["commit"]),
+            ("{ git commit -m reviewed; }", ["commit"]),
             ("cd /example || git commit -m fallback; printf done | git push\n", ["commit", "push"]),
             ("git push \\\n --dry-run origin main", []),
             ("env -- WORK_MODE=check git commit -m '--dry-run'", ["commit"]),
             ("git push -o '--dry-run' origin main", ["push"]),
             ('repo=$(pwd); git -C "$repo" commit -qm note', ["commit"]),
+            ("arr=(git commit)", []),
+            ("echo $(git commit -m x)", []),
+            ("echo $( (cd demo && git commit -m x) )", []),
+            ("(( git_commit = 1 ))", []),
             ("printf '%s' >& git commit", []),
+            ("printf '%s' >| git commit", []),
             ("printf '%s' '&&' git commit", []),
             (r"printf '%s' \; git push", []),
             ("printf '%s' 'git commit && git push'; # git commit\nprintf done", []),
@@ -425,6 +450,10 @@ class DigestTests(unittest.TestCase):
                 p = L.Proc("example.jsonl", "log")
                 L.tool_result(p, 1, cmd, "No landing output")
                 self.assertEqual([kind for _, kind, *_ in p.unlanded], expected)
+        p = L.Proc("example.jsonl", "log")
+        L.tool_result(p, 1, "(cd demo && git push origin main)",
+                      "To https://example.com/r.git\n   1111111..2222222  main -> main\n")
+        self.assertEqual((p.pushes, p.unlanded), (1, []))
 
     def test_quiet_commit_and_push_landed_only_when_git_history_has_them(self):
         t0, t1 = L.ts_of("2026-11-26T10:00:00Z"), L.ts_of("2026-11-26T10:00:05Z")

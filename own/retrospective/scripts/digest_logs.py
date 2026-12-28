@@ -40,9 +40,9 @@ GAP_S = 120  # a pause between two log entries at least this long is listed
 # shell evaluator: substitutions, generated scripts and dynamic codemode calls are not evidence.
 _SHELL_SYNTAX = re.compile(
     r"""(?P<literal>'[^']*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`)"""
-    r"|(?P<escape>\\.)|(?P<comment>(?<![^ \t\r\n;&|])#[^\n]*)"
-    r"|(?P<here>(?<!<)<<-?(?!<))|(?P<redirect>[<>]&|&>>?)"
-    r"|(?P<open>[$<>]?\(|\$\{)|(?P<close>\))|(?P<brace>\})|(?P<boundary>[;&|\n])"
+    r"|(?P<escape>\\.)|(?P<comment>(?<![^ \t\r\n;&|(])#[^\n]*)"
+    r"|(?P<here>(?<!<)<<-?(?!<))|(?P<redirect>[<>]&|&>>?|>[|])"
+    r"|(?P<subopen>[$<>]\(|\$\{)|(?P<lparen>\()|(?P<rparen>\))|(?P<brace>\})|(?P<boundary>[;&|\n])"
     r"""|(?P<unknown>['"`]|\\\Z)""", re.S,
 )
 _HERE_WORD = re.compile(r"""[ \t]*('[^'\n]*'|"[^"\n]*"|\\?[^\s;&|<>'"]+)(?=[ \t\r\n;&|]|$)""")
@@ -61,8 +61,11 @@ _GIT_ARG = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-pref
 _GIT_FLAG = {"-P", "-p", "--no-pager", "--paginate", "--bare", "--literal-pathspecs",
              "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs", "--no-optional-locks"}
 _CLI_DIAGNOSTIC = re.compile(r"^[ \t]*(?:usage:[ \t]+([\w.-]+)(?=[ \t]|$)|([\w.-]+):[ \t]+error:)", re.M)
-_GIT_DIAGNOSTICS = {"git", "gh", "pre-commit", "commit-msg", "pre-push", "pre-receive",
-                    "refcheck", "derive", "check_public", "gitleaks"}
+_GIT_DIAGNOSTICS = {"git", "pre-commit", "commit-msg", "pre-push", "pre-receive"}
+_GROUP_PREFIX = {"if", "then", "elif", "else", "do", "!", "{"}
+_GROUP_CLOSE = {"}", "fi", "done", "esac"}
+_SHELL_SETUP_CMDS = {"cd", "pushd", "popd", "export", "unset", "true", ":", "set", "umask", "pwd"}
+_HOOK_EVIDENCE = re.compile(r"\bhook\b|pre-commit|commit-msg|pre-push|pre-receive", re.I)
 _GIT_VERB_ARGS = {
     "commit": {"-m", "--message", "-F", "--file", "-C", "--reuse-message", "-c", "--reedit-message",
                "--fixup", "--squash", "--author", "--date", "--cleanup", "--trailer", "--pathspec-from-file"},
@@ -82,7 +85,7 @@ BG_ID = re.compile(r"\bbg-[0-9a-f]{6,16}\b")
 # "hook" in a path listing was labelled a hook rejection).
 ERROR_KINDS = [
     ("timeout", re.compile(r"timed? ?out|timeout", re.I)),
-    ("hook rejected", re.compile(r"\bhook\b|pre-commit|commit-msg|pre-push|pre-receive", re.I)),
+    ("hook rejected", _HOOK_EVIDENCE),
     ("commit refused", None),  # a commit ran, failed, and git printed no landed commit
     ("missing tool", re.compile(r"command not found|No module named|not installed|ModuleNotFoundError")),
     ("ENOENT", re.compile(r"No such file or directory|ENOENT|cannot access|does not exist")),
@@ -139,24 +142,54 @@ def _literal_words(src):
         return []  # incomplete log text, not a proven command
 
 
+def _is_subshell_open(raw_before):
+    if not raw_before.strip():
+        return True
+    return raw_before[-1] in " \t\r\n" and set(_literal_words(raw_before)).issubset(_GROUP_PREFIX)
+
+
 def _shell_argv(src):
     """Split at unquoted operators, then use shlex for argv. Leave opaque syntax unattributed."""
     start = pos = 0
     parts, pending, closers = [], [], []
     opaque_start = None
+    subshell_depth = 0
+    after_subshell = False
     while (m := _SHELL_SYNTAX.search(src, pos)) is not None:
         pos = m.end()
         if m["unknown"]:
             return
-        if m["open"]:
+        if m["subopen"]:
             if not closers:
                 opaque_start = m.start()
-            closers.append("}" if m["open"] == "${" else ")")
-        elif closers and m[0] == closers[-1]:
-            closers.pop()
-            if not closers:
-                parts.append(src[start:opaque_start] + "$substitution")
+            closers.append("}" if m["subopen"] == "${" else ")")
+        elif m["lparen"]:
+            if closers:
+                closers.append(")")
+            elif (
+                not after_subshell
+                and not src.startswith("((", m.start())
+                and _is_subshell_open("".join(parts) + src[start:m.start()])
+            ):
+                parts.clear()
                 start = pos
+                subshell_depth += 1
+            else:
+                opaque_start = m.start()
+                closers.append(")")
+        elif m["rparen"] or m["brace"]:
+            if closers and m[0] == closers[-1]:
+                closers.pop()
+                if not closers:
+                    parts.append(src[start:opaque_start] + "$substitution")
+                    start = pos
+            elif not closers and m["rparen"] and subshell_depth:
+                if not after_subshell:
+                    yield _literal_words("".join(parts) + src[start:m.start()])
+                parts.clear()
+                start = pos
+                subshell_depth -= 1
+                after_subshell = True
         elif m["here"]:
             marker = _HERE_WORD.match(src, pos)
             words = _literal_words(marker[1]) if marker else []
@@ -166,8 +199,10 @@ def _shell_argv(src):
             pos = marker.end()
         elif m["boundary"]:
             if not closers:
-                yield _literal_words("".join(parts) + src[start:m.start()])
+                if not after_subshell:
+                    yield _literal_words("".join(parts) + src[start:m.start()])
                 parts.clear()
+                after_subshell = False
             if m["boundary"] == "\n" and pending:
                 pos = _after_heredocs(src, pos, pending)
                 pending.clear()
@@ -180,7 +215,7 @@ def _shell_argv(src):
             elif m["literal"] and m[0].startswith("`"):
                 parts.append(src[start:m.start()] + "$substitution")
                 start = pos
-    if not closers:
+    if not closers and not subshell_depth and not after_subshell:
         yield _literal_words("".join(parts) + src[start:])
 
 
@@ -202,8 +237,10 @@ def _command_argv(argv):
     """Strip only known command-position prefixes; ordinary operands cannot start a command."""
     i = 0
     # These shell keywords leave the first simple command in the same segment.
-    while i < len(argv) and argv[i] in {"if", "then", "elif", "else", "do", "!"}:
+    while i < len(argv) and argv[i] in _GROUP_PREFIX:
         i += 1
+    if i < len(argv) and argv[i] in _GROUP_CLOSE:
+        return []
     while i < len(argv) and _ENV_ASSIGN.match(argv[i]):
         i += 1
     if i < len(argv) and os.path.basename(argv[i]) == "env":
@@ -240,8 +277,8 @@ def _git_write_options(verb, args):
             yield word
 
 
-def _git_writes(cmd, codemode=False):
-    writes = set()
+def _git_command_info(cmd, codemode=False):
+    writes, other_cmds = set(), set()
     for src in _shell_scripts(cmd, codemode):
         for argv in _shell_argv(src):
             argv = _command_argv(argv)
@@ -251,7 +288,10 @@ def _git_writes(cmd, codemode=False):
             args = argv[1:]
             if name == "gh" and args[:2] == ["repo", "create"] and "--push" in args[2:]:
                 writes.add("push")
+                continue
             if name != "git":
+                if name not in _SHELL_SETUP_CMDS:
+                    other_cmds.add(name)
                 continue
             i = 0
             while i < len(args):
@@ -267,25 +307,34 @@ def _git_writes(cmd, codemode=False):
                 non_writing = {"--dry-run", "--help", "-h"} | ({"-n"} if verb == "push" else set())
                 if non_writing.isdisjoint(_git_write_options(verb, opts)):
                     writes.add(verb)
-    return writes
+    return writes, other_cmds
 
 
-def _non_git_diagnostic(text):
+def _non_git_diagnostic(text, other_cmds):
+    if not other_cmds:
+        return False
     usage, errors = set(), set()
     for program, term in _CLI_DIAGNOSTIC.findall(text):
         (usage if program else errors).add(program or term)
     # Named errors are explicit; bare usage can be successful help.
     exit_code = _EXIT_CODE.search(text)
-    return bool(errors - _GIT_DIAGNOSTICS) or (
-        "card" in usage and exit_code is not None and exit_code[1] == "2"
-    )
+    non_git_errors = errors - _GIT_DIAGNOSTICS
+    card_usage_err = "card" in usage and exit_code is not None and exit_code[1] == "2"
+    if not (non_git_errors or card_usage_err):
+        return False
+    # In a compound command, explicit Git hook evidence wins unless a diagnostic names
+    # one of the non-Git commands present in the invocation.
+    named = non_git_errors | ({"card"} if card_usage_err else set())
+    if _HOOK_EVIDENCE.search(text) and not (named & other_cmds):
+        return False
+    return True
 
 
 def error_kind(text, cmd, *, codemode=False):
-    if _non_git_diagnostic(text):
+    writes, other_cmds = _git_command_info(cmd, codemode)
+    if _non_git_diagnostic(text, other_cmds):
         m = _EXIT_CODE.search(text)
         return f"exit {m[1]}" if m and m[1] != "0" else "CLI diagnostic"
-    writes = _git_writes(cmd, codemode)
     for kind, rx in ERROR_KINDS:
         if kind == "commit refused":
             if "commit" in writes and not COMMIT_OUT.search(text) and "nothing to commit" not in text:
@@ -346,8 +395,8 @@ class Proc:
 
 def tool_result(p, n, cmd, text, t0=None, t1=None, *, codemode=False):
     """Keep positive Git output; do not infer failed writes from a named CLI diagnostic."""
-    writes = _git_writes(cmd, codemode)
-    ambiguous = _non_git_diagnostic(text)
+    writes, other_cmds = _git_command_info(cmd, codemode)
+    ambiguous = _non_git_diagnostic(text, other_cmds)
     if "commit" in writes:
         shas = set(COMMIT_OUT.findall(text))
         p.commits += len(shas - p.landed)
