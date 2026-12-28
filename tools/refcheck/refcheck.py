@@ -31,11 +31,16 @@ COMPOSITION = "own/dispatch/composition.json"
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.S)
 CODE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 INLINE_TOKEN = re.compile(CODE.pattern + r"|<!--|`+")
-FENCE = re.compile(r"^\s*(?:>\s*)*(`{3,}|~{3,})(.*)$")
+FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 HEADING = re.compile(r"^ {0,3}(?:>[ \t]*)*#{1,6}(?:[ \t]+|$)(.*)$")
 SETEXT = re.compile(r" {0,3}(?:=+|-+)[ \t]*")
 THEMATIC = re.compile(r" {0,3}(?:(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|(?:-[ \t]*){3,})")
-BLOCK = re.compile(r"^(?: {4}|\t|[ \t]*(?:>|\| |[-+*][ \t]|\d+[.)][ \t]|\[[^]]+\]:))")
+QUOTE = re.compile(r"[ \t]*>[ \t]?")
+CONTAINER = re.compile(r"[ \t]*(?:(?P<quote>>)[ \t]?|(?:[-+*]|[0-9]{1,9}[.)])(?:[ \t]+|$))")
+TABLE = re.compile(r"[ \t]*\|")
+TABLE_RULE = re.compile(r"\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?")
+CELL_SPLIT = re.compile(r"(?<!\\)\|")
+EMPHASIS = re.compile(r"(?<!\w)(_+)(?=\S)(.+?)(?<=\S)\1(?!\w)")
 TAG = re.compile(r"""</?([a-z][\w:-]*)(?:\s+(?:"[^"]*"|'[^']*'|[^"'<>])*)?\s*/?>""", re.I)
 ATTRIBUTE = re.compile(r"""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))""")
 DEST = r"(?:(?:<(?P<angle>[^<>\n]+)>)|(?P<bare>(?:\\.|[^\s()<>\\]|\([^()\n]*\))+))"
@@ -51,6 +56,7 @@ KEYWORDS = {term: re.compile(rf"(?<!\w){re.escape(term)}(?:s)?(?!\w)", re.I)
             for term in ("evidence tier", "fail-closed", "owner sign-off", "prior art",
                          "proof ladder", "ratchet", "unknown", "whole-corpus")}
 Page = namedtuple("Page", "lines anchors links")
+MarkdownLine = namedtuple("MarkdownLine", "number visible prose comments")
 Link = namedtuple("Link", "line target path anchor image")
 LinkSpan = namedtuple("LinkSpan", "start label_start label_end end target image")
 REPO_PATH = re.compile(r"`((?:\.\./|[\w.-]+/)[\w./-]*)`")
@@ -98,48 +104,120 @@ def parse_frontmatter(text):
     return meta
 
 
-def continued_code_end(raw_lines, line, delimiter):
-    """CommonMark code spans can continue within a paragraph, not across blocks."""
+def match_containers(text, active):
+    """Consume only the prefix of the already-open containers."""
+    pos = 0
+    frames = []
+    for frame in active:
+        if frame is None:
+            quote = QUOTE.match(text, pos)
+            if not quote:
+                break
+            pos = quote.end()
+        else:
+            end = pos
+            column = len(text[:pos].expandtabs(4))
+            target = column + frame
+            while end < len(text) and text[end] in " \t" and column < target:
+                column += 4 - column % 4 if text[end] == "\t" else 1
+                end += 1
+            if column < target:
+                break
+            pos = end
+        frames.append(frame)
+    return pos, frames
+
+
+def container_start(text, active=()):
+    """A quote frame is None; a list frame is its continuation width in columns.
+
+    Only prose can be lazy. A line with some (but not all) quote markers or
+    an explicit new item opens a different paragraph.
+    """
+    pos, frames = match_containers(text, active)
+    continued = len(frames) == len(active) or frames.count(None) in (0, active.count(None))
+    while (marker := CONTAINER.match(text, pos)) and not THEMATIC.fullmatch(text[pos:]):
+        if marker["quote"]:
+            frames.append(None)
+        else:
+            frames.append(len(text[:marker.end()].expandtabs(4)) - len(text[:pos].expandtabs(4)))
+        pos = marker.end()
+        continued = False
+    return pos, active if continued else tuple(frames), continued
+
+
+def paragraph_break(text):
+    return (not text.strip() or FENCE.match(text) or HEADING.match(text) or SETEXT.fullmatch(text)
+            or THEMATIC.fullmatch(text) or TABLE.match(text) or DEFINITION.fullmatch(text))
+
+
+def continued_code_end(raw_lines, line, delimiter, containers):
+    """Code spans can continue only within the same paragraph as the opener."""
     for n in range(line + 1, len(raw_lines)):
         raw = raw_lines[n]
-        if not raw.strip() or FENCE.match(raw) or HEADING.match(raw) or SETEXT.fullmatch(raw) or BLOCK.match(raw):
+        start, _, continued = container_start(raw, containers)
+        if not continued or paragraph_break(raw[start:]):
             break
-        for marker in re.finditer(r"`+", raw):
+        for marker in re.finditer(r"`+", raw[start:]):
             if marker[0] == delimiter:
-                return n, marker.end()
+                return n, start + marker.end()
     return None
 
 
 def markdown_lines(text):
-    """Keep original line numbers; one visible Markdown scan for every graph consumer."""
+    """Keep aligned visible text, link-scanning text, and inserted comment gaps."""
     front = FRONTMATTER.match(text)
     front_lines = front[0].count("\n") if front else 0
     raw_lines = text.splitlines()
     fence = ""
     commenting = False
     code_end = None
+    containers = ()
     for i, raw in enumerate(raw_lines):
         n = i + 1
-        marker = FENCE.match(raw)
         if fence:
-            if marker and marker[1].startswith(fence) and not marker[2].strip():
-                fence = ""
-            else:
-                yield n, raw, None
-            continue
+            start, frames = match_containers(raw, containers)
+            # A fence cannot lazily continue outside its containing quote/list.
+            # A blank line may still belong to a list even without its indent.
+            enclosed = len(frames) == len(containers) or (
+                not raw[start:].strip() and None not in containers[len(frames):])
+            if enclosed:
+                marker = FENCE.match(raw[start:])
+                if marker and marker[1].startswith(fence) and not marker[2].strip():
+                    fence = ""
+                    containers = ()
+                else:
+                    yield MarkdownLine(n, raw, None, ())
+                continue
+            fence = ""
+            containers = ()
         if n <= front_lines:
-            yield n, raw, None
+            yield MarkdownLine(n, raw, None, ())
             continue
         if code_end and i < code_end[0]:
-            yield n, raw, ""
+            yield MarkdownLine(n, raw, "", ())
             continue
+        start, frame, _ = container_start(raw, containers)
+        body = raw[start:]
+        marker = FENCE.match(body)
         if marker and not commenting:
             fence = marker[1]
+            containers = frame
             continue
 
         pos = code_end[1] if code_end else 0
         code_end = None
-        visible, prose = [raw[:pos]], []
+        visible, prose, comments = [raw[:pos]], [" " * pos], []
+        width = pos
+
+        def append(part, *, code=False, comment=False):
+            nonlocal width
+            if comment:
+                comments.append(width)
+            visible.append(part)
+            prose.append(" " * len(part) if code else part)
+            width += len(part)
+
         while pos < len(raw):
             if commenting:
                 end = raw.find("-->", pos)
@@ -150,30 +228,27 @@ def markdown_lines(text):
                 continue
             match = INLINE_TOKEN.search(raw, pos)
             if not match:
-                visible.append(raw[pos:])
-                prose.append(raw[pos:])
+                append(raw[pos:])
                 break
-            visible.append(raw[pos:match.start()])
-            prose.append(raw[pos:match.start()])
+            append(raw[pos:match.start()])
             pos = match.end()
             if match[1]:
-                visible.append(match[0])
-                prose.append(" ")
+                append(match[0], code=True)
             elif match[0] == "<!--":
                 commenting = True
-                visible.append(" ")
-                prose.append(" ")
+                append(" ", comment=True)
             else:
-                if not HEADING.match(raw):
-                    code_end = continued_code_end(raw_lines, i, match[0])
+                if not paragraph_break(body):
+                    code_end = continued_code_end(raw_lines, i, match[0], frame)
                 if code_end:
-                    visible.append(raw[match.start():])
-                    prose.append(" ")
+                    append(raw[match.start():], code=True)
                     break
-                visible.append(match[0])
-                prose.append(match[0])
+                append(match[0])
         # Keep code spans for executable-instruction checks, not as graph edges.
-        yield n, "".join(visible), "".join(prose)
+        visible = "".join(visible)
+        start, frame, _ = container_start(visible, containers)
+        containers = () if paragraph_break(visible[start:]) else frame
+        yield MarkdownLine(n, visible, "".join(prose), tuple(comments))
 
 
 def reference_key(label):
@@ -212,32 +287,45 @@ def link_spans(text, definitions):
                 yield LinkSpan(opening.start(), opening.end(), token.start(), pos, target, image)
 
 
-def plain_heading(text, definitions):
-    # Mask code at the same offsets, then keep only rendered label text for links.
-    masked = CODE.sub(lambda code: " " * len(code[0]), text)
-    markup = sorted(bounds for span in link_spans(masked, definitions) for bounds in (
-        (span.start, span.label_start), (span.label_end, span.end)))
-    parts = []
-    start = 0
-    for left, right in markup:
-        parts.append(text[start:left])
-        start = right
-    parts.append(text[start:])
-    text = "".join(parts)
+def plain_heading(parts, definitions):
+    # Recognize syntax before removing any comment gap. Keep that gap's source
+    # offset through link removal so inline emphasis can recognize its boundary.
+    chunks, masks, comments = [], [], set()
+    offset = 0
+    for line, left, right in parts:
+        chunks.append(line.visible[left:right])
+        masks.append(line.prose[left:right])
+        comments.update(offset + n - left for n in line.comments if left <= n < right)
+        offset += right - left + 1
+    text = " ".join(chunks)
+    skip = set()
+    for span in link_spans(" ".join(masks), definitions):
+        skip.update(range(span.start, span.label_start))
+        skip.update(range(span.label_end, span.end))
+    keep = [n for n in range(len(text)) if n not in skip]
+    text = "".join(text[n] for n in keep)
+    comments = {i for i, n in enumerate(keep) if n in comments}
 
-    def inline_markup(part):
-        part = TAG.sub("", part)
+    def emit(left, right, omit):
+        return "".join(text[n] for n in range(left, right) if n not in omit)
+
+    def inline_markup(left, right):
+        omit = set(comments)
+        for tag in TAG.finditer(text, left, right):
+            omit.update(range(tag.start(), tag.end()))
         # Underscores in a word are literal; matched emphasis delimiters are not.
-        part = re.sub(r"(?<!\w)(_+)(?=\S)(.+?)(?<=\S)\1(?!\w)", r"\2", part)
-        return html.unescape(part).replace("*", "").replace("~", "")
+        for match in EMPHASIS.finditer(text[left:right]):
+            omit.update(range(left + match.start(1), left + match.end(1)))
+            omit.update(range(left + match.end(2), left + match.end()))
+        return html.unescape(emit(left, right, omit)).replace("*", "").replace("~", "")
 
-    parts = []
+    rendered = []
     start = 0
     for code in CODE.finditer(text):
-        parts.extend((inline_markup(text[start:code.start()]), code[2]))
+        rendered.extend((inline_markup(start, code.start()), emit(code.start(2), code.end(2), comments)))
         start = code.end()
-    parts.append(inline_markup(text[start:]))
-    return "".join(parts)
+    rendered.append(inline_markup(start, len(text)))
+    return "".join(rendered)
 
 
 def heading_anchors(lines, definitions):
@@ -245,20 +333,23 @@ def heading_anchors(lines, definitions):
     used = set()
     next_suffix = {}
     para = []
-    for _, line, prose in lines:
-        opening = HEADING.match(line) if prose is not None else None
-        if opening and (prose or "").lstrip().startswith(("#", ">")):
+    for row in lines:
+        line, prose = row.visible, row.prose
+        opening = HEADING.match(line) if prose else None
+        if opening and prose.lstrip().startswith(("#", ">")):
             heading = re.sub(r"[ \t]+#+[ \t]*$", "", opening[1])
-        elif prose is not None and para and SETEXT.fullmatch(line):
-            heading = " ".join(para)
+            parts = [(row, opening.start(1), opening.start(1) + len(heading))]
+        elif prose and para and SETEXT.fullmatch(line):
+            parts = para
         else:
-            if prose is None or not line.strip() or BLOCK.match(line):
-                para.clear()
+            cut, _, _ = container_start(line)
+            if not prose or cut or line.startswith(("    ", "\t")) or paragraph_break(line):
+                para = []
             else:
-                para.append(line.strip())
+                para.append((row, len(line) - len(line.lstrip()), len(line.rstrip())))
             continue
-        para.clear()
-        plain = plain_heading(heading, definitions).strip().lower()
+        para = []
+        plain = plain_heading(parts, definitions).strip().lower()
         base = "".join("-" if c == " " else c for c in plain
                        if c in " -_" or unicodedata.category(c)[0] in "LMN")
         slug = base
@@ -271,7 +362,7 @@ def heading_anchors(lines, definitions):
         used.add(slug)
 
     # Explicit attributes are independent of the heading slug numbering.
-    for tag in TAG.finditer("\n".join(prose or "" for _, _, prose in lines)):
+    for tag in TAG.finditer("\n".join(row.prose or "" for row in lines)):
         for attr in ATTRIBUTE.finditer(tag[0]):
             key = attr[1].lower()
             if key == "id" or (key == "name" and tag[1].lower() == "a"):
@@ -296,18 +387,39 @@ def resolve_link(path, target):
     return target_file, unquote(anchor)
 
 
+def begins_table(header, rule):
+    # An outer pipe is optional on GFM rows. Require a real delimiter and the
+    # same number of cells, rather than splitting arbitrary prose at pipe text.
+    header, rule = header.strip(), rule.strip()
+    return bool(TABLE_RULE.fullmatch(rule) and CELL_SPLIT.search(header) and CELL_SPLIT.search(rule)
+                and len(CELL_SPLIT.split(header.strip("|"))) == len(CELL_SPLIT.split(rule.strip("|"))))
+
+
 def link_paragraphs(uses):
     paragraph = []
-    for n, prose in uses:
-        block = (BLOCK.match(prose) or HEADING.match(prose) or SETEXT.fullmatch(prose)
-                 or THEMATIC.fullmatch(prose))
-        if paragraph and (block or n != paragraph[-1][0] + 1):
+    containers = ()
+    previous_line, previous_text, table = 0, "", False
+    for row in uses:
+        n = row.number
+        if n != previous_line + 1:
+            if paragraph:
+                yield paragraph
+            paragraph, containers = [], ()
+            previous_text, table = "", False
+        start, frame, continued = container_start(row.visible, containers)
+        body, prose = row.visible[start:], row.prose[start:]
+        boundary = paragraph_break(body)
+        table = continued and ((table and (not boundary or TABLE.match(body))) or begins_table(previous_text, prose))
+        if paragraph and (boundary or table or not continued):
             yield paragraph
             paragraph = []
-        if block:
-            yield [(n, prose)]  # Still check single-line links in headings, lists and tables.
+        part = n, prose
+        if boundary or table:
+            yield [part]  # Single-line links in headings and table cells still count.
         else:
-            paragraph.append((n, prose))
+            paragraph.append(part)
+        containers = frame
+        previous_line, previous_text = n, prose
     if paragraph:
         yield paragraph
 
@@ -317,14 +429,15 @@ def markdown(path, text):
     definitions = {}
     all_links = []
     uses = []
-    for n, _, prose in lines:
+    for row in lines:
+        prose = row.prose
         if not prose or not prose.strip():
             continue
         match = DEFINITION.fullmatch(prose)
         if match:
             definitions.setdefault(reference_key(match["label"]), match["angle"] or match["bare"])
         else:
-            uses.append((n, prose))
+            uses.append(row)
     for paragraph in link_paragraphs(uses):
         offsets = [0]
         for _, prose in paragraph:
@@ -344,7 +457,7 @@ def markdown(path, text):
 
 
 def check_lines(path, page, pages, tree, check_tops, removed_exact):
-    for n, line, prose in page.lines:
+    for n, line, prose, _ in page.lines:
         if path.startswith("own/") and REPO_COMMAND.search(line):
             yield f"{path}:{n}: runs a script by a repo-relative path, which fails from any other project"
         if prose is None:
@@ -476,7 +589,7 @@ class Corpus:
         # These are review aids, not blocklists. A collision means the term occurs in multiple files.
         hits = {}
         for term, pattern in KEYWORDS.items():
-            by_file = {path: [f"{path}:{n}" for n, _, prose in page.lines if prose and pattern.search(prose)]
+            by_file = {path: [f"{path}:{n}" for n, _, prose, _ in page.lines if prose and pattern.search(prose)]
                        for path, page in self.pages.items()
                        if path.startswith("own/") or path in {"README.md", "AGENTS.md"}}
             if sum(bool(matches) for matches in by_file.values()) > 1:

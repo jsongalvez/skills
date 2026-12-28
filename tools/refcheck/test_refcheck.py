@@ -350,7 +350,89 @@ class StagedMarkdownTests(unittest.TestCase):
         self.assertStaged(f"[Guide <!-- note -->]({self.ref}#fixed)\n", tracked=True)
         self.assertStaged("[Guide](\n***\n)\n")
 
+    def test_staged_wrapped_links_inside_containers(self):
+        for form, number in (
+            ("- [Field\n  Manual]({dest})", 1),
+            ("* [Field\n  Manual]({dest})", 1),
+            ("+ [Field\n  Manual]({dest})", 1),
+            ("1. [Field\n   Manual]({dest})", 1),
+            ("1) [Field\n   Manual]({dest})", 1),
+            ("> [Field\n> Manual]({dest})", 1),
+            ("> > [Field\n> > Manual]({dest})", 1),
+            ("> [Field\nManual]({dest})", 1),
+            ("Intro [Field\n    Manual]({dest})", 1),
+            ("- a\n  - [Field\n    Manual]({dest})", 2),
+            ("- [Doc<!-- note -->s\n  Guide]({dest})", 1),
+            ("- [Field](\n  {dest}\n)", 1),
+            ("- [Field](\n   {dest}\n)", 1),
+            ("- [Field](\n    {dest}\n)", 1),
+            ("- [Field](\n\t{dest}\n)", 1),
+            ("Intro [Field](\n    {dest}\n)", 1),
+            ("> - [Field](\n>   {dest}\n>   )", 1),
+            ("- > [Field\n  > Manual]({dest})", 1),
+            ("- [Field\n  Manual][m]\n\n[m]: {dest}", 1),
+        ):
+            with self.subTest(form=form, target="tracked"):
+                self.assertStaged(form.format(dest=f"{self.ref}#fixed") + "\n", tracked=True)
+            with self.subTest(form=form, target="missing"):
+                self.assertStaged(form.format(dest="missing.md") + "\n",
+                                  error=f"README.md:{number}: link to missing.md does not resolve")
 
+    def test_staged_paragraph_breaks_do_not_glue_links(self):
+        for text in (
+            "- [Field\n- Manual](missing.md)",
+            "- [Field\n  - Manual](missing.md)",
+            "- [Field\n\n  Manual](missing.md)",
+            "> > [Field\n> Manual](missing.md)",
+            "> [Field\n> > Manual](missing.md)",
+            "[Field\n## Manual](missing.md)",
+            "[Field\n---\nManual](missing.md)",
+            "[Field\n***\nManual](missing.md)",
+            "[Field\n| Manual](missing.md) |",
+            "[Field\n~~~\n[ignored](missing.md)\n~~~\nManual](missing.md)",
+            "First | Second\n--- | ---\n[Field | xxx\nManual](missing.md) | xxx",
+            "First | Second\n--- | ---\n[Field\nManual](missing.md) | xxx",
+            "[Field]<!-- note -->(missing.md)",
+            "> ``literal\n> [ignored](missing.md)\n> ends``",
+            "- ``literal\n  [ignored](missing.md)\n  ends``",
+        ):
+            with self.subTest(text=text):
+                self.assertStaged(text + "\n")
+
+    def test_staged_container_fences_end_at_the_container_boundary(self):
+        for fenced in (
+            "- ~~~\n  [ignored](missing.md)\n",
+            "> ~~~\n> [ignored](missing.md)\n",
+            "> - ~~~\n>   [ignored](missing.md)\n",
+        ):
+            with self.subTest(fence=fenced):
+                self.assertStaged(fenced + "Ordinary paragraph.\n")
+                self.assertStaged(fenced + "[real](missing.md)\n",
+                                  error="README.md:3: link to missing.md does not resolve")
+        self.assertStaged("First | Second\n--- | ---\n[real](missing.md) | xxx\n",
+                          error="README.md:3: link to missing.md does not resolve")
+
+    def test_staged_heading_comments_mask_syntax_but_do_not_render(self):
+        for text, actual, phantom in (
+            ("## API [Doc<!-- note -->s](https://example.org/)", "api-docs", "api-doc-s"),
+            ("## API [Doc<!-- note -->s][ref]\n\n[ref]: https://example.org/", "api-docs", "api-doc-s"),
+            ("## Doc<!-- note -->s", "docs", "doc-s"),
+            ("## Foo<!-- note -->bar", "foobar", "foo-bar"),
+            ("## Foo<!-- x -->_bar_", "foobar", "foo-bar"),
+            ("## Foo`bar`<!-- x -->baz", "foobarbaz", "foobar-baz"),
+            ("Doc<!-- note -->s\n---", "docs", "doc-s"),
+            ("## API [Doc]<!-- note -->(https://example.org/)", "api-dochttpsexampleorg", "api-doc"),
+        ):
+            n = text.count("\n") + 3
+            heading = text + "\n\n"
+            with self.subTest(heading=text, anchor=actual):
+                self.assertStaged(heading + f"[real](#{actual})\n")
+            with self.subTest(heading=text, anchor=phantom):
+                self.assertStaged(heading + f"[phantom](#{phantom})\n",
+                                  error=f"README.md:{n}: link to #{phantom} has no anchor")
+        self.assertStaged("## Doc<!-- note -->s\n## Docs\n\n[duplicate](#docs-1)\n")
+        self.assertStaged("<!--\n## Ghost\n-->\n\n[phantom](#ghost)\n",
+                          error="README.md:5: link to #ghost has no anchor")
 
 
 if __name__ == "__main__":
