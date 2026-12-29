@@ -18,9 +18,9 @@ For solo coding, use the Method Playbooks. Building or checking your own work do
 | Situation | Open |
 |---|---|
 | Architecture review, boundary or schema change, decoupling decision, new system design, systemic performance or verification-loop bottleneck, recurring substrate failure, or pre-milestone gate | [principal-architect](../principal-architect/SKILL.md) |
-| Coordinating specialist agents, delegating work, resuming a PR after review or HOLD, arranging fixups or sign-off, packaging Architect handoffs, or running blind panels | [dispatch](../dispatch/SKILL.md) |
-| Assigned Step 1 read-only feasibility or Step 3 implementation under an active freeze | [implementer](../implementer/SKILL.md) |
-| Assigned independent exact-head adversarial acceptance before Architect adjudication | [reviewer](../reviewer/SKILL.md) |
+| Coordinating specialists, delegating work, reconciling inbound issues, routing two-phase risk-tiered delivery, PR repairs or sign-off, packaging Architect handoffs, or running blind panels | [dispatch](../dispatch/SKILL.md) |
+| Assigned optional read-only pre-freeze feasibility or Phase 2 build, diagnosis and repair under an active freeze | [implementer](../implementer/SKILL.md) |
+| Assigned Phase 2 independent exact-head acceptance or parallel read-only red-team challenge | [reviewer](../reviewer/SKILL.md) |
 
 ### Method Playbooks
 

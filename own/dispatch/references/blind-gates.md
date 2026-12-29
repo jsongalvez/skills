@@ -4,7 +4,7 @@ Open on demand from [dispatch](../SKILL.md) before commissioning independent bli
 
 ---
 
-## 1. Choose the Lightest Effective Tier
+## 1. Choose the Lightest Effective Comparison
 
 | Tier | Structure | Use When |
 |---|---|---|
@@ -12,7 +12,10 @@ Open on demand from [dispatch](../SKILL.md) before commissioning independent bli
 | **Double-Blind (`2+1`)** | 2 independent blind slots → 1 fresh reconciler | Heavy design freezes, high-risk refactors, competing implementation races, or contested root causes. |
 | **Triple-Blind (`3+1`)** | 3 independent blind slots → 1 fresh reconciler | Milestone gates, core skill or policy design, ratchet retirements, pre-spend readiness gates, or cross-cutting substrate reshapes. |
 
-Tiers describe independence structure, not spend permission; confirm grants and capacity per [execute-safely](../../execute-safely/SKILL.md).
+These are independence structures, not delivery `Risk Tier` or spend permission; confirm grants and capacity per [execute-safely](../../execute-safely/SKILL.md).
+
+- **Sealed Blind Panels & Selective Best-of-2 Races:** Apply §§2–4. Use disjoint non-Architect pools for peers where available. Race implementations only for high-ambiguity Tier 2 work against one shared frozen offline oracle. The reconciled winner is a new candidate requiring full producer proof and independent exact-head review.
+- **Non-Blind Disjoint / Complementary Parallelism:** Phase 1 specialist decomposition, disjoint module swarms and auxiliary Mode 2B red teams are not blind comparisons. Before sealing, declare whether a red-team pass is a counted blind slot (all parity and seal rules bind) or auxiliary (never counts toward quorum). Neither grants acceptance authority.
 
 ---
 

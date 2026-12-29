@@ -21,4 +21,4 @@ For the governing-skill element of the effective launch tuple, record each requi
 
 ## 4. Calibration vs. Authority
 
-- **Calibration vs. authority:** Carry known model or reviewer tendencies into downstream briefs without treating them as policy. Note deliberately hyper-nitpicky reviewers so the Architect separates genuine contract defects from churn; tag synthesis- or drift-prone models as **untrusted adversarial inputs** audited line-by-line against primary source and never route them as benign final arbiters.
+- **Universal Zero-Trust:** Every return enters [Architect review](../../principal-architect/SKILL.md) as an untrusted claim regardless of model or pool. Calibration notes flag known biases (including hyper-nitpicky discovery), never confer trust on unlabeled inputs or change policy. Read-only red teams have zero write, approval or merge authority; require a runnable repro or `path:line` witness for each lead.

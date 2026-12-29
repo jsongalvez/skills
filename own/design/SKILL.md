@@ -35,7 +35,7 @@ Prevent **premature travel**: building before proving the direction fits, or pro
 - **Fast-track restores:** restores and cheap reversible fixes settled by listed tests ship immediately.
 - **Cheapest overturn check:** price and run the cheapest real check that could flip the pick; stop once none can. Quantify live breakage (human min/item, observe-only false-fire rate).
 - **Small verifiable vertical slices:** decompose into independently verifiable end-to-end slices recording: `Decision` (and why it beat `status quo`), `Constraints` (evidence or `untested` + cheapest check), `Rejected alternatives` (with kill evidence), `First build slice`, live `Acceptance check`, and rollback path. When build diverges from design, reconcile promised vs. executed checks from real run artifacts before closeout.
-- **User-facing removal or substitution:** apply the [Architect user-journey sign-off](../principal-architect/references/ruling-and-owner-handoff.md#5-plain-language-explanation-for-the-owner) before Step 3.
+- **User-facing removal or substitution:** apply the [Architect user-journey sign-off](../principal-architect/references/ruling-and-owner-handoff.md#5-plain-language-explanation-for-the-owner) before implementation.
 - **Stop rule:** settle means on evidence; send only owner-reserved choices ([principles](../principles/SKILL.md)) with one pick and keep independent work moving. Never re-interview already-approved work.
 
 When deep in one approach and gains flatten, open [route choice](../experiment/references/route-choice.md).
