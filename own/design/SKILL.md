@@ -27,14 +27,15 @@ Prevent **premature travel**: building before proving the direction fits, or pro
 
 1. **Bar and back-of-envelope bounds above option 1:** write criteria, sourced pass marks, mandatory gates, **kill signs**, good-enough rule, spend cap, and rough bounds (latency, memory, storage, cost, concurrency) *before* listing options. Bind pre-set mandatory gates strictly to **hard outcome invariants**, **explicit authorization, custody, safety, format, and spend boundaries** (including exact authorized path scopes), and **real physical/runtime bounds**—never arbitrary structural ratchets. Apply the [Artificial Ratchet Retirement Test](../principal-architect/references/boundaries-and-deletions.md#4-artificial-ratchet-retirement-test) to shape constraints and [performance & harness](../principal-architect/references/performance-and-harness.md) to suite ceilings.
 2. **2–5 mechanism-distinct options + `status quo`:** options must differ in mechanism, not parameters. Enforce **one accountable owner per boundary** (no split authority) and **decouple contributor/artifact acceptance contracts from harness prompt loaders** (interoperability targets equivalent admissible artifacts, not identical prompt wrappers). For stateful lifecycles, open [explicit-states](../explicit-states/SKILL.md).
-3. **Earn every permanent dependency:** cite prior art by URL (or query/scope), check verified license, **rollback path**, and **re-entry trigger** if deferred. If all options fail the bar, loop back to Step 2.
+3. For a material human-facing interactive feature, compare routes with the [user-journey reference](../ui-craft/references/user-journey.md) before selecting an option.
+4. **Earn every permanent dependency:** cite prior art by URL (or query/scope), check verified license, **rollback path**, and **re-entry trigger** if deferred. If all options fail the bar, loop back to Step 2.
 
 ## 4. Overturn Check, Slice Decomposition, & Handoff
 
 - **Fast-track restores:** restores and cheap reversible fixes settled by listed tests ship immediately.
 - **Cheapest overturn check:** price and run the cheapest real check that could flip the pick; stop once none can. Quantify live breakage (human min/item, observe-only false-fire rate).
 - **Small verifiable vertical slices:** decompose into independently verifiable end-to-end slices recording: `Decision` (and why it beat `status quo`), `Constraints` (evidence or `untested` + cheapest check), `Rejected alternatives` (with kill evidence), `First build slice`, live `Acceptance check`, and rollback path. When build diverges from design, reconcile promised vs. executed checks from real run artifacts before closeout.
-- **User-facing removal or substitution:** apply the [Architect user-journey sign-off](../principal-architect/references/ruling-and-owner-handoff.md#5-plain-language-explanation-for-the-owner) before Step 3.
+- **User-facing removal or substitution:** apply the [Architect user-journey sign-off](../principal-architect/references/ruling-and-owner-handoff.md#5-plain-language-explanation-for-the-owner) before implementation.
 - **Stop rule:** settle means on evidence; send only owner-reserved choices ([principles](../principles/SKILL.md)) with one pick and keep independent work moving. Never re-interview already-approved work.
 
 When deep in one approach and gains flatten, open [route choice](../experiment/references/route-choice.md).

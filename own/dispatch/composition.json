@@ -16,10 +16,9 @@
       "upload_refs": []
     },
     "implementer": {
-      "always": ["verify", "minimum-work"],
+      "always": ["verify", "minimum-work", "diagnose"],
       "by_stage": {},
       "conditional": {
-        "diagnose": "diagnose",
         "live-ops": "execute-safely",
         "observability": "observability",
         "perf": "optimize",

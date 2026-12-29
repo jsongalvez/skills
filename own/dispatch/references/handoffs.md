@@ -8,7 +8,7 @@ Open on demand from [dispatch](../SKILL.md) when packaging an external Architect
 
 Across multi-PR waves, agreed deletions, algorithmic replacements, linked issues, and paid research plans vanish or get overwritten by stale branches. Before every Architect bundle and milestone closeout:
 
-1. **Recover prior commitments:** Inspect recent merged changes, governing issues, prior Architect rulings, completed research artifacts, and authorized session history when an earlier agreement is absent from current files. Treat remembered agreements as leads until anchored to a primary record.
+1. **Recover prior commitments:** Run [read-only inbound issue reconciliation](../SKILL.md#4-own-the-return); open issues alone miss closed or unlinked successors. Inspect recent merged changes, governing issues, prior Architect rulings, completed research artifacts, and authorized session history when an earlier agreement is absent from current files. Treat remembered agreements as leads until anchored to a primary record.
 2. **Reconcile in both directions** against exact `HEAD`, reusing [execute-safely](../../execute-safely/SKILL.md)'s closeout dispositions (`LANDED`/`USED`, `DROPPED` with reason, `HELD` with date/why, `OPEN` with owner + next step) with canonical locators rather than maintaining a second standalone ledger:
    - **Missing action:** an agreed ruling, replacement, companion audit, or linked issue has no implementation, proof, or explicit superseding disposition.
    - **Silent resurrection:** a previously retired pattern has returned in `HEAD` without a new Architect ruling.
@@ -18,15 +18,15 @@ Across multi-PR waves, agreed deletions, algorithmic replacements, linked issues
 
 ## 2. Self-Contained Single-File Handoff Contract
 
-When an external or upload-only specialist lacks live workspace access, assemble **one** self-executing artifact via the installed packager (raw primary evidence first, actionable brief last) so the owner drops one file and presses Enter—zero file gathering or manual prompt assembly. Keep source scope relevant to the decision boundary rather than bloating bundles with unrelated generated files.
+When an external or upload-only specialist lacks live workspace access, assemble **one** self-executing artifact via the installed packager (raw primary evidence first, actionable brief last) so the owner drops one file and presses Enter—zero file gathering or manual prompt assembly. Keep source scope relevant to the decision boundary rather than bloating bundles with unrelated generated files. For a bounded repair, carry the changed source, invalidated claims, and exact-head delta review; keep governing Section 0 and exact-head receipts verbatim.
 
 Include in order:
 1. **Section 0: Governing material.** Follow [skill delivery](skill-delivery.md) for composition, exact pins and embedded material or admitted exception; choose governing material independently of the raw primary-source list.
 2. **Metadata & revision scope:** Repository, base and exact `HEAD` SHA, branch or PR identifier, `DRAFT`/`READY` state, clean/dirty status, and compact diff stat.
 3. **Prior freeze, linked issues, & continuity discrepancies:** Active frozen spec or prior ruling, full verbatim body and material comments of governing issues and promised companion audits, plus any §1 continuity discrepancies.
-4. **Verbatim reviews & raw measurements:** Exact-head adversarial acceptance output, breadth leads explicitly labeled non-gating, and raw profiler or benchmark output—never paraphrased summaries.
-5. **Verbatim numbered primary source:** Exact-head line-numbered files with `sha256` digests whenever the receiver cannot directly read full repository files (a metadata-only connector or file list is not source access).
-6. **Executable brief & return contract:**
+4. **Verbatim reviews & raw measurements:** Exact-head adversarial acceptance output, verbatim `DISPUTE` witnesses, separately labeled non-gating breadth leads and Mode 2B red-team artifacts (including failed, timed-out or unavailable passes), and raw profiler or benchmark output—never paraphrased summaries. In a bounded-repair bundle, link unchanged proof by its prior SHA and artifact digest instead of repacking it.
+5. **Verbatim numbered primary source:** Exact-head line-numbered files with `sha256` digests whenever the receiver cannot directly read full repository files (a metadata-only connector or file list is not source access). For bounded repairs include the changed files and source needed to settle the invalidated claims.
+6. **Executable brief & return contract:** Require reading primary evidence before interpreting narrative, regardless of packet order. For Phase 1 freezes request the literal [Risk Tier](../../principal-architect/references/ruling-and-owner-handoff.md#risk-tier) and `Risk Basis:`.
    - Exact decision requested (`design` | `merge` | `milestone` | `release`) and verified per-store Data Custody State from its authoritative record—explicitly stating clean-slate deletion freedom only for verified `ZERO` stores (never auto-defaulting `LIVE` or `UNKNOWN` stores).
    - Applicable calibration from [skill delivery](skill-delivery.md), only for the input class present.
    - Output destination, plain-language owner handoff requirement ([ruling-and-owner-handoff](../../principal-architect/references/ruling-and-owner-handoff.md)), and any interrupted-session or tool-limit continuation instruction required by the external interface.

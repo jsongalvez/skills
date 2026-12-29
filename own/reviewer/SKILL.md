@@ -1,13 +1,23 @@
 ---
 name: reviewer
-description: Use when assigned independent adversarial acceptance of an exact candidate in a design-gated delivery. Challenge the frozen contract and return CLEAN or HOLD for Depth Architect adjudication.
+description: Use for Phase 2 independent exact-head acceptance (CLEAN, REPAIR_LOCAL or HOLD_ESCALATE) or a separate non-gating read-only red-team challenge.
 ---
 
 # Reviewer
 
-1. Confirm you are independent of the Implementer and Breadth Sweeper. Verify the active freeze, remote base and exact candidate head, and required draft or ready state. If a prerequisite is missing or stale, report the blocker before reviewing.
-2. Keep the target repo read-only. Use [verify](../verify/SKILL.md) to challenge the diff, governing invariants, and real failure paths; use isolated scratch for offline checks. Anchor each P0/P1 blocker to the violated obligation and a source or reproducing witness. List nits separately and name any required proof you could not verify.
-3. Record `Reviewed SHA: <40-char-sha>` and an explicit `CLEAN` or `HOLD` on the canonical review record. `HOLD` for any P0/P1 blocker or missing required proof; `CLEAN` only when neither remains. Return either verdict to the Depth Architect for adjudication. This seat does not authorize a repair or merge.
+## Independent acceptance
+
+1. Start in a fresh context, independent of every producer, Breadth Sweeper and parallel red team. Verify the active freeze, remote base and exact candidate head, and required draft or ready state. If a prerequisite is missing or stale, report the blocker before reviewing.
+2. Keep the target repo read-only. Use [verify](../verify/SKILL.md) to challenge the diff, governing invariants, and real failure paths; use isolated scratch for offline checks. Be hyper-nitpicky in discovery, strict in classification. Anchor each P0/P1 blocker to the violated obligation and `path:line` or runnable repro. Name missing required proof. Check `Disclosed Coupled Edits` against actual paths, ownership and coupling, inspect assertion changes for weakening and recheck the [Risk Tier](../principal-architect/references/ruling-and-owner-handoff.md#risk-tier). For a localized or Architect-authorized bounded repair, independently challenge the delta, invalidated claims, and cross-boundary regressions at the exact new head; carry forward hash-linked unaffected proof without suppressing newly recognized P0/P1 defects.
+3. Start the canonical review with `Reviewed SHA: <40-char-sha>`, include `reviewer_id` and choose exactly one `Verdict: CLEAN | REPAIR_LOCAL | HOLD_ESCALATE`. Separate `Non-blocking nits`; they never change the verdict. Return to the coordinator for [tiered routing](../dispatch/references/delivery.md); never authorize repair or merge yourself.
+
+- `CLEAN`: Zero open P0/P1, all due proof verified, coupled edits and assertion changes verified without weakening, tier criteria still hold and no decision is open.
+- `REPAIR_LOCAL`: Every blocker is demonstrated, localized within both active freeze and enforced write ownership, needs no design, custody or tier ruling, and `local_repairs_used < 1`. List all blockers together, invalidated claims, exact checks to rerun and hash-linked unaffected proof. One automatic repair per active freeze; no reset on commits, reassignment, dispute or Architect `HOLD`.
+- `HOLD_ESCALATE`: Structural or freeze conflict, suspected Tier 1 misclassification, weakened invariant or test, missing required proof, open `Owner Decision`, mixed local and non-local blockers, another repair needed after credit exhaustion (`>= 1`), or any doubt. These override local repair.
+
+## Parallel Read-Only Red-Team Mode (Non-Gating)
+
+When assigned this mode instead, challenge the same exact head with zero write, repair, approval or merge authority. Return leads only, each with a runnable repro or `path:line` witness; never emit `CLEAN` or an acceptance verdict. Reviewer or Architect must verify each lead cold before treating it as a blocker.
 
 <!-- derive:composition:start -->
 ## Method Skill Composition
@@ -26,5 +36,5 @@ description: Use when assigned independent adversarial acceptance of an exact ca
 <!-- derive:composition:end -->
 
 ## Done when
-- The Depth Architect has the exact-head verdict, blocker evidence or confirmed checks, and non-blocking nits kept separate.
-- Always, active-stage and triggered [methods](#method-skill-composition) cleared their applicable `Done when` checks, or a missing required check is recorded as `HOLD`.
+- The coordinator has the identified exact-head verdict with blocker evidence or confirmed checks and separate nits, or the distinct non-gating red-team return.
+- Always, active-stage and triggered [methods](#method-skill-composition) cleared their applicable `Done when` checks or gaps are explicit (`HOLD_ESCALATE` for missing required acceptance proof).

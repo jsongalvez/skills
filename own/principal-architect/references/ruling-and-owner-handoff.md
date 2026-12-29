@@ -25,7 +25,19 @@ Order verified findings strictly `P0 → P2`; omit cosmetics. One verified `P0` 
 **Verdict Rules:**
 - **Scope honesty:** Use `design` scope **only** when no implementing diff exists at the pinned revision. At `design` scope, due design/admission prerequisites must `PASS`; future implementation gates stay `NOT RUN`. A design approval **never** certifies implementation, merge, or release.
 - **No conditional approvals or option menus:** "Approve with follow-ups" = `HOLD`. When both `HOLD` and `RESHAPE` fit, `RESHAPE` governs the architecture while any `P0` keeps priority slot #1. A verified `P0` outranks missing files (`HOLD`/`RESHAPE`, listing unread files under `Unverified`).
+- **Bounded-repair ruling:** A `HOLD` that authorizes a bounded repair names the exact reviewed head, the invalidated claims and checks to rerun, and the unaffected proofs to carry forward by prior SHA and artifact digest. State the new `Owner Decision` or explicitly record `Owner Decision: None`. Require independent exact-new-head review and Architect exit adjudication unless this `HOLD` explicitly re-authorizes Tier 1 `CLEAN` auto-exit; independent review still binds.
 - **Containment vs. reshape retirement:** When an active PR needs one bounded containment commit (`HOLD`) before a mandatory `RESHAPE` PR lands, tag the temporary workaround explicitly as `Delete Now (gated on Reshape PR)`—exempting it from blocking the containment commit while making its removal a hard gate on the reshape PR.
+
+### Risk Tier
+
+On every Phase 1 freeze the Depth Architect alone issues one literal `Risk Tier:` line (choose one token below) and a source-anchored `Risk Basis:`. Assign `tier1_standard` only if primary source verifies **all six**; any false or unknown answer means `tier2_high_risk`. Diff size and urgency never qualify a change.
+
+1. No persisted data, schema, migration, custody or external wire-contract change.
+2. No auth, permission, secret, isolation or security change.
+3. No spend, quota, money or exact-accounting change.
+4. No concurrency, retry, lease, lifecycle-state or core governance, skill, hook or CI enforcement change.
+5. No user-journey change or open `Owner Decision`.
+6. Ordinary revert cleanly restores prior behavior **and** deterministic local offline checks cover the changed behavior and its callers.
 
 ---
 
@@ -42,11 +54,13 @@ Place every material item in exactly one bucket:
 
 ## 3. Proportional Ruling Structure
 
-Include only sections that carry signal (omit `Packet Falsification` if no packet/summary/digest was supplied; omit `Owner Decision` if none exists; write `none` for empty mandatory disposition buckets). Use the caller's required format when explicitly specified.
+Include only sections that carry signal (omit `Packet Falsification` if no packet/summary/digest was supplied; omit `Owner Decision` if none exists, except that a bounded-repair ruling records `None` explicitly; write `none` for empty mandatory disposition buckets). Use the caller's required format when explicitly specified.
 
 ```markdown
 ## Verdict: APPROVE | HOLD | RESHAPE | REJECT | BLOCKED_ON_SOURCE
 - Scope: <design | merge | milestone | release>: <decision> @ <exact SHA or doc rev>
+Risk Tier: tier1_standard | tier2_high_risk
+Risk Basis: <mandatory on freezes: primary witnesses for all six criteria or the disqualifying/unknown condition>
 - Data state: <per-store ZERO | LIVE | UNKNOWN + inspected evidence or dated owner confirmation>
 - Ruling: <single decisive call, primary driver, why simpler/rival shapes fail or suffice>
 - Next action: <first slice and owner>
@@ -76,7 +90,7 @@ Include only sections that carry signal (omit `Packet Falsification` if no packe
 - <machinery> | reopens when <observable trigger> | locked seam: <contract> | do not build: <forbidden scaffolding>
 
 ## Done when
-- [ ] L1 | <stage/owner; pre-publication local or freeze-preassigned post-publication remote> | <evidence tier> | <mandatory substrate compatibility class & intersecting contracts (exact pin only when load-bearing), isolation, or none: reason> | <frozen setup → action/interleaving/workload/fault → exact expected state, absent forbidden effect, positive control> | `<offline command or freeze-preassigned remote receipt>` | red-at-base / enforcer-disabled: <failure mode> | <PASS | FAIL | NOT RUN>
+- [ ] L1 | <stage/owner + available runner; local pre-publication or freeze-preassigned remote; full / screened / hosted> | <evidence tier> | <mandatory substrate compatibility class & intersecting contracts (exact pin only when load-bearing), isolation, or none: reason> | <frozen setup → action/interleaving/workload/fault → exact expected state, absent forbidden effect, positive control> | `<offline command or freeze-preassigned remote receipt>` | red-at-base / enforcer-disabled: <failure mode> | <PASS | FAIL | NOT RUN>
 
 --- EVIDENCE STOPS HERE ---
 
@@ -86,9 +100,9 @@ Include only sections that carry signal (omit `Packet Falsification` if no packe
 ## Estimates (Agent-Hours — NOT Verified Facts)   *(include only when defensible and useful)*
 - <slice>: <low–high> focused agent-hours (serial/parallel) | oracle: <exists | build first> | waits: <external>
 
-## Owner Decision   *(omit if none)*
+## Owner Decision   *(omit if none, except record `None` on a bounded-repair ruling)*
 - <owner-reserved question per principles> | recommendation: <pick> | if unanswered: <this item waits; unblocked work continues>
-- <if user journey changes: explicit sign-off for the journey below; Step 3 waits for affirmative owner approval>
+- <if user journey changes: explicit sign-off for the journey below; implementation waits for affirmative owner approval>
 
 ## Reverses This Ruling
 - <exact source or measurement observation that flips the verdict>
@@ -105,8 +119,8 @@ Include only sections that carry signal (omit `Packet Falsification` if no packe
 
 ## 4. Offline Gate Standards
 
-Every `Lock Now` and `Delete Now` item needs a `Done when` gate; bind the executing stage/owner (producer Step 3 or explicitly freeze-preassigned independent Step 4, coordinator/shared-infrastructure, or final acceptance), required evidence tier, mandatory local executable substrate specified by **compatibility class and intersecting repo/runner/freeze contracts** (pinning an exact engine or tool version only when genuinely load-bearing for the defect under test), and explicit isolation boundary (or `none: reason` for pure-logic work). Explicitly separate **pre-publication local producer checks** from **freeze-preassigned post-publication remote/hosted receipts**, naming exact owner and due stage (e.g., before Step 4 acceptance or merge) with zero retrospective reassignment and zero early-pass laundering.
-- **Offline means zero external network egress during verification commands.** Permitted local loopback services and isolated scratch instances of required real engines satisfying the compatibility contract are mandatory for Step 3 unless explicitly pre-assigned to a later stage in the freeze. Complete all assigned local proof before authorized draft publication; read back hosted receipts on their assigned exact revision at the bound stage, never retrospectively reassigning a failed producer check or counting a pending receipt as an earlier pass. Where a shared measured regime or hosted-runner gate is genuinely unavailable locally to Step 3, freeze the post-publication owner, due boundary, and Step 3's bounded local structural/correctness claim; no unmeasured speed, hosted-receipt, or deployment claims until that gate runs.
+Every `Lock Now` and `Delete Now` item needs a `Done when` gate. At freeze time, bind each mandatory check to a concrete available runner, its coverage (`full`, `screened`, or `hosted`), and the executing stage/owner (Phase 2 producer or explicitly freeze-preassigned independent review, coordinator/shared-infrastructure, or final acceptance), required evidence tier, mandatory local executable substrate specified by **compatibility class and intersecting repo/runner/freeze contracts** (pinning an exact engine or tool version only when genuinely load-bearing for the defect under test), and explicit isolation boundary (or `none: reason` for pure-logic work). Explicitly separate **pre-publication local producer checks** from **freeze-preassigned post-publication remote/hosted receipts**, naming exact owner and due stage (e.g., before independent review or merge) with zero retrospective reassignment and zero early-pass laundering. For a screened check, name what is outside the screen and where any mandatory excluded proof runs.
+- **Offline means zero external network egress during verification commands.** Permitted local loopback services and isolated scratch instances of required real engines satisfying the compatibility contract are mandatory for the Phase 2 producer unless explicitly pre-assigned to a later stage in the freeze. Complete all assigned local proof before authorized draft publication; read back hosted receipts on their assigned exact revision at the bound stage, never retrospectively reassigning a failed producer check or counting a pending receipt as an earlier pass. Where a shared measured regime or hosted-runner gate is genuinely unavailable locally to the Phase 2 producer, freeze the post-publication owner, due boundary, and producer's bounded local structural/correctness claim; no unmeasured speed, hosted-receipt, or deployment claims until that gate runs.
 - **Correctness & structural gates (deterministic offline):** Frozen inputs, injected clock, scratch instance of the real storage engine; mock external transport only, never the enforcer under test. Assert expected output, persisted state, absent forbidden side effects, and a positive control.
   - **Red-then-green honesty:** Defect repairs require **red at base `HEAD`** (reproducing the actual bug before fixing it); "enforcer disabled" is reserved for pre-existing invariants or new preventive boundaries.
 - **Performance & contention gates (two-part):** Pair deterministic structural work witnesses (bounded SQL/sync exchanges, plan/buffer checks, surviving prepared statements, zero unintended blob opens) with matched-regime A/A + interleaved A/B timing under stated load, sample count, and measured boundary ([optimize](../../optimize/SKILL.md)).
@@ -123,6 +137,6 @@ The technical ruling serves the builder; the owner decides on it and may not rea
 3. **Each `P0`/`P1` problem (worst first):** Title states what goes wrong for the owner. Walk step by step through a concrete case until reaching the consequence they care about (money lost, secret exposed, wasted time, untrusted result). Distinguish **observed live** vs. **found statically** vs. **illustrative example** clearly. In a separate paragraph, explain what the fix/reshape changes, why it stops the whole class, and what the owner will notice afterward. (Group `P2` cleanups into one closing sentence.)
 4. **Your choice:** What fact the choice turns on, trade-offs, recommendation, and reversibility—or state "No choice needed." For owner-reserved choices, silence never ships a new business rule or unauthorized change: state clearly that the choice waits while unblocked work continues.
 
-**User-journey sign-off:** When a freeze or deletion adds, removes, or substitutes a user-facing interaction, screen flow, or core capability, include **Before vs. After User Journey** here in plain words, step by step: what the user does, what they see, and what they can no longer do (or can now do). Keep it out of the technical deletion bullets. Record an explicit entry in `## Owner Decision` and require affirmative owner sign-off before Step 3 starts. Internal dead-code removal with no journey change skips this gate.
+**User-journey sign-off:** When a freeze or deletion adds, removes, or substitutes a user-facing interaction, screen flow, or core capability, include **Before vs. After User Journey** here in plain words, step by step: what the user does, what they see, and what they can no longer do (or can now do). Keep it out of the technical deletion bullets. Record an explicit entry in `## Owner Decision` and require affirmative owner sign-off before implementation starts. Internal dead-code removal with no journey change skips this gate.
 
 Omit `path:line` anchors here; keep every unverified fact explicitly labeled unverified.
