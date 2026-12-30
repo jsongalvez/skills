@@ -52,7 +52,7 @@
       },
       "upload_refs": [
         "principal-architect/references/ruling-and-owner-handoff.md",
-        {"path": "verify/references/audit.md", "stages": ["adjudicate", "merge"]}
+        {"path": "verify/references/audit.md", "stages": ["adjudicate", "merge", "milestone", "release"]}
       ]
     },
     "reviewer": {

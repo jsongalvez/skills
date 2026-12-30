@@ -16,11 +16,12 @@ Name the **one load-bearing safety fact** whose truth clears most risk, and atta
 - DB schemas, constraints, migrations, roles/RLS, and feature flags.
 - Middleware, async/microtask, retry, and shutdown ordering.
 - Installed/pinned third-party library source and 2–3-hop consumers.
+- Process sandbox, host-tool, and subprocess boundaries *(only when code launches untrusted/worker-controlled subprocesses or inspects a repository or tree writable by a less-trusted party)*: effective mount table and read/write allowlist (rejecting writable-root and read-only host-root denylists), excluded host sockets, credential homes, and inherited descriptors, privilege/syscall/network confinement, resolved absolute executable paths, isolation of host tools from worker-owned control metadata (`.git/config`, `.gitattributes`, hooks, drivers, protocol overrides), base-pinned governance reads, and subprocess deadline/process-tree reaping and bounded output handling ([untrusted-code rule](../../principal-architect/references/isolation-and-storage.md#untrusted-code-os-sandboxes--host-tool-boundaries)). Observe effective confinement outside the child; a "sandbox" label, planned `argv`, or child self-assertion clears nothing.
 
 **Broad multi-layer audits only:** After the cold primary-source pass and the load-bearing fact, navigate outer contract → authority and storage/custody boundary → necessary implementation details. Mark each claim `cleared | not visited | overturned` and reorder as soon as source evidence contradicts your map. This is navigation, not serial per-layer approval or a reason to postpone raw code reads. Small local fixes and bounded repairs skip it.
 
 ## 3. Executable Replay, Sanity Bounds, & Outcome Taxonomy
-- **Untouched-tree native replay:** invoke the actual consumer module/handler/CLI on a real serialized fixture payload in an untouched checkout (with isolated scratch data). Classify bug outcomes strictly:
+- **Untouched-tree native replay:** invoke the actual consumer module/handler/CLI on a real serialized fixture payload in an untouched checkout (with isolated scratch data and inside any applicable isolation boundary). Classify bug outcomes strictly:
   - **`bug confirmed`** — reproduced natively on the untouched original tree through its real entrypoint with legal caller input;
   - **`bug suspected`** — reproduced only on an extracted/cut-down copy, or replay unavailable/missing detector (in unattended sweeps, omit unresolved leads rather than emitting a suspected list);
   - **`spurious`** — concrete proof the witness is impossible on source (never on a single flaky miss);

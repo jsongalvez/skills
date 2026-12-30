@@ -16,7 +16,7 @@ Order verified findings strictly `P0 → P2`; omit cosmetics. One verified `P0` 
 
 | Verdict | Use When |
 |---|---|
-| **`APPROVE`** | Hard outcomes structurally enforced, zero open `P0`/`P1`, zero unresolved suspected `P0`/`P1` or `UNVERIFIED` material packet claims, zero coupled `Delete Now` items due at this scope (at `milestone`/`release` scope: zero uncoupled `Delete Now` items too), and all due blocking gates `PASS`. |
+| **`APPROVE`** | Hard outcomes structurally enforced, zero open `P0`/`P1`, zero unresolved suspected `P0`/`P1` or `UNVERIFIED` material packet claims, zero coupled `Delete Now` items due at this scope (at `milestone`/`release` scope: zero uncoupled `Delete Now` items too, and any due [pre-autonomy whole-repo threat sweep](#pre-autonomy-whole-repo-threat-sweep) is `PASS`), and all due blocking gates `PASS`. |
 | **`HOLD`** | Architecture/substrate is sound, but a verified defect, coupled deletion, owner-reserved decision, missing proof, or unrun/failing gate blocks advancement. |
 | **`RESHAPE`** | The need is real, but the boundary, ownership, or work model is wrong—or Substrate-Mismatch Escalation tripped (architectural/semantic mismatch—excluding proven, disclosed compatible local test-substrate equivalence). Prescribes the replacement design. |
 | **`REJECT`** | Proposal is unsafe or unnecessary and leaves no unmet live-consumer need; prescribes no substitute. |
@@ -38,6 +38,14 @@ On every Phase 1 freeze the Depth Architect alone issues one literal `Risk Tier:
 4. No concurrency, retry, lease, lifecycle-state or core governance, skill, hook or CI enforcement change.
 5. No user-journey change or open `Owner Decision`.
 6. Ordinary revert cleanly restores prior behavior **and** deterministic local offline checks cover the changed behavior and its callers.
+
+### Pre-Autonomy Whole-Repo Threat Sweep
+
+Before a multi-slice system with OS sandboxes, subprocess runners, host-tool adapters, privilege boundaries, or persistent custody seams first runs unattended/autonomous execution or live credentials with authority to write, spend, or publish against real repositories, accounts, or data—and again before that authority widens or a later change adds or reshapes such a boundary—require a `milestone` or `release` ruling over the whole repository. Unattended mode stays disabled until it returns `APPROVE`.
+
+- **Why slice reviews do not add up to this:** Delta-scoped reviews keep per-slice iteration fast, so pre-existing defects in untouched earlier-slice adapters, post-build gates, benchmarks, and recovery paths never re-enter a diff. Prior slice approvals are not evidence for this gate.
+- **Evidence:** One fresh, independent cold adversarial pass over every reachable `(principal × entrypoint × resource)` path at exact `HEAD` and effective configuration, using the [audit protocol](../../verify/references/audit.md) with whole-repository scope rather than `git diff`. Verify all leads cold before ruling.
+- **Afterward & clean control:** Ordinary slices return to delta-scoped review—never repeat per slice, on a calendar timer, or on a slice count. Pure libraries and database-only services lacking untrusted subprocess execution, local repository sandboxing, or live-autonomy trust boundaries skip this sweep (database-only services with auth or custody boundaries sweep only those boundaries prior to live credentials, with zero OS-sandbox or seccomp ceremony).
 
 ---
 
