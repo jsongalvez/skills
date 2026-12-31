@@ -46,7 +46,7 @@ Choose by the visitor's job **on this surface**, not by the product's category. 
 | Work in front of you | Open |
 |---|---|
 | New core loop or a change to entry, target, handoff, recovery, or completion | [references/user-journey.md](references/user-journey.md) |
-| Hierarchy, layout, density, typography, color/dark mode, imagery, or a new visual direction | [references/composition.md](references/composition.md) |
+| Hierarchy, layout, density, typography, color/dark mode, imagery, charts/diagrams, or a new visual direction | [references/composition.md](references/composition.md) |
 | Controls, forms, overlays/focus, async outcomes, onboarding, empty/error states, permissions, or UX copy | [references/interaction.md](references/interaction.md) |
 | Animation, transitions, springs, gestures, motion removal, frame work, or reduced motion | [references/motion.md](references/motion.md) |
 | Mobile-web feel, responsive or RTL reflow, layout shift, asset/list rendering, or extreme data/runtime conditions | [references/mobile-and-hardening.md](references/mobile-and-hardening.md) |

@@ -23,6 +23,8 @@ Reserve the final geometry: explicit width/height or aspect ratio, skeletons mat
 
 Size and prioritize the main hero asset eagerly; defer nonessential assets and code. Keep rich media and WebGL work bounded with a static alternative. Paginate or virtualize lists when actual scale warrants it, preserving comparison, find, scroll position, selection, and return to the item. Use [optimize](../../optimize/SKILL.md) for quantitative latency or throughput claims.
 
+**Web-platform compatibility:** Follow the project's declared browser or runtime targets; where none are declared, build task-critical behavior on **Baseline Widely Available** web-platform primitives. Pair Newly Available or vendor-specific enhancements with an exercised task-preserving fallback unless the declared target is verified to support them natively.
+
 ## Break it with believable extremes
 
 Feed realistic extreme values through the actual data seam, not a hand-edited CSS example.

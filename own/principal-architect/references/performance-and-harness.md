@@ -24,6 +24,15 @@ Asymptotic flatness (`O(1)` queries) is necessary for scaling and **never** suff
 
 **Why work remains:** When material work repeats or a reuse/optimization branch did not apply, inspect the deciding branch for `applied`, `refused` with the decisive guard or bound, or `unconsidered / unknown`. Prefer an existing on-demand decision trace to downstream counts or universal instrumentation. Check whether diagnostics change execution (for example, by skipping caching or memoization); diagnostic-mode results prove neither stock timing nor equivalence, and missing rows do not prove the work was absent.
 
+### Flow Sizing for Queued or Staged Work
+
+**Applies only when** queued or staged work materially binds delivery (request queues, job pipelines, or multi-stage build/review queues); otherwise skip and record nothing.
+
+- **Matched-population Little's Law accounting:** Over one window and identical entry/exit boundaries, reconcile admitted/exiting rates, time-weighted queued and in-service WIP, residence-time distribution, and unfinished units (include in-service work in both WIP and residence; separate useful completions from retries, timeouts, and discards). Under a supported steady-state regime or an empty-to-empty interval, `mean WIP = admitted rate × mean residence` is a measurement consistency check—never a capacity cap or tail-latency promise. When arrivals stay above useful completions, backlog grows unboundedly and steady-state averages do not apply; reduce arrivals or work per item before tuning queues.
+- **Variability & saturation knee:** Waiting climbs nonlinearly as offered load nears the constraining stage's effective service rate, amplified by arrival and service variability (bursts, heavy tails, correlated stalls). Size headroom and eliminate variance against the real deadline obligation—never adopt a universal utilization cap.
+- **Paced replenishment to the real constraint:** Keep only the smallest ready buffer in front of the measured slowest useful stage that prevents measured starvation under real variability, pace upstream releases to its useful completion rate and overflow contract, eliminate work at that stage first (§3), and remeasure whenever the constraint shifts.
+- **Falsifier:** Under matched load (including a burst that must drain), release extra upstream work without changing the constraint; if residence rises without higher useful completions, the extra release was pure queueing. Verify useful completions, queue age/tail, and unresolved backlog at unchanged obligations.
+
 ---
 
 ## 3. Honest Statistical Attribution & Sufficiency

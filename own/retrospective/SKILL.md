@@ -19,6 +19,8 @@ To distill outside ideas into rules, audit workflows branch-by-branch, consolida
 
 For top spenders and every failed or stopped session, compare spend (tokens, quota, money, wall/blocked time, repeated user prompts) against goal value (accepted results, decisions, landed commits) citing `path:line`. Flag high spend / low value, cheaper unused routes, unread outputs, and unresumable stops.
 
+**First-pass yield & comparable-regime evidence *(only when a recurring workflow can hide retries or repair inside eventual closeout)*:** Using existing records joined by unit and stage identity under comparable regimes, split eligible started units into `first-pass accepted`, `accepted after rework`, `terminally failed`, `revoked`, and `still open` (marking incomplete cohorts provisional), and attribute total plus rework spend to the accepted results rather than eventual closeout alone. Never use this split to score agents or models, and never improve it by dropping hard items or required checks. When noisy repeated observations prompt process or config adjustments, inspect time-ordered comparable-regime evidence for a changed mechanism before intervening (use [optimize](../optimize/SKILL.md) for matched intervention proof), and never let a high or stable average excuse a concrete failure. Skip one-off work.
+
 ## 3. Audit Skills Health & Route Corrections
 
 - For each installed skill whose moment occurred, classify **`used`** (opened first and `Done when` met), **`ignored`** (opened, step skipped), **`missed`** (moment came, unopened), or **`idle`** (no moment), citing `path:line`. Zero opens can mean a skill is useless or undiscoverable—determine which.
