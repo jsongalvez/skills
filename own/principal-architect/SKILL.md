@@ -46,6 +46,7 @@ Before designing or ruling, pin these facts from primary source (log missing pro
    - **Trust boundaries, permissions, untrusted-code execution, OS sandboxes/host tools, data isolation, causality, or storage layout** → [references/isolation-and-storage.md](references/isolation-and-storage.md)
    - **Accounting/money, external side effects, retries, clocks, concurrency, or crash recovery** → [references/state-accounting-and-durability.md](references/state-accounting-and-durability.md)
    - **Latency, contention, scaling, capacity, cost, or slow dev/test/CI loops** → [references/performance-and-harness.md](references/performance-and-harness.md)
+   - **Distributed failure domains, shared caches/replicas/partitions, cross-store publication, service overload/shedding, or live mixed-version rollouts** *(skip pure libraries, local CLIs, single-node tools, and routine single-DB CRUD)* → [references/systems-scale-and-reliability.md](references/systems-scale-and-reliability.md)
    - **New designs, Kernel/Wire/Edge seams, extensibility, migrations, or proactive deletion sweeps** → [references/boundaries-and-deletions.md](references/boundaries-and-deletions.md)
    - **Issuing a formal ruling, offline gates, or plain-language owner handoff** → [references/ruling-and-owner-handoff.md](references/ruling-and-owner-handoff.md)
 
