@@ -10,7 +10,7 @@ Order verified findings strictly `P0 → P2`; omit cosmetics. One verified `P0` 
 
 - **`P0`:** Hard outcome violated on a reachable path (custody/oracle breach, causal leak, exact-math/spend error, crash/rate-limit loss, proven torn snapshot, unrecoverable operator deadlock).
 - **`P1`:** Hard obligation relies on caller convention, kernel/edge boundary breach, polymorphic/wide-null schema rot, reproduced breach of a bound latency/throughput/verification-loop budget, or verified hot-path work/scaling failure.
-- **`P2`:** Verified dead baggage, artificial ratchets, local hygiene.
+- **`P2` (non-blocking):** verified dead baggage, artificial ratchets, or local hygiene / defense-in-depth gaps with zero hard-outcome violation and zero regression.
 
 **Closed Verdict Tokens (choose exactly one per decision):**
 
@@ -69,7 +69,7 @@ Include only sections that carry signal (omit `Packet Falsification` if no packe
 - Scope: <design | merge | milestone | release>: <decision> @ <exact SHA or doc rev>
 Risk Tier: tier1_standard | tier2_high_risk
 Risk Basis: <mandatory on freezes: primary witnesses for all six criteria or the disqualifying/unknown condition>
-- Data state: <per-store ZERO | LIVE | UNKNOWN + inspected evidence or dated owner confirmation>
+- Data state: <real affected stores only, no hypotheticals: ZERO | LIVE | UNKNOWN + inspected evidence; honor current dated owner confirmation>
 - Ruling: <single decisive call, primary driver, why simpler/rival shapes fail or suffice>
 - Next action: <first slice and owner>
 
