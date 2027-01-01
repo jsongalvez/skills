@@ -1,6 +1,6 @@
 # Choose the whole user journey before the surface
 
-Open for a new core loop or any product, architecture, or security change affecting human-facing workflows, observable surfaces, auth/session persistence, default URLs, approvals, or automation. Skip purely internal backend, storage, sandbox, or non-interactive CLI work with none of those effects. One journey does not mean one screen: an embedded flow or a linked surface that carries context can both work.
+Open for a new core loop or any product, architecture, or security change affecting human-facing workflows, observable surfaces, auth/session persistence, default URLs, approvals, or automation. Skip purely internal backend, storage, sandbox, or non-interactive CLI work with none of those effects, and small visual polish on a settled interaction. One journey does not mean one screen: an embedded flow or a linked surface that carries context can both work.
 
 ## Bind the job
 
@@ -13,6 +13,8 @@ Map the happy path and one consequential interruption or recovery:
 `trying to do + with what → see/choose → canonical state/effect & owner → recognizable completion & next action`
 
 Carry the target and its revision through choices, handoffs and return. Reveal options when they matter, without hiding prerequisites, scope, authority, cost, or anything still unresolved. Compare mechanism-distinct routes and the status quo on the same job. For each, name what makes the next action legible and the first plausible point of confusion. Walk the first useful task and the interruption without coaching or assuming that a generic success banner means the right result landed.
+
+When a security, custody, or reliability defect drives the change, separate the broken mechanism from the human step it serves. First work out a route that closes the defect and preserves incumbent ergonomics. Recommend added friction—another sign-in, approval, credential paste, wait, or loss of opted-in automation—only when concrete evidence shows the strongest ergonomics-preserving route fails a hard obligation; extra engineering effort is not that evidence. Every route must pass the same hostile case; convenience never excuses leaving the defect open.
 
 ## Bring back a decisive witness
 

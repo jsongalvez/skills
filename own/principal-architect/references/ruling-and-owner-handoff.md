@@ -113,8 +113,8 @@ Risk Basis: <mandatory on freezes: primary witnesses for all six criteria or the
 ## Owner Decision   *(omit if none, except record `None` on a bounded-repair ruling)*
 For each irreducible owner-reserved choice:
 - Problem: <what goes wrong, for whom, and the fact the choice turns on>
-- Vetted Solution: <recommendation, trade-offs, and why higher-friction shortcuts were rejected>
-- Decision Needed: <exact choice, reversibility, and what waits while unblocked work continues; request explicit sign-off for each changed journey below>
+- Vetted Solution: <recommendation, trade-offs, and why rejected shortcuts fail; if proposing added friction or capability loss, name the strongest ergonomics-preserving route and the concrete evidence it fails a hard obligation>
+- Decision Needed: <exact choice, reversibility, and what waits while unblocked work continues; request affirmative sign-off for each changed journey below>
 
 ## Reverses This Ruling
 - <exact source or measurement observation that flips the verdict>
@@ -150,6 +150,6 @@ The technical ruling serves the builder; the owner decides on it and may not rea
 3. **Each `P0`/`P1` problem (worst first):** Title states what goes wrong for the owner. Walk step by step through a concrete case until reaching the consequence they care about (money lost, secret exposed, wasted time, untrusted result). Distinguish **observed live** vs. **found statically** vs. **illustrative example** clearly. In a separate paragraph, explain what the fix/reshape changes, why it stops the whole class, and what the owner will notice afterward. (Group `P2` cleanups into one closing sentence.)
 4. **Your choice:** Give the same three-part briefing as `## Owner Decision` in plain words (**Problem**, **Vetted Solution**, **Decision Needed**) for each choice, or state "No choice needed." Silence never ships a new business rule or unauthorized change.
 
-**User-journey sign-off:** When a freeze or deletion adds, removes, or substitutes a user-facing interaction, screen flow, or core capability, include **Before vs. After User Journey** here using §3’s separate named Before and After sequences per workflow. Show in plain words, step by step, what the user does, what they see, and what they can no longer do (or can now do). Keep it out of the technical deletion bullets. Record an explicit entry in `## Owner Decision` and require affirmative owner sign-off before implementation starts. Skip this gate for internal changes with no human-facing step change.
+**User-journey sign-off:** When a freeze or deletion changes a [user journey](../../ui-craft/references/user-journey.md), choose the route with that reference first, then include **Before vs. After User Journey** here using §3’s separate named Before and After sequences per workflow. Show in plain words, step by step, what the user does, what they see, where they obtain anything they must supply, and what they can no longer do (or can now do). Keep it out of the technical deletion bullets. Record an explicit entry in `## Owner Decision` and require affirmative owner sign-off before implementation starts. Skip this gate for internal changes that leave every human step unchanged.
 
 Omit `path:line` anchors here; keep every unverified fact explicitly labeled unverified.
