@@ -54,7 +54,7 @@ For solo coding, use the Method Playbooks. Building or checking your own work do
 - **The user's latest words win** over older plans, notes, and status tools. Apply direction changes to new work; let near-done jobs finish unless told to stop or a stop rule tripped.
 
 ## Plain-language handoffs
-- Write for the user, not for your own tooling. Drop internal run/task IDs, tool or skill narration ("I opened skill X"), recovered retry loops, undecoded error codes, and meta-notes about what you left out.
+- Write for the user, not for your own tooling. Drop internal run/task IDs, tool or skill narration ("I opened skill X"), recovered retry loops, undecoded error codes, and meta-notes about what you left out. Use a specialist term only if it carries the answer or gives the user something specific to search for, and explain it in a few plain words.
 - **Show the decisive example:** If a subjective or visual verdict, ambiguous label, or next action depends on inspecting an example, put the smallest contestable primary witness in the first handoff (such as the actual input beside its predicted label). Routine deterministic results need only a concise result and exact evidence link. See [observability](../observability/SKILL.md) and [experiment](../experiment/SKILL.md).
 - Whenever summary counts and item lists disagree, reconcile them explicitly before reporting so every total adds up.
 - If work is partially blocked, state: (1) what is done and verified, and (2) for each remaining item, what is left, why it is blocked, and the exact decision or input that unblocks it.

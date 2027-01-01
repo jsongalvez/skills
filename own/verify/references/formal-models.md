@@ -1,6 +1,6 @@
 # Proof Binding for Stateful & Formal Models (Tier 2/3)
 
-Open from [verify](../SKILL.md) when a stateful property test or formal model (TLA+/TLC, SMT, Alloy, Lean) is offered as evidence about real code. Skip for Tier 1 CRUD and copy edits.
+Open from [verify](../SKILL.md) when a stateful property test or formal model (TLA+/TLC, Quint, SMT, Alloy, Lean) is offered as evidence about real code. Skip for Tier 1 CRUD and copy edits.
 
 A green model proves the model; it proves the code only as far as this binding holds.
 
@@ -28,9 +28,11 @@ Before any Tier 2/3 "no bug found" headline, require all three gates:
 3. **Domain coverage witness** proving `Pre` covers real caller inputs, not a degenerate point.
 
 Disclose explicitly:
-- **TLA+/TLC:** distinct states generated, max depth, whether `Init`-only checks, `CONSTRAINT`/`ACTION_CONSTRAINT`, depth caps, or `-deadlock` truncated exploration, and confirmation that every modeled transition fired (`action coverage > 0`).
+- **TLA+/TLC or Quint:** report distinct states explored or simulation runs, maximum depth reached, all caps and restrictions, and confirm every modeled transition fired (`action coverage > 0`). Distinguish sampling from exhaustive checks. For TLC disclose `Init`-only checks, `CONSTRAINT`/`ACTION_CONSTRAINT`, depth caps and disabled deadlock checks (`-deadlock`).
 - **Lean / proof assistants:** run `#print axioms <theorem>` on the compiled artifact and fail/disclose any `sorry`, `admit`, custom `axiom`, `unsafe`, `implemented_by`, or `native_decide` trust-boundary escape. A proof with `sorry` or unchecked axioms is **`unsupported`**, never proven.
 - **Broken-model check & replay:** inject a scratch break into the model/guard and confirm the checker reports the *predicted* invariant violation; replay every counterexample directly on real code; prefer checking recorded real runtime/DB traces (`S ∩ T ≠ ∅`).
 
+**Tier 2 ↔ 3 bridge — lock-step model-to-code differential property testing:** start the pure state-machine model and real runtime/storage implementation in corresponding states. Feed both the same randomized stream of commands and faults. After each step assert equivalent state and refusal behavior, including what was persisted after a rejection.
+
 ## 4. Bounded Claim Record & Living Sync
-Publish: **assumptions** (fairness, clocks, isolation level), **finite bounds** and why bugs manifest there, **uncovered scope**, **exact verifier command** (never a placeholder), **frozen `spec_sha256`**, **broken-model output**, and **exact sync commit** (`git rev-parse HEAD`). Any later commit touching bound files voids the claim until classified (`no-effect / drift / intended / bug`), updated from code first, and re-proven non-vacuous.
+Publish: **assumptions** (fairness, clocks, isolation level), **finite bounds** and why bugs manifest there, **uncovered scope**, **exact verifier command** (never a placeholder), **frozen `spec_sha256`**, **broken-model output**, and **exact sync commit** (`git rev-parse HEAD`). Prefer a machine-checked spec-binding manifest over prose alone: record `spec_sha256`, bound source paths and `sync_commit`. Have CI or pre-commit verify the spec hash and flag stale proof on any bound file change since `sync_commit`. Any later commit touching bound files voids the claim until classified (`no-effect / drift / intended / bug`), updated from code first, and re-proven non-vacuous.
