@@ -19,6 +19,7 @@
       "always": ["verify", "minimum-work", "diagnose"],
       "by_stage": {},
       "conditional": {
+        "distill": "distill",
         "live-ops": "execute-safely",
         "observability": "observability",
         "perf": "optimize",
@@ -61,6 +62,7 @@
       "by_stage": {},
       "conditional": {
         "diagnose": "diagnose",
+        "distill": "distill",
         "experiment": "experiment",
         "observability": "observability",
         "perf": "optimize",

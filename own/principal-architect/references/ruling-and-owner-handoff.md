@@ -58,7 +58,7 @@ Place every material item in exactly one bucket:
 
 **Before recommending a user-facing change**, evaluate the [surface](../../ui-craft/SKILL.md) and [whole journey](../../ui-craft/references/user-journey.md), including for security fixes and `Delete Now` cuts. Exhaust engineering fixes that preserve both the invariant and incumbent ergonomics before proposing any regression or capability loss. Test for lost session persistence, unexplained credential prompts and manual approvals added to opted-in automation. Never put an unvetted shortcut in `## Owner Decision`. Apply [journey sign-off](#5-plain-language-explanation-for-the-owner) to changed journeys.
 
-**Phase 2 methods:** Bind `--trigger ui` in the freeze for both `implementer` and `reviewer` whenever the change touches an observable or human-facing surface, including login, session persistence, default URLs, approvals and automation. Skip this trigger for purely internal changes with no such effect.
+**Phase 2 methods:** In every Phase 1 freeze bind all applicable [conditional triggers](../../dispatch/composition.json) for `implementer` and `reviewer` by role, or record `Phase 2 triggers: none (<reason>)` for narrow internal work where none apply. Bind `--trigger ui` for both whenever the change touches an observable or human-facing surface, including login, session persistence, default URLs, approvals and automation; skip `ui` for purely internal changes with no such effect. Bind `distill` for both on skill or policy corpus PRs. Include `perf`, `states`, `observability`, `live-ops`, `reconstruct`, `diagnose`, `experiment` and `research` when in scope for the respective role.
 
 ---
 
@@ -71,6 +71,7 @@ Include only sections that carry signal (omit `Packet Falsification` if no packe
 - Scope: <design | merge | milestone | release>: <decision> @ <exact SHA or doc rev>
 Risk Tier: tier1_standard | tier2_high_risk
 Risk Basis: <mandatory on freezes: primary witnesses for all six criteria or the disqualifying/unknown condition>
+- Phase 2 triggers: <mandatory on freezes: implementer/reviewer conditional triggers bound by this freeze, or none (<reason>)>
 - Data state: <real affected stores only, no hypotheticals: ZERO | LIVE | UNKNOWN + inspected evidence; honor current dated owner confirmation>
 - Ruling: <single decisive call, primary driver, why simpler/rival shapes fail or suffice>
 - Next action: <first slice and owner>

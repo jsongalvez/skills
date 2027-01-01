@@ -31,6 +31,7 @@ When assigned this mode instead, challenge the same exact head with zero write, 
 |---|---|
 | Always | [minimum-work](../minimum-work/SKILL.md), [verify](../verify/SKILL.md) |
 | Trigger: `diagnose` | [diagnose](../diagnose/SKILL.md) |
+| Trigger: `distill` | [distill](../distill/SKILL.md) |
 | Trigger: `experiment` | [experiment](../experiment/SKILL.md) |
 | Trigger: `observability` | [observability](../observability/SKILL.md) |
 | Trigger: `perf` | [optimize](../optimize/SKILL.md) |
