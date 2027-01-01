@@ -1,6 +1,6 @@
 ---
 name: design
-description: Use for plain-words complaints, unresearched fixes, borrowed ideas/demos, or multi-option feature/system direction. Checks past plans, searches outside prior art before proposing mechanisms, defines rival shapes and boundary collapse, compares mechanism-distinct options against a pre-set bar, and hands off verifiable vertical slices.
+description: Use for plain-words complaints, unresearched fixes, borrowed ideas/demos, external-product teardowns, or multi-option feature/system direction. Checks past plans, separates core user value propositions from ruled-out stacks/mechanics, searches outside prior art before proposing mechanisms, defines rival shapes and boundary collapse, compares mechanism-distinct options against a pre-set bar, and hands off verifiable vertical slices.
 ---
 
 # Design
@@ -12,7 +12,10 @@ Prevent **premature travel**: building before proving the direction fits, or pro
 ## 1. Anchor to Past Plans & Problem Shape
 
 - **Check earlier plans first:** search `docs/`, `ROUTE.md`, `design.md`, decision records, issues, closed PRs, and any approved project charter ([charter](../charter/SKILL.md)). Resume approved plans and honor committed refusals; record which past plans were searched.
-- **Quote complaint verbatim & separate taste from mechanism:** re-derive facts/numbers from raw sources; check earlier fixes ran on the real path. On borrowed ideas or outside demos, drop ruled-out UI/media in one line and keep only the transferable mechanism.
+- **Quote complaint verbatim & separate taste from mechanism:** re-derive facts/numbers from raw sources; check earlier fixes ran on the real path.
+- **Borrowed ideas, outside demos and external-product teardowns:**
+  1. **Product first:** Name the core user value proposition and primary user jobs. Why do people adopt it? What comprehension, presentation or workflow pain does it remove? Decide whether a clean-room native equivalent belongs on our substrate; use [ui-craft](../ui-craft/SKILL.md) for human-facing work. Skip this pass only for purely internal infrastructure, storage or library comparisons with no distinct end-user proposition (e.g. locking protocols or sandbox filters).
+  2. **Stack and mechanics second:** Reject incompatible runtimes, licenses, vendored code and ruled-out media or chrome separately from the user value. Extract only transferable mechanisms and defensive invariants.
 - **Gate:** pathfind only when (a) no single lookup/run settles it and (b) >=2 rival readings imply different actions. If unsure which problem reading applies, confirm it with the user (or a blind second opinion seeing only the verbatim complaint and readings) **before** launching scouts.
 
 ## 2. Rival Shapes, High-Prior Ban, & Outside Prior Art
@@ -41,6 +44,6 @@ Prevent **premature travel**: building before proving the direction fits, or pro
 When deep in one approach and gains flatten, open [route choice](../experiment/references/route-choice.md).
 
 ## Done when
-- Past plans, verbatim complaint, active reading, and any borrowed-idea mechanism split are recorded.
+- Past plans, verbatim complaint and active reading are recorded. Teardowns assess user value, jobs and native fit before separating rejected stacks from transferable mechanisms, skipping the first pass only for internal comparisons without a product proposition.
 - Outside prior art ran before proposing any new replacement mechanism, and the first principle passes watcher/falsifier/goal checks.
 - Mechanism-distinct options (including `status quo`) clear a pre-set bar with bounds, single-owner boundaries, and earned dependencies, ending in vertical slices with live acceptance checks and overturn results.

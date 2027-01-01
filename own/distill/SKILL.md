@@ -11,6 +11,7 @@ Turn raw observations, repeated misses, or outside ideas into the smallest durab
 
 ## 1. Unpack & Extract the Domain-Free Principle
 
+- For an external user-facing product or repository (not purely internal infrastructure), run the [value-proposition-first teardown](../design/SKILL.md#1-anchor-to-past-plans--problem-shape) before stripping it to mechanisms or rules.
 - Strip domain and vendor nouns to state the concrete outcome each mechanism buys.
 - Check whether existing skills, code, or hooks already cover it; **"already covered" is a valid stop**.
 

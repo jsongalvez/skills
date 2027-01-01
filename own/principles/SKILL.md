@@ -11,6 +11,8 @@ For quick lookups, single commands, concrete one-line fixes, or small local edit
 ## Open the matching skill before acting
 For non-trivial work, open the 1–2 closest skills below **before** editing, researching, or launching jobs, and satisfy their `Done when` checks:
 
+Pre-packaged manifests are not exhaustive: except for skills or roles explicitly excluded from a blind slot, if a brief or Section 0 omits a Method Playbook below that clearly governs the task, load its pinned file when workspace access exists. If upload-only, flag material omissions in your return (or return `BLOCKED_ON_SOURCE` when decisive) rather than silently narrowing scope.
+
 For solo coding, use the Method Playbooks. Building or checking your own work does not make you an assigned Implementer or Reviewer.
 
 ### Role Seats
@@ -28,7 +30,7 @@ For solo coding, use the Method Playbooks. Building or checking your own work do
 |---|---|
 | Substantive, vague, subjective ("feels good"), or method-framed ("is there a plugin/flag for X?") ask, or binding task cards before starting | [frame](../frame/SKILL.md) |
 | Creating, sharpening, or auditing a project charter (`VISION.md`, `STRATEGY.md`, `AGENTS.md` Goal/Avoid) | [charter](../charter/SKILL.md) |
-| Plain-words complaint, unresearched fix, borrowed idea/demo, or multi-option feature/system direction | [design](../design/SKILL.md) |
+| Plain-words complaint, unresearched fix, borrowed idea/demo, external-product teardown, or multi-option feature/system direction | [design](../design/SKILL.md) |
 | Outside prior art across fields, choosing an off-the-shelf tool/product/vendor, or cold claim-to-source audit | [research](../research/SKILL.md) |
 | Unknown root cause, systemic or repeated failures, DB/state pollution, failing CI, choosing an enforcement layer, or before claiming impossible/paid-only | [diagnose](../diagnose/SKILL.md) |
 | Proving a fix or invariant, real-CWD caller reach before changing/deleting shared code, or non-grep blast-radius / zero-trust audit | [verify](../verify/SKILL.md) |
