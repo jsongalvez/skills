@@ -1,13 +1,13 @@
 ---
 name: ui-craft
-description: Use when choosing end-to-end user journeys or designing, building, polishing, animating, hardening, or critiquing web/app UI, landing pages, dashboards, forms, components, onboarding, mobile web ergonomics, or UX copy. Enforces per-surface modes, brief-wins and refinement-vs-redesign bounds, craft floors, honest interactive states, frequency-gated interruptible motion, mobile-native/CLS/worst-case hardening, and rendered-surface critique. Skip for backend-only, CLI-only, or non-UI work.
+description: Use for product, architecture, or security changes to human-facing workflows, auth/session persistence, default URLs, or approval/automation loops, and when choosing end-to-end user journeys or designing, building, polishing, animating, hardening, or critiquing web/app UI, landing pages, dashboards, forms, components, onboarding, mobile web ergonomics, or UX copy. Enforces per-surface modes, brief-wins and refinement-vs-redesign bounds, craft floors, honest interactive states, frequency-gated interruptible motion, mobile-native/CLS/worst-case hardening, and rendered-surface critique. Skip internal backend, storage, sandbox, or non-interactive CLI work only when those workflows and observable surfaces are unchanged.
 ---
 
 # UI Craft
 
 Make the surface work for the person using it. Style is in service of that job.
 
-**Skip when:** backend-only, CLI-only, non-UI work, or a small, obvious local edit on the [principles fast path](../principles/SKILL.md). Opening this skill to critique a surface or explore a concept is not permission to implement it.
+**Skip when:** purely internal backend, storage, sandbox, or non-interactive CLI work leaves human-facing workflows and surfaces, auth/session persistence, default URLs, and approval or automation loops unchanged. Apply the [principles fast path](../principles/SKILL.md) only to eligible edits. Opening this skill to critique a surface or explore a concept is not permission to implement it.
 
 **Sibling boundaries:**
 - Unagreed direction, intent, and separating taste from craft → [frame](../frame/SKILL.md).
@@ -45,7 +45,7 @@ Choose by the visitor's job **on this surface**, not by the product's category. 
 
 | Work in front of you | Open |
 |---|---|
-| New core loop or a change to entry, target, handoff, recovery, or completion | [references/user-journey.md](references/user-journey.md) |
+| New core loop or any product, architecture, or security change to human-facing workflows, observable surfaces, auth/session persistence, default URLs, approvals, or automation | [references/user-journey.md](references/user-journey.md); for observable surface changes also open [interaction](references/interaction.md) and [critique and verification](references/critique-and-verification.md) |
 | Hierarchy, layout, density, typography, color/dark mode, imagery, charts/diagrams, or a new visual direction | [references/composition.md](references/composition.md) |
 | Controls, forms, overlays/focus, async outcomes, onboarding, empty/error states, permissions, or UX copy | [references/interaction.md](references/interaction.md) |
 | Animation, transitions, springs, gestures, motion removal, frame work, or reduced motion | [references/motion.md](references/motion.md) |

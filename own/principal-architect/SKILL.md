@@ -48,6 +48,7 @@ Before designing or ruling, pin these facts from primary source (log missing pro
    - **Latency, contention, scaling, capacity, cost, or slow dev/test/CI loops** → [references/performance-and-harness.md](references/performance-and-harness.md)
    - **Distributed failure domains, shared caches/replicas/partitions, cross-store publication, service overload/shedding, or live mixed-version rollouts** *(skip pure libraries, local CLIs, single-node tools, and routine single-DB CRUD)* → [references/systems-scale-and-reliability.md](references/systems-scale-and-reliability.md)
    - **New designs, Kernel/Wire/Edge seams, extensibility, migrations, or proactive deletion sweeps** → [references/boundaries-and-deletions.md](references/boundaries-and-deletions.md)
+   - **Human-facing workflows, observable surfaces, auth/session persistence, default URLs, or approval/automation loops** → [ui-craft](../ui-craft/SKILL.md) and [user journeys](../ui-craft/references/user-journey.md)
    - **Issuing a formal ruling, offline gates, or plain-language owner handoff** → [references/ruling-and-owner-handoff.md](references/ruling-and-owner-handoff.md)
 
 ---
@@ -56,7 +57,7 @@ Before designing or ruling, pin these facts from primary source (log missing pro
 
 - **Correctness by construction & `principal × entrypoint × resource` parity:** Choose the [Proof Ladder](../diagnose/SKILL.md#5-proof-ladder-derive--block--warn--prose--anti-masking) rung, then trace allow, deny, failure, and **authorized recovery** across every principal, entrypoint, and resource. Caller-convention enforcement is `P1`; a reachable bypass is `P0`.
 - **Default-closed physical isolation:** When distinct trust or custody domains do not need joint querying by ordinary roles, separate them by **physical boundaries** (separate schemas/databases, storage roots, roles, or processes with default-deny grants)—never by row-level visibility predicates on shared tables where native uniqueness, foreign keys, inherited roles, or privileged routines leak existence or blind operational recovery. Confine genuinely shared invariants to one narrow opaque authority that leaks zero protected identifiers and preserves authorized recovery. Code or repositories written by a less-trusted party get the same treatment at the OS boundary: allowlist minimal reads, writes, IPC, and network from empty rather than hiding paths from a host root, and never point privileged host tools at worker-owned control metadata ([untrusted-code rule](references/isolation-and-storage.md#untrusted-code-os-sandboxes--host-tool-boundaries)).
-- **Post-fix regression & lifecycle interaction check:** Before approving any hardening patch or optimization, simulate what it breaks or invalidates across ordinary transitions: operator recovery paths, prepared-statement/plan caches, connection pools, downstream assertions, and test instrumentation.
+- **Post-fix regression & lifecycle interaction check:** Before approving any hardening patch or optimization, simulate what it breaks or invalidates across ordinary transitions: human-facing workflows, incumbent surface ergonomics, operator recovery paths, prepared-statement/plan caches, connection pools, downstream assertions, and test instrumentation.
 - **Work-first, contention-resilient performance & verification loops:** Flat query count (`O(1)` queries) is never proof of low work. Decompose sequential synchronization exchanges, query-plan and buffer work, broken amortization, pool/process churn, and repeated test-fixture setup ([optimize](../optimize/SKILL.md)); use per-operation scaling invariants and an appropriate verification cadence rather than artificial global suite ceilings.
 - **Mechanism-based first-failure escalation (`Stop Patching → RESHAPE`):** Before prescribing a local patch for any `P0`/`P1` defect, failed gate, or systemic waste, ask: *what structural pattern makes this entire defect or waste class unrepresentable, or removes the underlying work at its source?* Escalate immediately to `RESHAPE` on the **first sighting** when:
   1. The fix fights the database or runtime's native semantics with compensating triggers, prefix checks, or wrapper workarounds;
@@ -79,7 +80,7 @@ Before designing or ruling, pin these facts from primary source (log missing pro
 
 | When | Skill or upload reference |
 |---|---|
-| Always | [explicit-states](../explicit-states/SKILL.md), [minimum-work](../minimum-work/SKILL.md) |
+| Always | [explicit-states](../explicit-states/SKILL.md), [minimum-work](../minimum-work/SKILL.md), [ui-craft](../ui-craft/SKILL.md) |
 | Stage: `adjudicate`, `merge`, `milestone`, `release` | [verify](../verify/SKILL.md) |
 | Stage: `design`, `freeze`, `reshape` | [design](../design/SKILL.md) |
 | Trigger: `charter` | [charter](../charter/SKILL.md) |
@@ -90,8 +91,9 @@ Before designing or ruling, pin these facts from primary source (log missing pro
 | Trigger: `perf` | [optimize](../optimize/SKILL.md) |
 | Trigger: `reconstruct` | [reconstruct](../reconstruct/SKILL.md) |
 | Trigger: `research` | [research](../research/SKILL.md) |
-| Trigger: `ui` | [ui-craft](../ui-craft/SKILL.md) |
 | Upload reference | [ruling-and-owner-handoff](../principal-architect/references/ruling-and-owner-handoff.md) |
+| Upload reference | [interaction](../ui-craft/references/interaction.md) |
+| Upload reference | [user-journey](../ui-craft/references/user-journey.md) |
 | Upload reference at stage: `adjudicate`, `merge`, `milestone`, `release` | [audit](../verify/references/audit.md) |
 <!-- derive:composition:end -->
 
@@ -101,4 +103,5 @@ Before designing or ruling, pin these facts from primary source (log missing pro
 - Always, active-stage and triggered [methods](#method-skill-composition) cleared their applicable `Done when` checks.
 - Applicable references were consulted, post-fix regressions and lifecycle invalidations were checked, and any architectural/semantic substrate mismatch (excluding proven, disclosed compatible local test-substrate equivalence under [implementer](../implementer/SKILL.md)) escalated to root-cause `RESHAPE` on first sighting.
 - Parallel comparisons cleared [blind reconciliation](../dispatch/references/blind-gates.md) where applicable; every Phase 1 freeze declares the Architect's `Risk Tier` and `Risk Basis`.
+- Before escalating a workflow trade-off to `## Owner Decision`, [fixes preserving both the invariant and incumbent ergonomics](references/ruling-and-owner-handoff.md) were exhausted.
 - One closed verdict, anchored findings with canonical evidence tiers, truthful offline gates, hard epistemic stop, reversal condition, and plain-language `## For the Owner` are complete.
