@@ -24,7 +24,7 @@ Open on demand from [dispatch](../SKILL.md) when coordinating a staged build, re
 
 - **Mode 2A (default):** High-agency Implementer resolves failures in-seat → fresh independent [Reviewer](../../reviewer/SKILL.md), distinct identity always and cross-family where configured.
 - **Mode 2B (Tier 2 parallel verification):** Add an optional parallel read-only red team on the identical `HEAD`. Declare it before review starts. Before any transition out of review collect the return or explicitly record `FAILED`, `TIMEOUT` or unavailable. Store separately as non-gating `redteam_review`, never a substitute verdict. Verify leads cold; confirmed source or repro witnesses bind whoever found them.
-- **Mode 2C (parallel implementation):** Use isolated copies, non-overlapping `--own` scopes, one serialized collector and integrated proof and review for a disjoint-module swarm. Alternatively, for high-ambiguity Tier 2 work, run a selective [sealed Best-of-2 race](blind-gates.md) against one shared frozen offline oracle. The reconciled winner is a new candidate requiring full producer proof and independent review.
+- **Mode 2C (parallel implementation):** Use isolated copies, non-overlapping `--own` scopes, one serialized collector and integrated proof and review for a disjoint-module swarm. Alternatively, for high-ambiguity Tier 2 work, run a selective [sealed Best-of-2 race](blind-gates.md).
 
 ### Implementation Admission
 

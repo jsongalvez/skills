@@ -29,9 +29,10 @@ When a system exposes an independent interchange or multi-representation seam:
   `views offered = universal base view + (advertised native projections ∩ supported versions ∩ authorized operations)`
 - **Advertise only what runs:** Derive capability descriptors from wired implementations. Advertising a capability whose implementation raises `NotImplementedError`, returns a placeholder `None`, or silently drops data is a contract breach.
 - **Zero-padding base protocol:** A base protocol contains only methods required of *every* adapter. Delete any phantom method stubbed solely because the operation is unsupported (exempting methods where a no-op or empty collection is the valid, tested semantic contract—e.g., a stateless adapter's `close()`).
-- **Closed-Set Test:** *Could a new format, medium, provider, or client force a new value?*
+- **Closed-Set Test:** *Could a new format, medium, provider, client or adopter environment force a new value?*
   - **Yes (open set):** Ban closed SQL/backend/UI enums and `switch (kind)` lookup ladders; use validated string IDs + structural capability descriptors.
-  - **No (closed by kernel rule—e.g., state machine, ledger sign):** Keep the enum closed and match exhaustively inside its owning kernel module ([explicit-states](../../explicit-states/SKILL.md)).
+  - **Public or adoptable boundaries:** Walk through day one for a non-author with different roles, branch, layout and tooling. Replace fixed-field role/config structs, hardcoded default VCS branches, author-repo directory defaults and single-ecosystem output scrapers with environment discovery, validated open-set configuration or interchange formats. Declared single-repo personal scripts are exempt from this portability check.
+  - **No (closed by kernel rule—e.g., state machine, ledger sign, fail-closed security or custody wall, protocol version):** Keep the enum closed and match exhaustively inside its owning kernel module ([explicit-states](../../explicit-states/SKILL.md)).
 - **Declarative edge associations:** Treat filenames and MIME types as untrusted hints; validate actual bytes/structure before offering operations. Bind formats declaratively at the edge; never let untrusted metadata select an executable path, module name, or privileged command.
 
 ---
