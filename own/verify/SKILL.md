@@ -32,7 +32,7 @@ Whenever flags, statuses, nulls, timers, retries, or lifecycles govern behavior 
 - **3-Tier Verification Ladder:**
   - **Tier 1 (linear/CRUD):** illegal-states-unrepresentable types + seeded E2E.
   - **Tier 2 (multi-step stateful):** stateful/property-based tests against recorded real DB/state writes.
-  - **Tier 3 (concurrency/distributed/billing/auth):** formal model (e.g., TLA+/TLC or proof assistant) + trace-to-spec conformance on real runtime/DB writes ([references/formal-models.md](references/formal-models.md)).
+  - **Tier 3 (concurrency/distributed/billing/auth):** formal model (e.g., TLA+/TLC, Quint, or proof assistant) + either lock-step differential property testing or trace-to-spec conformance on real runtime/DB writes ([references/formal-models.md](references/formal-models.md)).
 - **Living sync:** evidence belongs strictly to the checked commit SHA (`git rev-parse HEAD`). After a repair, recheck *only* affected claims per [minimum-work](../minimum-work/SKILL.md).
 
 ## 4. Non-Grep Blast-Radius & Zero-Trust Audit

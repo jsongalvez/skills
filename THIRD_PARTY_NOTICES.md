@@ -22,7 +22,8 @@ From [pbakaus/impeccable](https://github.com/pbakaus/impeccable), under the [Apa
 
 ## Ideas from MIT-licensed projects
 
-- [mattpocock/skills](https://github.com/mattpocock/skills): how to write and land skills, in [own/distill/references/landing-check.md](own/distill/references/landing-check.md).
+- [mattpocock/skills](https://github.com/mattpocock/skills): skill landing checks, separate review of requirements and structure, and staged design decisions, restated in clean-room prose in [own/distill/references/landing-check.md](own/distill/references/landing-check.md), [own/reviewer/SKILL.md](own/reviewer/SKILL.md) and [own/design/SKILL.md](own/design/SKILL.md).
+- [liliMozi/pathfinder](https://github.com/liliMozi/pathfinder): naming the field, framing questions as a practitioner and explaining specialist terms plainly, restated in clean-room prose in [own/frame/SKILL.md](own/frame/SKILL.md) and [own/principles/SKILL.md](own/principles/SKILL.md). No guides are vendored.
 - [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude): parts of [own/verify/SKILL.md](own/verify/SKILL.md), [own/explicit-states/SKILL.md](own/explicit-states/SKILL.md), and [own/design/SKILL.md](own/design/SKILL.md).
 - [sybil-solutions/inference-optimisation-skill](https://github.com/sybil-solutions/inference-optimisation-skill): parts of [own/optimize/SKILL.md](own/optimize/SKILL.md).
 - [emilkowalski/skills](https://github.com/emilkowalski/skills): interaction and motion ideas, restated in clean-room prose in [own/ui-craft/SKILL.md](own/ui-craft/SKILL.md) and its references.

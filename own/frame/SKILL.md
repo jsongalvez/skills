@@ -35,7 +35,7 @@ description: Use before substantive, multi-step, ambiguous, subjective ("feels g
 
 ## 3. Deepen Technical Vocabulary or Operationalize Subjective Craft
 
-- **Vague/shallow technical asks:** open [references/vocabulary-index.md](references/vocabulary-index.md) on domain-specific framing tasks (skip otherwise) and surface 8–12 leverage-ranked practitioner terms (plain meaning, mapping, confirmed URL—drop unconfirmed links, concrete ask + contrast), 2–3 neighboring-field transfers with break points, omitted concerns, and four lenses: (1) practitioner omission, (2) rawest material, (3) concrete methods/tools, (4) external check.
+- **Everyday words, unfamiliar ground, or vague technical phrasing:** first name the underlying disciplines and split questions that cross fields. Reframe internally as a practitioner: which key ideas, distinctions that change the answer, named methods and classic traps matter here? Open [references/vocabulary-index.md](references/vocabulary-index.md) only when software, UI, systems or formal-methods terms sharpen a build decision. Surface the rawest material, overlooked concerns, what transfers from neighboring fields and where it breaks, and an external check. Map useful terms to a concrete ask and contrast; drop unconfirmed links.
 - **Subjective quality ("feels good", "reader enjoyment", "clean/snappy"):** open [references/craft.md](references/craft.md). Inspect supplied exemplars read-only **now** and record holistic impressions before local diagnosis.
 
 ## 4. Partition Decisions, Bind 5-Field Task Cards, & Stop for Go

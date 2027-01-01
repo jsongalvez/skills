@@ -11,7 +11,7 @@ Learn something true about a model, prompt, agent, or dataset, and stop spending
 
 ## 1. Anchor Programme, Step-0 Gate, & Route Check
 
-- **Pre-declare before main spend:** write the falsifiable claim, **smallest practically worthwhile improvement**, **allowed harm** (non-regression floor), and **named controls** (baseline + decoys).
+- **Pre-declare before main spend:** write the falsifiable claim, **smallest practically worthwhile improvement**, **allowed harm** (non-regression floor), and **named controls** (baseline + decoys). When comparing or selecting candidates or revisions, lock the primary candidates before external judging or holdout scoring. Never swap in a new headline winner after seeing scores.
 - **Step-0 runnable-eval gate (before tuning/hillclimbing):** run the full evaluation end-to-end on a tiny clean slice to verify it works and measure per-run cost; derive the budget and stop rule from that measured cost. Pin the **mutable vs. off-limits fence** (editable surface vs. frozen test data, grader, and pass/fail acceptance code). Declare **`no changes recommended`** as a first-class valid outcome up front.
 - **Route check ([references/route-choice.md](references/route-choice.md)):** before heavy spend—or whenever a component metric rises while the end goal stays flat, gains shrink into noise, the bottleneck shifts, an untried published rival exists, or no stop rule is written—write `ROUTE.md` with end goal, >=2 mechanism-distinct rival routes ([research](../research/SKILL.md)), binding constraint, and frozen stop criteria with check dates.
 

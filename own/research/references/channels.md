@@ -23,10 +23,13 @@ Use multiple search tools/backends where available; a single index has a single 
 ## 4. Split Coverage Log (Discovery vs. Verification Depth)
 Keep what was searched strictly separate from what was verified in the original witness:
 
-| Track / Field | Channel & Exact Query Scope | Discovery (`searched-hits` / `searched-empty` / `not-searched` / `unindexed`) | Verification Depth (`primary-confirmed` / `second-hand` / `work-found-only` / `unchecked`) | Unchecked / Cap Note |
-|---|---|---|---|---|
+| Track / Field | Channel & Exact Query Scope | Discovery (`searched-hits` / `searched-empty` / `not-searched` / `unindexed`) | Verification Depth (`primary-confirmed` / `second-hand` / `work-found-only` / `unchecked`) | Reading Depth | Unchecked / Cap Note |
+|---|---|---|---|---|---|
+
+Log failed searches and rate limits with the query and cause, separately from completed searches with zero hits (`searched-empty`). None establishes that prior work is absent.
 
 ## 5. Original-Witness & Metadata Hygiene
+- Record what you actually read per source: `full-text`, `abstract-only`, `snippet-only` or `unread` for a citation ID alone. Never claim full-text support from metadata, a snippet or an abstract.
 - Record exact repo/paper identifier, commit SHA or release version, exact section/table/line, **verified standalone license file** (never trust a README badge or missing license—mark `unverified-license` and block adoption), and operational maturity (**maintenance cadence, OS/arch support, and transitive dependencies**).
 - Verify every metric, numerator/denominator, and qualifier in the original paper, harness, or code.
 - Drop any guessed section, page, or theorem number not directly confirmed in source.
