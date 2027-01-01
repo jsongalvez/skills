@@ -29,7 +29,7 @@
       "upload_refs": []
     },
     "principal-architect": {
-      "always": ["explicit-states", "minimum-work"],
+      "always": ["explicit-states", "minimum-work", "ui-craft"],
       "by_stage": {
         "adjudicate": ["verify"],
         "design": ["design"],
@@ -47,11 +47,12 @@
         "observability": "observability",
         "perf": "optimize",
         "reconstruct": "reconstruct",
-        "research": "research",
-        "ui": "ui-craft"
+        "research": "research"
       },
       "upload_refs": [
         "principal-architect/references/ruling-and-owner-handoff.md",
+        "ui-craft/references/interaction.md",
+        "ui-craft/references/user-journey.md",
         {"path": "verify/references/audit.md", "stages": ["adjudicate", "merge", "milestone", "release"]}
       ]
     },

@@ -56,7 +56,9 @@ Place every material item in exactly one bucket:
 - **`Delete Now`:** Verified dead surface, obsolete shims/stubs/enums/switches, artificial ratchets, and temporary workarounds retired by a reshape. Tag each cut as **`coupled`** (blocks this PR), **`pre-milestone`** (assigned explicit cleanup slice before next feature/milestone, never optional backlog), or **`gated on Reshape PR`** (temporary containment only).
 - **`Defer Cleanly`:** Unearned runtime machinery or future extensions. State: (1) observable reopen trigger, (2) locked seam admitting it with zero core DDL rewrites, and (3) explicit do-not-build list (zero stubs, flags, or placeholder columns).
 
-**User-facing changes:** If the freeze or a `Delete Now` item adds, removes, or substitutes an interaction, screen flow, or core capability, apply the [user-journey sign-off](#5-plain-language-explanation-for-the-owner). Do not bury the journey in disposition bullets.
+**Before recommending a user-facing change**, evaluate the [surface](../../ui-craft/SKILL.md) and [whole journey](../../ui-craft/references/user-journey.md), including for security fixes and `Delete Now` cuts. Exhaust engineering fixes that preserve both the invariant and incumbent ergonomics before proposing any regression or capability loss. Test for lost session persistence, unexplained credential prompts and manual approvals added to opted-in automation. Never put an unvetted shortcut in `## Owner Decision`. Apply [journey sign-off](#5-plain-language-explanation-for-the-owner) to changed journeys.
+
+**Phase 2 methods:** Bind `--trigger ui` in the freeze for both `implementer` and `reviewer` whenever the change touches an observable or human-facing surface, including login, session persistence, default URLs, approvals and automation. Skip this trigger for purely internal changes with no such effect.
 
 ---
 
@@ -109,8 +111,10 @@ Risk Basis: <mandatory on freezes: primary witnesses for all six criteria or the
 - <slice>: <low–high> focused agent-hours (serial/parallel) | oracle: <exists | build first> | waits: <external>
 
 ## Owner Decision   *(omit if none, except record `None` on a bounded-repair ruling)*
-- <owner-reserved question per principles> | recommendation: <pick> | if unanswered: <this item waits; unblocked work continues>
-- <if user journey changes: explicit sign-off for the journey below; implementation waits for affirmative owner approval>
+For each irreducible owner-reserved choice:
+- Problem: <what goes wrong, for whom, and the fact the choice turns on>
+- Vetted Solution: <recommendation, trade-offs, and why rejected shortcuts fail; if proposing added friction or capability loss, name the strongest ergonomics-preserving route and the concrete evidence it fails a hard obligation>
+- Decision Needed: <exact choice, reversibility, and what waits while unblocked work continues; request affirmative sign-off for each changed journey below>
 
 ## Reverses This Ruling
 - <exact source or measurement observation that flips the verdict>
@@ -119,8 +123,9 @@ Risk Basis: <mandatory on freezes: primary witnesses for all six criteria or the
 <Plain-language explanation per §5>
 
 ### Before vs. After User Journey   *(required if the user journey changes)*
-- Before: 1. <first step the user takes> 2. <what happens next>
-- After: 1. <first step the user takes now> 2. <what happens next now>
+#### <Workflow name>   *(repeat separately for each affected workflow)*
+- Before: <actor and trigger; context already available and how any credential or URL is obtained> → 1. <action and visible result> 2. <next steps> → <recognizable completion>
+- After: <actor and trigger; context already available and how any credential or URL is obtained> → 1. <action and visible result> 2. <next steps> → <recognizable completion or what is no longer possible>
 ```
 
 ---
@@ -143,8 +148,8 @@ The technical ruling serves the builder; the owner decides on it and may not rea
 1. **Where you stand:** What the verdict means right now, whether real money, live data, or users are affected, what happens next, and whether work waits on the owner.
 2. **Parts involved:** Only components tied to the findings—what each does and what breaks if it fails. Give each a plain name (putting its real code/table/endpoint name in brackets on first mention so it matches the PR).
 3. **Each `P0`/`P1` problem (worst first):** Title states what goes wrong for the owner. Walk step by step through a concrete case until reaching the consequence they care about (money lost, secret exposed, wasted time, untrusted result). Distinguish **observed live** vs. **found statically** vs. **illustrative example** clearly. In a separate paragraph, explain what the fix/reshape changes, why it stops the whole class, and what the owner will notice afterward. (Group `P2` cleanups into one closing sentence.)
-4. **Your choice:** What fact the choice turns on, trade-offs, recommendation, and reversibility—or state "No choice needed." For owner-reserved choices, silence never ships a new business rule or unauthorized change: state clearly that the choice waits while unblocked work continues.
+4. **Your choice:** Give the same three-part briefing as `## Owner Decision` in plain words (**Problem**, **Vetted Solution**, **Decision Needed**) for each choice, or state "No choice needed." Silence never ships a new business rule or unauthorized change.
 
-**User-journey sign-off:** When a freeze or deletion adds, removes, or substitutes a user-facing interaction, screen flow, or core capability, include **Before vs. After User Journey** here in plain words, step by step: what the user does, what they see, and what they can no longer do (or can now do). Keep it out of the technical deletion bullets. Record an explicit entry in `## Owner Decision` and require affirmative owner sign-off before implementation starts. Internal dead-code removal with no journey change skips this gate.
+**User-journey sign-off:** When a freeze or deletion changes a [user journey](../../ui-craft/references/user-journey.md), choose the route with that reference first, then include **Before vs. After User Journey** here using §3’s separate named Before and After sequences per workflow. Show in plain words, step by step, what the user does, what they see, where they obtain anything they must supply, and what they can no longer do (or can now do). Keep it out of the technical deletion bullets. Record an explicit entry in `## Owner Decision` and require affirmative owner sign-off before implementation starts. Skip this gate for internal changes that leave every human step unchanged.
 
 Omit `path:line` anchors here; keep every unverified fact explicitly labeled unverified.
