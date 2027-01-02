@@ -1,6 +1,6 @@
 ---
 name: distill
-description: Use when distilling outside ideas/seeds into rules, auditing workflows/runbooks branch-by-branch, consolidating overlapping skills or policies, running inert-data model-upgrade fossil audits, or authoring skills and AGENTS.md. Enforces single-source anchors, deterministic drift checks, strongest enforcement form, and incident + clean-control gating.
+description: Use for external-product teardowns, clean-room landscape extraction, distilling outside ideas/seeds into rules, auditing workflows/runbooks branch-by-branch, consolidating overlapping skills or policies, running inert-data model-upgrade fossil audits, or authoring skills and AGENTS.md. Enforces single-source anchors, deterministic drift checks, strongest enforcement form, and incident + clean-control gating.
 ---
 
 # Distill
@@ -11,9 +11,15 @@ Turn raw observations, repeated misses, or outside ideas into the smallest durab
 
 ## 1. Unpack & Extract the Domain-Free Principle
 
-- For an external user-facing product or repository (not purely internal infrastructure), run the [value-proposition-first teardown](../design/SKILL.md#1-anchor-to-past-plans--problem-shape) before stripping it to mechanisms or rules.
-- Strip domain and vendor nouns to state the concrete outcome each mechanism buys.
-- Check whether existing skills, code, or hooks already cover it; **"already covered" is a valid stop**.
+**Clean-room external-product and landscape extraction:** Skip this lens for internal policy refactors, dead-rule pruning and narrow library, algorithm or storage benchmarks without a user-facing workflow proposition. For each outside product, demo or borrowed idea, assess three axes independently of rejected runtimes, licenses, vendored code or visual chrome:
+
+1. **Core value and primary jobs:** Why do operators adopt it? What becomes easier to understand, present or get done each day?
+2. **Workflow force multipliers:** Which recurring interactions or orchestration loops let one operator accomplish more with less effort?
+3. **Hard-won operational and empirical insights:** Which production failures, runtime limits and edge cases taught practitioners what invariants to defend?
+
+For each finding, compare against the charter, plans and existing corpus. Record one disposition: `already covered` (stop), `clean-room adapt` (take a native equivalent to [design](../design/SKILL.md) and, for human-facing work, [ui-craft](../ui-craft/SKILL.md)), `defer` (name the reopening trigger), or `reject` (explain why the idea fails independently of its stack or license).
+
+For all seeds, strip domain and vendor nouns to state the concrete outcome in your own practitioner terms, not verbatim chat. Stop if existing skills, code or hooks already cover it.
 
 ## 2. Decompose Obligations, Ownership, & Single-Source Anchors
 
@@ -56,5 +62,6 @@ Score rivals (including `status quo`) down the Proof Ladder ([diagnose](../diagn
 10. **Static walkthrough:** check affected prose against the recorded incident and adjacent clean control per [landing-check](references/landing-check.md#1-pre-block-check-against-real-incidents--clean-controls).
 
 ## Done when
+- Where the external-product lens applies, all three axes were assessed separately from implementation choices and each finding has a disposition against existing plans.
 - Domain-free outcome is proven distinct (or closed as covered), obligations map to one canonical owner with `claim → owner → witness` anchors, and workflow audits ran read-only where applicable.
 - Strongest enforcement rung was chosen; the Whole-Corpus Check, landing/pre-block checks, and inert-data fossil audit cleared wherever triggered. Authored prose follows the writing rules.
