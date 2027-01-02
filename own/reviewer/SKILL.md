@@ -30,6 +30,7 @@ When assigned this mode instead, challenge the same exact head with zero write, 
 | When | Skill or upload reference |
 |---|---|
 | Always | [minimum-work](../minimum-work/SKILL.md), [verify](../verify/SKILL.md) |
+| Trigger: `blood` | [blood-engineering](../blood-engineering/SKILL.md) |
 | Trigger: `diagnose` | [diagnose](../diagnose/SKILL.md) |
 | Trigger: `distill` | [distill](../distill/SKILL.md) |
 | Trigger: `experiment` | [experiment](../experiment/SKILL.md) |

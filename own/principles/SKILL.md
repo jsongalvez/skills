@@ -40,6 +40,7 @@ For solo coding, use the Method Playbooks. Building or checking your own work do
 | Multi-step plans, parallel workers, live/shared/paid/irreversible actions, pilot runs, large batches, independent disputes, or resumable handoffs | [execute-safely](../execute-safely/SKILL.md) |
 | User-openable reports/views, tracking status/expiry/usage, immutable event logs, or replayable runtime visibility | [observability](../observability/SKILL.md) |
 | Designing, building, polishing, animating, hardening, or critiquing graphical/web UI, end-to-end user journeys, landing pages, dashboards, forms, mobile web feel, or UX copy | [ui-craft](../ui-craft/SKILL.md) |
+| Building, testing, reviewing, or designing in a Blood repository (`.blood` files, `package.blood`, `workspace.blood`) | [blood-engineering](../blood-engineering/SKILL.md) |
 | ML, prompt, or eval experiments, judge calibration, holdout exposure tracking, hillclimbing, or stop/promote/rule-out verdicts | [experiment](../experiment/SKILL.md) |
 | Speed, slow test, pre-commit, dev-loop, latency, memory/OOM, token/routing cost, cap trade-offs, or benchmark vetting | [optimize](../optimize/SKILL.md) |
 | Distilling outside ideas into rules, branch-by-branch workflow audits, consolidating overlapping skills/policies, or authoring skills and `AGENTS.md` | [distill](../distill/SKILL.md) |

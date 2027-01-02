@@ -57,6 +57,7 @@ Do not self-report `HOLD`, withhold frozen levers without a superseding Architec
 | When | Skill or upload reference |
 |---|---|
 | Always | [diagnose](../diagnose/SKILL.md), [minimum-work](../minimum-work/SKILL.md), [verify](../verify/SKILL.md) |
+| Trigger: `blood` | [blood-engineering](../blood-engineering/SKILL.md) |
 | Trigger: `distill` | [distill](../distill/SKILL.md) |
 | Trigger: `live-ops` | [execute-safely](../execute-safely/SKILL.md) |
 | Trigger: `observability` | [observability](../observability/SKILL.md) |

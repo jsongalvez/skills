@@ -83,6 +83,7 @@ Before designing or ruling, pin these facts from primary source (log missing pro
 | Always | [explicit-states](../explicit-states/SKILL.md), [minimum-work](../minimum-work/SKILL.md), [ui-craft](../ui-craft/SKILL.md) |
 | Stage: `adjudicate`, `merge`, `milestone`, `release` | [verify](../verify/SKILL.md) |
 | Stage: `design`, `freeze`, `reshape` | [design](../design/SKILL.md) |
+| Trigger: `blood` | [blood-engineering](../blood-engineering/SKILL.md) |
 | Trigger: `charter` | [charter](../charter/SKILL.md) |
 | Trigger: `diagnose` | [diagnose](../diagnose/SKILL.md) |
 | Trigger: `distill` | [distill](../distill/SKILL.md) |

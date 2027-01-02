@@ -19,6 +19,7 @@
       "always": ["verify", "minimum-work", "diagnose"],
       "by_stage": {},
       "conditional": {
+        "blood": "blood-engineering",
         "distill": "distill",
         "live-ops": "execute-safely",
         "observability": "observability",
@@ -41,6 +42,7 @@
         "reshape": ["design"]
       },
       "conditional": {
+        "blood": "blood-engineering",
         "charter": "charter",
         "diagnose": "diagnose",
         "distill": "distill",
@@ -61,6 +63,7 @@
       "always": ["verify", "minimum-work"],
       "by_stage": {},
       "conditional": {
+        "blood": "blood-engineering",
         "diagnose": "diagnose",
         "distill": "distill",
         "experiment": "experiment",
