@@ -1,19 +1,27 @@
 ---
 name: distill
-description: Use when distilling outside ideas/seeds into rules, auditing workflows/runbooks branch-by-branch, consolidating overlapping skills or policies, running inert-data model-upgrade fossil audits, or authoring skills and AGENTS.md. Enforces single-source anchors, deterministic drift checks, strongest enforcement form, and incident + clean-control gating.
+description: Use for external-product teardowns, clean-room landscape extraction, distilling outside ideas/seeds into rules, auditing workflows/runbooks branch-by-branch, consolidating overlapping skills or policies, running inert-data model-upgrade fossil audits, or authoring skills and AGENTS.md. Enforces single-source anchors, deterministic drift checks, strongest enforcement form, and incident + clean-control gating.
 ---
 
 # Distill
 
-Turn raw observations, repeated misses, or outside ideas into the smallest durable rule or code check—in one canonical home. Treat every external seed as **raw evidence, never a blueprint**.
+Turn outside products, raw observations, or repeated misses into either a triaged clean-room insight or the smallest durable rule or code check—in one canonical home. Treat every external seed as **raw evidence, never a blueprint**.
 
-**Skip when:** ordinary coding, debugging, or one-off tasks. Reviewing session logs for spend/waste → [retrospective](../retrospective/SKILL.md).
+**Skip when:** ordinary coding, debugging, or one-off tasks other than external-product teardowns. Reviewing session logs for spend/waste → [retrospective](../retrospective/SKILL.md).
 
 ## 1. Unpack & Extract the Domain-Free Principle
 
-- For an external user-facing product or repository (not purely internal infrastructure), run the [value-proposition-first teardown](../design/SKILL.md#1-anchor-to-past-plans--problem-shape) before stripping it to mechanisms or rules.
-- Strip domain and vendor nouns to state the concrete outcome each mechanism buys.
-- Check whether existing skills, code, or hooks already cover it; **"already covered" is a valid stop**.
+**Clean-room external-product and landscape extraction:** Use this lens when an outside product, demo, or borrowed idea offers a user-facing workflow; skip it for internal policy refactors, dead-rule pruning, and narrow library, algorithm, or storage benchmarks without a user-facing workflow proposition. Assess three axes independently of rejected runtimes, licenses, vendored code, or visual chrome:
+
+1. **Core value and primary jobs:** Why do operators adopt it? What comprehension, presentation, or daily workflow pain disappears?
+2. **Workflow force multipliers:** Which recurring interactions or orchestration loops give one operator outsized leverage, and what makes them work?
+3. **Hard-won operational and empirical insights:** What did live production use teach its builders or operators? Check issues, postmortems, changelogs, and defensive code for the failure mode, root cause, and invariant that prevents it.
+
+Cite a witness for each finding and label inference explicitly; an empty axis is a valid result—never pad it.
+
+Compare each finding against the charter, plans, and existing corpus, then record one disposition: `already covered` (cite where and drop that finding), `clean-room adapt` (take a native equivalent to [design](../design/SKILL.md) and, for human-facing work, [ui-craft](../ui-craft/SKILL.md)), `defer` (name the reopening trigger), or `reject` (explain why the idea itself fails independently of its stack or license). Apply §§2–4 only to findings becoming rules, policies, or checks.
+
+For rule and policy seeds, strip domain and vendor nouns to state the concrete outcome each mechanism buys. Stop if existing skills, code, or hooks already cover it.
 
 ## 2. Decompose Obligations, Ownership, & Single-Source Anchors
 
@@ -56,5 +64,6 @@ Score rivals (including `status quo`) down the Proof Ladder ([diagnose](../diagn
 10. **Static walkthrough:** check affected prose against the recorded incident and adjacent clean control per [landing-check](references/landing-check.md#1-pre-block-check-against-real-incidents--clean-controls).
 
 ## Done when
-- Domain-free outcome is proven distinct (or closed as covered), obligations map to one canonical owner with `claim → owner → witness` anchors, and workflow audits ran read-only where applicable.
-- Strongest enforcement rung was chosen; the Whole-Corpus Check, landing/pre-block checks, and inert-data fossil audit cleared wherever triggered. Authored prose follows the writing rules.
+- Where the external-product lens applies, all three axes were assessed separately from stack, license, and chrome (each axis carrying sourced findings or explicitly marked empty), and each finding has one disposition against existing plans.
+- For rules and checks, the domain-free outcome is proven distinct (or closed as covered), obligations map to one canonical owner with `claim → owner → witness` anchors, and the strongest enforcement rung was chosen.
+- Workflow audits ran read-only where applicable; the Whole-Corpus Check, landing/pre-block checks, and inert-data fossil audit cleared wherever triggered, and any authored prose follows the writing rules.

@@ -30,7 +30,7 @@ For solo coding, use the Method Playbooks. Building or checking your own work do
 |---|---|
 | Substantive, vague, subjective ("feels good"), or method-framed ("is there a plugin/flag for X?") ask, or binding task cards before starting | [frame](../frame/SKILL.md) |
 | Creating, sharpening, or auditing a project charter (`VISION.md`, `STRATEGY.md`, `AGENTS.md` Goal/Avoid) | [charter](../charter/SKILL.md) |
-| Plain-words complaint, unresearched fix, borrowed idea/demo, external-product teardown, or multi-option feature/system direction | [design](../design/SKILL.md) |
+| Multi-turn brainstorming or collaborative shaping, plain-words complaint, unresearched fix, borrowed idea/demo, external-product teardown, or multi-option feature/system direction | [design](../design/SKILL.md) |
 | Outside prior art across fields, choosing an off-the-shelf tool/product/vendor, or cold claim-to-source audit | [research](../research/SKILL.md) |
 | Unknown root cause, systemic or repeated failures, DB/state pollution, failing CI, choosing an enforcement layer, or before claiming impossible/paid-only | [diagnose](../diagnose/SKILL.md) |
 | Proving a fix or invariant, real-CWD caller reach before changing/deleting shared code, or non-grep blast-radius / zero-trust audit | [verify](../verify/SKILL.md) |
@@ -43,7 +43,7 @@ For solo coding, use the Method Playbooks. Building or checking your own work do
 | Building, testing, reviewing, or designing in a Blood repository (`.blood` files, `package.blood`, `workspace.blood`) | [blood-engineering](../blood-engineering/SKILL.md) |
 | ML, prompt, or eval experiments, judge calibration, holdout exposure tracking, hillclimbing, or stop/promote/rule-out verdicts | [experiment](../experiment/SKILL.md) |
 | Speed, slow test, pre-commit, dev-loop, latency, memory/OOM, token/routing cost, cap trade-offs, or benchmark vetting | [optimize](../optimize/SKILL.md) |
-| Distilling outside ideas into rules, branch-by-branch workflow audits, consolidating overlapping skills/policies, or authoring skills and `AGENTS.md` | [distill](../distill/SKILL.md) |
+| External-product teardowns, clean-room landscape extraction, distilling outside ideas into rules, branch-by-branch workflow audits, consolidating overlapping skills/policies, or authoring skills and `AGENTS.md` | [distill](../distill/SKILL.md) |
 | Shared skill failed, was skipped, or was missing mid-project | [report-skill-issue](../report-skill-issue/SKILL.md) |
 | Daily reviews, untriaged session reports, weighing spend vs value from logs, auditing skill health, or routing repeated misses | [retrospective](../retrospective/SKILL.md) |
 
@@ -55,6 +55,7 @@ For solo coding, use the Method Playbooks. Building or checking your own work do
 - **The user's latest words win** over older plans, notes, and status tools. Apply direction changes to new work; let near-done jobs finish unless told to stop or a stop rule tripped.
 
 ## Plain-language handoffs
+- Before closing a multi-turn brainstorm or shaping session, run the [design](../design/SKILL.md) anti-evaporation audit; skip for single-turn work, lookups, and locked-freeze builds.
 - Write for the user, not for your own tooling. Drop internal run/task IDs, tool or skill narration ("I opened skill X"), recovered retry loops, undecoded error codes, and meta-notes about what you left out. Use a specialist term only if it carries the answer or gives the user something specific to search for, and explain it in a few plain words.
 - **Show the decisive example:** If a subjective or visual verdict, ambiguous label, or next action depends on inspecting an example, put the smallest contestable primary witness in the first handoff (such as the actual input beside its predicted label). Routine deterministic results need only a concise result and exact evidence link. See [observability](../observability/SKILL.md) and [experiment](../experiment/SKILL.md).
 - Whenever summary counts and item lists disagree, reconcile them explicitly before reporting so every total adds up.

@@ -7,7 +7,7 @@ description: Use before substantive, multi-step, ambiguous, subjective ("feels g
 
 **Read-only intake gate:** On substantive, multi-step, ambiguous, or design-bearing asks whose direction is not yet agreed, stay read-only—inspect raw artifacts, audit intent, deepen, bind scoped task cards and worker split ([execute-safely](../execute-safely/SKILL.md)), and **stop for go-ahead before editing or launching mutating/paid jobs**.
 
-**Skip when:** a concrete 1-line edit, obvious bug fix, syntax lookup, small local refactor, or approved continuation (act directly). Multi-option architecture or unresearched replacement fixes → [design](../design/SKILL.md); standing repo policy → [charter](../charter/SKILL.md); opaque artefact without readable source → [reconstruct](../reconstruct/SKILL.md).
+**Skip when:** a concrete 1-line edit, obvious bug fix, syntax lookup, small local refactor, or approved continuation (act directly). Multi-turn collaborative shaping, multi-option architecture or unresearched replacement fixes → [design](../design/SKILL.md); standing repo policy → [charter](../charter/SKILL.md); opaque artefact without readable source → [reconstruct](../reconstruct/SKILL.md).
 
 **Pick the matching mode (never re-interview approved work):**
 - **Rewrite-only / prompt-sharpening:** deliver the upgraded brief/prompt and stop without executing the build or review.
